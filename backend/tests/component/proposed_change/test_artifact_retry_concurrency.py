@@ -8,16 +8,15 @@ import pytest
 from infrahub_sdk import Config, InfrahubClient
 
 from infrahub import lock
-from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.core.constants import ValidatorConclusion, ValidatorState
 from infrahub.proposed_change.tasks import validate_artifacts_generation
 from infrahub.workers.dependencies import build_client
 from infrahub.workflows.catalogue import GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE
 from tests.adapters.lock import LockAction, LockTimeline, install_recording_lock_registry
-from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.workflow_override import override_workflow
 
+from .conftest import ArtifactWorkerDouble
 from .test_failed_artifact_retry import SITE_KIND, ArtifactCheckWorkflow, ArtifactRetryTestBase, RetryDataset
 
 if TYPE_CHECKING:
@@ -27,13 +26,10 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk.types import AsyncRequester, HTTPMethod
 
-    from infrahub.context import InfrahubContext
+    from infrahub.artifacts.models import CheckArtifactCreate
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
-    from infrahub.events.models import EventContext
-    from infrahub.workflows.constants import WorkflowPriority
-    from infrahub.workflows.models import WorkflowDefinition
     from tests.helpers.test_client import InfrahubTestClient
 
 WAIT_TIMEOUT_SECONDS = 30
@@ -60,7 +56,7 @@ class NotifyingLockTimeline(LockTimeline):
                 await self._recorded.wait()
 
 
-class BlockedArtifactWorkflow(WorkflowRecorder):
+class BlockedArtifactWorkflow(ArtifactWorkerDouble):
     def __init__(self, first_run_target_count: int, timeline: LockTimeline) -> None:
         super().__init__()
         self.first_run_target_count = first_run_target_count
@@ -69,27 +65,8 @@ class BlockedArtifactWorkflow(WorkflowRecorder):
         self.release_first_target = asyncio.Event()
         self.first_target_cancelled = False
 
-    async def execute_workflow(
-        self,
-        workflow: WorkflowDefinition,
-        expected_return: type | None = None,
-        context: InfrahubContext | EventContext | None = None,
-        parameters: dict[str, Any] | None = None,
-        tags: list[str] | None = None,
-        priority: WorkflowPriority | None = None,
-    ) -> Any:
-        result = await super().execute_workflow(
-            workflow=workflow,
-            expected_return=expected_return,
-            context=context,
-            parameters=parameters,
-            tags=tags,
-            priority=priority,
-        )
-        if workflow != GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE:
-            return result
-        calls = self.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)
-        call_number = len(calls)
+    async def run_check(self, model: CheckArtifactCreate) -> ValidatorConclusion:
+        call_number = len(self.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE))
         if call_number == self.first_run_target_count:
             self.first_run_started.set()
         if call_number == 1:
@@ -99,8 +76,6 @@ class BlockedArtifactWorkflow(WorkflowRecorder):
                 self.first_target_cancelled = True
                 raise
             self.timeline.checkpoint(FIRST_TARGET_FINISHED)
-        assert parameters is not None
-        assert isinstance(parameters["model"], CheckArtifactCreate)
         if call_number <= self.first_run_target_count:
             return ValidatorConclusion.FAILURE
         return ValidatorConclusion.SUCCESS

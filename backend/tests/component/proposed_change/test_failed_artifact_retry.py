@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
 
 from infrahub.artifacts.checks import artifact_check_name, save_artifact_check
-from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.core.constants import (
     CheckType,
     InfrahubKind,
@@ -43,11 +42,10 @@ from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_CHECK,
     REQUEST_PROPOSED_CHANGE_REFRESH_ARTIFACTS,
 )
-from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.schema import load_schema
 from tests.helpers.workflow_override import override_workflow
 
-from .conftest import ArtifactRegenTestBase, make_node_diff
+from .conftest import ArtifactRegenTestBase, ArtifactWorkerDouble, make_node_diff
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -55,14 +53,12 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.context import InfrahubContext
+    from infrahub.artifacts.models import CheckArtifactCreate
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
-    from infrahub.events.models import EventContext
-    from infrahub.workflows.constants import WorkflowPriority
-    from infrahub.workflows.models import WorkflowDefinition
     from tests.adapters.cache import MemoryCache
+    from tests.adapters.workflow import WorkflowRecorder
 
 SOURCE_BRANCH = "feature/failed-artifact-retry"
 COMPLETED_AT = "2025-01-01T12:00:00Z"
@@ -123,7 +119,7 @@ class RetryHistory:
     """Conclusion of each check, by check ID."""
 
 
-class ArtifactCheckWorkflow(WorkflowRecorder):
+class ArtifactCheckWorkflow(ArtifactWorkerDouble):
     """Write each artifact check the way the artifact worker does, failing or losing the given targets."""
 
     def __init__(
@@ -134,28 +130,7 @@ class ArtifactCheckWorkflow(WorkflowRecorder):
         self.failing_target_ids = set(failing_target_ids)
         self.lost_target_ids = set(lost_target_ids)
 
-    async def execute_workflow(
-        self,
-        workflow: WorkflowDefinition,
-        expected_return: type | None = None,
-        context: InfrahubContext | EventContext | None = None,
-        parameters: dict[str, Any] | None = None,
-        tags: list[str] | None = None,
-        priority: WorkflowPriority | None = None,
-    ) -> Any:
-        result = await super().execute_workflow(
-            workflow=workflow,
-            expected_return=expected_return,
-            context=context,
-            parameters=parameters,
-            tags=tags,
-            priority=priority,
-        )
-        if workflow != GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE:
-            return result
-        assert parameters is not None
-        model = parameters["model"]
-        assert isinstance(model, CheckArtifactCreate)
+    async def run_check(self, model: CheckArtifactCreate) -> ValidatorConclusion:
         if model.target_id in self.lost_target_ids:
             raise WorkflowOrchestrationError("Lost contact with the artifact worker before its final state")
         failed = model.target_id in self.failing_target_ids

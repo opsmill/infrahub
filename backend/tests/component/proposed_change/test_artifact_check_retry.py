@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import pytest
-from infrahub_sdk.protocols import CoreArtifact, CoreArtifactCheck, CoreArtifactDefinition, CoreArtifactValidator
+from infrahub_sdk.protocols import CoreArtifact, CoreArtifactCheck
 from prefect import flow
 
 from infrahub.artifacts.models import CheckArtifactCreate
@@ -16,21 +16,13 @@ from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.git.integrator import ArtifactGenerateResult
-from infrahub.message_bus.types import (
-    ProposedChangeArtifactDefinition,
-    ProposedChangeBranchDiff,
-    ProposedChangeRepository,
-)
-from infrahub.proposed_change.models import RequestArtifactDefinitionCheck
 from infrahub.proposed_change.tasks import _run_artifact_target
-from infrahub.workflows.catalogue import GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE
-from tests.adapters.workflow import WorkflowRecorder
 from tests.constants import TestKind
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema import CAR_SCHEMA, save_schema
 from tests.helpers.workflow_override import override_workflow
 
-from .conftest import ArtifactRegenTestBase
+from .conftest import ArtifactRegenTestBase, ArtifactWorkerDouble
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -38,13 +30,9 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
-    from infrahub.events.models import EventContext
-    from infrahub.workflows.constants import WorkflowPriority
-    from infrahub.workflows.models import WorkflowDefinition
 
 SOURCE_BRANCH = "artifact-check-retry"
 
@@ -89,29 +77,23 @@ def use_repositories(repositories: ArtifactRepositories, dependency_provider: Pr
     )
 
 
-class TerminalArtifactWorkflow(WorkflowRecorder):
-    async def execute_workflow(
-        self,
-        workflow: WorkflowDefinition,
-        expected_return: type | None = None,
-        context: InfrahubContext | EventContext | None = None,
-        parameters: dict[str, Any] | None = None,
-        tags: list[str] | None = None,
-        priority: WorkflowPriority | None = None,
-    ) -> Any:
-        result = await super().execute_workflow(
-            workflow=workflow,
-            expected_return=expected_return,
-            context=context,
-            parameters=parameters,
-            tags=tags,
-            priority=priority,
-        )
-        if workflow != GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE:
-            return result
-        assert parameters is not None
-        model = parameters["model"]
-        assert isinstance(model, CheckArtifactCreate)
+async def get_only_check(client: InfrahubClient, validator_id: str) -> CoreArtifactCheck:
+    checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[validator_id])
+    assert len(checks) == 1
+    return checks[0]
+
+
+async def assert_rendered(client: InfrahubClient, validator_id: str, check_id: str) -> CoreArtifactCheck:
+    """Assert that the only check of the validator is the given check, rendered successfully."""
+    check = await get_only_check(client=client, validator_id=validator_id)
+    assert check.id == check_id
+    assert check.conclusion.value == ValidatorConclusion.SUCCESS.value
+    assert check.message.value == "Artifact rendered successfully"
+    return check
+
+
+class TerminalArtifactWorkflow(ArtifactWorkerDouble):
+    async def run_check(self, model: CheckArtifactCreate) -> ValidatorConclusion:
         try:
             return await create(model=model)
         except asyncio.CancelledError as exc:
@@ -222,9 +204,7 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
             failed = await create(model=check_model)
 
         assert failed == ValidatorConclusion.FAILURE
-        checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[check_model.validator_id])
-        assert len(checks) == 1
-        failed_check = checks[0]
+        failed_check = await get_only_check(client=client, validator_id=check_model.validator_id)
         assert failed_check.conclusion.value == ValidatorConclusion.FAILURE.value
         assert failed_check.message.value == "Failed to render artifact: Repository setup failed"
         assert failed_check.artifact_id.value is None
@@ -238,13 +218,8 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
             succeeded = await create(model=retry)
 
         assert succeeded == ValidatorConclusion.SUCCESS
-        checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[check_model.validator_id])
-        assert len(checks) == 1
-        check = checks[0]
-        assert check.id == failed_check.id
+        check = await assert_rendered(client=client, validator_id=check_model.validator_id, check_id=failed_check.id)
         assert check.name.value == "startup-config: after-rename"
-        assert check.message.value == "Artifact rendered successfully"
-        assert check.conclusion.value == ValidatorConclusion.SUCCESS.value
         assert check.severity.value == "info"
         assert check.changed.value is True
         assert check.checksum.value == "rendered-checksum"
@@ -264,100 +239,44 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         ):
             await create(model=check_model)
 
-        checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[check_model.validator_id])
-        assert len(checks) == 1
-        assert checks[0].id == reserved_id
-        assert checks[0].conclusion.value == ValidatorConclusion.UNKNOWN.value
-        assert checks[0].message.value == "Rendering artifact"
+        cancelled_check = await get_only_check(client=client, validator_id=check_model.validator_id)
+        assert cancelled_check.id == reserved_id
+        assert cancelled_check.conclusion.value == ValidatorConclusion.UNKNOWN.value
+        assert cancelled_check.message.value == "Rendering artifact"
 
         with use_repositories(SuccessfulArtifactRepositories(), dependency_provider):
             succeeded = await create(model=check_model)
 
         assert succeeded == ValidatorConclusion.SUCCESS
-        checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[check_model.validator_id])
-        assert len(checks) == 1
-        assert checks[0].id == reserved_id
-        assert checks[0].conclusion.value == ValidatorConclusion.SUCCESS.value
-        assert checks[0].message.value == "Artifact rendered successfully"
+        await assert_rendered(client=client, validator_id=check_model.validator_id, check_id=reserved_id)
 
     async def test_parent_records_the_failure_on_the_reserved_check_when_a_child_terminates_without_result(
-        self,
-        check_model: CheckArtifactCreate,
-        client: InfrahubClient,
-        default_branch: Branch,
-        dependency_provider: Provider,
+        self, check_model: CheckArtifactCreate, client: InfrahubClient, dependency_provider: Provider
     ) -> None:
-        validator = await client.get(kind=CoreArtifactValidator, id=check_model.validator_id)
-        definition = await client.get(
-            kind=CoreArtifactDefinition, id=check_model.artifact_definition, branch=SOURCE_BRANCH
-        )
-        repository = ProposedChangeRepository(
-            repository_id=check_model.repository_id,
-            repository_name=check_model.repository_name,
-            read_only=False,
-            source_branch=SOURCE_BRANCH,
-            destination_branch=default_branch.name,
-            internal_status="active",
-            source_commit=check_model.commit,
-            destination_commit=check_model.commit,
-        )
-        request = RequestArtifactDefinitionCheck(
-            artifact_definition=ProposedChangeArtifactDefinition(
-                definition_id=definition.id,
-                definition_name=check_model.artifact_definition_name,
-                artifact_name=check_model.artifact_name,
-                query_name=check_model.query,
-                query_id=check_model.query_id,
-                query_payload="query ArtifactCheckTarget { TestingPerson { edges { node { name { value } } } } }",
-                repository_id=check_model.repository_id,
-                transform_kind=check_model.transform_type,
-                template_path=check_model.transform_location,
-                content_type=check_model.content_type,
-                timeout=check_model.timeout,
-            ),
-            branch_diff=ProposedChangeBranchDiff(pipeline_id=uuid4(), repositories=[repository]),
-            proposed_change=validator.proposed_change.id,
-            source_branch=SOURCE_BRANCH,
-            source_branch_sync_with_git=True,
-            destination_branch=default_branch.name,
-        )
+        reserved_id = str(uuid4())
+        check_model = check_model.model_copy(update={"check_id": reserved_id})
 
-        async def run_target(check_id: str) -> ValidatorConclusion:
-            # The target check logs through the run logger, which needs a flow run.
-            @flow(name="artifact-target-check")
-            async def run_in_flow() -> ValidatorConclusion:
-                return await _run_artifact_target(
-                    client=client,
-                    model=request,
-                    context=check_model.context,
-                    check_model=check_model.model_copy(update={"artifact_id": None, "check_id": check_id}),
-                )
+        # The target check logs through the run logger, which needs a flow run.
+        @flow(name="artifact-target-check")
+        async def run_target() -> ValidatorConclusion:
+            return await _run_artifact_target(client=client, check_model=check_model)
 
-            return await run_in_flow()
-
-        reserved_check_id = str(uuid4())
         with override_workflow(workflow=TerminalArtifactWorkflow(), dependency_provider=dependency_provider):
             with use_repositories(CancelledArtifactRepositories(), dependency_provider):
-                failed = await run_target(check_id=reserved_check_id)
+                failed = await run_target()
             assert failed == ValidatorConclusion.FAILURE
-            checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[validator.id])
-            assert len(checks) == 1
-            failed_check = checks[0]
-            assert failed_check.id == reserved_check_id
+            failed_check = await get_only_check(client=client, validator_id=check_model.validator_id)
+            assert failed_check.id == reserved_id
             assert failed_check.conclusion.value == ValidatorConclusion.FAILURE.value
             assert (
                 failed_check.message.value == "Failed to render artifact: Artifact worker terminated without a result"
             )
 
             with use_repositories(SuccessfulArtifactRepositories(), dependency_provider):
-                succeeded = await run_target(check_id=failed_check.id)
+                succeeded = await run_target()
 
         assert succeeded == ValidatorConclusion.SUCCESS
-        checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[validator.id])
-        assert len(checks) == 1
-        assert checks[0].id == failed_check.id
-        assert checks[0].conclusion.value == ValidatorConclusion.SUCCESS.value
-        assert checks[0].message.value == "Artifact rendered successfully"
+        await assert_rendered(client=client, validator_id=check_model.validator_id, check_id=reserved_id)
 
     async def test_different_targets_with_the_same_label_keep_distinct_checks(
         self, check_model: CheckArtifactCreate, client: InfrahubClient, dependency_provider: Provider

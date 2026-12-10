@@ -837,10 +837,11 @@ async def _prepare_artifact_checks(
             log.exception("Artifact target check failed", extra={"target_id": target_id})
             await _record_artifact_target_failure(
                 client=client,
-                model=model,
                 validator_id=validator_id,
                 check_id=check_id,
                 artifact_id=artifact_id,
+                artifact_name=model.artifact_definition.artifact_name,
+                origin=model.artifact_definition.repository_id,
                 target_id=target_id,
                 target_name=target_name,
                 error=exc,
@@ -887,16 +888,11 @@ async def _build_artifact_check(
     )
 
 
-async def _run_artifact_target(
-    client: InfrahubClient,
-    model: RequestArtifactDefinitionCheck,
-    context: InfrahubContext,
-    check_model: CheckArtifactCreate,
-) -> ValidatorConclusion:
+async def _run_artifact_target(client: InfrahubClient, check_model: CheckArtifactCreate) -> ValidatorConclusion:
     try:
         return await get_workflow().execute_workflow(
             workflow=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
-            context=context,
+            context=check_model.context,
             parameters={"model": check_model},
             expected_return=ValidatorConclusion,
         )
@@ -908,10 +904,11 @@ async def _run_artifact_target(
         log.exception("Artifact target check failed", extra={"target_id": check_model.target_id})
         await _record_artifact_target_failure(
             client=client,
-            model=model,
             validator_id=check_model.validator_id,
             check_id=check_model.check_id,
             artifact_id=check_model.artifact_id,
+            artifact_name=check_model.artifact_name,
+            origin=check_model.repository_id,
             target_id=check_model.target_id,
             target_name=check_model.target_name,
             error=exc,
@@ -921,10 +918,12 @@ async def _run_artifact_target(
 
 async def _record_artifact_target_failure(
     client: InfrahubClient,
-    model: RequestArtifactDefinitionCheck,
+    *,
     validator_id: str,
     check_id: str | None,
     artifact_id: str | None,
+    artifact_name: str,
+    origin: str,
     target_id: str,
     target_name: str,
     error: Exception,
@@ -935,8 +934,8 @@ async def _record_artifact_target_failure(
             validator_id=validator_id,
             check_id=check_id,
             artifact_id=artifact_id,
-            name=artifact_check_name(artifact_name=model.artifact_definition.artifact_name, target_name=target_name),
-            origin=model.artifact_definition.repository_id,
+            name=artifact_check_name(artifact_name=artifact_name, target_name=target_name),
+            origin=origin,
             conclusion=ValidatorConclusion.FAILURE,
             severity=Severity.CRITICAL,
             message=f"Failed to render artifact: {error}",
@@ -1281,10 +1280,7 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     if prepared.has_failed_target:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
     await _run_artifact_checks(
-        checks=[
-            _run_artifact_target(client=client, model=model, context=context, check_model=check_model)
-            for check_model in prepared.check_models
-        ],
+        checks=[_run_artifact_target(client=client, check_model=check_model) for check_model in prepared.check_models],
         validator=validator,
         proposed_change_id=model.proposed_change,
         context=context,
