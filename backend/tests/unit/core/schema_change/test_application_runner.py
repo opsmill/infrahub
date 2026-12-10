@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass, replace
 
 import anyio
@@ -194,23 +195,30 @@ async def test_run_with_direct_migrations_executes_without_a_context() -> None:
 class ExecutorFailureCase:
     name: str
     error: Exception
+    expected_message: str
+    """The text of the raised error."""
+
     expected_text: str
+    """The text that the failure records."""
 
 
 EXECUTOR_FAILURE_CASES: list[ExecutorFailureCase] = [
     ExecutorFailureCase(
         name="infrahub_error_gives_its_message",
         error=MigrationError(message=MIGRATION_FAILURE),
+        expected_message=MIGRATION_FAILURE,
         expected_text=MIGRATION_FAILURE,
     ),
     ExecutorFailureCase(
         name="other_error_gives_its_text",
         error=RuntimeError("Workflow is not available"),
+        expected_message="Workflow is not available",
         expected_text="Workflow is not available",
     ),
     ExecutorFailureCase(
         name="error_without_text_gives_its_type_name",
         error=TimeoutError(),
+        expected_message="",
         expected_text="TimeoutError",
     ),
 ]
@@ -227,7 +235,7 @@ async def test_run_records_the_failure_with_the_text_of_the_error_and_raises_the
     )
     run_input = _build_run_input()
 
-    with pytest.raises(type(test_case.error)) as exc_info:
+    with pytest.raises(type(test_case.error), match=rf"^{re.escape(test_case.expected_message)}$") as exc_info:
         await _run(runner=runner, run_input=run_input)
 
     assert exc_info.value is test_case.error
@@ -251,7 +259,10 @@ async def test_run_raises_the_error_of_the_executor_and_logs_when_recording_the_
     )
     run_input = _build_run_input()
 
-    with caplog.at_level(logging.ERROR, logger="infrahub"), pytest.raises(MigrationError) as exc_info:
+    with (
+        caplog.at_level(logging.ERROR, logger="infrahub"),
+        pytest.raises(MigrationError, match=rf"^{re.escape(MIGRATION_FAILURE)}$") as exc_info,
+    ):
         await _run(runner=runner, run_input=run_input)
 
     assert exc_info.value is error
@@ -277,7 +288,10 @@ async def test_run_raises_the_error_of_the_executor_and_warns_without_a_tracebac
     )
     run_input = _build_run_input()
 
-    with caplog.at_level(logging.WARNING, logger="infrahub"), pytest.raises(MigrationError) as exc_info:
+    with (
+        caplog.at_level(logging.WARNING, logger="infrahub"),
+        pytest.raises(MigrationError, match=rf"^{re.escape(MIGRATION_FAILURE)}$") as exc_info,
+    ):
         await _run(runner=runner, run_input=run_input)
 
     assert exc_info.value is error
@@ -356,7 +370,7 @@ async def test_run_finishes_the_update_and_records_it_applied_then_raises_the_ca
         runner=runner, executor=executor, run_input=run_input, cancellations=test_case.cancellations
     )
 
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(asyncio.CancelledError, match=r"^$"):
         await load
     assert calls == [
         _start_call(run_input),
@@ -403,7 +417,7 @@ async def test_run_records_the_failure_of_the_update_and_logs_it_then_raises_the
 
     with caplog.at_level(logging.ERROR, logger="infrahub"):
         load = await _cancel_during_the_update(runner=runner, executor=executor, run_input=run_input, cancellations=1)
-        with pytest.raises(asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError, match=r"^$"):
             await load
 
     assert calls == [

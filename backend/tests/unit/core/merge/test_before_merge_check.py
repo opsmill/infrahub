@@ -255,7 +255,7 @@ async def test_no_validation_starts_after_the_first_failure_and_the_error_is_rai
     error = RuntimeError("The validation failed")
     validator = FirstValidationFailsMigrationValidator(error=error)
 
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(RuntimeError, match=r"^The validation failed$") as exc_info:
         await outcomes_of(plan, validator, Branch(name="branch-1"))
 
     assert exc_info.value is error

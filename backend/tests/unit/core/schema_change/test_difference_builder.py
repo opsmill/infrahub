@@ -532,7 +532,13 @@ def test_build_refuses_a_kind_that_takes_the_name_of_a_removed_kind(
 ) -> None:
     end_schema = end_schema_of(equivalence_base_schema)
 
-    with pytest.raises(SchemaNameReusedError) as exc_info:
+    with pytest.raises(
+        SchemaNameReusedError,
+        match=(
+            r"^The schema load frees the kind TestingTag and gives it to another kind, which Infrahub cannot apply in "
+            r"one load\. Load the changes in separate steps, so that no load both frees and reuses a kind\.$"
+        ),
+    ) as exc_info:
         _build(start_schema=equivalence_base_schema, end_schema=end_schema)
 
     assert exc_info.value.kind == TestKind.TAG

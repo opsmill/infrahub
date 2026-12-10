@@ -155,7 +155,7 @@ async def test_a_load_cancelled_during_the_update_still_refreshes_and_sends_the_
     await asyncio.sleep(0)
     setup.executor.released.set()
 
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(asyncio.CancelledError, match=r"^$"):
         await load
     _assert_load_announced(setup)
 
@@ -186,7 +186,7 @@ async def test_a_load_cancelled_during_an_update_that_fails_sends_no_event_and_l
         load.cancel()
         await asyncio.sleep(0)
         setup.executor.released.set()
-        with pytest.raises(asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError, match=r"^$"):
             await load
 
     assert [call.method for call in setup.calls if call.method in {RECORDER_COMPLETE, RECORDER_FAIL}] == [RECORDER_FAIL]

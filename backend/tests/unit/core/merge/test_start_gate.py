@@ -53,14 +53,14 @@ def _build_gate(
     return gate, reader
 
 
-@dataclass
+@dataclass(frozen=True)
 class RefusalCase:
     name: str
     statuses: list[RepositorySyncStatus]
     blocks_seen: list[str | None]
 
 
-REFUSAL_CASES = [
+REFUSAL_CASES: list[RefusalCase] = [
     RefusalCase(
         name="refused_before_the_block",
         statuses=[RepositorySyncStatus.ERROR_IMPORT],
@@ -74,7 +74,7 @@ REFUSAL_CASES = [
 ]
 
 
-@pytest.mark.parametrize("case", REFUSAL_CASES, ids=lambda case: case.name)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSAL_CASES])
 async def test_refused_merge_leaves_no_write_block(case: RefusalCase) -> None:
     cache = MemoryCache()
     gate, reader = _build_gate(cache=cache, statuses=case.statuses)
