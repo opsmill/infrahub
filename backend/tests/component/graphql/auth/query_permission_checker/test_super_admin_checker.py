@@ -8,7 +8,9 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionDecision
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.node import Node
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.auth.query_permission_checker.interface import CheckerResolution
@@ -123,6 +125,7 @@ class TestSuperAdminPermission:
             many_relationship_resolver=MagicMock(),
             account_metadata_resolver=AccountMetadataResolver(),
             object_by_id_resolver=ObjectByIdResolver(),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )

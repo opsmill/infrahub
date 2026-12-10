@@ -8,6 +8,7 @@ from starlette.background import BackgroundTasks
 from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError
 from infrahub.graphql.registry import registry as graphql_registry
@@ -43,6 +44,7 @@ class GraphqlContext:
     many_relationship_resolver: ManyRelationshipResolver
     account_metadata_resolver: AccountMetadataResolver
     object_by_id_resolver: ObjectByIdResolver
+    grouped_attribute_read_policy: GroupedAttributeReadPolicy
     service: InfrahubServices | None = None
     at: Timestamp | None = None
     related_node_ids: set | None = None
@@ -132,15 +134,19 @@ async def prepare_graphql_params(
                 db=database, branch=branch, default_branch_name=registry.default_branch, account_session=account_session
             )
 
+    grouped_attribute_read_policy = GroupedAttributeReadPolicy(database_type=db.db_type)
     return GraphqlParams(
         schema=gql_schema,
         context=GraphqlContext(
             db=db,
             branch=branch,
             single_relationship_resolver=SingleRelationshipResolver(),
-            many_relationship_resolver=ManyRelationshipResolver(),
+            many_relationship_resolver=ManyRelationshipResolver(
+                grouped_attribute_read_policy=grouped_attribute_read_policy
+            ),
             account_metadata_resolver=AccountMetadataResolver(),
             object_by_id_resolver=ObjectByIdResolver(),
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
             at=Timestamp(at),
             types=gqlm.get_graphql_types(),
             related_node_ids=set(),

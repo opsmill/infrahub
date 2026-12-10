@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -111,7 +112,7 @@ async def _execute_graphql(
 
 
 async def _load_criticalities(
-    *, db: InfrahubDatabase, branch: Branch, at: Timestamp | None, group_attribute_values: bool
+    *, db: InfrahubDatabase, branch: Branch, at: Timestamp | None, grouped: bool
 ) -> dict[str, dict[str, Any]]:
     nodes = await NodeManager.query(
         db=db,
@@ -119,7 +120,7 @@ async def _load_criticalities(
         branch=branch,
         at=at,
         fields=CRITICALITY_FIELDS,
-        group_attribute_values=group_attribute_values,
+        grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=db.db_type) if grouped else None,
     )
     return {node.id: await node.to_graphql(db=db, fields=CRITICALITY_FIELDS) for node in nodes}
 
@@ -183,8 +184,8 @@ class TestGroupedReadMatchesCanonicalRead:
         branch = feature_branch if case.read_on_feature_branch else default_branch
         at = before_change if case.read_before_change else None
 
-        grouped = await _load_criticalities(db=db, branch=branch, at=at, group_attribute_values=True)
-        canonical = await _load_criticalities(db=db, branch=branch, at=at, group_attribute_values=False)
+        grouped = await _load_criticalities(db=db, branch=branch, at=at, grouped=True)
+        canonical = await _load_criticalities(db=db, branch=branch, at=at, grouped=False)
 
         assert len(grouped) == 3
         assert grouped == canonical
@@ -214,8 +215,8 @@ class TestGroupedReadMatchesCanonicalRead:
             params={"uuid": nodes[0].id},
         )
 
-        grouped = await _load_criticalities(db=db, branch=default_branch, at=None, group_attribute_values=True)
-        canonical = await _load_criticalities(db=db, branch=default_branch, at=None, group_attribute_values=False)
+        grouped = await _load_criticalities(db=db, branch=default_branch, at=None, grouped=True)
+        canonical = await _load_criticalities(db=db, branch=default_branch, at=None, grouped=False)
 
         assert len(grouped) == 3
         assert grouped == canonical

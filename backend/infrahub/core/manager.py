@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 from infrahub_sdk.utils import is_valid_uuid
 
 from infrahub import config
-from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import (
     POOL_TRACKED_ATTRIBUTE_KINDS,
     SYSTEM_USER_ID,
@@ -20,7 +19,6 @@ from infrahub.core.node.delete_validator import NodeDeleteValidator
 from infrahub.core.order import OrderModel
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
-    GROUPED_ATTRIBUTE_FIELD_KEYS,
     AttributeFromDB,
     GroupedPeerNodes,
     NodeGetByHFIDQuery,
@@ -54,6 +52,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
+    from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
     from infrahub.database import InfrahubDatabase
 
 SchemaProtocol = TypeVar("SchemaProtocol")
@@ -111,7 +110,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
-        group_attribute_values: bool = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[Node]: ...
 
     @overload
@@ -131,7 +130,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
-        group_attribute_values: bool = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[SchemaProtocol]: ...
 
     @classmethod
@@ -150,7 +149,7 @@ class NodeManager:
         partial_match: bool = False,
         branch_agnostic: bool = False,
         order: OrderModel | None = None,
-        group_attribute_values: bool = False,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Node] | list[SchemaProtocol]:
         """Query one or multiple nodes of a given type based on filter arguments.
 
@@ -209,7 +208,7 @@ class NodeManager:
             db=db,
             prefetch_relationships=prefetch_relationships,
             branch_agnostic=branch_agnostic,
-            group_attribute_values=group_attribute_values,
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
         )
 
         return list(response.values()) if node_ids else []
@@ -298,7 +297,7 @@ class NodeManager:
         fetch_peers: bool = False,
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
-        group_attribute_values: bool = False,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Relationship]:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
@@ -339,7 +338,7 @@ class NodeManager:
                 branch=branch,
                 branch_agnostic=branch_agnostic,
                 include_metadata=include_metadata,
-                group_attribute_values=group_attribute_values,
+                grouped_attribute_read_policy=grouped_attribute_read_policy,
             )
 
         results = []
@@ -1120,33 +1119,6 @@ class NodeManager:
             names &= set(fields.keys())
         return frozenset(names)
 
-    @staticmethod
-    def _requests_no_metadata(include_metadata: MetadataQueryOptions | MetadataOptions) -> bool:
-        if isinstance(include_metadata, MetadataQueryOptions):
-            return include_metadata == MetadataQueryOptions()
-        return include_metadata == MetadataOptions.NONE
-
-    @staticmethod
-    def _is_value_only_selection(fields: dict | None, nodes: Iterable[NodeToProcess]) -> bool:
-        selected_fields = [
-            (name, selection) for name, selection in (fields or {}).items() if name not in {"id", "__typename"}
-        ]
-        if not selected_fields:
-            return False
-
-        nodes = tuple(nodes)
-        selected_names = {name for name, _ in selected_fields}
-        return (
-            bool(nodes)
-            and all(
-                isinstance(selection, dict)
-                and bool(selection)
-                and selection.keys() <= GROUPED_ATTRIBUTE_FIELD_KEYS.keys()
-                for _, selection in selected_fields
-            )
-            and all(node.schema is not None and selected_names <= set(node.schema.attribute_names) for node in nodes)
-        )
-
     @classmethod
     async def get_many(
         cls,
@@ -1158,7 +1130,7 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
-        group_attribute_values: bool = False,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
@@ -1210,11 +1182,8 @@ class NodeManager:
                 group_values=group_values,
             )
 
-        use_grouped_attributes = (
-            group_attribute_values
-            and db.db_type == DatabaseType.NEO4J
-            and cls._requests_no_metadata(include_metadata=include_metadata)
-            and cls._is_value_only_selection(fields=fields, nodes=nodes_info_by_id.values())
+        use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
+            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
 
         query = await build_attribute_query(group_values=use_grouped_attributes)

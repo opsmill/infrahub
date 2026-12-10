@@ -281,7 +281,7 @@ async def default_paginated_list_resolver(
                 offset=offset,
                 partial_match=partial_match,
                 order=order_model,
-                group_attribute_values=True,
+                grouped_attribute_read_policy=graphql_context.grouped_attribute_read_policy,
             )
 
         if "count" in fields:
