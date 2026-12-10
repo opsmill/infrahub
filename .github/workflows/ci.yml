@@ -85,6 +85,9 @@ jobs:
           submodules: true
       - name: Run prek hooks
         uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        with:
+          # Keep in sync with the prek version locked in uv.lock
+          prek-version: "0.4.1"
         env:
           SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
