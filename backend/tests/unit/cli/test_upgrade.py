@@ -11,17 +11,22 @@ from typer.testing import CliRunner
 from infrahub import config
 from infrahub.cli import app, upgrade
 from infrahub.cli.context import CliContext
+from infrahub.core.migrations.graph import get_migration_by_number
 from infrahub.core.root import Root
 from infrahub.database import InfrahubDatabase
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from infrahub.core.migrations.shared import BaseMigration
+
 ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
 LOG_TIMES = re.compile(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]", re.MULTILINE)
 
 # Loggers whose level the upgrade command sets for the whole process.
 UPGRADE_COMMAND_LOGGERS = ("infrahub", "neo4j", "prefect")
+
+PENDING_MIGRATION = get_migration_by_number(1)
 
 
 def _printed_words(printed: str) -> str:
@@ -61,10 +66,10 @@ def upgrade_command_with_a_failing_migration(
         return True
 
     async def get_root_node(db: InfrahubDatabase) -> Root:
-        return Root(graph_version=1, default_branch="main")
+        return Root(graph_version=PENDING_MIGRATION.minimum_version, default_branch="main")
 
-    async def detect_migration_to_run(current_graph_version: int) -> list[object]:
-        return []
+    async def detect_migration_to_run(current_graph_version: int) -> list[BaseMigration]:
+        return [PENDING_MIGRATION]
 
     async def migrate_database(**kwargs: object) -> bool:
         return False
