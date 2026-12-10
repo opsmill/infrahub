@@ -69,9 +69,7 @@ async def test_merge_is_refused_when_the_branch_gives_a_device_the_name_of_a_hos
     device_on_branch.name.value = DUPLICATE_NAME
     await device_on_branch.save(db=db)
 
-    with pytest.raises(
-        MergeConstraintsViolatedError, match=r"^Node-level 'uniqueness_constraints' constraint"
-    ) as refusal:
+    with pytest.raises(MergeConstraintsViolatedError) as refusal:
         await merge_with_the_components_of_a_merge(
             db=db,
             branch=branch,

@@ -174,10 +174,8 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
 
         messages = await merge_refusal(client, branch.name)
 
-        # Each direction refuses its own schema change, and the two have the same summary and the same version.
+        # Each direction refuses its own schema change with the same line, which the refusal lists once.
         refusal = (
-            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
-            "'TestingCar'. Remove it on the branch, or rename it on the branch.\n"
             "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
             "'TestingCar'. Remove it on the branch, or rename it on the branch."
         )
