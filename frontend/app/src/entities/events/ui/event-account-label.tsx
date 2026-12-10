@@ -7,5 +7,5 @@ type EventAccountLabelProps = {
 };
 
 export const EventAccountLabel = ({ accountId, occurredAt }: EventAccountLabelProps) => {
-  return <NodeLabel id={accountId} kind={ACCOUNT_OBJECT} knownToExistAt={new Date(occurredAt)} />;
+  return <NodeLabel id={accountId} kind={ACCOUNT_OBJECT} fallbackAtDate={new Date(occurredAt)} />;
 };

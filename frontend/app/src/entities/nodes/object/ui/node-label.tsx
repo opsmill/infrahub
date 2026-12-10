@@ -10,7 +10,7 @@ type NodeLabelProps = {
   kind?: string;
   branch?: string | null;
   atDate?: Date | null;
-  knownToExistAt?: Date | null;
+  fallbackAtDate?: Date | null;
   className?: string;
 };
 
@@ -19,7 +19,7 @@ export const NodeLabel = ({
   kind = NODE_OBJECT,
   branch,
   atDate,
-  knownToExistAt,
+  fallbackAtDate,
   className,
 }: NodeLabelProps) => {
   const { isPending, error, data } = useNodeLabel({
@@ -38,14 +38,14 @@ export const NodeLabel = ({
     return <div className="italic">No id provided</div>;
   }
 
-  if (!error && !data && knownToExistAt) {
+  if (!error && !data && fallbackAtDate) {
     // A node deleted since still has its label in the history at a time it existed.
     return (
       <NodeLabel
         id={id}
         kind={kind}
         branch={branch}
-        atDate={knownToExistAt}
+        atDate={fallbackAtDate}
         className={className}
       />
     );

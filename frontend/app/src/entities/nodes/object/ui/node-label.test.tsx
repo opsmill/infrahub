@@ -96,7 +96,7 @@ describe("NodeLabel", () => {
 
     // WHEN
     const component = await render(
-      <NodeLabel id={NODE_ID} kind="CoreAccount" knownToExistAt={occurredAt} />
+      <NodeLabel id={NODE_ID} kind="CoreAccount" fallbackAtDate={occurredAt} />
     );
 
     // THEN
@@ -115,7 +115,7 @@ describe("NodeLabel", () => {
       <NodeLabel
         id={NODE_ID}
         kind="CoreAccount"
-        knownToExistAt={new Date("2026-03-04T10:00:00Z")}
+        fallbackAtDate={new Date("2026-03-04T10:00:00Z")}
       />
     );
 
