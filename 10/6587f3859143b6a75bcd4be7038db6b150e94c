@@ -1,0 +1,19 @@
+backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
+  s_e76953468a0a75::t_ac3f10153d8f86 1-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "106587f3859143b6a75bcd4be7038db6b150e94c",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
