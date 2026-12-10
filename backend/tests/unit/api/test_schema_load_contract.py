@@ -283,14 +283,29 @@ def test_root_read_only_fields_cover_the_read_api_response() -> None:
     assert set(SchemaReadAPI.model_fields) - set(InfrahubSchemaWrite.model_fields) == read_only
 
 
-def test_unknown_field_is_rejected_naming_the_field() -> None:
+@dataclass(frozen=True)
+class UnknownFieldCase:
+    name: str
+    field_name: str
+    value: Any
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        UnknownFieldCase(name="value", field_name="inheritd", value=True),
+        UnknownFieldCase(name="null", field_name="defualt_value", value=None),
+    ],
+    ids=lambda case: case.name,
+)
+def test_unknown_field_is_rejected_naming_the_field(case: UnknownFieldCase) -> None:
     payload = {
         "version": "1.0",
         "nodes": [
             {
                 "namespace": "Test",
                 "name": "Widget",
-                "attributes": [{"name": "field_one", "kind": "Text", "inheritd": True}],
+                "attributes": [{"name": "field_one", "kind": "Text", case.field_name: case.value}],
             }
         ],
     }
@@ -299,7 +314,7 @@ def test_unknown_field_is_rejected_naming_the_field() -> None:
         SchemaLoadAPI.model_validate(payload)
 
     assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
-        (("nodes", 0, "attributes", 0, "inheritd"), True, "Unknown field, it is not part of the schema")
+        (("nodes", 0, "attributes", 0, case.field_name), case.value, "Unknown field, it is not part of the schema")
     ]
 
 

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from infrahub.api.schema import build_candidate_from_schemas
+from infrahub.api.schema import SchemaLoadAPI, build_candidate_from_schemas
 from infrahub.core.constants import (
     BranchSupportType,
     HashableModelState,
@@ -25,11 +25,12 @@ from infrahub.core.schema import (
     SchemaWarningKind,
     SchemaWarningType,
 )
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.attribute_parameters import TextAttributeParameters
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
+from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
@@ -51,6 +52,7 @@ from tests.unit.core.schema_change.helpers import (
     BOUNDS_POOL_ATTRIBUTE,
     COUNTER_KIND,
     MANUFACTURER_PARAMETERS,
+    RANGES_POOL_ATTRIBUTE,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
     BrokenRecordOperationBuilder,
@@ -957,6 +959,59 @@ UNCHANGED_LOAD_CASES = [
         ],
     ),
     UnchangedLoadCase(
+        name="ignored_null_on_an_attribute_field",
+        payload=node_file_payload(TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "branch": None}]),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field="name")],
+                message="'branch' cannot be cleared with null, the submitted value is ignored",
+            )
+        ],
+    ),
+    UnchangedLoadCase(
+        name="ignored_null_on_the_deprecated_regex",
+        payload=node_file_payload(TestKind.SFP, attributes=[{"name": "serial_number", "kind": "Text", "regex": None}]),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=TestKind.SFP, field="serial_number")],
+                message="'regex' cannot be cleared with null, the submitted value is ignored",
+            ),
+            _kept_value("parameters.regex", TestKind.SFP, "serial_number"),
+        ],
+    ),
+    UnchangedLoadCase(
+        name="empty_parameters",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": {}}]
+        ),
+        expected_warnings=[
+            _kept_value("parameters.max_length", TestKind.DEVICE, "manufacturer"),
+            _kept_value("parameters.min_length", TestKind.DEVICE, "manufacturer"),
+            _kept_value("parameters.regex", TestKind.DEVICE, "manufacturer"),
+        ],
+    ),
+    UnchangedLoadCase(
+        name="null_on_number_pool_ranges",
+        payload=node_file_payload(
+            COUNTER_KIND,
+            attributes=[
+                {"name": RANGES_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": {"ranges": None}}
+            ],
+        ),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=RANGES_POOL_ATTRIBUTE)],
+                message=(
+                    f"The parameters of the NumberPool attribute '{RANGES_POOL_ATTRIBUTE}' cannot be cleared, "
+                    "the submitted value is ignored"
+                ),
+            )
+        ],
+    ),
+    UnchangedLoadCase(
         name="null_on_number_pool_parameters",
         payload=node_file_payload(
             COUNTER_KIND,
@@ -1016,3 +1071,158 @@ def test_a_file_whose_nulls_change_nothing_applies_no_operation_and_returns_its_
     assert candidate.operations == []
     assert candidate.validation.diff.all == []
     assert candidate.warnings == test_case.expected_warnings
+
+
+def _candidate_from_files(branch_schema: SchemaBranch, *payloads: dict[str, Any]) -> SchemaCandidate:
+    """Build the candidate of one load of the given schema files, parsed as the load API parses them."""
+    files = [SchemaLoadAPI.model_validate(payload) for payload in payloads]
+    return build_candidate_from_schemas(
+        candidate_builder=build_schema_candidate_builder(),
+        branch_schema=branch_schema,
+        default_branch_schema=branch_schema,
+        schemas=[schema_file.internal_schema for schema_file in files],
+        clears=SchemaFieldClearsReader().read(payloads=[schema_file.payload for schema_file in files]),
+    )
+
+
+def _regex(schema: SchemaBranch, kind: str, name: str) -> str | None:
+    parameters = schema.get(name=kind, duplicate=False).get_attribute(name=name).parameters
+    assert isinstance(parameters, TextAttributeParameters)
+    return parameters.regex
+
+
+def _candidate_attribute(candidate: SchemaCandidate, kind: str, name: str) -> AttributeSchema:
+    return candidate.schema.get(name=kind, duplicate=False).get_attribute(name=name)
+
+
+INTERFACE_NAME_REGEX = "^eth"
+
+
+@pytest.fixture(scope="module")
+def interface_name_regex_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with a regex on the name attribute of the interface generic.
+
+    Built once for the module, so no test may change it.
+    """
+    interface = base_generic_definition(TestKind.INTERFACE)
+    interface.get_attribute(name="name").parameters = TextAttributeParameters(regex=INTERFACE_NAME_REGEX)
+    schema = equivalence_base_schema.duplicate()
+    schema.load_schema(schema=SchemaRoot(generics=[interface]))
+    schema.process()
+    return schema
+
+
+def test_a_null_regex_on_a_generic_attribute_gives_a_candidate_without_it_on_every_inheriting_node(
+    interface_name_regex_schema: SchemaBranch,
+) -> None:
+    interface = base_generic_definition(TestKind.INTERFACE).model_dump(
+        mode="json", exclude_unset=True, exclude={"attributes", "relationships"}
+    )
+    interface["attributes"] = [{"name": "name", "kind": "Text", "parameters": {"regex": None}}]
+    kinds = (TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE, TestKind.VIRTUAL_INTERFACE)
+    regex_before = [_regex(interface_name_regex_schema, kind, "name") for kind in kinds]
+
+    candidate = _candidate_from_files(interface_name_regex_schema, {"version": "1.0", "generics": [interface]})
+
+    assert regex_before == [INTERFACE_NAME_REGEX, INTERFACE_NAME_REGEX, INTERFACE_NAME_REGEX]
+    assert [_regex(candidate.schema, kind, "name") for kind in kinds] == [None, None, None]
+
+
+def test_a_null_regex_gives_a_candidate_without_it_on_the_generated_profile_and_template(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    kinds = ("ProfileTestingDevice", "TemplateTestingDevice")
+    regex_before = [_regex(clearable_values_schema, kind, "manufacturer") for kind in kinds]
+
+    candidate = _candidate_from_files(
+        clearable_values_schema,
+        node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": {"regex": None}}]
+        ),
+    )
+
+    assert regex_before == ["^[A-Z]", "^[A-Z]"]
+    assert [_regex(candidate.schema, kind, "manufacturer") for kind in kinds] == [None, None]
+
+
+@dataclass(frozen=True)
+class FileOrderCase:
+    name: str
+    earlier_regex: str | None
+    later_regex: str | None
+    expected_regex: str | None
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FileOrderCase(name="value_after_null", earlier_regex=None, later_regex="^b", expected_regex="^b"),
+        FileOrderCase(name="null_after_value", earlier_regex="^c", later_regex=None, expected_regex=None),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
+    clearable_values_schema: SchemaBranch, test_case: FileOrderCase
+) -> None:
+    def regex_file(regex: str | None) -> dict[str, Any]:
+        return node_file_payload(
+            TestKind.SFP, attributes=[{"name": "serial_number", "kind": "Text", "parameters": {"regex": regex}}]
+        )
+
+    candidate = _candidate_from_files(
+        clearable_values_schema, regex_file(test_case.earlier_regex), regex_file(test_case.later_regex)
+    )
+
+    assert _regex(candidate.schema, TestKind.SFP, "serial_number") == test_case.expected_regex
+
+
+def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_parameters_and_warns(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    def manufacturer_file(parameters: dict[str, Any] | None) -> dict[str, Any]:
+        return node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": parameters}]
+        )
+
+    candidate = _candidate_from_files(
+        clearable_values_schema, manufacturer_file(None), manufacturer_file({"max_length": 30})
+    )
+
+    parameters = _candidate_attribute(candidate, TestKind.DEVICE, "manufacturer").parameters
+    assert parameters.model_dump(include={"regex", "min_length", "max_length"}) == {
+        "regex": "^[A-Z]",
+        "min_length": 2,
+        "max_length": 30,
+    }
+    assert candidate.warnings == [
+        _kept_value("parameters.min_length", TestKind.DEVICE, "manufacturer"),
+        _kept_value("parameters.regex", TestKind.DEVICE, "manufacturer"),
+    ]
+
+
+def test_a_default_value_set_by_an_earlier_file_of_the_same_load_gives_no_kept_value_warning(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    candidate = _candidate_from_files(
+        clearable_values_schema,
+        node_file_payload(TestKind.DEVICE, attributes=[{"name": "height", "kind": "Number", "default_value": 2}]),
+        node_file_payload(TestKind.DEVICE, attributes=[{"name": "height", "kind": "Number"}]),
+    )
+
+    assert _candidate_attribute(candidate, TestKind.DEVICE, "height").default_value == 2
+    assert candidate.warnings == []
+
+
+def test_a_null_default_value_gives_a_candidate_whose_attribute_stays_optional(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    height_before = clearable_values_schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute(name="height")
+
+    candidate = _candidate_from_files(
+        clearable_values_schema,
+        node_file_payload(TestKind.DEVICE, attributes=[{"name": "height", "kind": "Number", "default_value": None}]),
+    )
+
+    height = _candidate_attribute(candidate, TestKind.DEVICE, "height")
+    assert (height_before.default_value, height_before.optional) == (1, True)
+    assert (height.default_value, height.optional) == (None, True)
