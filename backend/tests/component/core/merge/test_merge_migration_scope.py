@@ -11,7 +11,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.db_validation import open_relationship_edge_statuses
+from tests.helpers.db_validation import assert_attribute_path_status, open_relationship_edge_statuses
 from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
@@ -28,11 +28,13 @@ USER_ID = "merge-user"
 DEVICE = "TestingDevice"
 SCRATCH = "TestingScratch"
 SITE = "TestingSite"
+ZONE = "TestingZone"
 RACK = "TestingRack"
 TAG = "TestingTag"
 RACK_TAGS_IDENTIFIER = "rack__tag"
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
+CODE: dict[str, Any] = {"name": "code", "kind": "Text", "optional": True}
 TAGS: dict[str, Any] = {
     "name": "tags",
     "peer": TAG,
@@ -44,10 +46,11 @@ TAGS: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class MigrationScopeDataset:
-    """The rack `x1` and the tag `t1`, which the default branch holds before any branch, and no rack has a tag."""
+    """The rack `x1`, the tag `t1` and the zone `z1`, which the default branch holds before any branch, and no rack has a tag."""
 
     rack_id: str
     tag_id: str
+    zone_id: str
 
 
 class TestNodesThatTheMigrationsOfAMergeReach:
@@ -70,6 +73,7 @@ class TestNodesThatTheMigrationsOfAMergeReach:
                 kind_definition("Site", attributes=[NAME], branch="agnostic"),
                 kind_definition("Tag", attributes=[NAME]),
                 kind_definition("Rack", attributes=[NAME], relationships=(TAGS,)),
+                kind_definition("Zone", attributes=[NAME, CODE], branch="agnostic"),
             ),
         )
         await create_and_save(db=db, branch=default_branch_scope_class, schema=DEVICE, name="d1")
@@ -77,7 +81,8 @@ class TestNodesThatTheMigrationsOfAMergeReach:
         await create_and_save(db=db, branch=default_branch_scope_class, schema=SITE, name="p1")
         rack = await create_and_save(db=db, branch=default_branch_scope_class, schema=RACK, name="x1")
         tag = await create_and_save(db=db, branch=default_branch_scope_class, schema=TAG, name="t1")
-        return MigrationScopeDataset(rack_id=rack.id, tag_id=tag.id)
+        zone = await create_and_save(db=db, branch=default_branch_scope_class, schema=ZONE, name="z1", code="A")
+        return MigrationScopeDataset(rack_id=rack.id, tag_id=tag.id, zone_id=zone.id)
 
     async def test_attributes_added_on_a_branch_reach_every_node_for_branch_local_data_and_the_created_nodes_otherwise(
         self,
@@ -173,4 +178,36 @@ class TestNodesThatTheMigrationsOfAMergeReach:
                 branch_name=default_branch_scope_class.name,
             )
             == []
+        )
+
+    async def test_attribute_that_the_branch_removed_from_an_agnostic_kind_is_deleted_on_the_default_branch_from_a_node_from_before_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: MigrationScopeDataset,
+        dependency_provider: Provider,
+    ) -> None:
+        branch = await create_branch(branch_name="zone-code-removed", db=db)
+        await load_schema_file(
+            db=db,
+            branch=branch,
+            schema_file=schema_file(
+                kind_definition("Zone", attributes=[NAME, {**CODE, "state": "absent"}], branch="agnostic")
+            ),
+        )
+
+        await merge_with_the_components_of_a_merge(
+            db=db,
+            branch=branch,
+            default_branch=default_branch_scope_class,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+        await assert_attribute_path_status(
+            db=db,
+            node_label=ZONE,
+            attr_name="code",
+            branch_name=default_branch_scope_class.name,
+            expected_status="deleted",
         )

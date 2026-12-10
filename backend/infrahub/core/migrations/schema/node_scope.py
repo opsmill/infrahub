@@ -134,6 +134,10 @@ class MigrationNodeScopeResolver:
         return sorted(changed_node_uuids)
 
 
+UNMERGED_BRANCH_SUPPORT = frozenset({BranchSupportType.LOCAL, BranchSupportType.AGNOSTIC})
+"""The branch support of data that the graph merge does not copy to the default branch."""
+
+
 class MigrationScopeSelector:
     """Choose whether a migration of a schema application runs on the nodes of its scope or on every node."""
 
@@ -142,9 +146,9 @@ class MigrationScopeSelector:
     ) -> list[str] | None:
         """Return the nodes that the migration runs on, or `None` for every node.
 
-        When the scope is a window of created nodes, a migration of branch-local data runs on every node, because no
-        merge copies branch-local data to the nodes that existed before the window. A relationship removal runs on
-        every node too, because a node that existed before the window can have gained a peer inside it.
+        When the scope is a window of created nodes, a migration of branch-local or branch-agnostic data runs on every
+        node, because no merge copies that data to the nodes that existed before the window. A relationship removal
+        runs on every node too, because a node that existed before the window can have gained a peer inside it.
         """
         match data.node_scope:
             case None:
@@ -152,7 +156,7 @@ class MigrationScopeSelector:
             case BranchDiffNodesScope():
                 return node_ids
             case CreatedNodesScope():
-                if migration.migration_name == SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE or self._writes_branch_local_data(
+                if migration.migration_name == SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE or self._writes_unmerged_data(
                     path=migration.path, previous_schema=data.previous_schema, new_schema=data.new_schema
                 ):
                     return None
@@ -160,10 +164,11 @@ class MigrationScopeSelector:
             case _:
                 assert_never(data.node_scope)
 
-    def _writes_branch_local_data(
-        self, path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
-    ) -> bool:
-        """Read the branch support from the new schema, and from the previous one for what the new one no longer holds."""
+    def _writes_unmerged_data(self, path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> bool:
+        """Return whether the migration writes branch-local or branch-agnostic data, which no merge copies.
+
+        The branch support is read from the new schema, and from the previous one for what the new one no longer holds.
+        """
         new_node_schema = (
             new_schema.get(name=path.schema_kind, duplicate=False) if new_schema.has(name=path.schema_kind) else None
         )
@@ -173,7 +178,7 @@ class MigrationScopeSelector:
         node_schemas = [schema for schema in (new_node_schema, previous_node_schema) if schema is not None]
         if not node_schemas:
             return False
-        if node_schemas[0].branch == BranchSupportType.LOCAL:
+        if node_schemas[0].branch in UNMERGED_BRANCH_SUPPORT:
             return True
         if not path.field_name:
             return False
@@ -182,7 +187,7 @@ class MigrationScopeSelector:
                 node_schema=node_schema, path_type=path.path_type, field_name=path.field_name
             )
             if field_branch is not None:
-                return field_branch == BranchSupportType.LOCAL
+                return field_branch in UNMERGED_BRANCH_SUPPORT
         return False
 
     def _get_field_branch(

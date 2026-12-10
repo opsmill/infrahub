@@ -133,7 +133,7 @@ class ScopeSelectionCase:
     previous: Sequence[MainSchemaTypes]
     new: Sequence[MainSchemaTypes]
     runs_on_every_node: bool
-    """Whether a step from a branch runs the migration on every node: it writes branch-local data or removes a relationship."""
+    """Whether a step from a branch runs the migration on every node: it writes branch-local or branch-agnostic data, or removes a relationship."""
 
 
 FULL = [RACK, SITE, SCRATCH]
@@ -153,14 +153,14 @@ CASES: list[ScopeSelectionCase] = [
         migration=path_migration(migration_name="node.attribute.add", schema_kind="ScopeRack", field_name="asset_tag"),
         previous=[_without_attribute(RACK, "asset_tag"), SITE, SCRATCH],
         new=FULL,
-        runs_on_every_node=False,
+        runs_on_every_node=True,
     ),
     ScopeSelectionCase(
         name="attribute_added_to_a_branch_agnostic_kind",
         migration=path_migration(migration_name="node.attribute.add", schema_kind="ScopeSite", field_name="code"),
         previous=[RACK, _without_attribute(SITE, "code"), SCRATCH],
         new=FULL,
-        runs_on_every_node=False,
+        runs_on_every_node=True,
     ),
     ScopeSelectionCase(
         name="attribute_added_to_a_branch_local_kind",
@@ -257,7 +257,7 @@ CASES: list[ScopeSelectionCase] = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CASES])
-def test_step_from_a_branch_runs_branch_local_migrations_and_relationship_removals_on_every_node(
+def test_step_from_a_branch_runs_unmerged_data_migrations_and_relationship_removals_on_every_node(
     case: ScopeSelectionCase,
 ) -> None:
     data = _data(node_scope=BRANCH_ON_DEFAULT_BRANCH, migration=case.migration, previous=case.previous, new=case.new)
