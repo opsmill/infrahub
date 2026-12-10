@@ -58,6 +58,7 @@ class ArtifactRunPlanner:
         self, *, artifact_name: str, targets: Sequence[ArtifactTarget], unresolved_checks: Sequence[ArtifactCheckState]
     ) -> None:
         self._target_ids = [target.target_id for target in targets]
+        self._target_ids_without_artifact = [target.target_id for target in targets if not target.artifact_id]
         self._targets_by_artifact = {target.artifact_id: target.target_id for target in targets if target.artifact_id}
         self._targets_by_name: dict[str, list[str]] = defaultdict(list)
         for target in targets:
@@ -71,11 +72,16 @@ class ArtifactRunPlanner:
         self._unresolved_checks = list(unresolved_checks)
 
     def plan_failed_retry(self, requested_checks: Sequence[ArtifactCheckState] | None) -> ArtifactRunPlan:
-        """Plan a run of the unresolved targets, limited to the targets of `requested_checks` when given."""
+        """Plan a run of the unresolved targets, limited to the targets of `requested_checks` when given.
+
+        Without `requested_checks`, an unresolved check that matches no target adds every target without an artifact.
+        """
         if requested_checks is None:
-            return self._plan(
-                candidates=self._check_ids_by_target(checks=self._unresolved_checks), scoped=False, requested={}
-            )
+            candidates = set(self._check_ids_by_target(checks=self._unresolved_checks))
+            # A check that matches no target can belong to a target renamed before its first artifact existed.
+            if any(not self._target_ids_of(check) for check in self._unresolved_checks):
+                candidates.update(self._target_ids_without_artifact)
+            return self._plan(candidates=candidates, scoped=False, requested={})
         self._ensure_requested_checks_match_targets(requested_checks=requested_checks)
         unresolved_requested = self._check_ids_by_target(
             checks=[check for check in requested_checks if check.is_unresolved]

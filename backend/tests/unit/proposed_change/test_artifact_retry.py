@@ -58,11 +58,66 @@ def test_failed_retry_renders_the_targets_of_unresolved_checks() -> None:
     )
 
 
-def test_a_check_with_an_artifact_never_matches_a_target_by_name() -> None:
-    plan = make_planner(FAILED_OF_REMOVED_TARGET).plan_failed_retry(requested_checks=None)
+@dataclass
+class UnmatchedCheckCase:
+    name: str
+    targets: list[ArtifactTarget]
+    check: ArtifactCheckState
+    expected_target_ids: list[str]
 
-    assert plan.target_ids == []
-    assert plan.obsolete_check_ids == ["failed-removed"]
+
+UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
+    UnmatchedCheckCase(
+        name="target_renamed_before_its_first_artifact",
+        targets=TARGETS,
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="config: router-three",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=["router-3"],
+    ),
+    UnmatchedCheckCase(
+        name="artifact_renamed_before_its_first_render",
+        targets=TARGETS,
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="startup-config: router-3",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=["router-3"],
+    ),
+    UnmatchedCheckCase(
+        name="check_with_an_artifact_is_not_matched_by_name",
+        targets=TARGETS,
+        check=FAILED_OF_REMOVED_TARGET,
+        expected_target_ids=["router-3"],
+    ),
+    UnmatchedCheckCase(
+        name="every_target_has_an_artifact",
+        targets=[target for target in TARGETS if target.artifact_id],
+        check=FAILED_OF_REMOVED_TARGET,
+        expected_target_ids=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNMATCHED_CHECK_CASES])
+def test_failed_retry_renders_targets_without_an_artifact_when_a_check_matches_no_target(
+    test_case: UnmatchedCheckCase,
+) -> None:
+    planner = ArtifactRunPlanner(
+        artifact_name=ARTIFACT_NAME, targets=test_case.targets, unresolved_checks=[test_case.check]
+    )
+
+    assert planner.plan_failed_retry(requested_checks=None) == ArtifactRunPlan(
+        target_ids=test_case.expected_target_ids,
+        check_ids={},
+        obsolete_check_ids=[test_case.check.check_id],
+        keeps_failure=False,
+    )
 
 
 @dataclass

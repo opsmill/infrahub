@@ -582,6 +582,67 @@ class TestFailedArtifactRetry(ArtifactRetryTestBase):
             conclusion=ValidatorConclusion.SUCCESS,
         )
 
+    async def test_failed_retry_renders_a_target_without_an_artifact_when_a_failed_check_matches_no_target(
+        self,
+        db: InfrahubDatabase,
+        dataset: RetryDataset,
+        client: InfrahubClient,
+        dependency_provider: Provider,
+        default_branch: Branch,
+        admin_account: CoreAccount,
+    ) -> None:
+        history = await self._history(db=db, dataset=dataset)
+        unrendered_device = await Node.init(db=db, schema="TestRetryDevice", branch=SOURCE_BRANCH)
+        await unrendered_device.new(db=db, name="name-at-the-retry", color="blue")
+        await unrendered_device.save(db=db)
+        stale_check = await Node.init(db=db, schema="CoreArtifactCheck")
+        await stale_check.new(
+            db=db,
+            name="device-config: name-at-the-failed-run",
+            origin=dataset.repository.repository_id,
+            kind="ArtifactDefinition",
+            validator=history.validator_id,
+            conclusion=ValidatorConclusion.FAILURE.value,
+            severity="critical",
+            message="Previous render result",
+            created_at=COMPLETED_AT,
+        )
+        await stale_check.save(db=db)
+        group = await NodeManager.get_one(
+            db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True
+        )
+        await group.members.update(db=db, data=[*(device.id for device in dataset.devices), unrendered_device.id])
+        await group.members.save(db=db)
+        workflow = ArtifactCheckWorkflow(client=client)
+        try:
+            with override_workflow(workflow=workflow, dependency_provider=dependency_provider):
+                await validate_artifacts_generation(
+                    model=self._request(dataset=dataset, proposed_change_id=history.proposed_change_id),
+                    context=self._make_context(admin_account, default_branch),
+                )
+        finally:
+            restored_group = await NodeManager.get_one(
+                db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True
+            )
+            await restored_group.members.update(db=db, data=[device.id for device in dataset.devices])
+            await restored_group.members.save(db=db)
+
+        calls = workflow.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)
+        check_ids_by_target = {
+            call["parameters"]["model"].target_id: call["parameters"]["model"].check_id for call in calls
+        }
+        assert len(calls) == 4
+        assert set(check_ids_by_target) == {*(device.id for device in dataset.devices[:3]), unrendered_device.id}
+        assert await self._check_conclusions(db=db, validator_id=history.validator_id) == dict.fromkeys(
+            [*history.check_ids.values(), check_ids_by_target[unrendered_device.id]], ValidatorConclusion.SUCCESS.value
+        )
+        await self._assert_validator(
+            db=db,
+            validator_id=history.validator_id,
+            state=ValidatorState.COMPLETED,
+            conclusion=ValidatorConclusion.SUCCESS,
+        )
+
     async def test_failed_retry_of_a_passed_validator_does_nothing(
         self,
         db: InfrahubDatabase,
