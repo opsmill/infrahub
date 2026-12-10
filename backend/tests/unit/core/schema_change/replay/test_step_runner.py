@@ -397,6 +397,21 @@ async def test_step_that_only_migrates_runs_the_migrations_of_its_planned_candid
     assert message.operation_ats == [Timestamp(MERGE_AT), Timestamp(EARLIER_STEP_AT)]
 
 
+async def test_step_that_only_migrates_a_change_without_migration_starts_no_migration_workflow(
+    equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
+) -> None:
+    step = plan_step(schema=equivalence_base_schema, operations=[LABEL_HEIGHT], saves_schema=False)
+    harness = build_harness(registry_schema=default_branch_registry)
+
+    step_run = await run_step(harness, step)
+
+    assert step.candidate is not None
+    assert step.candidate.validation.migrations == []
+    assert step_run == StepRun(step_id=STEP_ID, at=Timestamp(STEP_AT))
+    assert harness.order == [MARK_STEP_RUNNING, MARK_STEP_APPLIED]
+    assert harness.workflow.calls == []
+
+
 async def test_step_that_only_migrates_compares_its_candidate_with_the_schema_of_the_step_before_it(
     equivalence_base_schema: SchemaBranch,
     default_branch_registry: SchemaBranch,
@@ -551,12 +566,12 @@ async def test_errors_that_the_migrations_of_a_step_that_only_migrates_return_ra
     step = step_migrating_asset_tag
     harness = build_harness(registry_schema=default_branch_registry, migration_errors=MIGRATION_ERRORS)
 
-    with pytest.raises(MigrationError) as raised:
+    with pytest.raises(
+        MigrationError,
+        match=r"^The migration node\.attribute\.add failed on 2 nodes,\nThe migration could not read TestingDevice$",
+    ):
         await run_step(harness, step)
 
-    assert raised.value.message == (
-        "The migration node.attribute.add failed on 2 nodes,\nThe migration could not read TestingDevice"
-    )
     assert harness.order == [MARK_STEP_RUNNING]
     assert len(harness.apply_migration_messages) == 1
     assert harness.step_records.applied_writes == []

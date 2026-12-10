@@ -93,7 +93,8 @@ class SchemaReplayStepRunner:
     ) -> StepRun:
         """Store the step as running at `at`, save its schema and run its migrations or run its migrations only, then store it as applied.
 
-        A step with no operation to apply writes no status and runs nothing.
+        A step with no operation to apply writes no status and runs nothing, and a step that only migrates and has no
+        migration starts no migration.
 
         Args:
             target_branch: The branch whose graph the step writes, and whose registry schema a step that saves the
@@ -105,7 +106,9 @@ class SchemaReplayStepRunner:
             ValueError: When a step that only migrates holds no candidate.
             SchemaChangeStepNotFoundError: When the step is not stored, before any graph write when its running status
                 cannot be written.
-            ValidationError: When the candidate of a step that saves the schema has an error, before any graph write.
+            ValidationError: When the candidate of a step that saves the schema has an error, after the step is stored
+                as running and before any other graph write; the step stays `running` until the rollback of the merge
+                closes it.
             MigrationError: When the migrations of a step that only migrates return errors.
             Exception: The error of the write of the running status, of the save or of the migrations, as it is.
 
@@ -217,6 +220,8 @@ class SchemaReplayStepRunner:
         context: InfrahubContext,
         user_id: str,
     ) -> None:
+        if not candidate.validation.migrations:
+            return
         error_messages, exception = await self.migration_runner.run(
             branch=target_branch,
             origin_schema=origin_schema,
