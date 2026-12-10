@@ -14,9 +14,15 @@ change is needed, the decisions behind it, where to look, and the evidence that 
 Use `<type>: <short description> [<issue reference>]`, where the description says what changes for
 the reader of the release history.
 
+For the issue reference, use the GitHub issue (`#1234`) when there is one, and the Jira key
+(`IFC-1234`) only when there is no GitHub issue: external contributors cannot open Jira. Do not add
+the PR number: GitHub appends it to the title when it merges the PR.
+
 ```text
+✅ fix: log "New commit detected" only for a branch the sync imports [#7549]
 ✅ fix: log "New commit detected" only for a branch the sync imports [IFC-2448]
 ❌ fix: update base.py and repository.py
+❌ fix: log "New commit detected" only for a branch the sync imports [#7549] (#7612)
 ```
 
 ## Sections
@@ -28,9 +34,12 @@ under **Why**.
 ### Why
 
 State the problem as users, operators or developers meet it today, then what the PR achieves. Add
-what the PR deliberately does not do when a reviewer would otherwise ask. Link the issue, the design
-doc and the spec when they exist, and the related pull requests: the ones this PR depends on, the
-ones that build on it, and the order in which they merge.
+what the PR deliberately does not do when a reviewer would otherwise ask.
+
+Put the GitHub issue on the `Closes` line when there is one: GitHub closes the issue when the PR
+merges. `Closes` has no effect on a Jira key, so put a Jira issue on the `Jira` line, next to the
+GitHub issue or on its own. Link the design doc and the spec when they exist, and the related pull
+requests: the ones this PR depends on, the ones that build on it, and the order in which they merge.
 
 ### Approach and decisions
 
