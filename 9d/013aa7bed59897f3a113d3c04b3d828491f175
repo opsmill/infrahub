@@ -1,0 +1,43 @@
+backend/infrahub/graphql/loaders/peers.py
+  s_93115f408b0b41::t_7337aaf6581caa 7,55-62,66,83
+backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py
+  s_93115f408b0b41::t_6ebf45826b226c 11,13,116,168,225,270,315
+backend/tests/unit/core/test_manager.py
+  s_93115f408b0b41::t_74530a9af4ecba 11
+backend/infrahub/graphql/initialization.py
+  s_93115f408b0b41::t_7337aaf6581caa 11,47,137,144,147
+backend/infrahub/graphql/resolvers/resolver.py
+  s_93115f408b0b41::t_7337aaf6581caa 284
+backend/tests/component/graphql/auth/query_permission_checker/test_super_admin_checker.py
+  s_93115f408b0b41::t_6ebf45826b226c 11,13,128
+backend/tests/unit/core/test_grouped_attribute_read.py
+  s_93115f408b0b41::t_57347e66c93eef 4,14-16
+  s_93115f408b0b41::t_c91b762706f271 1-3,5-13,17-160
+backend/infrahub/core/grouped_attribute_read.py
+  s_93115f408b0b41::t_2a1148bb2c4443 1-60
+backend/infrahub/core/manager.py
+  s_93115f408b0b41::t_9225a769aad1bd 113,133,152,211,300,341,1133,1185-1186
+  s_93115f408b0b41::t_f983c36f0beda0 55
+backend/tests/component/graphql/queries/test_grouped_attribute_values.py
+  s_93115f408b0b41::t_4330d4f163db50 8,115,123,187-188,218-219
+backend/infrahub/graphql/resolvers/many_relationship.py
+  s_93115f408b0b41::t_7337aaf6581caa 10,35-36,278,314-316
+backend/tests/component/graphql/auth/query_permission_checker/test_merge_operation_checker.py
+  s_93115f408b0b41::t_6ebf45826b226c 11,13,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d013aa7bed59897f3a113d3c04b3d828491f175",
+  "prompts": {},
+  "sessions": {
+    "s_93115f408b0b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68b35138-7f25-44bc-9897-37eff46f7b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
