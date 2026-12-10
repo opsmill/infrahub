@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from infrahub.pools.attribute_pool_applier import AttributePoolApplier, AttributePoolApplierInterface
 
     type AfterSave = Callable[[InfrahubDatabase, Node], Awaitable[None]]
+    type TemplateOwners = dict[HolderKey, tuple[str, ...]]
 
 
 @dataclass
@@ -67,8 +68,6 @@ class TemplateComponent:
     schema: NonGenericSchemaTypes
     components: list[TemplateComponent] = field(default_factory=list)
     object_id: str = field(default_factory=lambda: str(UUIDT()))
-    given_owners: dict[HolderKey, tuple[str, ...]] = field(default_factory=dict)
-    """The owners that the subtemplate gives to the node it describes and to its fields, by holder of the node."""
 
 
 @dataclass
@@ -349,12 +348,16 @@ async def create_component(
     parent_obj: Node,
     parent_template: CoreObjectTemplate,
     component: TemplateComponent,
+    given_owners: TemplateOwners,
     pool_applier: AttributePoolApplierInterface,
     profiles_applier: NodeProfilesApplier,
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
 ) -> Node:
-    """Create the object a subtemplate describes, as a component of the object holding it."""
+    """Create the object a subtemplate describes, as a component of the object holding it.
+
+    `given_owners` holds the owners that the subtemplate gives to the new object and to its fields.
+    """
     obj_peer_data = await extract_peer_data(
         db=db,
         template_peer=component.subtemplate,
@@ -386,7 +389,7 @@ async def create_component(
 
     await obj_peer.save(db=db, user_id=user_id, at=at)
     writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=at))
-    for holder, owner_ids in component.given_owners.items():
+    for holder, owner_ids in given_owners.items():
         await writer.copy_from_template(
             node=obj_peer,
             template_id=component.subtemplate.get_id(),
@@ -406,6 +409,7 @@ async def create_components(
     parent_obj: Node,
     parent_template: CoreObjectTemplate,
     components: list[TemplateComponent],
+    given_owners: dict[str, TemplateOwners],
     pool_applier: AttributePoolApplierInterface,
     profiles_applier: NodeProfilesApplier,
     at: Timestamp | None = None,
@@ -418,6 +422,7 @@ async def create_components(
     the tree in any other order would move the resources each component is given.
 
     The subtemplates were read before any of them is created, so this creates without reading.
+    `given_owners` holds the owners that each subtemplate gives, by subtemplate ID.
     """
     for component in components:
         obj_peer = await create_component(
@@ -427,6 +432,7 @@ async def create_components(
             parent_obj=parent_obj,
             parent_template=parent_template,
             component=component,
+            given_owners=given_owners[component.subtemplate.get_id()],
             pool_applier=pool_applier,
             profiles_applier=profiles_applier,
             at=at,
@@ -439,6 +445,7 @@ async def create_components(
             parent_obj=obj_peer,
             parent_template=component.subtemplate,
             components=component.components,
+            given_owners=given_owners,
             pool_applier=pool_applier,
             profiles_applier=profiles_applier,
             at=at,
@@ -620,11 +627,12 @@ async def copy_template_owners(
     components: list[TemplateComponent],
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
-) -> None:
-    """Give the new node a copy of the owners that its template gives, and record what each subtemplate gives.
+) -> dict[str, TemplateOwners]:
+    """Give the new node a copy of the owners that its template gives, and return what each subtemplate gives.
 
     One read covers the node, the template and the whole tree of subtemplates. A node that the create
-    already gave an owner state to keeps it.
+    already gave an owner state to keeps it. The result maps the ID of each subtemplate to the owners that it
+    gives to the object it describes and to the fields of that object.
     """
     tree: list[TemplateComponent] = []
     pending = list(components)
@@ -638,8 +646,12 @@ async def copy_template_owners(
         node_ids=[obj.get_id(), template.get_id(), *(component.subtemplate.get_id() for component in tree)],
         attributes=True,
     )
-    for component in tree:
-        component.given_owners = _given_owners(template=stored[component.subtemplate.get_id()], schema=component.schema)
+    given_owners = {
+        component.subtemplate.get_id(): _given_owners(
+            template=stored[component.subtemplate.get_id()], schema=component.schema
+        )
+        for component in tree
+    }
 
     writer = OwnershipWriter(repository=repository)
     for holder, owner_ids in _given_owners(template=stored[template.get_id()], schema=obj.get_schema()).items():
@@ -652,11 +664,12 @@ async def copy_template_owners(
                 user_id=user_id,
                 holder=holder,
             )
+    return given_owners
 
 
-def _given_owners(template: StoredNodeOwnership, schema: MainSchemaTypes) -> dict[HolderKey, tuple[str, ...]]:
+def _given_owners(template: StoredNodeOwnership, schema: MainSchemaTypes) -> TemplateOwners:
     """Return the owners that a template gives to a node of the schema and to its fields, by holder of the node."""
-    given: dict[HolderKey, tuple[str, ...]] = {}
+    given: TemplateOwners = {}
     for given_key, state in template.holders.items():
         if given_key.vertex != HolderVertex.TARGET_SET or state.owner_ids is None:
             continue
@@ -778,7 +791,7 @@ async def _do_create_node(
             await after_save(db, obj)
 
         if object_template:
-            await copy_template_owners(
+            given_owners = await copy_template_owners(
                 db=db,
                 branch=branch,
                 obj=obj,
@@ -794,6 +807,7 @@ async def _do_create_node(
                 parent_obj=obj,
                 parent_template=object_template,
                 components=template_components,
+                given_owners=given_owners,
                 pool_applier=pool_applier,
                 profiles_applier=profiles_applier,
                 at=at,
