@@ -10,11 +10,12 @@ from infrahub.core.migrations.graph.m085_prepare_owners_and_sources.queries impo
     HideReplacedBranchAttributeOwnersQuery,
 )
 from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.component.core.diff.merge.conftest import get_diff_coordinator, get_diff_merger
-from tests.helpers.ownership import add_node, create_car
+from tests.helpers.ownership import add_node, create_car, read_owners
 
 # An owner or source edge as an earlier release stored it: a write on a branch left the edge of the default branch
 # active.
@@ -40,6 +41,12 @@ WHERE latest.status = "active"
 RETURN owner.uuid AS owner_id
 """
 SOURCE_EDGE_TYPE = "HAS_SOURCE"
+# An owner or source write of an earlier release on the default branch left the global edge of the create active.
+ADD_COMMIT_EDGE = """
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(a:Attribute {name: "commit"})
+MATCH (peer:Node {uuid: $peer_id})
+CREATE (a)-[:%(edge_type)s {branch: $branch, branch_level: 1, status: "active", from: $at}]->(peer)
+"""
 DELETED_EDGES = """
 MATCH (:Attribute)-[r:%(edge_type)s {status: "deleted"}]->(owner:Node)
 RETURN owner.uuid AS owner_id, r.branch AS branch, r.from AS from
@@ -354,3 +361,51 @@ async def test_default_branch_source_that_the_branch_replaced_is_hidden_and_the_
     assert await _active_owner_ids(db=db, branch=default_branch, node_id=car.id, edge_type=SOURCE_EDGE_TYPE) == {
         branch_source.id
     }
+
+
+async def test_default_branch_owner_and_source_of_a_branch_local_attribute_hide_the_global_ones(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    """The create of a repository writes the edges of its branch-local `commit` on the global branch."""
+    first = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-emea")
+    second = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="security")
+    repository = await add_node(
+        db=db,
+        kind=InfrahubKind.REPOSITORY,
+        name="repo01",
+        location="git@github.com:user/repo01.git",
+        commit={"value": "abc", "owner": first.id, "source": first.id},
+    )
+    for edge_type in ("HAS_OWNER", SOURCE_EDGE_TYPE):
+        await db.execute_query(
+            query=ADD_COMMIT_EDGE % {"edge_type": edge_type},
+            params={
+                "node_id": repository.id,
+                "peer_id": second.id,
+                "branch": default_branch.name,
+                "at": Timestamp().to_string(),
+            },
+        )
+    holders = [
+        HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="commit"),
+        HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="commit"),
+    ]
+    for holder in holders:
+        owners = await read_owners(db=db, branch=default_branch, node_id=repository.id, holder=holder)
+        assert set(owners or ()) == {first.id, second.id}
+
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
+    hidden = [await _deleted_edges(db=db, edge_type=edge_type) for edge_type in ("HAS_OWNER", SOURCE_EDGE_TYPE)]
+    second_result = await Migration085().execute(migration_input=MigrationInput(db=db))
+
+    assert (result.errors, second_result.errors) == ([], [])
+    for holder in holders:
+        assert await read_owners(db=db, branch=default_branch, node_id=repository.id, holder=holder) == (second.id,)
+    assert [[(edge["owner_id"], edge["branch"]) for edge in edges] for edges in hidden] == [
+        [(first.id, default_branch.name)]
+    ] * 2
+    assert [await _deleted_edges(db=db, edge_type=edge_type) for edge_type in ("HAS_OWNER", SOURCE_EDGE_TYPE)] == hidden
+    read = await NodeManager.get_one(
+        db=db, id=repository.id, include_metadata=MetadataOptions.LINKED_NODES, raise_on_error=True
+    )
+    assert (read.commit.owner_id, read.commit.source_id) == (second.id, second.id)

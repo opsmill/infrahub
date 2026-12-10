@@ -518,6 +518,8 @@ CALL (h, current) {
         // A branch reads a global edge that was open at its start, also after the global branch closes it
         WHERE w.is_global
         OR latest.branch_level < w.level
+        // The create of a branch-local attribute of a branch-agnostic node writes its edges on the global branch
+        OR (h:Attribute AND h.branch_support = "local" AND latest.branch <> w.name)
         OR EXISTS {
             MATCH (h)-[inherited:%(edge_types)s]->(peer)
             WHERE type(inherited) = edge_type AND inherited.branch_level < w.level

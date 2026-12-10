@@ -7,7 +7,14 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex, StoredOwnerState
+from infrahub.core.ownership.models import (
+    NODE_HOLDER,
+    NODE_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+    StoredOwnerState,
+)
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -17,6 +24,8 @@ from infrahub.database.validation import verify_graph
 from tests.helpers.ownership import USER_ID, add_node
 
 SEATS_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="nbr_seats")
+COMMIT_OWNERS = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="commit")
+COMMIT_SOURCES = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="commit")
 
 
 @pytest.fixture
@@ -250,3 +259,35 @@ async def test_resolver_of_a_branch_made_before_a_global_write_gives_the_new_own
     resolver = OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None))
     resolved = (await resolver.resolve(node_ids=[thing.id]))[thing.id]
     assert resolved.owner_ids == (groups[1],)
+
+
+async def test_owner_changes_of_a_branch_local_attribute_of_a_shared_node_keep_one_owner_and_one_source(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    """The create writes the owner and the source of the branch-local `commit` of a repository on the global branch."""
+    repository = await add_node(
+        db=db,
+        kind=InfrahubKind.REPOSITORY,
+        name="repo01",
+        location="git@github.com:user/repo01.git",
+        commit={"value": "abc", "owner": groups[0], "source": groups[0]},
+    )
+    branch = await create_branch(db=db, branch_name="before-default-branch-writes")
+
+    for group in (groups[1], groups[0], groups[2]):
+        repository = await NodeManager.get_one(db=db, id=repository.id, raise_on_error=True)
+        repository.commit.owner = group
+        repository.commit.source = group
+        await repository.save(db=db)
+
+        read = await NodeManager.get_one(
+            db=db, id=repository.id, include_metadata=MetadataOptions.LINKED_NODES, raise_on_error=True
+        )
+        assert (
+            await _stored(db, default_branch, repository.id, COMMIT_OWNERS),
+            await _stored(db, default_branch, repository.id, COMMIT_SOURCES),
+            read.commit.owner_id,
+            read.commit.source_id,
+        ) == (StoredOwnerState((group,)), StoredOwnerState((group,)), group, group)
+
+    assert await _stored(db, branch, repository.id, COMMIT_OWNERS) == StoredOwnerState((groups[0],))

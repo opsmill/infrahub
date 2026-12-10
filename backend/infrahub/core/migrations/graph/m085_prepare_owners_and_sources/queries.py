@@ -22,6 +22,9 @@ class HideReplacedBranchAttributeOwnersQuery(Query):
     that owner, so the merge keeps the single owner of the branch, as the merge of an earlier release did. A
     repository is left out, because the upgrade closes its owner edges.
 
+    The default branch does the same for a branch-local attribute of a branch-agnostic node: the create wrote its
+    edges on the global branch, and a later write wrote them on the default branch.
+
     An attribute also had a single source, with the same branch writes, so the query for the sources does the same
     for them. A repository that is a source is not left out, because the upgrade keeps it.
 
@@ -43,16 +46,27 @@ class HideReplacedBranchAttributeOwnersQuery(Query):
         # A merged branch or a branch that is being deleted is not read again.
         self.params["terminal_statuses"] = [status.value for status in TERMINAL_BRANCH_STATUSES]
         self.params["excluded_labels"] = list(self.excluded_labels)
+        self.params["global_branch_name"] = GLOBAL_BRANCH_NAME
         query = """
 MATCH (a:Attribute)-[branch_edge:%(edge_type)s]->(branch_owner:Node)
-WHERE branch_edge.branch_level > 1 AND branch_edge.status = "active" AND branch_edge.to IS NULL
+WHERE branch_edge.status = "active" AND branch_edge.to IS NULL
+AND (
+    branch_edge.branch_level > 1
+    OR (a.branch_support = "local" AND branch_edge.branch <> $global_branch_name)
+)
 MATCH (b:Branch {name: branch_edge.branch})
 WHERE NOT b.status IN $terminal_statuses
 MATCH (a)-[parent_edge:%(edge_type)s]->(replaced_owner:Node)
-WHERE parent_edge.branch_level < branch_edge.branch_level
-AND parent_edge.status = "active"
-// the branch reads the parent branch at the time of its start, so it still reads an edge that was closed later
-AND (parent_edge.to IS NULL OR parent_edge.to > b.branched_from)
+WHERE parent_edge.status = "active"
+AND (
+    (
+        parent_edge.branch_level < branch_edge.branch_level
+        // the branch reads the parent branch at the time of its start, so it still reads an edge that was closed later
+        AND (parent_edge.to IS NULL OR parent_edge.to > b.branched_from)
+    )
+    // the default branch reads the global branch at the current time
+    OR (branch_edge.branch_level = 1 AND parent_edge.branch = $global_branch_name AND parent_edge.to IS NULL)
+)
 AND replaced_owner <> branch_owner
 AND NOT any(label IN labels(replaced_owner) WHERE label IN $excluded_labels)
 AND NOT EXISTS {

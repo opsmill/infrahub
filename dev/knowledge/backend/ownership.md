@@ -104,6 +104,12 @@ relationship.
   active edge, which is later than the `deleted` edge.
 - An edge that the branch inherits gets a `deleted` edge on the branch, also when the branch has its own edge to the
   same owner. A read must apply the `deleted` edge, because the inherited edge stays open.
+- The create of a branch-local attribute of a branch-agnostic node writes its edges on the global branch, and a later
+  write of its value, owners or sources uses the branch of the request. So on the default branch, an owner edge or a
+  source edge of the global branch on such an attribute also gets a `deleted` edge, and a branch made before the
+  write still reads it. A write that adds this owner back creates an edge on the default branch.
+  `verify_graph` reports the active edges of such an attribute on the default branch or on another branch
+  (`GraphCheck.ATTRIBUTE_EDGE_BRANCH`), for the value, the owners and the sources alike.
 - When a write adds back an owner, or the "no owner" state, that a `deleted` edge of the branch hides, the query
   gives the `deleted` edge a `to` time and creates no edge. The branch reads the inherited edge again, and a merge
   has no edge to copy. So the owner does not come back when the default branch removed it after the start of the
@@ -377,7 +383,7 @@ step changes nothing on a second run, so a run after a failure starts again at s
 
 | Step | What it does |
 |---|---|
-| 1 | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner. It does the same for the `HAS_SOURCE` edges of attributes, because an attribute held one source in the release before. A repository that is a source gets a `deleted` edge too |
+| 1 | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner. It does the same for the `HAS_SOURCE` edges of attributes, because an attribute held one source in the release before. A repository that is a source gets a `deleted` edge too. The default branch does the same for an open owner edge or source edge of the global branch on a branch-local attribute of a branch-agnostic node, when the default branch wrote another owner or source |
 | 2 | Closes the `HAS_OWNER` edges from attributes to repositories, on every branch, for the attributes that `ownership-report` lists: each edge of a branch, and an edge of the default or the global branch when the attribute has an open `HAS_ATTRIBUTE` edge. A branch reads the attribute of a node that the default branch deleted after the start of the branch, so the step closes an edge of a branch without this check. An edge of the default or the global branch on a deleted node or on a vertex that a kind migration replaced stays open, and no read shows it. A branch still reads an edge of the default branch that was open at the start of the branch, so the step adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch, as a write of owners on the global branch does. It deletes nothing, and prints the number of closed edges for each repository |
 | 3 | Creates the `NoOwner` vertex |
 | 4 | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the step adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
