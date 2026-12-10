@@ -8,7 +8,6 @@ from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
-    from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.manager import SchemaDiff, SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -23,13 +22,11 @@ class MergeSchemaAnalyzer:
         db: InfrahubDatabase,
         source_branch: Branch,
         destination_branch: Branch,
-        diff_repository: DiffRepository,
         schema_manager: SchemaManager,
     ) -> None:
         self.db = db
         self.source_branch = source_branch
         self.destination_branch = destination_branch
-        self.diff_repository = diff_repository
         self.schema_manager = schema_manager
 
         self._source_schema: SchemaBranch | None = None

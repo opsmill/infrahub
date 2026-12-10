@@ -302,7 +302,6 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             db=db,
             source_branch=user_branch,
             destination_branch=base_branch,
-            diff_repository=diff_repository,
             schema_manager=registry.schema,
         )
         schema_update_coordinator = SchemaUpdateCoordinator(
