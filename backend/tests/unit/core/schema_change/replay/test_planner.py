@@ -300,6 +300,31 @@ ADD_CABINET = add_kind(
     definition={"name": "Cabinet", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
 )
 RENAME_RACK_TO_CABINET = rename_kind(kind=RACK, namespace="Testing", name="Cabinet")
+RACK_TAGS = {
+    "name": "tags",
+    "peer": TAG,
+    "cardinality": "many",
+    "optional": True,
+    "identifier": "testingrack__testingtag",
+}
+ADD_RACK_WITH_TAGS = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_TAGS],
+    },
+)
+ADD_CABINET_WITH_THE_TAGS_OF_THE_RACK = add_kind(
+    kind=CABINET,
+    definition={
+        "name": "Cabinet",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_TAGS],
+    },
+)
 RENAME_RACK_TO_TAG = rename_kind(kind=RACK, namespace="Testing", name="Tag")
 RENAME_TAG_TO_MARKER = rename_kind(kind=TAG, namespace="Testing", name="Marker")
 TAG_SUMMARY_TEXT = add_element(
@@ -817,6 +842,16 @@ ADDITION_CASES: list[PlanCase] = [
         branch_changes=[[ADD_RACK], [RENAME_RACK_TO_CABINET]],
         default_on_branch=[applied(ADD_RACK)],
         branch_on_default=[applied(ADD_CABINET), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+    ),
+    PlanCase(
+        name="kind_with_a_relationship_added_on_both_sides_then_renamed_on_the_branch_keeps_the_identifier_of_the_relationship",
+        default_branch_changes=[[ADD_RACK_WITH_TAGS]],
+        branch_changes=[[ADD_RACK_WITH_TAGS], [RENAME_RACK_TO_CABINET]],
+        default_on_branch=[applied(ADD_RACK_WITH_TAGS)],
+        branch_on_default=[
+            applied(ADD_CABINET_WITH_THE_TAGS_OF_THE_RACK),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
     ),
     PlanCase(
         name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_after_adding_it_is_refused",

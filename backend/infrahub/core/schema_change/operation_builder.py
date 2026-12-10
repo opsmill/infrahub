@@ -8,7 +8,7 @@ from pydantic_core import to_jsonable_python
 from infrahub.core.constants import HashableModelState
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
 from infrahub.core.models import HashableModel, HashableModelDiff, SchemaDiff
-from infrahub.core.schema import GenericSchema, NodeSchema
+from infrahub.core.schema import GenericSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -34,12 +34,12 @@ if TYPE_CHECKING:
         AttributeSchema,
         MainSchemaTypes,
         NodeExtensionSchema,
-        RelationshipSchema,
         SchemaRoot,
     )
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 ORDER_WEIGHT_KEY = "order_weight"
+IDENTIFIER_KEY = "identifier"
 STATE_PROPERTY = "state"
 SECTION_ORDER = (SchemaOperationSection.ATTRIBUTES, SchemaOperationSection.RELATIONSHIPS)
 SECTION_NAMES = frozenset(section.value for section in SECTION_ORDER)
@@ -143,7 +143,9 @@ class SchemaOperationBuilder:
 
         added_kinds = [kind for kind in diff.added if kind in unprocessed and stated_kinds[kind].definitions]
         operations.extend(
-            self._node_add(kind=kind, node=unprocessed[kind])
+            self._node_add(
+                kind=kind, node=unprocessed[kind], processed_node=direct_load_schema.get(name=kind, duplicate=False)
+            )
             for kind in sorted(added_kinds, key=lambda kind: (not isinstance(unprocessed[kind], GenericSchema), kind))
         )
 
@@ -168,15 +170,22 @@ class SchemaOperationBuilder:
         except SchemaNotFoundError:
             return kind
 
-    def _node_add(self, kind: str, node: MainSchemaTypes) -> SchemaOperation:
+    def _node_add(self, kind: str, node: MainSchemaTypes, processed_node: MainSchemaTypes) -> SchemaOperation:
         definition = self._definition(model=node)
         for section in SECTION_ORDER:
             elements = definition.get(section.value)
             if not isinstance(elements, list):
                 continue
             for element in elements:
-                if isinstance(element, dict):
-                    self._drop_instance_values(definition=element)
+                if not isinstance(element, dict):
+                    continue
+                self._drop_instance_values(definition=element)
+                element_name = element.get("name")
+                if section == SchemaOperationSection.RELATIONSHIPS and isinstance(element_name, str):
+                    self._add_identifier(
+                        definition=element,
+                        processed_element=find_element(node=processed_node, section=section, name=element_name),
+                    )
         return SchemaOperation(
             operation_type=SchemaOperationType.NODE_ADD,
             kind=kind,
@@ -204,7 +213,23 @@ class SchemaOperationBuilder:
         definition = self._definition(model=element)
         if ORDER_WEIGHT_KEY not in definition and processed_element is not None:
             definition[ORDER_WEIGHT_KEY] = processed_element.order_weight
+        self._add_identifier(definition=definition, processed_element=processed_element)
         return definition
+
+    def _add_identifier(
+        self, definition: dict[str, JsonValue], processed_element: AttributeSchema | RelationshipSchema | None
+    ) -> None:
+        """Add to the definition of a relationship the identifier that processing generated, when the file has none.
+
+        The identifier names the edges of the relationship and processing generates it from the names of its kind and
+        its peer, so a load that renames either of them later must not generate it again.
+        """
+        if (
+            IDENTIFIER_KEY not in definition
+            and isinstance(processed_element, RelationshipSchema)
+            and processed_element.identifier is not None
+        ):
+            definition[IDENTIFIER_KEY] = processed_element.identifier
 
     def _drop_instance_values(self, definition: dict[str, JsonValue]) -> None:
         definition.pop(INSTANCE_ID_KEY, None)

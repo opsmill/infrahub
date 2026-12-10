@@ -4,7 +4,7 @@ import pytest
 from pydantic import JsonValue
 
 from infrahub.core.constants import HashableModelState
-from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -324,6 +324,38 @@ def test_no_operation_holds_an_id_or_a_number_pool_id(equivalence_base_schema: S
         NEW_DEVICE_NUMBER_POOL_ID,
     ):
         assert instance_value not in dumped
+
+
+def test_an_added_relationship_holds_the_identifier_that_processing_generated(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    """The identifier names the edges of the relationship, so a later rename of its kind or of its peer keeps it."""
+    ticket = NodeSchema(
+        name="Ticket",
+        namespace="Testing",
+        label="Ticket",
+        relationships=[RelationshipSchema(name="devices", peer=TestKind.DEVICE, cardinality="many", optional=True)],
+    )
+    device = base_node_definition(TestKind.DEVICE)
+    device.relationships.append(
+        RelationshipSchema(name="markers", peer=TestKind.TAG, cardinality="many", optional=True)
+    )
+
+    result = _build(branch_schema=equivalence_base_schema, schema_root=SchemaRoot(nodes=[ticket, device]))
+
+    added_device_relationship, added_ticket = result.operations
+    assert isinstance(added_device_relationship.value, dict)
+    assert isinstance(added_ticket.value, dict)
+    ticket_relationships = added_ticket.value["relationships"]
+    assert isinstance(ticket_relationships, list)
+    assert [
+        (added_device_relationship.element_name, added_device_relationship.value.get("identifier")),
+        *(
+            (relationship.get("name"), relationship.get("identifier"))
+            for relationship in ticket_relationships
+            if isinstance(relationship, dict)
+        ),
+    ] == [("markers", "testingdevice__testingtag"), ("devices", "testingdevice__testingticket")]
 
 
 DIRECT_LOAD_SCHEMA_CASES: list[EquivalenceCase] = [

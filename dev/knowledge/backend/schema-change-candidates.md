@@ -48,7 +48,10 @@ through `api/schema.py::build_candidate_from_schemas`:
    relationships come before the additions, so an added relationship can take a name that a rename
    frees. A changed element is matched to the file's element by ID first, because before
    processing a node can hold an element inherited from a generic beside its own element of the
-   same name.
+   same name. An added relationship, alone or in an added kind, holds the identifier that processing
+   generated from the names of its kind and its peer when the file states none, because the edges of
+   the relationship carry that identifier, and a merge that applies the addition under a later name of
+   its kind would otherwise generate another one.
 4. When the operations free an attribute name of a kind, or a kind, and give it to another owner
    in the same load, the builder raises `SchemaNameReusedError` (HTTP 422) before any operation is
    applied. A name is freed by a rename or a removal, and taken by a rename or an add. An attribute
