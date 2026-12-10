@@ -64,6 +64,7 @@ def _build(  # noqa: PLR0913
     max_concurrency: int = 1,
     min_samples: int = 1,
     observers: list[AdmissionObserver] | None = None,
+    stress_exempt_priorities: frozenset[Priority] = frozenset(),
 ) -> tuple[AdmissionController, PrioritySlotPool]:
     slot_pool = PrioritySlotPool(max_concurrency=max_concurrency, observers=[], clock=_StepClock(step=1.0))
     # Neutralise the per-class CoDel target so nothing but the signal under test differs.
@@ -76,6 +77,7 @@ def _build(  # noqa: PLR0913
         backstop_max_waiters=dict.fromkeys(Priority, 1000),
         stress_signal=_FakeLoadSignal(ratio=ratio, samples=samples),
         stress_thresholds=_THRESHOLDS,
+        stress_exempt_priorities=stress_exempt_priorities,
         stress_min_samples=min_samples,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=observers if observers is not None else [],
@@ -218,6 +220,38 @@ async def test_codel_sheds_independent_of_stress() -> None:
 
     assert isinstance(result, Rejected)
     assert result.reason == RejectionReason.CODEL
+
+
+async def test_stress_never_sheds_an_exempt_priority() -> None:
+    """An exempt class is admitted far past its trigger, while a class that is not exempt still sheds at that ratio."""
+    # ratio 1000 is 10x HIGH's trigger and 200x LOW's: severe for both, with the draw forced below the 80% fraction.
+    controller, _ = _build(
+        ratio=1000.0,
+        samples=100,
+        rng_value=0.0,
+        max_concurrency=10,
+        stress_exempt_priorities=frozenset({Priority.HIGH}),
+    )
+
+    high = await controller.admit(priority=Priority.HIGH)
+    assert isinstance(high, Admitted)
+    controller.release(acquisition=high.acquisition)
+
+    low = await controller.admit(priority=Priority.LOW)
+    assert isinstance(low, Rejected)
+    assert low.reason == RejectionReason.STRESS
+
+
+async def test_codel_sheds_an_exempt_priority_with_the_level_one_retry_after() -> None:
+    """CoDel still sheds an exempt class, and its Retry-After uses the level-1 wait instead of the stress tier."""
+    # ratio 60 is 12x LOW's trigger: without the exemption the holder itself would be shed, with a 10s hint.
+    controller, slot_pool = _build(ratio=60.0, samples=100, stress_exempt_priorities=frozenset({Priority.LOW}))
+
+    result = await _second_follower(controller, slot_pool, priority=Priority.LOW)
+
+    assert isinstance(result, Rejected)
+    assert result.reason == RejectionReason.CODEL
+    assert result.retry_after == 1
 
 
 async def test_retry_after_reflects_per_priority_stress_tier() -> None:
