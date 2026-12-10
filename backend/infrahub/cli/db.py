@@ -41,6 +41,7 @@ from infrahub.core.graph.index import node_indexes, rel_indexes
 from infrahub.core.graph.schema import (
     GRAPH_SCHEMA,
     GraphAttributeProperties,
+    GraphLineageSetProperties,
     GraphNodeProperties,
     GraphRelationshipDefault,
     GraphRelationshipIsPartOf,
@@ -1291,7 +1292,12 @@ RETURN vertices, edges
     edge_path = export_dir / Path("edges.csv")
     edge_path.touch(exist_ok=True)
 
-    graph_node_schemas = (GraphNodeProperties, GraphRelationshipProperties, GraphAttributeProperties)
+    graph_node_schemas = (
+        GraphNodeProperties,
+        GraphRelationshipProperties,
+        GraphAttributeProperties,
+        GraphLineageSetProperties,
+    )
     graph_vertex_properties = set()
     for graph_node_schema in graph_node_schemas:
         for field_name, field_info in graph_node_schema.model_fields.items():
