@@ -529,7 +529,7 @@ class TestTaskRetry:
     async def second_artifact_checks(
         self, db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch
     ) -> ArtifactChecks:
-        """Artifact checks that share no node with `artifact_checks`."""
+        """A second set of artifact checks, with validators, checks and proposed changes of its own."""
         return await self.create_artifact_checks(db=db, prefix="task-retry-second")
 
     async def create_artifact_checks(self, db: InfrahubDatabase, prefix: str) -> ArtifactChecks:
