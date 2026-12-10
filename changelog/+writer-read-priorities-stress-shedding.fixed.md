@@ -1,0 +1,1 @@
+Fixed API backpressure rejecting with HTTP 429 the requests of the priorities listed in `INFRAHUB_DB_WRITER_READ_PRIORITIES` when the followers of the Neo4j cluster were under load, although the reads of these requests run on the leader.
