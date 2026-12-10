@@ -14,11 +14,13 @@ a lint fix or a typo fix needs one line under "Why".
 
 Closes <!-- #issue or IFC-1234 -->
 
+<!-- Links: the design doc, the spec, and related PRs, with the order in which they merge. -->
+
 ## Approach and decisions
 
 <!--
-What the diff does not show: the approach, the alternatives you rejected and why, the behavior
-that changes, and what deliberately stays the same. Do not list files, functions or commits.
+What the diff does not show: the approach, the alternatives you considered and rejected, if any,
+the behavior that changes, and what deliberately stays the same. Do not list files, functions or commits.
 
 If the change alters a flow between components, the data passed between them or a state
 transition, add a short mermaid diagram, with a before and an after when possible.
@@ -27,8 +29,8 @@ transition, add a short mermaid diagram, with a before and an after when possibl
 ## Review guide
 
 <!--
-Where to start reading, which parts need the most scrutiny, and which parts are mechanical or
-generated. Name modules and symbols, not line numbers.
+For a diff that spans several areas: where to start reading, which parts need the most scrutiny,
+and which parts are mechanical or generated. Name modules and symbols, not line numbers.
 -->
 
 ## Evidence
@@ -50,13 +52,6 @@ Not verified: <!-- what you did not check -->
 - Configuration:
 - API:
 - Performance:
-
-## Open questions
-
-<!--
-Written by the human author, never by an agent: the decisions you want the reviewer to challenge,
-and the questions you could not settle yourself.
--->
 
 ## Checklist
 

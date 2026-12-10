@@ -15,7 +15,7 @@ Use `<type>: <short description> [<issue reference>]`, where the description say
 the reader of the release history.
 
 ```text
-✅ fix(git): log "New commit detected" only for a branch the sync imports [IFC-2448]
+✅ fix: log "New commit detected" only for a branch the sync imports [IFC-2448]
 ❌ fix: update base.py and repository.py
 ```
 
@@ -28,12 +28,15 @@ under **Why**.
 ### Why
 
 State the problem as users, operators or developers meet it today, then what the PR achieves. Add
-what the PR deliberately does not do when a reviewer would otherwise ask, and link the issue.
+what the PR deliberately does not do when a reviewer would otherwise ask. Link the issue, the design
+doc and the spec when they exist, and the related pull requests: the ones this PR depends on, the
+ones that build on it, and the order in which they merge.
 
 ### Approach and decisions
 
-Describe what the diff does not show: the approach, the alternatives rejected and why, the behavior
-that changes, and what deliberately stays the same. Never list files, functions or commits; the
+Describe what the diff does not show: the approach, the alternatives considered and rejected, the
+behavior that changes, and what deliberately stays the same. Name an alternative only when it was a
+real option; do not invent one to fill the section. Never list files, functions or commits; the
 diff lists them better.
 
 ```markdown
@@ -43,10 +46,29 @@ diff lists them better.
    - Added tests in `test_execution.py`
 ```
 
+#### Diagrams
+
+Add a mermaid diagram when the change alters a flow between components, the data passed between
+them, or a state transition. A diagram of the path the data takes explains such a change faster
+than the prose that describes it.
+
+- Show a before and an after when the change moves a step or adds a branch
+- Keep a diagram to about ten nodes, and split a larger flow into one diagram per stage
+- Label nodes and edges with what happens, in plain words, not only with function names
+
+````markdown
+```mermaid
+flowchart LR
+  M["mutation"] --> R["generator-run flow<br>(1) dropped the caller's account"]
+  R --> G["SDK generator<br>(2) the client copy dropped it"]
+```
+````
+
 ### Review guide
 
-Say where to start, which parts need the most scrutiny, and which parts are mechanical or generated.
-Name modules and symbols, not line numbers: line numbers are wrong after the next push.
+Write this section when the diff spans several areas. Say where to start, which parts need the most
+scrutiny, and which parts are mechanical or generated. Name modules and symbols, not line numbers:
+line numbers are wrong after the next push.
 
 ### Evidence
 
@@ -72,35 +94,11 @@ names what you did not check, so the reviewer knows where the evidence stops.
 Keep only the lines that apply: a user-visible change, with its changelog fragment, an upgrade or
 migration step, a configuration change, an API change, or a performance change.
 
-### Open questions
-
-The human author writes this section: the decisions they want the reviewer to challenge, and the
-questions they could not settle themselves. An agent leaves the section's comment in place for the author to fill in or delete, and
-never writes it.
-
 ### Checklist
 
-Tick a box only when the item is done or does not apply. The checklist holds what the reviewer
-cannot check from the diff or from CI. Only the human author ticks "I have reviewed AI generated
+Tick a box only when the item is done or does not apply. Each box records the author's judgment,
+such as whether a change is visible to users, which the reviewer cannot read from the diff or CI. Only the human author ticks "I have reviewed AI generated
 content": an agent leaves it unticked.
-
-## Diagrams
-
-Add a mermaid diagram when the change alters a flow between components, the data passed between
-them, or a state transition. A diagram of the path the data takes explains such a change faster
-than the prose that describes it.
-
-- Show a before and an after when the change moves a step or adds a branch
-- Keep a diagram to about ten nodes, and split a larger flow into one diagram per stage
-- Label nodes and edges with what happens, in plain words, not only with function names
-
-````markdown
-```mermaid
-flowchart LR
-  M["mutation"] --> R["generator-run flow<br>(1) dropped the caller's account"]
-  R --> G["SDK generator<br>(2) the client copy dropped it"]
-```
-````
 
 ## Length
 
@@ -126,7 +124,6 @@ tables, logs and long measurements in a `<details>` block:
   remove any claim the diff does not support
 - **Fill the template, not a fixed shape**: use the sections in `.github/pull_request_template.md`
   and delete the ones with nothing to say
-- **Leave "Open questions" to the author**
-- **Update it after review**: when a push changes behavior, the approach or the evidence, update
-  the description in the same session. State when a later commit corrects an earlier one, so a
-  reviewer who read the first version knows what changed
+- **Update it after review**: when a push changes behavior, the approach or the evidence, rewrite
+  the description so it describes the branch as it is now. Do not describe earlier versions or how
+  the change got there: the author or a reviewer says what changed between pushes in a PR comment
