@@ -71,7 +71,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    key), so no unrelated write interleaves into the window. This is the invariant that makes "revert
    everything at/after the merge start" correct: within that window, every default-branch write
    belongs to this merge. The recurring scan reconciles the volatile key against the durable branch
-   status, which is reloaded at startup — so protection survives a restart or cache flush.
+   status, which is reloaded at startup — so protection survives a restart or cache flush. It does not
+   delete a key while a live worker holds the merge lock, because a merge sets the key before it saves
+   its branch as `MERGING`, and waits for the graph lock in between.
 
 3. **Every merge-window write is stamped with one of the merge's timestamps, and lands on the
    target branch or the global branch.** The graph merge stamps its writes with the merge timestamp

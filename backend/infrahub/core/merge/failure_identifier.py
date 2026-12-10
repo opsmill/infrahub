@@ -154,7 +154,7 @@ class MergeFailureIdentifier:
         The cache key is the fast signal every worker reads, but it is volatile (a restart or cache
         flush can drop it). The durable ``MERGING``/``MERGE_FAILED`` branch status in the database is
         the source of truth, so this restores the key when it is missing for a protected branch and
-        removes it when no branch is protected.
+        removes it when no branch is protected and no live worker holds the merge lock.
         """
         # At most one branch is protected at a time (merges are serialized by the global lock);
         # MERGE_FAILED takes precedence as the durable, more severe state.
@@ -170,7 +170,8 @@ class MergeFailureIdentifier:
         protection = await self.merge_write_blocker.get()
 
         if protected is None:
-            if protection is not None:
+            # A merge sets the protection before it saves its branch as merging, and waits for the graph lock between.
+            if protection is not None and not await self._merge_lock_held_by_a_live_worker():
                 await self.merge_write_blocker.delete()
             return
 
@@ -181,6 +182,10 @@ class MergeFailureIdentifier:
         )
         if protection is None or protection.branch != protected.name or protection.state != expected_state:
             await self.merge_write_blocker.set(branch=protected.name, state=expected_state)
+
+    async def _merge_lock_held_by_a_live_worker(self) -> bool:
+        lock_holder_worker_id = await self.merge_lock_holder()
+        return lock_holder_worker_id is not None and lock_holder_worker_id in await self._active_worker_ids()
 
     async def _active_worker_ids(self) -> set[str]:
         return await self.component.list_active_worker_ids()

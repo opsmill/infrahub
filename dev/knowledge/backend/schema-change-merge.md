@@ -263,7 +263,8 @@ keeps its merge status. The handler then closes the application as `failed`, bes
 realignment or the undo failed before it deleted any, none when only the close after the undo failed. When the
 write of `OPEN` fails, the rollback is incomplete too, and the application keeps the status that its close
 under the lock gave it. When only the lift of the write protection fails, the rollback is complete: the error is
-logged, and the periodic scan lifts the protection, because no branch is `MERGING` or `MERGE_FAILED`. After an
+logged, and the periodic scan lifts the protection once the merge has released the merge lock, because no
+branch is `MERGING` or `MERGE_FAILED`. After an
 incomplete rollback, or a failed read of the application after a step may have started, the merge sets
 the branch to `MERGE_FAILED` and the write protection to `MERGE_FAILED` before it returns, while the merge
 flow still holds the merge lock. `infrahub recover merge` then finds the branch without `--force` and

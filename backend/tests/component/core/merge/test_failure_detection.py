@@ -170,6 +170,65 @@ class TestFailureDetection:
 
 
 @dataclass(frozen=True)
+class ProtectionWithoutAMergingBranchCase:
+    name: str
+    lock_worker_id: str | None
+    """The worker that holds the merge lock; none when no worker holds it."""
+
+    expected_protection: MergeProtection | None
+
+
+PROTECTION_WITHOUT_A_MERGING_BRANCH_CASES = [
+    ProtectionWithoutAMergingBranchCase(
+        name="merge_lock_held_by_a_live_worker_keeps_the_protection",
+        lock_worker_id=WORKER_IDENTITY,
+        expected_protection=MergeProtection(branch="waiting-merge", state=MergeProtectionState.MERGING),
+    ),
+    ProtectionWithoutAMergingBranchCase(
+        name="merge_lock_held_by_a_stopped_worker_lifts_the_protection",
+        lock_worker_id=DEAD_WORKER,
+        expected_protection=None,
+    ),
+    ProtectionWithoutAMergingBranchCase(
+        name="merge_lock_not_held_lifts_the_protection",
+        lock_worker_id=None,
+        expected_protection=None,
+    ),
+]
+
+
+class TestProtectionWithoutAMergingBranch:
+    """A merge sets the protection before it saves its branch as merging, while it waits for the graph lock."""
+
+    @pytest.mark.parametrize("case", PROTECTION_WITHOUT_A_MERGING_BRANCH_CASES, ids=lambda case: case.name)
+    async def test_scan_lifts_the_protection_only_when_no_live_worker_holds_the_merge_lock(
+        self, db: InfrahubDatabase, default_branch: Branch, case: ProtectionWithoutAMergingBranchCase
+    ) -> None:
+        cache = MemoryCache()
+        component = InfrahubComponent(
+            cache=cache, db=db, message_bus=BusRecorder(), component_type=ComponentType.API_SERVER
+        )
+        await component.refresh_heartbeat()
+        if case.lock_worker_id is not None:
+            await cache.set(MERGE_LOCK_KEY, _lock_token(case.lock_worker_id))
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        await merge_write_blocker.set(branch="waiting-merge", state=MergeProtectionState.MERGING)
+        identifier = MergeFailureIdentifier(
+            db=db,
+            cache=cache,
+            component=component,
+            merge_write_blocker=merge_write_blocker,
+            default_branch=default_branch,
+            grace_period_seconds=GRACE_PERIOD_SECONDS,
+            merge_applications=build_merge_application_repository(db=db),
+            application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
+        )
+
+        assert await identifier.scan() is None
+        assert await merge_write_blocker.get() == case.expected_protection
+
+
+@dataclass(frozen=True)
 class DeadMergeApplicationCase:
     name: str
     status: str
