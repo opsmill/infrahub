@@ -728,6 +728,35 @@ async def test_branch_merge_wrong_branch(
     assert result.errors[0].message == "Branch: branch99 not found."
 
 
+@pytest.mark.parametrize("wait_until_completion", [True, False])
+async def test_branch_merge_of_the_default_branch_is_refused_before_any_workflow(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    wait_until_completion: bool,
+) -> None:
+    workflow = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=workflow, cache=MemoryCache())
+
+    result = await graphql_mutation(
+        query="""
+        mutation($wait_until_completion: Boolean) {
+            BranchMerge(data: { name: "main" }, wait_until_completion: $wait_until_completion) { ok }
+        }
+        """,
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=service,
+        variables={"wait_until_completion": wait_until_completion},
+    )
+
+    assert [error.message for error in result.errors or []] == ["Unable to merge the branch 'main' into itself"]
+    assert workflow.calls == []
+    assert (await Branch.get_by_name(db=db, name=default_branch.name)).status is BranchStatus.OPEN
+
+
 async def test_branch_merge_need_upgrade_rebase(
     db: InfrahubDatabase,
     base_dataset_02: dict[str, Any],
