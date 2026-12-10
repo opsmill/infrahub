@@ -10,6 +10,7 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
+import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
 import type { EventType } from "@/entities/events/domain/model/event";
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { EventAttributes } from "@/entities/events/ui/node-events/event-attributes";
@@ -97,6 +98,8 @@ const GroupAutoCreateCappedEventDetails = ({
 
 export const EventDetails = (props: EventType) => {
   const { id, event, branch, occurred_at, account_id, primary_node, related_nodes } = props;
+  // The label query skips a branch deleted since, and a merged branch's nodes are on the current branch.
+  const labelBranch = useBranchExists(branch ?? undefined) ? branch : null;
 
   const displayedBranch =
     branch ??
@@ -146,7 +149,7 @@ export const EventDetails = (props: EventType) => {
                 { name: QSP.BRANCH, value: branch },
               ])}
             >
-              <NodeLabel id={primary_node.id} kind={primary_node.kind} />
+              <NodeLabel id={primary_node.id} kind={primary_node.kind} branch={labelBranch} />
             </Link>
           }
         />
@@ -165,7 +168,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} kind={node.kind} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );
               })}
@@ -187,7 +190,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} kind={node.kind} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );
               })}
@@ -209,7 +212,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} kind={node.kind} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={labelBranch} />
                   </Link>
                 );
               })}
