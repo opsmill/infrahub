@@ -10,7 +10,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node
 from infrahub.core.ownership.models import HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.writer import store_owner_states
+from infrahub.core.ownership.writer import OwnerStatesWrite
 from infrahub.core.query.relationship import GetAllPeersIds
 from infrahub.core.query.resource_manager import IPPoolChangeReserved, NumberPoolChangeReserved
 from infrahub.core.relationship import RelationshipManager
@@ -218,9 +218,6 @@ async def convert_object_type(
         db=db, branch=branch, node=node, target_schema=target_schema, mapping=mapping
     )
 
-    async def store_owners(dbt: InfrahubDatabase, new_node: Node) -> None:
-        await store_owner_states(db=dbt, branch=branch, node=new_node, owner_states=owner_states, user_id=user_id)
-
     # Delete the node, so we delete relationships with peers as well, which might temporarily break cardinality constraints
     # but they should be restored when creating the new node.
     deleted_nodes = await NodeManager.delete(db=db, branch=branch, nodes=[node], cascade_delete=False)
@@ -253,7 +250,7 @@ async def convert_object_type(
         db=db,
         branch=branch,
         schema=target_schema,
-        after_save=store_owners,
+        owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=user_id),
     )
 
     # The converted node gets a new id, so its pool reservations must move to that id.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.changelog.models import AttributeChangelog
@@ -23,6 +23,14 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
     from .models import HolderKey, StoredNodeOwnership
+
+
+@dataclass(frozen=True)
+class OwnerStatesWrite:
+    """The owner states that a create stores on the new node right after its save, and the account that writes them."""
+
+    owner_states: Mapping[HolderKey, StoredOwnerState]
+    user_id: str
 
 
 class OwnershipWriter:

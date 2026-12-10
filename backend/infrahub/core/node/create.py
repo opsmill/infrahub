@@ -23,7 +23,7 @@ from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import get_lock_names_on_object_mutation, get_pool_lock_names, ip_pool_lock_name
 from infrahub.core.ownership.models import NODE_HOLDER, HolderVertex
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.writer import OwnershipWriter
+from infrahub.core.ownership.writer import OwnershipWriter, store_owner_states
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.relationship.model import PeerWithRelationshipMetadata
@@ -40,11 +40,12 @@ from infrahub.profiles.node_applier import NodeProfilesApplier
 from infrahub.templates.node_applier import get_relationship_names_to_read
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from infrahub.core.branch import Branch
     from infrahub.core.node import SchemaProtocol
     from infrahub.core.ownership.models import HolderKey, StoredNodeOwnership
+    from infrahub.core.ownership.writer import OwnerStatesWrite
     from infrahub.core.protocols import CoreObjectTemplate
     from infrahub.core.relationship.model import Relationship, RelationshipManager
     from infrahub.core.schema import MainSchemaTypes, NonGenericSchemaTypes
@@ -52,7 +53,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.pools.attribute_pool_applier import AttributePoolApplier, AttributePoolApplierInterface
 
-    type AfterSave = Callable[[InfrahubDatabase, Node], Awaitable[None]]
     type TemplateOwners = dict[HolderKey, tuple[str, ...]]
 
 
@@ -768,7 +768,7 @@ async def _do_create_node(
     generated_id: str | None,
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
-    after_save: AfterSave | None = None,
+    owner_write: OwnerStatesWrite | None = None,
 ) -> Node:
     with mutation_context:
         obj = await node_class.init(db=db, schema=schema, branch=branch)
@@ -787,8 +787,10 @@ async def _do_create_node(
         if _has_profiles_set(node=obj):
             await _apply_profiles_before_create(db=db, node=obj, profiles_applier=profiles_applier)
         await obj.save(db=db, at=at, user_id=user_id)
-        if after_save:
-            await after_save(db, obj)
+        if owner_write:
+            await store_owner_states(
+                db=db, branch=branch, node=obj, owner_states=owner_write.owner_states, user_id=owner_write.user_id
+            )
 
         if object_template:
             given_owners = await copy_template_owners(
@@ -826,7 +828,7 @@ async def create_node(
     schema: type[SchemaProtocol],
     at: Timestamp | None = ...,
     user_id: str = ...,
-    after_save: AfterSave | None = ...,
+    owner_write: OwnerStatesWrite | None = ...,
 ) -> SchemaProtocol: ...
 
 
@@ -838,7 +840,7 @@ async def create_node(
     schema: MainSchemaTypes,
     at: Timestamp | None = ...,
     user_id: str = ...,
-    after_save: AfterSave | None = ...,
+    owner_write: OwnerStatesWrite | None = ...,
 ) -> Node: ...
 
 
@@ -849,12 +851,13 @@ async def create_node(
     schema: MainSchemaTypes | type[SchemaProtocol],
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
-    after_save: AfterSave | None = None,
+    owner_write: OwnerStatesWrite | None = None,
 ) -> Node | SchemaProtocol:
     """Create a node in the database if constraint checks succeed.
 
     A schema protocol class may be passed instead of a schema object; the return type is then
-    narrowed to that protocol. `after_save` runs after the node is saved, in the transaction of the save.
+    narrowed to that protocol. `owner_write` gives owner states that the create stores on the node right after
+    the save, in the transaction of the save.
     `at` must not be earlier than the creation of the object template and of each of its subtemplates.
 
     Raises:
@@ -938,7 +941,7 @@ async def create_node(
                 object_template=object_template,
                 template_components=template_components,
                 generated_id=generated_id,
-                after_save=after_save,
+                owner_write=owner_write,
             )
         else:
             async with db.start_transaction() as dbt:
@@ -966,7 +969,7 @@ async def create_node(
                     object_template=object_template,
                     template_components=template_components,
                     generated_id=generated_id,
-                    after_save=after_save,
+                    owner_write=owner_write,
                 )
 
     return obj
