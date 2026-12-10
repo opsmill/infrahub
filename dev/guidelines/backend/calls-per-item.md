@@ -36,9 +36,10 @@ await asyncio.gather(
 `client.create_batch()` sends SDK requests in parallel, at most the client's `max_concurrent_execution`
 at a time.
 
-Save each item once, with its final state. Every save of a node is an event that goes to the message
-bus and to Prefect, which stores it and checks it against every automation
-([Events](../../knowledge/backend/events.md)), and each webhook that matches it delivers it in a flow
+Save each item once, with its final state. Every save through the API, a GraphQL mutation such as the
+one an SDK `save()` sends, is an event that goes to the message bus and to Prefect, which stores it and
+checks it against every automation ([Events](../../knowledge/backend/events.md#events-a-mutation-sends)),
+and each webhook that matches it delivers it in a flow
 run of its own ([Webhooks](../../knowledge/backend/webhooks.md)). A second save per item, such as an
 in-progress status, doubles all of that: add one only when users need what it shows, and announce it in
 a `changed` changelog fragment, because webhook consumers receive the extra events.

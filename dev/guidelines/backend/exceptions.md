@@ -45,12 +45,16 @@ except Exception as exc:
 ## Bound the wait that follows a cancellation
 
 When a task catches `asyncio.CancelledError` to let work it started finish, wait once, for a named
-limit, inside a shielded anyio scope, then raise the cancellation again. The worker stops its flows by
-cancelling an anyio task group, which cancels each flow again on every pass of the event loop, and
-Docker kills the container 10 seconds after asking it to stop (Kubernetes after 30). A loop that
-catches each cancellation spins until the work ends, and the container is killed first.
+limit, inside a shielded anyio scope. Then cancel the work still running, give it a second named limit
+to stop, and raise the cancellation again. The worker stops its flows by cancelling an anyio task
+group, which cancels each flow again on every pass of the event loop, and by default Docker kills the
+container 10 seconds after asking it to stop (Kubernetes after 30). A loop that catches each
+cancellation spins until the work ends and the container is killed first, and work left running after
+the task ends keeps writing after the task's locks are released.
 
 ```python
+work = asyncio.create_task(finish_started_work())
+
 # ❌ Bad - catches every repeated cancellation and waits as long as the work takes
 cancelled = False
 while True:
@@ -62,12 +66,16 @@ while True:
 if cancelled:
     raise asyncio.CancelledError
 
-# ✅ Good - one wait that the repeated cancellations cannot interrupt, bounded below the stop timeout
+# ✅ Good - bounded waits that the repeated cancellations cannot interrupt, and no work left running
 try:
     await asyncio.shield(work)
 except asyncio.CancelledError:
-    with anyio.move_on_after(DRAIN_TIMEOUT_SECONDS, shield=True):
-        await asyncio.wait([work])
+    with anyio.CancelScope(shield=True):
+        with anyio.move_on_after(DRAIN_TIMEOUT_SECONDS):
+            await asyncio.wait([work])
+        work.cancel()
+        with anyio.move_on_after(STOP_TIMEOUT_SECONDS):
+            await asyncio.wait([work])
     raise
 ```
 
