@@ -161,7 +161,8 @@ checkout.
 Regenerate backend (offline): `uv run invoke backend.generate`
 Export GraphQL schema: `uv run invoke schema.generate-graphqlschema`
 Export OpenAPI schema: `uv run invoke schema.generate-jsonschema`
-Regenerate frontend types (offline, reads local schema files): `cd frontend/app && pnpm codegen`
+Regenerate frontend GraphQL types (offline, reads `schema/schema.graphql`): `cd frontend/app && pnpm codegen && pnpm codegen:graphql` — `pnpm codegen` writes `types.ts`, and `pnpm codegen:graphql` writes the gql.tada files `graphql-env.d.ts` and `graphql-cache.d.ts`, which the `frontend-validate-graphql-types` CI job checks
+Regenerate frontend REST types (offline, reads `schema/openapi.json`): `cd frontend/app && pnpm codegen:openapi`, which writes `types.generated.ts`; the `frontend-validate-openapi-types` CI job checks it
 Regenerate reference docs (offline): `uv run invoke docs.generate`
 Regenerate the root compose env block: `uv run invoke release.gen-config-env --update-docker-file` (without the flag it renders nothing)
 

@@ -13,7 +13,8 @@ cd frontend/app && pnpm dev        # Start dev server
 cd frontend/app && pnpm build      # Production build
 cd frontend/app && pnpm test       # Run unit tests
 cd frontend && pnpm biome:fix      # Format and lint the whole workspace (app + packages/*)
-cd frontend/app && pnpm codegen    # Generate GraphQL types
+cd frontend/app && pnpm codegen && pnpm codegen:graphql  # Generate GraphQL types
+cd frontend/app && pnpm codegen:openapi                  # Generate REST types
 ```
 
 ## Before pushing (run the full CI gate locally)
