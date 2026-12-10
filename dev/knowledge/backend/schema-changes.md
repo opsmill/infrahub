@@ -229,7 +229,13 @@ stack trace, because there is no record left to mark.
 When the diff is not empty but the candidate has no operation, the runner calls the coordinator
 with `step_id=None`, stores no schema change and logs a warning naming the branch. This
 happens when `process()` calculates a value that differs from the stored schema, for example after
-an upgrade changed `process()`: the file changed nothing, but the saved schema changes.
+an upgrade changed `process()`: the file changed nothing, but the saved schema changes. On a branch
+other than the default branch, no merge applies that change, because the merge applies only the
+stored operations of the branch. A release that changes `process()` so that it changes a stored schema
+therefore needs a graph migration that processes and saves the schema again on every branch.
+`tests/unit/core/schema/test_processing_of_a_stored_schema.py` processes the stored internal and core
+schema of `processed_internal_and_core_schema.json` again and fails when the result differs; its
+message asks for that migration and gives the command that writes the file again.
 
 A rebase passes `step_id=None`, so its migrations use `NoRecordMigrationRecorder`. Each step of a
 merge passes its own step ID, so its migrations are recorded under it.
