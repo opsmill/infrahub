@@ -53,7 +53,7 @@ def build_refusal_text(
         f"Schema change {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
         for step in steps
         for outcome in validations.get(step.schema_change.schema_change_id, ())
-        if outcome.error is not None or outcome.failing_nodes_total > 0
+        if outcome.result != SchemaChangeValidationResult.PASSED
     ]
     if validation_lines:
         lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])

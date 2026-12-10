@@ -434,30 +434,38 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
     ]
 
 
-@pytest.mark.parametrize(
-    ("refused", "refusal_text"),
-    [
-        pytest.param(refused_by_the_plan, RENAMED_ON_BOTH_BRANCHES_REFUSAL, id="refused_by_the_plan"),
-        pytest.param(refused_by_a_renamed_field, RENAMED_FIELD_REFUSAL, id="refused_by_a_renamed_field"),
-        pytest.param(
-            refused_by_a_changed_node_of_a_renamed_kind,
-            RENAMED_KIND_NODE_REFUSAL,
-            id="refused_by_a_changed_node_of_a_renamed_kind",
-        ),
-        pytest.param(refused_by_a_validation, FAILED_VALIDATION_REFUSAL, id="refused_by_a_validation"),
-    ],
-)
+@dataclass(frozen=True)
+class RefusalCase:
+    name: str
+    refused: Callable[[SchemaBranch], GateHarness]
+    refusal_text: str
+
+
+REFUSAL_CASES: list[RefusalCase] = [
+    RefusalCase(name="refused_by_the_plan", refused=refused_by_the_plan, refusal_text=RENAMED_ON_BOTH_BRANCHES_REFUSAL),
+    RefusalCase(
+        name="refused_by_a_renamed_field", refused=refused_by_a_renamed_field, refusal_text=RENAMED_FIELD_REFUSAL
+    ),
+    RefusalCase(
+        name="refused_by_a_changed_node_of_a_renamed_kind",
+        refused=refused_by_a_changed_node_of_a_renamed_kind,
+        refusal_text=RENAMED_KIND_NODE_REFUSAL,
+    ),
+    RefusalCase(
+        name="refused_by_a_validation", refused=refused_by_a_validation, refusal_text=FAILED_VALIDATION_REFUSAL
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSAL_CASES])
 async def test_refusal_logs_no_traceback(
-    refused: Callable[[SchemaBranch], GateHarness],
-    refusal_text: str,
-    equivalence_base_schema: SchemaBranch,
-    caplog: pytest.LogCaptureFixture,
+    test_case: RefusalCase, equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    harness = refused(equivalence_base_schema)
+    harness = test_case.refused(equivalence_base_schema)
 
     with (
         caplog.at_level(logging.DEBUG),
-        pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(refusal_text)}$"),
+        pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(test_case.refusal_text)}$"),
     ):
         await harness.check()
 
@@ -593,7 +601,7 @@ def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_
     assert NODE_VALUE not in text
 
 
-async def test_check_stores_nothing_when_a_validation_did_not_pass_and_names_neither_a_node_nor_an_error(
+async def test_check_refuses_a_validation_that_failed_without_a_failing_node_or_an_error(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     plan = build_merge_plan(
@@ -601,28 +609,48 @@ async def test_check_stores_nothing_when_a_validation_did_not_pass_and_names_nei
         default_branch_changes=[[LABEL_HEIGHT]],
         branch_changes=[[MAKE_PART_NUMBER_UNIQUE]],
     )
-    nothing_to_list = replace(PART_NUMBER_HAS_DUPLICATES, failing_nodes_total=0, failing_node_ids=())
-    harness = build_harness(plan, outcomes={BRANCH_SCHEMA_CHANGE_ID: [nothing_to_list]})
+    no_failing_node = replace(
+        PART_NUMBER_HAS_DUPLICATES, failing_nodes_total=0, failing_node_ids=(), failing_node_details=()
+    )
+    harness = build_harness(plan, outcomes={BRANCH_SCHEMA_CHANGE_ID: [no_failing_node]})
+    refusal_text = (
+        "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+        "'part_number' of 'TestingDevice' failed for 0 nodes.\n"
+        "Fix the nodes that fail these validations, and merge again."
+    )
 
-    with pytest.raises(ValueError, match=r"^Could not build validation error message$"):
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(refusal_text)}$"):
         await harness.check()
 
-    assert writes_after_the_deletion(harness) == []
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=refusal_text)
 
 
-@pytest.mark.parametrize(
-    ("failing_write", "event"),
-    [
-        pytest.param(CREATE_MERGE_APPLICATION, "merge.schema_gate.refused_application_not_created", id="create"),
-        pytest.param(CLOSE_MERGE_APPLICATION, "merge.schema_gate.refused_application_not_closed", id="close"),
-    ],
-)
+@dataclass(frozen=True)
+class FailingWriteCase:
+    name: str
+    failing_write: str
+    event: str
+
+
+FAILING_WRITE_CASES: list[FailingWriteCase] = [
+    FailingWriteCase(
+        name="create",
+        failing_write=CREATE_MERGE_APPLICATION,
+        event="merge.schema_gate.refused_application_not_created",
+    ),
+    FailingWriteCase(
+        name="close", failing_write=CLOSE_MERGE_APPLICATION, event="merge.schema_gate.refused_application_not_closed"
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FAILING_WRITE_CASES])
 async def test_check_raises_the_refusal_and_logs_the_error_when_a_write_of_the_refused_application_fails(
-    failing_write: str, event: str, equivalence_base_schema: SchemaBranch
+    test_case: FailingWriteCase, equivalence_base_schema: SchemaBranch
 ) -> None:
     harness = refused_by_a_validation(equivalence_base_schema)
     error = DatabaseError(message="Unable to connect to the database")
-    if failing_write == CREATE_MERGE_APPLICATION:
+    if test_case.failing_write == CREATE_MERGE_APPLICATION:
         harness.store.create_error = error
     else:
         harness.store.close_error = error
@@ -633,8 +661,8 @@ async def test_check_raises_the_refusal_and_logs_the_error_when_a_write_of_the_r
     ):
         await harness.check()
 
-    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [(event, True)]
+    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [(test_case.event, True)]
     assert len(harness.store.calls_of(CREATE_MERGE_APPLICATION)) == 1
     assert len(harness.store.calls_of(CLOSE_MERGE_APPLICATION)) == (
-        1 if failing_write == CLOSE_MERGE_APPLICATION else 0
+        1 if test_case.failing_write == CLOSE_MERGE_APPLICATION else 0
     )
