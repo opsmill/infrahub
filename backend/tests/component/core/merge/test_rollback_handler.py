@@ -69,7 +69,6 @@ class TestRollbackAfterASchemaLoad:
         cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
         pre_merge_state = PreMergeState(
             captured_at=Timestamp(),
-            destination_schema=registry.schema.get_schema_branch(name=default_branch.name).duplicate(),
             destination_schema_changed_at=cached_main.schema_changed_at,
             source_branched_from=source_branch.branched_from,
         )

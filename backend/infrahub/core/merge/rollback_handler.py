@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.merger.merger import DiffMerger
     from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
@@ -36,7 +35,6 @@ class PreMergeState:
     """
 
     captured_at: Timestamp
-    destination_schema: SchemaBranch
     destination_schema_changed_at: str | None
     source_branched_from: str | None
 

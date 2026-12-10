@@ -585,14 +585,10 @@ class TestMergeAfterAConcurrentSchemaLoad:
         }
         assert len(harness.rollback_handler.pre_merge_states) == 1
         pre_merge_state = harness.rollback_handler.pre_merge_states[0]
-        assert pre_merge_state.destination_schema.get_hash_full().main == hash_of_committed_load
         assert pre_merge_state.destination_schema_changed_at == main_after_load.schema_changed_at
         assert cached_main.schema_changed_at == main_after_load.schema_changed_at
         stored_source = await Branch.get_by_name(db=db, name=source_branch.name)
         assert stored_source.pre_merge_destination_schema_changed_at == main_after_load.schema_changed_at
-        assert {name for name in pre_merge_state.destination_schema.generic_names if name.startswith("Test")} == {
-            "TestWheeled"
-        }
 
     async def test_merge_start_is_stamped_after_a_schema_load_committed_while_it_waited(
         self,

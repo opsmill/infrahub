@@ -141,7 +141,6 @@ class TestRollbackOfAMergeWithSteps:
         merge_at = Timestamp()
         pre_merge_state = PreMergeState(
             captured_at=merge_at,
-            destination_schema=registry.schema.get_schema_branch(name=default_branch.name).duplicate(),
             destination_schema_changed_at=default_branch.schema_changed_at,
             source_branched_from=branch.branched_from,
         )
