@@ -10,15 +10,23 @@ import {
   changedPropertiesOf,
   type Holder,
   holderOf,
-  holderTitle,
   ListPropertyRow,
   type ListType,
   listPropertiesOf,
   RelationshipRows,
   TitleWithConflict,
-  useNodeWords,
   valuePropertyOf,
 } from "./shared";
+
+type NodeHolderKind = Extract<Holder, { scope: "node" }>["kind"];
+
+const METADATA_TITLES: Record<NodeHolderKind, string> = {
+  owners: "owners",
+  sources: "sources",
+  target_owners: "owners given to object",
+};
+
+const GIVEN_SUFFIX = "__target_owners";
 
 function listTypeOf(property: DiffProperty, holder: Holder | null): ListType {
   if (property.property_type === "HAS_SOURCE") return holder ? "sources" : "source";
@@ -26,13 +34,35 @@ function listTypeOf(property: DiffProperty, holder: Holder | null): ListType {
   return "owners";
 }
 
-function subRowTitle(property: DiffProperty, holder: Holder | null, words: { target: string }) {
+function subRowTitle(property: DiffProperty, holder: Holder | null) {
   if (property.property_type === "HAS_SOURCE") return "source";
-  if (holder) return holderTitle(holder, words);
+  if (holder?.kind === "target_owners") return "owners given to object";
   return "owners";
 }
 
-const GIVEN_SUFFIX = "__target_owners";
+type MetadataList = { kind: NodeHolderKind; property: DiffProperty };
+
+function metadataListsOf(node: DiffNode): MetadataList[] {
+  return node.attributes.flatMap((attribute) => {
+    const holder = holderOf(attribute.name);
+    if (holder?.scope !== "node") return [];
+    return listPropertiesOf({ ...attribute, properties: changedPropertiesOf(attribute) }).map(
+      (property) => ({ kind: holder.kind, property })
+    );
+  });
+}
+
+function MetadataRow({ list, node }: { list: MetadataList; node: DiffNode }) {
+  return (
+    <ListPropertyRow
+      nested
+      property={list.property}
+      status={node.status}
+      listType={listTypeOf(list.property, { scope: "node", kind: list.kind })}
+      title={METADATA_TITLES[list.kind]}
+    />
+  );
+}
 
 function AttributeRows({
   attribute,
@@ -43,22 +73,9 @@ function AttributeRows({
   given: DiffProperty[];
   node: DiffNode;
 }) {
-  const words = useNodeWords(node.kind);
   const holder = holderOf(attribute.name);
   const lists = listPropertiesOf(attribute);
   const value = valuePropertyOf(attribute);
-
-  if (holder?.scope === "node") {
-    return lists.map((property) => (
-      <ListPropertyRow
-        key={property.property_type}
-        property={property}
-        status={node.status}
-        listType={listTypeOf(property, holder)}
-        title={holderTitle(holder, words)}
-      />
-    ));
-  }
 
   return (
     <DiffRow
@@ -83,7 +100,7 @@ function AttributeRows({
               property={property}
               status={node.status}
               listType={listTypeOf(property, holder)}
-              title={subRowTitle(property, holder, words)}
+              title={subRowTitle(property, holder)}
             />
           ))}
           {given.map((property) => (
@@ -93,7 +110,7 @@ function AttributeRows({
               property={property}
               status={node.status}
               listType="given_owners"
-              title={`owners given to ${words.target}`}
+              title="owners given to object"
             />
           ))}
         </div>
@@ -102,13 +119,14 @@ function AttributeRows({
   );
 }
 
-/** A node's rows: values, owners and sources as separate rows, and owners named with where they come from. */
-export function NodeRows({ node }: { node: DiffNode }) {
+/** One row per changed attribute or relationship. */
+function FieldRows({ node }: { node: DiffNode }) {
   const byName = new Map(node.attributes.map((attribute) => [attribute.name, attribute]));
   return (
     <>
       {node.attributes.map((attribute) => {
         const holder = holderOf(attribute.name);
+        if (holder?.scope === "node") return null;
         // The owners a field gives sit in the row of that field when the diff has one.
         if (
           holder?.scope === "field" &&
@@ -130,6 +148,37 @@ export function NodeRows({ node }: { node: DiffNode }) {
         );
       })}
       <RelationshipRows node={node} />
+    </>
+  );
+}
+
+/** A node's rows: the object's own owners and sources in one "Object metadata" row, then one row per field. */
+export function NodeRows({ node }: { node: DiffNode }) {
+  const metadata = metadataListsOf(node);
+  const hasConflicts = metadata.some(({ property }) => !!property.conflict);
+
+  return (
+    <>
+      {metadata.length > 0 && (
+        <DiffRow
+          status={node.status}
+          hasConflicts={hasConflicts}
+          title={<TitleWithConflict conflict={hasConflicts} title="Object metadata" />}
+          left={null}
+          right={null}
+        >
+          <div className="divide-y border-t">
+            {metadata.map((list) => (
+              <MetadataRow
+                key={`${list.kind}-${list.property.property_type}`}
+                list={list}
+                node={node}
+              />
+            ))}
+          </div>
+        </DiffRow>
+      )}
+      <FieldRows node={node} />
     </>
   );
 }

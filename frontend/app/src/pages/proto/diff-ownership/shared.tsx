@@ -60,28 +60,6 @@ export const listPropertiesOf = (attribute: DiffAttribute) =>
 export const changedPropertiesOf = (attribute: DiffAttribute) =>
   attribute.properties.filter((p) => p.status !== "UNCHANGED");
 
-/** "Device", or the kind that a template or a profile gives values to. */
-export function useNodeWords(kind: string) {
-  const { schema } = useSchema(kind);
-  const targetKind = kind.replace(/^(Template|Profile)/, "");
-  const { schema: targetSchema } = useSchema(targetKind);
-  const target = (targetSchema?.label ?? targetKind).toLowerCase();
-  if (kind.startsWith("Template")) return { node: "Template", target: `${target}s` };
-  if (kind.startsWith("Profile")) return { node: "Profile", target: `${target}s` };
-  return { node: schema?.label ?? kind, target: `${target}s` };
-}
-
-/** The title of a list row: the node's own lists at the root, or a sub-row of a field. */
-export function holderTitle(holder: Holder, words: { target: string }) {
-  if (holder.scope === "node") {
-    if (holder.kind === "owners") return "Owners";
-    if (holder.kind === "sources") return "Sources";
-    return `Owners given to ${words.target}`;
-  }
-  if (holder.kind === "owners") return "owners";
-  return `owners given to ${words.target}`;
-}
-
 /* ---------- Owner lists ---------- */
 
 /** What a list holds; a null list means inherit for owners, and nothing for sources and given owners. */
