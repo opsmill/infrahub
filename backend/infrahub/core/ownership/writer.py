@@ -153,14 +153,22 @@ class OwnershipWriter:
 
 
 async def store_owner_states(
-    db: InfrahubDatabase, branch: Branch, node: Node, owner_states: Mapping[HolderKey, StoredOwnerState], user_id: str
+    db: InfrahubDatabase,
+    branch: Branch,
+    node: Node,
+    owner_states: Mapping[HolderKey, StoredOwnerState],
+    user_id: str,
+    at: Timestamp | None = None,
 ) -> None:
-    """Store a copy of stored owner states on a saved node, deleted owners included. Give the transaction of the save."""
+    """Store a copy of stored owner states on a saved node, deleted owners included.
+
+    Give the transaction and the time of the save.
+    """
     if not owner_states:
         return
-    repository = OwnershipRepository(db=db, branch=branch, at=None)
+    repository = OwnershipRepository(db=db, branch=branch, at=at)
     writer = OwnershipWriter(repository=repository)
-    at = Timestamp()
+    at = Timestamp(at)
     stored = await repository.read(
         node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
     )

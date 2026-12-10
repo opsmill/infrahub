@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import InfrahubKind, MetadataOptions
+from infrahub.core.constants import SYSTEM_USER_ID, InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node
@@ -21,6 +21,7 @@ from infrahub.core.ownership.models import (
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
+from infrahub.core.ownership.writer import OwnerStatesWrite
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
@@ -341,6 +342,28 @@ async def test_component_created_at_a_given_time_gets_the_owners_of_its_subtempl
     assert await _resolve(db, dataset, interfaces[0].id) == {
         interfaces[0].id: _from_template(subtemplate, dataset.owners("dc-security"))
     }
+
+
+async def test_owner_states_given_to_a_create_at_a_given_time_replace_the_copy_from_the_template(
+    db: InfrahubDatabase, dataset: TemplateDataset
+) -> None:
+    template = await _device_template(db=db, dataset=dataset, name="emea-leaf", owners=dataset.owners("dc-emea"))
+    owner_ids = dataset.owners("network-emea")
+    create_at = Timestamp()
+
+    device = await create_node(
+        data={"name": "leaf-1", "object_template": {"id": template.id}},
+        db=db,
+        branch=dataset.branch,
+        schema=registry.schema.get_node_schema(name=TestKind.DEVICE, branch=dataset.branch),
+        at=create_at,
+        owner_write=OwnerStatesWrite(
+            owner_states={NODE_HOLDER: StoredOwnerState(owner_ids=owner_ids)}, user_id=SYSTEM_USER_ID
+        ),
+    )
+
+    assert await _stored(db, dataset, device.id) == {NODE_HOLDER: StoredOwnerState(owner_ids=owner_ids)}
+    await verify_graph(db=db)
 
 
 @pytest.mark.parametrize(

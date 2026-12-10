@@ -789,7 +789,12 @@ async def _do_create_node(
         await obj.save(db=db, at=at, user_id=user_id)
         if owner_write:
             await store_owner_states(
-                db=db, branch=branch, node=obj, owner_states=owner_write.owner_states, user_id=owner_write.user_id
+                db=db,
+                branch=branch,
+                node=obj,
+                owner_states=owner_write.owner_states,
+                user_id=owner_write.user_id,
+                at=at,
             )
 
         if object_template:
