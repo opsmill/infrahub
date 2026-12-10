@@ -319,8 +319,9 @@ class MergeFailureRecoverer:
         )
 
     async def _roll_application_back(self, application: MergeApplicationRecord | None) -> None:
-        """Set the application of the merge and its steps to rolled back, once the graph is reverted.
+        """Set the application of the merge and its steps to rolled back, with the text of the recovery, once the graph is reverted.
 
+        The text replaces the error that the merge or the scan stored, which can state that the merge was not rolled back.
         An application that the checks before the merge refused, or that an earlier run rolled back, is left as it is.
         """
         if application is None:
@@ -328,7 +329,7 @@ class MergeFailureRecoverer:
         await self.application_closer.close(
             application=application,
             status=SchemaChangeApplicationStatus.ROLLED_BACK,
-            error=application.application.error or MERGE_RECOVERED_ERROR,
+            error=MERGE_RECOVERED_ERROR,
             user_id=SYSTEM_USER_ID,
         )
 

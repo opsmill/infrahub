@@ -112,8 +112,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    lifted; and by the recovery, for an application that is `applied`, or `failed`, whose status does
    not say whether the copies were written. A `running` application has no copies, because the
    completion writes them and the `applied` status in one statement. The recovery sets a `running`,
-   `applied` or `failed` application to `rolled_back`; it leaves a `refused` or `rolled_back`
-   application as it is. IPAM
+   `applied` or `failed` application to `rolled_back` with the error `MERGE_RECOVERED_ERROR`, which
+   replaces the error that the merge or the detection stored, such as the text of a merge that could
+   not be rolled back; it leaves a `refused` or `rolled_back` application as it is. IPAM
    reconciliation is deliberately submitted *after* the `MERGED`
    transition (`core/merge/post_merge.py`), so it never runs for a merge that failed before `MERGED` and
    never leaves partial IPAM state for recovery to reverse. Repository (git) merges are also deferred

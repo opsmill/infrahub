@@ -576,7 +576,7 @@ STOPPED_MERGE_CASES: list[StoppedMergeCase] = [
         step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.APPLIED],
         schema_changes_written_on_the_default_branch=2,
         step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
-        error_after_the_recovery=WORKER_STOPPED_TEXT,
+        error_after_the_recovery=ROLLED_BACK_BY_THE_RECOVERY_TEXT,
         detected=True,
     ),
 ]
@@ -699,7 +699,10 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
                 source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
             )
             assert detected_application is not None
-            assert detected_application.application.status is SchemaChangeApplicationStatus.FAILED
+            assert (detected_application.application.status, detected_application.application.error) == (
+                SchemaChangeApplicationStatus.FAILED,
+                WORKER_STOPPED_TEXT,
+            )
 
         recovery = build_recovery(
             db=db,
