@@ -254,14 +254,16 @@ them, else from the stored steps.
    write, with the text of `MergeSchemaChangesRefusedError` or, for another refusal, a fixed text
    (`build_failed_merge_application`), and as `rolled_back` otherwise. The closer first deletes the copies with `undo_merge_completion`
    when the application is `applied`, so no schema load takes a version after a copy that the undo deletes.
-2. It lifts the write protection, then sets the branch to `OPEN`.
+2. It sets the branch to `OPEN`, then lifts the write protection. While the branch is not `OPEN`, the
+   protection keeps every write off the reverted default branch, so a recovery never reverts a user's write.
 
 When the revert, the realignment, the undo or the close fails, the rollback is incomplete, and the branch
 keeps its merge status. The handler then closes the application as `failed`, best effort; a close as
 `failed` deletes no copy, so the copies that the undo did not delete stay: all of them when the revert, the
 realignment or the undo failed before it deleted any, none when only the close after the undo failed. When the
-lift of the write protection or the write of `OPEN` fails, the rollback is incomplete too, and the application
-keeps the status that its close under the lock gave it. After an
+write of `OPEN` fails, the rollback is incomplete too, and the application keeps the status that its close
+under the lock gave it. When only the lift of the write protection fails, the rollback is complete: the error is
+logged, and the periodic scan lifts the protection, because no branch is `MERGING` or `MERGE_FAILED`. After an
 incomplete rollback, or a failed read of the application after a step may have started, the merge sets
 the branch to `MERGE_FAILED` and the write protection to `MERGE_FAILED` before it returns, while the merge
 flow still holds the merge lock. `infrahub recover merge` then finds the branch without `--force` and

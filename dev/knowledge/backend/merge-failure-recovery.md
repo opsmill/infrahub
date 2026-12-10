@@ -245,7 +245,7 @@ never writes during the merge window.
 | `core/query/vertex_metadata.py` | `stamp_vertex_metadata` — the Cypher that stamps vertex metadata and keeps the value from before the operation as the previous one |
 | `core/diff/query/merge.py` | `DiffMergeMetadataQuery` — co-writes `previous_*` for the merge diff |
 | `core/merge/orchestrator.py` | `BranchMergeOrchestrator` — publishes the write protection, sets `merge_started_at` at `MERGING`, rolls back with the step timestamps, sets `MERGE_FAILED` when the rollback is incomplete, lifts the protection at `MERGED` |
-| `core/merge/rollback_handler.py` | `MergeRollbackHandler` — the in-process rollback: revert, realignment and close of the application under the global schema lock, then the lift of the protection and `OPEN` |
+| `core/merge/rollback_handler.py` | `MergeRollbackHandler` — the in-process rollback: revert, realignment and close of the application under the global schema lock, then `OPEN` and the lift of the protection |
 | `core/merge/application_closer.py` | `MergeApplicationCloser` — closes the application of a merge that did not end, for the merge, the detection and the recovery |
 | `core/merge/schema_step_applier.py` | `MergeSchemaStepApplier` — gives each step its timestamp and runs the metadata copy before the first schema save |
 | `core/merge/schema_vertex_metadata.py` | `SchemaVertexMetadataCopyQuery` — the copy of the metadata of every schema vertex |

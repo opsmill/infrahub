@@ -116,19 +116,21 @@ class MergeRollbackHandler:
             return False
 
         try:
-            # Lift the write protection BEFORE flipping the branch back to OPEN so that a failure
-            # leaves the branch MERGING and it can be detected during recovery
-            await self.merge_write_blocker.delete()
-
             self.source_branch.branched_from = pre_merge_state.source_branched_from
             self.source_branch.status = BranchStatus.OPEN
             await self.source_branch.save(db=self.db, user_id=user_id)
             # The merge shares this object, so the cache gets a copy.
             registry.refresh_cached_branch(self.source_branch.model_copy(deep=True))
         except Exception:
-            # Never raise: raising here would mask the original merge error that triggered the rollback.
+            # The write protection is still set, so no write reaches the reverted default branch before a recovery reverts it again.
             self.log.exception("Branch state restore failed during merge rollback")
             return False
+
+        try:
+            await self.merge_write_blocker.delete()
+        except Exception:
+            # The graph is reverted and no branch is merging, so the periodic scan lifts the protection that stays.
+            self.log.exception("Could not lift the write protection after the merge rollback")
 
         self.log.info(f"Merge rollback completed; branch '{self.source_branch.name}' returned to OPEN")
 
