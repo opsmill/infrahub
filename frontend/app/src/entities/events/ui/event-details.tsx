@@ -146,7 +146,7 @@ export const EventDetails = (props: EventType) => {
                 { name: QSP.BRANCH, value: branch },
               ])}
             >
-              <NodeLabel id={primary_node.id} />
+              <NodeLabel id={primary_node.id} kind={primary_node.kind} branch={branch} />
             </Link>
           }
         />
@@ -165,7 +165,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={branch} />
                   </Link>
                 );
               })}
@@ -187,7 +187,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={branch} />
                   </Link>
                 );
               })}
@@ -209,7 +209,7 @@ export const EventDetails = (props: EventType) => {
                       { name: QSP.BRANCH, value: branch },
                     ])}
                   >
-                    <NodeLabel id={node.id} />
+                    <NodeLabel id={node.id} kind={node.kind} branch={branch} />
                   </Link>
                 );
               })}

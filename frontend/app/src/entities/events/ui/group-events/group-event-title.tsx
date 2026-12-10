@@ -22,7 +22,7 @@ export const GROUP_EVENTS_MAPPING: Record<string, (props: GroupEvent) => ReactEl
                 to={constructPath(`/objects/${kind}/${id}`)}
                 className="max-w-37.5 shrink-0 truncate"
               >
-                <NodeLabel key={id} id={id} branch={props.branch} />
+                <NodeLabel key={id} id={id} kind={kind} branch={props.branch} />
               </Link>
             );
           })}
@@ -61,7 +61,7 @@ export const GROUP_EVENTS_MAPPING: Record<string, (props: GroupEvent) => ReactEl
                 to={constructPath(`/objects/${kind}/${id}`)}
                 className="max-w-37.5 shrink-0 truncate"
               >
-                <NodeLabel key={id} id={id} branch={props.branch} />
+                <NodeLabel key={id} id={id} kind={kind} branch={props.branch} />
               </Link>
             );
           })}
