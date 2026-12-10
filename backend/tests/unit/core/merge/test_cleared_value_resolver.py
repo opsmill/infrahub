@@ -267,14 +267,14 @@ def test_parameters_are_compared_as_one_value(ancestor: SchemaBranch) -> None:
 
     candidate = destination.duplicate()
     candidate.update(schema=source.duplicate())
-    updated_parameters = _attribute(candidate, "manufacturer").parameters.model_copy()
 
     ClearedValueResolver().resolve(
         candidate=candidate, source=source, destination=destination, common_ancestor=ancestor
     )
 
-    assert _attribute(candidate, "manufacturer").parameters == updated_parameters
-    assert _text_parameters(candidate, "manufacturer").regex == MANUFACTURER_PARAMETERS["regex"]
+    assert _text_parameters(candidate, "manufacturer") == TextAttributeParameters(
+        regex="^[A-Z]", min_length=2, max_length=50
+    )
 
 
 def test_the_parameters_of_a_number_pool_attribute_are_never_changed(ancestor: SchemaBranch) -> None:

@@ -605,6 +605,37 @@ def test_a_null_on_a_parameter_sets_it_and_its_deprecated_field_to_none(
     ]
 
 
+def test_a_null_on_an_attribute_renamed_by_id_in_the_same_load_gives_the_rename_and_the_clear(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    attribute_id = schema_element_id(clearable_values_schema, TestKind.DEVICE, "manufacturer")
+    payload = node_file_payload(
+        TestKind.DEVICE,
+        attributes=[{"id": attribute_id, "name": "maker", "kind": "Text", "parameters": {"regex": None}}],
+    )
+
+    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=payload)
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                kind=TestKind.DEVICE,
+                section=SchemaOperationSection.ATTRIBUTES,
+                element_name="manufacturer",
+                property_name=property_name,
+                value=value,
+                previous_value=previous_value,
+            )
+        )
+        for property_name, value, previous_value in (
+            ("parameters.regex", None, "^[A-Z]"),
+            ("regex", None, "^[A-Z]"),
+            ("name", "maker", "manufacturer"),
+        )
+    ]
+
+
 @pytest.mark.parametrize("test_case", NULL_OPERATION_CASES, ids=lambda case: case.name)
 def test_a_null_on_a_field_with_a_value_gives_an_operation_that_sets_it_to_none(
     clearable_values_schema: SchemaBranch, test_case: NullOperationCase
