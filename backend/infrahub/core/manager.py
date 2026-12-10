@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
+    from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
     from infrahub.database import InfrahubDatabase
 
 SchemaProtocol = TypeVar("SchemaProtocol")
@@ -109,6 +110,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[Node]: ...
 
     @overload
@@ -128,6 +130,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
     ) -> list[SchemaProtocol]: ...
 
     @classmethod
@@ -146,6 +149,7 @@ class NodeManager:
         partial_match: bool = False,
         branch_agnostic: bool = False,
         order: OrderModel | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Node] | list[SchemaProtocol]:
         """Query one or multiple nodes of a given type based on filter arguments.
 
@@ -204,6 +208,7 @@ class NodeManager:
             db=db,
             prefetch_relationships=prefetch_relationships,
             branch_agnostic=branch_agnostic,
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
         )
 
         return list(response.values()) if node_ids else []
@@ -293,6 +298,7 @@ class NodeManager:
         fetch_peers: bool = False,
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> list[Relationship]:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
@@ -333,6 +339,7 @@ class NodeManager:
                 branch=branch,
                 branch_agnostic=branch_agnostic,
                 include_metadata=include_metadata,
+                grouped_attribute_read_policy=grouped_attribute_read_policy,
             )
 
         results = []
@@ -1168,6 +1175,7 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
@@ -1205,18 +1213,32 @@ class NodeManager:
             tracking_pool_attribute_names = cls._pool_tracked_attribute_names(
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
-        query = await NodeListGetAttributeQuery.init(
-            db=db,
-            ids=list(nodes_info_by_id.keys()),
-            fields=fields,
-            branch=branch,
-            include_metadata=attribute_metadata_options,
-            tracking_pool_attribute_names=tracking_pool_attribute_names,
-            at=at,
-            branch_agnostic=branch_agnostic,
+
+        async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
+            return await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=list(nodes_info_by_id.keys()),
+                fields=fields,
+                branch=branch,
+                include_metadata=attribute_metadata_options,
+                tracking_pool_attribute_names=tracking_pool_attribute_names,
+                at=at,
+                branch_agnostic=branch_agnostic,
+                group_values=group_values,
+            )
+
+        use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
+            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
+
+        query = await build_attribute_query(group_values=use_grouped_attributes)
         await query.execute(db=db)
-        node_attributes = query.get_attributes_group_by_node()
+        node_attributes = query.get_grouped_attribute_values() if query.group_values else None
+        if node_attributes is None:
+            if query.group_values:
+                query = await build_attribute_query()
+                await query.execute(db=db)
+            node_attributes = {node_id: node.attrs for node_id, node in query.get_attributes_group_by_node().items()}
 
         nodes: dict[str, Node] = {}
 
@@ -1241,7 +1263,7 @@ class NodeManager:
             # Attributes
             # --------------------------------------------------------
             if node_id in node_attributes:
-                new_node_data.update(node_attributes[node_id].attrs)
+                new_node_data.update(node_attributes[node_id])
 
             node_class = identify_node_class(node=node)
             node_branch = await registry.get_branch(db=db, branch=node.branch)
