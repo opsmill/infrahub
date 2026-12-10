@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
-from fast_depends import dependency_provider as provider
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.components import ComponentType
@@ -598,10 +597,6 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def dataset(
         self,
         db: InfrahubDatabase,
@@ -638,7 +633,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
         self,
         db: InfrahubDatabase,
         dataset: StoppedMergeDataset,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
         case: StoppedMergeCase,
     ) -> None:
         default_branch = dataset.branch.default_branch
@@ -653,7 +648,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
             db=db,
             branch_name=BRANCH_WITH_TWO_SCHEMA_CHANGES,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
             fail_at=case.stop_at,
         )

@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -48,10 +47,6 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def dataset(
         self,
         db: InfrahubDatabase,
@@ -69,7 +64,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
         return CardDataset(default_branch=default_branch, card_ids=card_ids)
 
     async def test_value_changed_on_the_default_branch_for_an_attribute_that_the_branch_renamed_refuses_the_merge(
-        self, db: InfrahubDatabase, dataset: CardDataset, dependency_provider: Provider
+        self, db: InfrahubDatabase, dataset: CardDataset, dependency_provider_scope_class: Provider
     ) -> None:
         """The stored diff also holds a conflict on the value, and the refusal for the rename comes first."""
         default_branch = dataset.default_branch
@@ -98,7 +93,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
                 db=db,
                 branch=branch,
                 default_branch=default_branch,
-                dependency_provider=dependency_provider,
+                dependency_provider=dependency_provider_scope_class,
                 user_id=USER_ID,
             )
 
@@ -114,7 +109,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
         ]
 
     async def test_node_created_on_the_branch_holds_its_value_under_the_name_that_the_default_branch_gave_the_attribute(
-        self, db: InfrahubDatabase, dataset: CardDataset, dependency_provider: Provider
+        self, db: InfrahubDatabase, dataset: CardDataset, dependency_provider_scope_class: Provider
     ) -> None:
         """The stored diff lists the value of the card that the branch created as changed, and the merge is not refused for it."""
         default_branch = dataset.default_branch
@@ -132,7 +127,7 @@ class TestMergeOfAValueChangedOnAnAttributeThatTheOtherSideRenamed:
             db=db,
             branch=branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
 

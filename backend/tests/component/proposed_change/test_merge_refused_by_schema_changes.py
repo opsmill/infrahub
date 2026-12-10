@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -210,10 +209,6 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def account_id(self, db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch) -> str:
         return await _create_account(db=db)
 
@@ -259,7 +254,11 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
 
     @pytest.fixture(scope="class")
     async def merge_refused_by_a_schema_change(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
+        self,
+        db: InfrahubDatabase,
+        widget_branches: WidgetBranches,
+        account_id: str,
+        dependency_provider_scope_class: Provider,
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
@@ -267,12 +266,16 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_SHORTER_NAME],
             account_id=account_id,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
         )
 
     @pytest.fixture(scope="class")
     async def merge_refused_by_a_constraint_of_the_data(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
+        self,
+        db: InfrahubDatabase,
+        widget_branches: WidgetBranches,
+        account_id: str,
+        dependency_provider_scope_class: Provider,
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
@@ -280,12 +283,16 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_DUPLICATE],
             account_id=account_id,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
         )
 
     @pytest.fixture(scope="class")
     async def merge_that_fails_in_a_migration(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
+        self,
+        db: InfrahubDatabase,
+        widget_branches: WidgetBranches,
+        account_id: str,
+        dependency_provider_scope_class: Provider,
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
@@ -295,12 +302,16 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_COLOR],
             account_id=account_id,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
         )
 
     @pytest.fixture(scope="class")
     async def merge_of_a_limit_that_a_later_schema_change_raises(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
+        self,
+        db: InfrahubDatabase,
+        widget_branches: WidgetBranches,
+        account_id: str,
+        dependency_provider_scope_class: Provider,
     ) -> MergeAttempt:
         default_branch = widget_branches.default_branch
         branch = await create_branch(branch_name=BRANCH_WITH_A_RAISED_LIMIT, db=db)
@@ -317,7 +328,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
                 db=db, default_branch=default_branch, source_branch=BRANCH_WITH_A_RAISED_LIMIT
             ),
             account_id=account_id,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
         )
 
     async def test_merge_that_the_schema_changes_refuse_returns_the_refusal_and_leaves_the_schema_check_as_it_was(

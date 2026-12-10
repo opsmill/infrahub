@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -66,16 +65,12 @@ class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
     """The branch renames `model` to `hardware_model` and creates `b2`, then the default branch changes the kind of `model` to `TextArea`."""
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged_rename(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedRename:
         default_branch = default_branch_scope_class
         device_id = await _store_the_device_and_the_slot_kinds(db=db, default_branch=default_branch)
@@ -99,7 +94,7 @@ class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
             db=db,
             branch=branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
         return MergedRename(default_branch=default_branch, node_ids={"d1": device_id, "b2": created_on_branch.id})
@@ -144,16 +139,12 @@ class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged_rename(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedRename:
         default_branch = default_branch_scope_class
         await _store_the_device_and_the_slot_kinds(db=db, default_branch=default_branch)
@@ -179,7 +170,7 @@ class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
             db=db,
             branch=branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
         return MergedRename(default_branch=default_branch, node_ids={"data-1": data_slot.id})

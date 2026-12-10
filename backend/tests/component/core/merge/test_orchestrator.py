@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub import config, lock
 from infrahub.auth.session import AccountSession
@@ -1428,16 +1427,12 @@ class MergedSchemaChange:
 
 class TestMergeOfABranchWithASchemaChange:
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedSchemaChange:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
@@ -1466,7 +1461,9 @@ class TestMergeOfABranchWithASchemaChange:
         )
 
         source_branch = await Branch.get_by_name(db=db, name=branch.name)
-        async with components_of_a_merge(db=db, dependency_provider=dependency_provider) as merge_components:
+        async with components_of_a_merge(
+            db=db, dependency_provider=dependency_provider_scope_class
+        ) as merge_components:
             orchestrator = await build_branch_merge_orchestrator(
                 db=db,
                 source_branch=source_branch,

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -84,16 +83,12 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged_swap(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedSwap:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
@@ -141,7 +136,7 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
             db=db,
             branch=branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
         return MergedSwap(
@@ -216,16 +211,12 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged_reuses(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedReuses:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
@@ -247,7 +238,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
             db=db,
             branch=vendor_branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
 
@@ -267,7 +258,7 @@ class TestMergeOfAttributesAddedUnderANameThatTheBranchFreed:
             db=db,
             branch=model_branch,
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
         return MergedReuses(

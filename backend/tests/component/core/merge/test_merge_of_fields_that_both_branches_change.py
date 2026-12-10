@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
@@ -310,16 +309,12 @@ class TestMergeOfFieldsThatBothBranchesChange:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def merged_branches(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> MergedBranches:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
@@ -346,19 +341,19 @@ class TestMergeOfFieldsThatBothBranchesChange:
         dataset = FieldsDataset(person_id=person.id, car_id=car.id, vendor_id=vendor.id, interior_id=interior.id)
 
         await _merge_a_removal_that_both_branches_made(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
         )
         asset_tag_id = await _merge_an_attribute_that_both_branches_add_and_the_branch_removes(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
         )
         await _merge_an_attribute_that_both_branches_add_and_the_branch_renames(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
         )
         contacts_id = await _merge_a_relationship_that_both_branches_add_and_the_branch_removes(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider, dataset=dataset
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class, dataset=dataset
         )
         await _merge_a_relationship_added_under_the_name_of_a_rename_of_the_default_branch(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider, dataset=dataset
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class, dataset=dataset
         )
         return MergedBranches(
             default_branch=default_branch,

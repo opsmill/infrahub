@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -139,10 +138,6 @@ class TestMergeThatFailsAtEachPoint:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def branch_with_two_schema_changes(
         self,
         db: InfrahubDatabase,
@@ -159,7 +154,7 @@ class TestMergeThatFailsAtEachPoint:
         request: pytest.FixtureRequest,
         db: InfrahubDatabase,
         branch_with_two_schema_changes: BranchWithTwoSchemaChanges,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> FailedMergeRun:
         case: FailedMergeCase = request.param
         default_branch = branch_with_two_schema_changes.default_branch
@@ -171,7 +166,7 @@ class TestMergeThatFailsAtEachPoint:
                 db=db,
                 branch_name=BRANCH_NAME,
                 default_branch=default_branch,
-                dependency_provider=dependency_provider,
+                dependency_provider=dependency_provider_scope_class,
                 user_id=USER_ID,
                 fail_at=case.fail_at,
             ),
@@ -257,7 +252,7 @@ class TestMergeThatFailsAtEachPoint:
         self,
         db: InfrahubDatabase,
         branch_with_two_schema_changes: BranchWithTwoSchemaChanges,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> None:
         default_branch = branch_with_two_schema_changes.default_branch
         applications_before = await _merge_application_ids(db=db)
@@ -267,7 +262,7 @@ class TestMergeThatFailsAtEachPoint:
             db=db,
             branch=await Branch.get_by_name(db=db, name=BRANCH_NAME),
             default_branch=default_branch,
-            dependency_provider=dependency_provider,
+            dependency_provider=dependency_provider_scope_class,
             user_id=USER_ID,
         )
 

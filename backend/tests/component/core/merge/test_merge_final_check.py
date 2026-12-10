@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.schema_change.enums import (
@@ -119,16 +118,12 @@ class TestMergeWhoseFinalCheckFails:
     """
 
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def failed_final_checks(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-        dependency_provider: Provider,
+        dependency_provider_scope_class: Provider,
     ) -> FailedFinalChecks:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
@@ -142,10 +137,10 @@ class TestMergeWhoseFinalCheckFails:
         await create_and_save(db=db, branch=default_branch, schema=DEVICE, name="d1", serial="SN-1")
 
         rename_error, device_ids = await _fail_a_unique_attribute_that_the_branch_renamed(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
         )
         modules_error, module_ids = await _fail_a_unique_default_value_that_the_default_branch_added(
-            db=db, default_branch=default_branch, dependency_provider=dependency_provider
+            db=db, default_branch=default_branch, dependency_provider=dependency_provider_scope_class
         )
         return FailedFinalChecks(
             errors={RENAME_BRANCH: rename_error, MODULES_BRANCH: modules_error},
