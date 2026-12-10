@@ -1121,6 +1121,12 @@ class NodeManager:
         return frozenset(names)
 
     @staticmethod
+    def _requests_no_metadata(include_metadata: MetadataQueryOptions | MetadataOptions) -> bool:
+        if isinstance(include_metadata, MetadataQueryOptions):
+            return include_metadata == MetadataQueryOptions()
+        return include_metadata == MetadataOptions.NONE
+
+    @staticmethod
     def _is_value_only_selection(fields: dict | None, nodes: Iterable[NodeToProcess]) -> bool:
         selected_fields = [
             (name, selection) for name, selection in (fields or {}).items() if name not in {"id", "__typename"}
@@ -1204,15 +1210,10 @@ class NodeManager:
                 group_values=group_values,
             )
 
-        metadata_is_empty = (
-            include_metadata == MetadataQueryOptions()
-            if isinstance(include_metadata, MetadataQueryOptions)
-            else include_metadata == MetadataOptions.NONE
-        )
         use_grouped_attributes = (
             group_attribute_values
             and db.db_type == DatabaseType.NEO4J
-            and metadata_is_empty
+            and cls._requests_no_metadata(include_metadata=include_metadata)
             and cls._is_value_only_selection(fields=fields, nodes=nodes_info_by_id.values())
         )
 
