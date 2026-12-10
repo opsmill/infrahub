@@ -107,6 +107,7 @@ LIST_CALL = SchemaChangeRepositoryCall(
 
 ANCESTOR_SCHEMA_READ = StoredSchemaRead(branch=MAIN, at=PREVIOUS_BRANCHED_FROM.to_string())
 REBASED_SCHEMA_READ = StoredSchemaRead(branch=FEATURE, at=None)
+DEFAULT_BRANCH_SCHEMA_AT_THE_REBASE_READ = StoredSchemaRead(branch=MAIN, at=REBASE_AT.to_string())
 
 
 @dataclass
@@ -123,14 +124,15 @@ def _build_updater(
     *,
     store: RecordingRebaseSchemaChangeStore,
     stored_schema: SchemaBranch,
+    default_branch_schema: SchemaBranch,
     difference_builder: SchemaDifferenceOperationBuilder | None = None,
 ) -> UpdaterSetup:
-    """Build an updater whose schema reader returns `stored_schema` for every branch and time."""
+    """Build an updater whose schema reader returns `default_branch_schema` for the default branch and `stored_schema` for the other one, at any time."""
     versions = RecordingSchemaChangeRepository(
         highest_versions={FEATURE: AppliedSchemaChangeVersion(schema_change_id=FEATURE_SCHEMA_CHANGE_ID, version=9)},
         highest_versions_at={MAIN: AppliedSchemaChangeVersion(schema_change_id=MAIN_SCHEMA_CHANGE_ID, version=2)},
     )
-    schema_reader = RecordingStoredSchemaReader(schema=stored_schema)
+    schema_reader = RecordingStoredSchemaReader(schema=stored_schema, schemas_by_branch={MAIN: default_branch_schema})
     updater = RebaseSchemaChangeUpdater(
         store=store,
         version_resolver=SchemaChangeVersionResolver(repository=versions, default_branch_name=MAIN),
@@ -148,13 +150,12 @@ def _branch(*, graph_version: int | None) -> Branch:
     return Branch(name=FEATURE, branched_from=REBASE_AT.to_string(), graph_version=graph_version)
 
 
-async def _update(setup: UpdaterSetup, *, graph_version: int | None, default_branch_schema: SchemaBranch) -> None:
+async def _update(setup: UpdaterSetup, *, graph_version: int | None) -> None:
     await setup.updater.update(
         branch=_branch(graph_version=graph_version),
         default_branch=Branch(name=MAIN),
         previous_branched_from=PREVIOUS_BRANCHED_FROM,
         rebase_at=REBASE_AT,
-        default_branch_schema=default_branch_schema,
     )
 
 
@@ -204,24 +205,24 @@ async def test_update_replaces_the_schema_changes_of_a_branch_whose_graph_versio
 ) -> None:
     setup = _build_updater(
         store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
-        stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
+        default_branch_schema=equivalence_base_schema, stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
 
-    await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
+    await _update(setup, graph_version=graph_version)
 
     assert setup.store.calls == [_replace_call(operation_groups=[[RENAME_DESCRIPTION], [CHANGE_KIND_OF_DETAILS]])]
     assert setup.versions.calls == [
         SchemaChangeRepositoryCall(method=GET_HIGHEST_APPLIED_VERSION_AT, arguments={"branch": MAIN, "at": REBASE_AT})
     ]
-    assert setup.schema_reader.reads == [REBASED_SCHEMA_READ]
+    assert setup.schema_reader.reads == [DEFAULT_BRANCH_SCHEMA_AT_THE_REBASE_READ, REBASED_SCHEMA_READ]
 
 
 async def test_update_replaces_the_schema_changes_with_none_when_the_rebased_schema_equals_the_schema_of_the_default_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(), stored_schema=equivalence_base_schema.duplicate())
+    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(), default_branch_schema=equivalence_base_schema, stored_schema=equivalence_base_schema.duplicate())
 
-    await _update(setup, graph_version=84, default_branch_schema=equivalence_base_schema)
+    await _update(setup, graph_version=84)
 
     assert setup.store.calls == [_replace_call(operation_groups=[])]
 
@@ -234,10 +235,10 @@ async def test_update_moves_the_names_of_the_stored_operations_of_any_other_bran
 ) -> None:
     setup = _build_updater(
         store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
-        stored_schema=equivalence_base_schema,
+        default_branch_schema=equivalence_base_schema, stored_schema=equivalence_base_schema,
     )
 
-    await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
+    await _update(setup, graph_version=graph_version)
 
     assert setup.store.calls == [
         LIST_CALL,
@@ -313,10 +314,10 @@ async def test_update_finds_each_stored_operation_by_the_names_that_the_branch_g
                 FEATURE: side_schema_changes(test_case.branch_schema_changes, first_version=3),
             }
         ),
-        stored_schema=equivalence_base_schema,
+        default_branch_schema=equivalence_base_schema, stored_schema=equivalence_base_schema,
     )
 
-    await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
+    await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
 
     assert setup.store.calls == [
         LIST_CALL,
@@ -366,10 +367,10 @@ async def test_update_writes_nothing_when_no_stored_operation_names_what_the_def
     equivalence_base_schema: SchemaBranch, test_case: NothingToMoveCase
 ) -> None:
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=test_case.applied), stored_schema=equivalence_base_schema
+        store=RecordingRebaseSchemaChangeStore(applied=test_case.applied), default_branch_schema=equivalence_base_schema, stored_schema=equivalence_base_schema
     )
 
-    await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
+    await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
 
     assert setup.store.calls == [LIST_CALL]
     assert setup.schema_reader.reads == test_case.expected_reads
@@ -378,7 +379,7 @@ async def test_update_writes_nothing_when_no_stored_operation_names_what_the_def
 async def test_update_raises_the_error_of_an_unreadable_record_as_a_rebase_error_chained_to_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    setup = _build_updater(store=UnreadableRebaseSchemaChangeStore(), stored_schema=equivalence_base_schema)
+    setup = _build_updater(store=UnreadableRebaseSchemaChangeStore(), default_branch_schema=equivalence_base_schema, stored_schema=equivalence_base_schema)
 
     with pytest.raises(
         RebaseSchemaChangeRecordsError,
@@ -387,7 +388,7 @@ async def test_update_raises_the_error_of_an_unreadable_record_as_a_rebase_error
             rf"{UNREADABLE_STORE_ERROR}$"
         ),
     ) as exc_info:
-        await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
+        await _update(setup, graph_version=RECORDS_GRAPH_VERSION)
 
     assert isinstance(exc_info.value.__cause__, ValueError)
     assert setup.store.calls == [LIST_CALL]
@@ -405,7 +406,7 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
 ) -> None:
     setup = _build_updater(
         store=FailingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
-        stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
+        default_branch_schema=equivalence_base_schema, stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
 
     with pytest.raises(
@@ -415,7 +416,7 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
             rf"{FAILING_STORE_ERROR}$"
         ),
     ) as exc_info:
-        await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
+        await _update(setup, graph_version=graph_version)
 
     assert isinstance(exc_info.value.__cause__, DatabaseError)
     assert setup.store.calls[-1].method == failed_write
@@ -517,7 +518,7 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
         schema_changes=side_schema_changes(test_case.schema_changes, first_version=1),
     )
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(), stored_schema=rebased_schema, difference_builder=difference_builder
+        store=RecordingRebaseSchemaChangeStore(), default_branch_schema=equivalence_base_schema, stored_schema=rebased_schema, difference_builder=difference_builder
     )
 
     with pytest.raises(
@@ -527,7 +528,7 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
             rf"{re.escape(test_case.expected_text)}$"
         ),
     ) as exc_info:
-        await _update(setup, graph_version=84, default_branch_schema=equivalence_base_schema)
+        await _update(setup, graph_version=84)
 
     assert isinstance(exc_info.value.__cause__, test_case.expected_cause)
     assert setup.store.calls == []

@@ -405,7 +405,6 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                     default_branch=base_branch,
                     previous_branched_from=initial_from_time,
                     rebase_at=rebase_at,
-                    default_branch_schema=registry.schema.get_schema_branch(name=base_branch.name),
                 )
                 await _retire_agnostic_fields_of_base_changes(
                     db=dbt,

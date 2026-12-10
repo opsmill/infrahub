@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from infrahub.core.branch import Branch
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.protocols import StoredSchemaReader
@@ -93,12 +92,12 @@ class RebaseSchemaChangeUpdater:
         default_branch: Branch,
         previous_branched_from: Timestamp,
         rebase_at: Timestamp,
-        default_branch_schema: SchemaBranch,
     ) -> None:
         """Update the stored schema changes of a branch that was rebased at `rebase_at`.
 
         A branch whose graph version is lower than the version of the records, or that has none, gets its schema
-        changes replaced by the difference between the schema of the default branch and its rebased schema. Any
+        changes replaced by the difference between the schema of the default branch at `rebase_at` and its rebased
+        schema. Any
         other branch gets the kinds, attributes and relationships that the default branch renamed since
         `previous_branched_from` renamed in its stored operations.
 
@@ -111,9 +110,7 @@ class RebaseSchemaChangeUpdater:
 
         """
         if branch.graph_version is None or branch.graph_version < self.records_graph_version:
-            await self._replace_schema_changes(
-                branch=branch, rebase_at=rebase_at, default_branch_schema=default_branch_schema
-            )
+            await self._replace_schema_changes(branch=branch, default_branch=default_branch, rebase_at=rebase_at)
             return
         await self._move_operation_names(
             branch=branch,
@@ -122,9 +119,9 @@ class RebaseSchemaChangeUpdater:
             rebase_at=rebase_at,
         )
 
-    async def _replace_schema_changes(
-        self, *, branch: Branch, rebase_at: Timestamp, default_branch_schema: SchemaBranch
-    ) -> None:
+    async def _replace_schema_changes(self, *, branch: Branch, default_branch: Branch, rebase_at: Timestamp) -> None:
+        # The rebased branch holds the default branch's schema as of the rebase, not a load that committed after it.
+        default_branch_schema = await self.schema_reader.load_schema(branch=default_branch, at=rebase_at)
         rebased_schema = await self.schema_reader.load_schema(branch=branch)
         try:
             operation_groups = self.difference_builder.build(

@@ -380,7 +380,10 @@ does not commit.
   deleted with their loads, and `replace_with_upgrade_schema_change` stores one or two applied schema
   changes with the source `upgrade`, with no step and no application, built from the difference
   between the schema of the default branch and the rebased schema of the branch
-  (`SchemaDifferenceOperationBuilder`): the first holds the renames, with the removal of each attribute
+  (`SchemaDifferenceOperationBuilder`). Both schemas are read from the database in the transaction of
+  the rebase, the default branch's at the rebase time: the worker's memory can hold a load of the
+  default branch that committed after the rebase time, or miss one that committed before it. Of the
+  stored schema changes, the first holds the renames, with the removal of each attribute
   or relationship whose name another attribute or relationship of its kind holds in the rebased schema,
   through a rename or through an addition after the removal, the second every other operation. Two
   kinds, attributes or relationships are the same when their IDs match, and are compared by name only

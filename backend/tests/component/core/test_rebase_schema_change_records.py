@@ -1,6 +1,7 @@
 """What the rebase of a branch stores when the branch was created before schema changes were recorded.
 
-Each test rebases a branch of its own after the same schema of the default branch, stored whole in the database.
+Each test rebases a branch of its own after the same schema of the default branch, stored whole in the database; the
+last test then changes that schema.
 """
 
 from __future__ import annotations
@@ -57,6 +58,7 @@ NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
 WEIGHT: dict[str, Any] = {"name": "weight", "kind": "Number", "optional": True}
+SIZE: dict[str, Any] = {"name": "size", "kind": "Text", "optional": True}
 
 SWAP_OF_TWO_ATTRIBUTE_NAMES: list[tuple[str, str]] = [("color", "shade"), ("finish", "color"), ("shade", "finish")]
 """The renames that a branch loads one after the other, so that the attributes `color` and `finish` swap their names."""
@@ -290,3 +292,48 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
         await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
+
+    async def test_rebase_stores_only_the_change_of_the_branch_when_the_default_branch_changed_after_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_schema: DefaultBranchSchema,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
+        workflow_recorder: WorkflowRecorder,
+    ) -> None:
+        """The worker's memory holds the default branch's schema from before its last load, as one that has not refreshed it."""
+        default_branch = default_branch_schema.branch
+        branch = await create_branch(branch_name="default-branch-changed-after", db=db)
+        await load_schema_file(
+            db=db,
+            branch=branch,
+            schema_file=widget_file(
+                [_with_id(branch, NAME), _with_id(branch, COLOR), _with_id(branch, FINISH), WEIGHT]
+            ),
+        )
+        schema_before_the_load = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+        await load_schema_file(
+            db=db,
+            branch=default_branch,
+            schema_file=widget_file(
+                [
+                    _with_id(default_branch, NAME),
+                    _with_id(default_branch, COLOR),
+                    _with_id(default_branch, FINISH),
+                    SIZE,
+                ]
+            ),
+        )
+        await _set_older_graph_version(db=db, branch=branch)
+        schema_after_the_load = registry.schema.get_schema_branch(name=default_branch.name)
+        registry.schema.set_schema_branch(name=default_branch.name, schema=schema_before_the_load)
+        try:
+            await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+        finally:
+            registry.schema.set_schema_branch(name=default_branch.name, schema=schema_after_the_load)
+
+        [stored] = await _applied_schema_changes(db=db, branch=branch)
+        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 3)
+        assert [_target(operation) for operation in stored.operations] == [
+            (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
+        ]

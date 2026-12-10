@@ -878,16 +878,17 @@ class StoredSchemaRead:
 
 
 class RecordingStoredSchemaReader(StoredSchemaReader):
-    """Returns the schema it was built with, and keeps the branch and the time of each read."""
+    """Returns the schema of the branch from `schemas_by_branch`, or else the schema it was built with, and keeps the branch and the time of each read."""
 
-    def __init__(self, schema: SchemaBranch) -> None:
+    def __init__(self, schema: SchemaBranch, schemas_by_branch: Mapping[str, SchemaBranch] | None = None) -> None:
         self.schema = schema
+        self.schemas_by_branch = dict(schemas_by_branch or {})
         self.reads: list[StoredSchemaRead] = []
 
     @override
     async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
         self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
-        return self.schema
+        return self.schemas_by_branch.get(branch.name, self.schema)
 
 
 TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"
