@@ -84,7 +84,7 @@ Upgrade complete SUCCESS
 
 Lines such as `Cleaning up …`, `Recomputing HFID/display_label …`, `Normalized N HFID value(s) …`, and `Rewrote … → …` are migration progress messages, not errors. They tell you which data the current migration is about to touch and are expected output.
 
-When a database migration fails, Step 1/6 prints the errors of that migration followed by `Upgrade cancelled due to migration failure`, and the upgrade stops before Step 2/6.
+When a database migration fails, Step 1/6 prints `Applying <migration>... FAILED` with the errors of that migration, then `Upgrade cancelled due to migration failure`, and the upgrade stops before Step 2/6. Without `--verbose`, Step 1/6 also prints the `infrahub db migrate` command that runs the failed migration again with the internal logs. The migrations applied before the failed one stay applied, so the next `infrahub upgrade` starts with the failed migration. When the pending migrations fail a check before any of them runs, Step 1/6 prints the errors of that check instead of a failed migration.
 
 When the core schema update cannot be applied, Step 3/6 prints `Unable to update the schema` and stops before it changes the core schema:
 
@@ -94,7 +94,7 @@ When the core schema update cannot be applied, Step 3/6 prints `Unable to update
 
 When applying the update fails, for example in a data migration, Step 3/6 prints `Schema update failed` with the error, and the update is rolled back.
 
-When the upgrade stops at Step 1/6 or Step 3/6, `infrahub upgrade` exits with code 1, so a script or job that runs the command detects the failure.
+When the upgrade stops at Step 1/6 or Step 3/6, or stops on an unexpected error, `infrahub upgrade` exits with code 1, so a script or job that runs the command detects the failure. A branch that fails to rebase in Step 6/6 does not change the exit code: the command prints `Rebased branch '<name>' (ID: ...) FAILED`, completes the upgrade and exits with code 0.
 
 ### What `--verbose` does
 

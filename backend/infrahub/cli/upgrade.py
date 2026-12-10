@@ -115,8 +115,7 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading, or if a database migration or the core
-            schema update fails.
+        typer.Exit: If the prerequisite validation fails before upgrading.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -171,7 +170,7 @@ async def _upgrade_execute(
     """Execute the full upgrade sequence with structured step output.
 
     Raises:
-        typer.Exit: If a database migration fails.
+        typer.Exit: If a database migration or the core schema update fails.
 
     """
     console.log("[bold]Step 1/6: Database migrations[/bold]")
