@@ -13,6 +13,10 @@ import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
+import {
+  ARTIFACT_DEFINITION_CHECK_WORKFLOW,
+  ARTIFACT_TARGET_CHECK_WORKFLOW,
+} from "@/entities/tasks/domain/model/task";
 import { isArtifactCheckWorkflow } from "@/entities/tasks/domain/rules/is-artifact-check-workflow";
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
@@ -37,10 +41,17 @@ const formatState = (state?: string | null) => {
   return state.charAt(0).toUpperCase() + state.slice(1).toLowerCase();
 };
 
+const ARTIFACT_CHECKS_OF_RETRY: Record<string, string> = {
+  [ARTIFACT_TARGET_CHECK_WORKFLOW]: "the failed or unfinished artifact check of this task's target",
+  [ARTIFACT_DEFINITION_CHECK_WORKFLOW]:
+    "every failed or unfinished artifact check of this task's artifact definition",
+};
+
 const getRetryDescription = (task: TaskActionsTask) => {
   const currentState = formatState(task.state);
-  if (isArtifactCheckWorkflow(task.workflow)) {
-    return `This runs again the artifact checks that this task left failed or unfinished. The current task stays ${currentState}. View the result in the Checks tab of the proposed change.`;
+  const artifactChecks = task.workflow ? ARTIFACT_CHECKS_OF_RETRY[task.workflow] : undefined;
+  if (artifactChecks) {
+    return `This runs ${artifactChecks} again. The current task stays ${currentState}. View the result in the Checks tab of the proposed change.`;
   }
   return `This creates a new task with the same settings. The current one stays ${currentState}. Track progress in the new run.`;
 };

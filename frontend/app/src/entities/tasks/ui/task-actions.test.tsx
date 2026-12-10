@@ -55,9 +55,20 @@ describe("TaskActions", () => {
       .toBeVisible();
   });
 
-  test.each(["git-repository-check-artifact-create", "artifacts-generation-validation"])(
-    "describes the retry of a %s task as a new run of its failed checks",
-    async (workflow) => {
+  test.each([
+    {
+      workflow: "git-repository-check-artifact-create",
+      description:
+        "This runs the failed or unfinished artifact check of this task's target again. The current task stays Completed. View the result in the Checks tab of the proposed change.",
+    },
+    {
+      workflow: "artifacts-generation-validation",
+      description:
+        "This runs every failed or unfinished artifact check of this task's artifact definition again. The current task stays Completed. View the result in the Checks tab of the proposed change.",
+    },
+  ])(
+    "describes which artifact checks the retry of a $workflow task runs",
+    async ({ workflow, description }) => {
       const task = {
         id: "task-4",
         title: "Validating generation of artifacts for startup-config",
@@ -70,13 +81,7 @@ describe("TaskActions", () => {
 
       await component.getByRole("button", { name: "Retry" }).click();
 
-      await expect
-        .element(
-          component.getByText(
-            "This runs again the artifact checks that this task left failed or unfinished. The current task stays Completed. View the result in the Checks tab of the proposed change."
-          )
-        )
-        .toBeVisible();
+      await expect.element(component.getByText(description)).toBeVisible();
     }
   );
 
