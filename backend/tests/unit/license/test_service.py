@@ -174,10 +174,13 @@ async def test_read_license_status_logs_each_type_of_wrong_answer_once(
     ] == [("error", "str"), ("error", "NoneType")]
 
 
+KIND_NOT_TEXT: dict[str, Any] = {"kind": 5}
+
+
 @pytest.mark.parametrize(
     "answer",
     [
-        LicenseStatus.model_construct(status=LicenseValidity.VALID, kind=5),
+        LicenseStatus.model_construct(status=LicenseValidity.VALID, **KIND_NOT_TEXT),
         LicenseStatus.model_construct(
             status=LicenseValidity.INVALID, banner=Banner.model_construct(audience=BannerAudience.ALL_USERS)
         ),
