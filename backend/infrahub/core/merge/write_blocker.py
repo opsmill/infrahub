@@ -18,9 +18,6 @@ creations do not wait for each other. It is only ever taken as a shared lock.
 """
 
 _SEPARATOR = "::"
-_APPLIES_SCHEMA_CHANGES = "schema_changes"
-_APPLIES_NO_SCHEMA_CHANGE = "no_schema_change"
-_SCHEMA_CHANGE_FLAGS = {_APPLIES_SCHEMA_CHANGES: True, _APPLIES_NO_SCHEMA_CHANGE: False}
 
 
 class MalformedMergeProtectionError(Exception):
@@ -42,8 +39,6 @@ class MergeProtectionState(InfrahubStringEnum):
 class MergeProtection:
     branch: str
     state: MergeProtectionState
-    applies_schema_changes: bool | None = None
-    """Whether the merge applies schema changes; `None` for a value that was written without saying so."""
 
 
 class MergeWriteBlocker:
@@ -52,20 +47,16 @@ class MergeWriteBlocker:
     def __init__(self, cache: InfrahubCache) -> None:
         self.cache = cache
 
-    def _serialize(self, *, branch: str, state: MergeProtectionState, applies_schema_changes: bool | None) -> str:
-        value = f"{branch}{_SEPARATOR}{state.value}"
-        if applies_schema_changes is None:
-            return value
-        flag = _APPLIES_SCHEMA_CHANGES if applies_schema_changes else _APPLIES_NO_SCHEMA_CHANGE
-        return f"{value}{_SEPARATOR}{flag}"
+    def _serialize(self, *, branch: str, state: MergeProtectionState) -> str:
+        return f"{branch}{_SEPARATOR}{state.value}"
 
     def _parse(self, value: str | None) -> MergeProtection | None:
-        """Parse a cache value of the form ``"{branch}::{state}"`` or ``"{branch}::{state}::{flag}"``.
+        """Parse a cache value of the form ``"{branch}::{state}"``.
 
         Returns ``None`` only for a genuinely absent value (no merge in progress). A present but
         unparseable value is corruption that must not silently lift the write block, so it raises
-        rather than returning ``None``. Branch names cannot contain ``:`` so the separators
-        unambiguously split the branch name, the state and the flag.
+        rather than returning ``None``. Branch names cannot contain ``:`` so the final separator
+        unambiguously splits the branch name from the state.
 
         Raises:
             MalformedMergeProtectionError: if a present value cannot be parsed.
@@ -73,34 +64,17 @@ class MergeWriteBlocker:
         """
         if not value:
             return None
-        branch, separator, state_and_flag = value.partition(_SEPARATOR)
+        branch, separator, raw_state = value.rpartition(_SEPARATOR)
         if not separator or not branch:
             raise MalformedMergeProtectionError(value)
-        raw_state, flag_separator, raw_flag = state_and_flag.partition(_SEPARATOR)
         try:
             state = MergeProtectionState(raw_state)
         except ValueError as exc:
             raise MalformedMergeProtectionError(value) from exc
-        applies_schema_changes: bool | None = None
-        if flag_separator:
-            if raw_flag not in _SCHEMA_CHANGE_FLAGS:
-                raise MalformedMergeProtectionError(value)
-            applies_schema_changes = _SCHEMA_CHANGE_FLAGS[raw_flag]
-        return MergeProtection(branch=branch, state=state, applies_schema_changes=applies_schema_changes)
+        return MergeProtection(branch=branch, state=state)
 
-    async def set(
-        self, *, branch: str, state: MergeProtectionState, applies_schema_changes: bool | None = None
-    ) -> None:
-        """Store the write protection of the merge of `branch`.
-
-        Args:
-            applies_schema_changes: Whether the merge applies schema changes; `None` when the writer does not know.
-
-        """
-        await self.cache.set(
-            key=MERGE_PROTECTED_CACHE_KEY,
-            value=self._serialize(branch=branch, state=state, applies_schema_changes=applies_schema_changes),
-        )
+    async def set(self, *, branch: str, state: MergeProtectionState) -> None:
+        await self.cache.set(key=MERGE_PROTECTED_CACHE_KEY, value=self._serialize(branch=branch, state=state))
 
     async def get(self) -> MergeProtection | None:
         return self._parse(await self.cache.get(key=MERGE_PROTECTED_CACHE_KEY))

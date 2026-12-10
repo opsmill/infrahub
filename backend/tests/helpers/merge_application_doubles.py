@@ -9,7 +9,6 @@ from infrahub.core.schema_change.protocols import MergeApplicationStore
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.branch import Branch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
     from infrahub.core.schema_change.models import SchemaChangeMigration
@@ -172,16 +171,3 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         if self.undo_error is not None:
             raise self.undo_error
         return True
-
-
-class FixedMergeSchemaChangeReader:
-    """Says that every merge applies schema changes, or that none does, and keeps the branches of each read."""
-
-    def __init__(self, applies_schema_changes: bool) -> None:
-        self._applies_schema_changes = applies_schema_changes
-        self.reads: list[tuple[str, str]] = []
-        """The source branch and the destination branch of each read."""
-
-    async def applies_schema_changes(self, *, source_branch: Branch, destination_branch: Branch) -> bool:
-        self.reads.append((source_branch.name, destination_branch.name))
-        return self._applies_schema_changes

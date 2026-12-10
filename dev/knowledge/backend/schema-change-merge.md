@@ -18,10 +18,8 @@ the application of a merge, its steps, its validation records and its copies.
 
 `core/merge/orchestrator.py::BranchMergeOrchestrator.merge` runs:
 
-1. `MergeStartGate.block_writes` sets the write protection. The value of the `merge:protected` key says
-   whether the merge applies schema changes: `MergeSchemaPlanBuilder.applies_schema_changes` is true when
-   the branch, or the default branch after the branch's `branched_from`, holds an applied schema change.
-   Branch creation reads it (see [Branch Status](branch-status.md)).
+1. `MergeStartGate.block_writes` sets the write protection, which refuses writes to the default branch and
+   branch creations until the merge ends (see [Branch Status](branch-status.md)).
 2. Under the global graph lock, the merge captures the state that a rollback restores, sets the branch
    to `MERGING` with `merge_started_at`, and calls `GraphMerger.merge` with the merge timestamp. The
    merge holds the lock until items 3 and 4 and the read of the IPAM details end, and, when the merge

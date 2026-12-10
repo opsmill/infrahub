@@ -523,7 +523,7 @@ async def test_branch_delete_merge_failed_rejected(
 
 
 @pytest.mark.parametrize("wait_until_completion", [True, False])
-async def test_branch_create_is_refused_during_a_merge_that_applies_schema_changes_before_any_workflow(
+async def test_branch_create_is_refused_during_a_merge_before_any_workflow(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
@@ -533,9 +533,7 @@ async def test_branch_create_is_refused_during_a_merge_that_applies_schema_chang
     workflow = WorkflowRecorder()
     cache = MemoryCache()
     service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=workflow, cache=cache)
-    await MergeWriteBlocker(cache=cache).set(
-        branch="branch-being-merged", state=MergeProtectionState.MERGING, applies_schema_changes=True
-    )
+    await MergeWriteBlocker(cache=cache).set(branch="branch-being-merged", state=MergeProtectionState.MERGING)
 
     result = await graphql_mutation(
         query="""

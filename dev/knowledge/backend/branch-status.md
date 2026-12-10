@@ -14,7 +14,7 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
 | `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
-| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate` (unless the merge applies schema changes), `BranchDelete` (of uninvolved branches) |
+| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches) |
 | `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
 
@@ -58,13 +58,11 @@ While a merge runs, writes are blocked on two branches: the **source branch** (i
 
 The gate is driven by `MergeWriteBlocker`, which manages the shared `merge:protected` cache key with value `"{branch}::{state}"` (`MergeProtectionState.MERGING` or `MERGE_FAILED`). The merge sets the key before any graph write (`MergeStartGate.block_writes`), deletes it when the merge completes or rolls back, and sets it to `MERGE_FAILED` when its rollback does not complete. Every worker sees the same state with a single cache lookup per top-level mutation.
 
-The value is `"{branch}::{state}"` or `"{branch}::{state}::{flag}"`, where the flag is `schema_changes` or `no_schema_change`: `MergeStartGate` sets it from `MergeSchemaPlanBuilder.applies_schema_changes`, which is true when the branch, or the default branch after the branch's `branched_from`, holds an applied schema change. The failure detection and the reconciliation of the key write it without a flag.
-
 `check_merging_status()` reads the key and raises when the write target is the merging branch or the default branch. The key's state decides which error: a `MERGING` key raises the transient, retryable `MergeInProgressError` (code `MERGE_IN_PROGRESS`), while a `MERGE_FAILED` key raises the durable `MergeRecoveryRequiredError` (code `MERGE_RECOVERY_REQUIRED`, HTTP 423) whose message directs an administrator to run `infrahub recover`. `MergeRecoveryRequiredError` is a sibling of `MergeInProgressError`, not a subclass, so the error-catalogue resolver cannot collapse it onto the retryable code. If the cache is unreachable, it falls back to the durable branch status in the database (`_get_merge_protection_from_db`): a branch whose merge failed comes first, then a branch being merged, each the first by name. So a cache outage only blocks writes when a merge is genuinely in progress or failed.
 
 ## Branch creation during a merge
 
-`BranchCreate` is in the middleware's allowlist during a merge, but `BranchStatusChecker.check_branch_creation` refuses it while the merge protection is set, unless its flag says that the merge applies no schema change. A `MERGE_FAILED` key, and a key without a flag, refuse it, because they do not say whether the merge applies schema changes. The refusal is `MergeInProgressError` for a merge in progress and `MergeRecoveryRequiredError` for a failed merge. When the cache lookup fails, it reads the durable statuses and refuses while a branch is `MERGING` or `MERGE_FAILED`.
+`BranchCreate` is in the middleware's allowlist during a merge, but `BranchStatusChecker.check_branch_creation` refuses it while the merge protection is set, whether or not the merge applies schema changes. The refusal is `MergeInProgressError` for a merge in progress and `MergeRecoveryRequiredError` for a failed merge. When the cache lookup fails, it reads the durable statuses and refuses while a branch is `MERGING` or `MERGE_FAILED`.
 
 The mutation checks before it submits the workflow, and `BranchCreator.create` checks again under the distributed shared lock `merge_branch_create` (`MERGE_BRANCH_CREATE_LOCK_NAME`), which it holds in shared mode until the branch is written. `MergeStartGate` takes that lock in exclusive mode while it sets the protection, so no merge sets its protection between the check of a creation and its write of the branch, and creations do not wait for each other.
 

@@ -293,9 +293,7 @@ async def build_branch_merge_orchestrator(
         merge_start_gate=MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=build_repository_import_guard(db=db),
-            schema_changes=schema_plan_builder,
             lock_registry=lock.registry,
-            destination_branch=destination_branch,
         ),
         ipam_diff_parser=ipam_diff_parser,
         diff_repository=diff_repository,

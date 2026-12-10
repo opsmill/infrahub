@@ -71,13 +71,6 @@ class MergeSchemaPlanBuilder:
         self.resolution_reader = resolution_reader
         self.planner = planner
 
-    async def applies_schema_changes(self, *, source_branch: Branch, destination_branch: Branch) -> bool:
-        """Return whether the plan of the merge of `source_branch` into `destination_branch` has at least one step."""
-        branch_changes, default_branch_changes = await self._read_applied_schema_changes(
-            source_branch=source_branch, destination_branch=destination_branch
-        )
-        return bool(branch_changes.schema_changes or default_branch_changes.schema_changes)
-
     async def _read_applied_schema_changes(
         self, *, source_branch: Branch, destination_branch: Branch
     ) -> tuple[AppliedSchemaChanges, AppliedSchemaChanges]:

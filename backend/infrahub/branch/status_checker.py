@@ -98,12 +98,10 @@ class BranchStatusChecker:
         raise MergeInProgressError(identifier=branch.name, message=message, merging_branch=protection.branch)
 
     async def check_branch_creation(self, branch_name: str) -> None:
-        """Refuse the creation of a branch while a merge applies schema changes, or while it is not known whether it does.
+        """Refuse the creation of a branch while a merge is in progress or a failed merge waits for its recovery.
 
-        A merge that applies no schema change allows the creation. The write protection of a failed merge, and one
-        rebuilt after a cache flush, do not say whether the merge applies schema changes, so they refuse it. If the
-        cache lookup fails, the creation is refused when the database holds a branch that is being merged or whose
-        merge failed.
+        If the cache lookup fails, the creation is refused when the database holds a branch that is being merged or
+        whose merge failed.
 
         Raises:
             MergeInProgressError: if a merge in progress refuses the creation.
@@ -117,7 +115,7 @@ class BranchStatusChecker:
             log.exception("merge-protection cache lookup failed; falling back to branch status in the database")
             protection = await self._get_merge_protection_from_db()
 
-        if protection is None or protection.applies_schema_changes is False:
+        if protection is None:
             return
         if protection.state == MergeProtectionState.MERGE_FAILED:
             raise MergeRecoveryRequiredError(

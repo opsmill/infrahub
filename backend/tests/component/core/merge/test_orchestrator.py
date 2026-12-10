@@ -73,7 +73,6 @@ from tests.helpers.merge_application_doubles import (
     CLOSE_MERGE_APPLICATION,
     GET_MERGE_APPLICATION,
     UNDO_MERGE_COMPLETION,
-    FixedMergeSchemaChangeReader,
     MergeStoreCall,
     RecordingMergeApplicationStore,
 )
@@ -383,9 +382,7 @@ class _Harness:
             merge_start_gate=MergeStartGate(
                 merge_write_blocker=merge_write_blocker,
                 repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
-                schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=False),
                 lock_registry=lock.registry,
-                destination_branch=destination_branch,
             ),
             ipam_diff_parser=ipam_diff_parser or _EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
@@ -460,7 +457,7 @@ class TestMergeChangelogCollection:
         # The graph merge ran under protection, and the collection ran after it was lifted.
         assert isinstance(harness.graph_merger, _ProbingGraphMerger)
         assert harness.graph_merger.protection_during_merge == MergeProtection(
-            branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
+            branch=source_branch.name, state=MergeProtectionState.MERGING
         )
         assert collector.protection_during_collect is None
         assert harness.steps == ["collect_changelogs", "follow_ups", "dispatch_events"]

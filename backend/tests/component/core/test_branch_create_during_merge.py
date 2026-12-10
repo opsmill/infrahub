@@ -17,15 +17,12 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.creator import BranchCreator
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
-from infrahub.core.merge.builder import build_merge_schema_plan_builder, build_repository_import_guard
+from infrahub.core.merge.builder import build_repository_import_guard
 from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.merge.start_gate import MergeStartGate
-from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.timestamp import Timestamp
-from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import (
     BranchNotFoundError,
     LockWaitTimeoutError,
@@ -45,7 +42,6 @@ from tests.component.core.merge.helpers import NoRepositoryStatusReader
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.lock import wait_until_waiting
-from tests.helpers.merge_application_doubles import FixedMergeSchemaChangeReader
 from tests.helpers.schema_load import widget_file
 from tests.helpers.workflow_override import override_workflow
 
@@ -115,32 +111,20 @@ async def _assert_branch_was_not_created(db: InfrahubDatabase, harness: Creation
 class RefusedCreationCase:
     name: str
     state: MergeProtectionState
-    applies_schema_changes: bool | None
-    """What the write protection says; `None` for a value written without saying whether the merge applies schema changes."""
-
     expected_error: type[MergeInProgressError | MergeRecoveryRequiredError]
     expected_message: str
 
 
 REFUSED_CREATION_CASES: list[RefusedCreationCase] = [
     RefusedCreationCase(
-        name="merge_applies_schema_changes",
+        name="merge_in_progress",
         state=MergeProtectionState.MERGING,
-        applies_schema_changes=True,
-        expected_error=MergeInProgressError,
-        expected_message=MERGE_IN_PROGRESS_TEXT,
-    ),
-    RefusedCreationCase(
-        name="write_protection_does_not_say_whether_the_merge_applies_schema_changes",
-        state=MergeProtectionState.MERGING,
-        applies_schema_changes=None,
         expected_error=MergeInProgressError,
         expected_message=MERGE_IN_PROGRESS_TEXT,
     ),
     RefusedCreationCase(
         name="merge_failed_and_is_not_recovered",
         state=MergeProtectionState.MERGE_FAILED,
-        applies_schema_changes=None,
         expected_error=MergeRecoveryRequiredError,
         expected_message=MERGE_RECOVERY_REQUIRED_TEXT,
     ),
@@ -163,9 +147,7 @@ class TestBranchCreationDuringAMerge:
         self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel, case: RefusedCreationCase
     ) -> None:
         cache = MemoryCache()
-        await MergeWriteBlocker(cache=cache).set(
-            branch=MERGING_BRANCH, state=case.state, applies_schema_changes=case.applies_schema_changes
-        )
+        await MergeWriteBlocker(cache=cache).set(branch=MERGING_BRANCH, state=case.state)
         harness = _creation_harness(db=db, cache=cache)
 
         with pytest.raises(case.expected_error, match=f"^{re.escape(case.expected_message)}$") as raised:
@@ -174,25 +156,6 @@ class TestBranchCreationDuringAMerge:
         assert raised.value.merging_branch == MERGING_BRANCH
         assert raised.value.identifier == NEW_BRANCH
         await _assert_branch_was_not_created(db=db, harness=harness)
-
-    async def test_creation_is_allowed_during_a_merge_that_applies_no_schema_change(
-        self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel
-    ) -> None:
-        cache = MemoryCache()
-        await MergeWriteBlocker(cache=cache).set(
-            branch=MERGING_BRANCH, state=MergeProtectionState.MERGING, applies_schema_changes=False
-        )
-        harness = _creation_harness(db=db, cache=cache)
-
-        await harness.creator.create(model=branch_model, context=context)
-
-        created = await Branch.get_by_name(db=db, name=NEW_BRANCH)
-        assert created.status is BranchStatus.OPEN
-        assert [event.branch_name for event in harness.event_service.events] == [NEW_BRANCH]
-        assert [name for name in harness.timeline.acquire_sequence() if name in {CREATION_SHARE, NEW_BRANCH_LOCK}] == [
-            CREATION_SHARE,
-            NEW_BRANCH_LOCK,
-        ]
 
     async def test_creation_is_refused_when_the_write_protection_cannot_be_read_and_a_branch_is_being_merged(
         self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel
@@ -268,9 +231,7 @@ class TestBranchCreationDuringAMerge:
         gate = MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
-            schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=True),
             lock_registry=harness.lock_registry,
-            destination_branch=context.branch,
         )
         merge_lock_taken = harness.lock_registry.gate(MERGE_EXCLUSIVE)
 
@@ -304,9 +265,7 @@ class TestBranchCreationDuringAMerge:
         gate = MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
-            schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=True),
             lock_registry=harness.lock_registry,
-            destination_branch=context.branch,
         )
         share_taken = harness.lock_registry.gate(CREATION_SHARE)
 
@@ -348,9 +307,7 @@ class TestBranchCreationDuringAMerge:
         gate = MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
-            schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=True),
             lock_registry=harness.lock_registry,
-            destination_branch=context.branch,
         )
         branch_written = harness.lock_registry.gate(f"{NEW_BRANCH_LOCK}:release")
 
@@ -372,7 +329,7 @@ class TestBranchCreationDuringAMerge:
                 await asyncio.wait_for(asyncio.gather(creation, merge_start), timeout=WAIT_TIMEOUT_SECONDS)
 
         assert await merge_write_blocker.get() == MergeProtection(
-            branch=MERGING_BRANCH, state=MergeProtectionState.MERGING, applies_schema_changes=True
+            branch=MERGING_BRANCH, state=MergeProtectionState.MERGING
         )
         harness.timeline.assert_never_overlap([CREATION_SHARE, MERGE_EXCLUSIVE])
         assert harness.timeline.acquire_sequence(prefix=f"{MERGE_LOCK}:") == [CREATION_SHARE, MERGE_EXCLUSIVE]
@@ -432,9 +389,7 @@ class TestBranchCreationSubmittedBeforeAMerge:
                 context=context,
                 parameters={"model": BranchCreateModel(name=NEW_BRANCH, sync_with_git=False, origin_branch="main")},
             )
-            await MergeWriteBlocker(cache=cache).set(
-                branch=MERGING_BRANCH, state=MergeProtectionState.MERGING, applies_schema_changes=True
-            )
+            await MergeWriteBlocker(cache=cache).set(branch=MERGING_BRANCH, state=MergeProtectionState.MERGING)
 
             with pytest.raises(MergeInProgressError, match=f"^{re.escape(MERGE_IN_PROGRESS_TEXT)}$"):
                 await workflow.run(held[0])
@@ -446,7 +401,6 @@ class TestBranchCreationSubmittedBeforeAMerge:
 
 @dataclass(frozen=True)
 class BranchesBeforeAMerge:
-    default_branch: Branch
     branch_names: dict[str, str]
     """The name of each branch, by what was changed in the schema since the branch was created."""
 
@@ -456,18 +410,16 @@ class MergeStartCase:
     name: str
     """What was changed in the schema since the branch was created."""
 
-    applies_schema_changes: bool
-
 
 MERGE_START_CASES: list[MergeStartCase] = [
-    MergeStartCase(name="no_schema_change", applies_schema_changes=False),
-    MergeStartCase(name="schema_change_of_the_branch", applies_schema_changes=True),
-    MergeStartCase(name="schema_change_of_the_default_branch", applies_schema_changes=True),
+    MergeStartCase(name="no_schema_change"),
+    MergeStartCase(name="schema_change_of_the_branch"),
+    MergeStartCase(name="schema_change_of_the_default_branch"),
 ]
 
 
-class TestWriteProtectionOfAMergeStart:
-    """A merge stores in its write protection whether one of its two branches changed the schema since the branch was created."""
+class TestBranchCreationAfterAMergeStart:
+    """A merge refuses branch creations once it starts, whether or not one of its two branches changed the schema."""
 
     @pytest.fixture(scope="class")
     async def branches(
@@ -486,7 +438,6 @@ class TestWriteProtectionOfAMergeStart:
             db=db, branch=changed, schema_file=widget_file([WIDGET_NAME, WIDGET_FINISH, WIDGET_COLOR])
         )
         return BranchesBeforeAMerge(
-            default_branch=default_branch,
             branch_names={
                 "no_schema_change": unchanged.name,
                 "schema_change_of_the_branch": changed.name,
@@ -495,33 +446,35 @@ class TestWriteProtectionOfAMergeStart:
         )
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in MERGE_START_CASES])
-    async def test_write_protection_says_whether_the_merge_applies_schema_changes(
-        self, db: InfrahubDatabase, branches: BranchesBeforeAMerge, case: MergeStartCase
+    async def test_creation_is_refused_once_the_merge_started(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        branches: BranchesBeforeAMerge,
+        case: MergeStartCase,
     ) -> None:
         branch = await Branch.get_by_name(db=db, name=branches.branch_names[case.name])
-        diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
-        merge_write_blocker = MergeWriteBlocker(cache=MemoryCache())
+        cache = MemoryCache()
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
         timeline = LockTimeline()
         gate = MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=build_repository_import_guard(db=db),
-            schema_changes=build_merge_schema_plan_builder(
-                db=db,
-                diff_repository=diff_repository,
-                schema_reader=await get_component_registry().get_component(
-                    DatabaseStoredSchemaReader, db=db, branch=branch
-                ),
-            ),
             lock_registry=RecordingLockRegistry(timeline=timeline),
-            destination_branch=branches.default_branch,
         )
-
         await gate.block_writes(branch=branch)
-
-        assert await merge_write_blocker.get() == MergeProtection(
-            branch=branch.name,
-            state=MergeProtectionState.MERGING,
-            applies_schema_changes=case.applies_schema_changes,
+        harness = _creation_harness(db=db, cache=cache)
+        context = InfrahubContext.init(
+            branch=default_branch_scope_class,
+            account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE),
         )
+
+        with pytest.raises(MergeInProgressError, match=f"^{re.escape(MERGE_IN_PROGRESS_TEXT)}$") as raised:
+            await harness.creator.create(
+                model=BranchCreateModel(name=NEW_BRANCH, sync_with_git=False, origin_branch="main"), context=context
+            )
+
+        assert raised.value.merging_branch == branch.name
+        await _assert_branch_was_not_created(db=db, harness=harness)
         assert timeline.acquire_sequence() == [MERGE_LOCK, MERGE_EXCLUSIVE]
         assert timeline.currently_held() == set()

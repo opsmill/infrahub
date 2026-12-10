@@ -64,9 +64,7 @@ class TestSyncBranchDuringMerge(TestInfrahubApp):
         # The branch is created after the clone so the sync treats it as a new remote branch.
         Repo(remote_repository.path).git.branch(NEW_BRANCH, "main")
         merge_write_blocker = MergeWriteBlocker(cache=service.cache)
-        await merge_write_blocker.set(
-            branch="branch-being-merged", state=MergeProtectionState.MERGING, applies_schema_changes=True
-        )
+        await merge_write_blocker.set(branch="branch-being-merged", state=MergeProtectionState.MERGING)
 
         try:
             with pytest.raises(GraphQLError, match=re.escape(MERGE_IN_PROGRESS_TEXT)) as refused:
