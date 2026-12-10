@@ -90,14 +90,19 @@ UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
         expected_target_ids=["router-3"],
     ),
     UnmatchedCheckCase(
-        name="check_with_an_artifact_is_not_matched_by_name",
-        targets=TARGETS,
-        check=FAILED_OF_REMOVED_TARGET,
-        expected_target_ids=["router-3"],
+        name="check_without_an_artifact_when_every_target_has_one",
+        targets=[target for target in TARGETS if target.artifact_id],
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="config: router-three",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=[],
     ),
     UnmatchedCheckCase(
-        name="every_target_has_an_artifact",
-        targets=[target for target in TARGETS if target.artifact_id],
+        name="check_with_an_artifact_selects_no_target",
+        targets=TARGETS,
         check=FAILED_OF_REMOVED_TARGET,
         expected_target_ids=[],
     ),
@@ -105,7 +110,7 @@ UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNMATCHED_CHECK_CASES])
-def test_failed_retry_renders_targets_without_an_artifact_when_a_check_matches_no_target(
+def test_failed_retry_targets_when_a_check_matches_no_target(
     test_case: UnmatchedCheckCase,
 ) -> None:
     planner = ArtifactRunPlanner(

@@ -74,12 +74,13 @@ class ArtifactRunPlanner:
     def plan_failed_retry(self, requested_checks: Sequence[ArtifactCheckState] | None) -> ArtifactRunPlan:
         """Plan a run of the unresolved targets, limited to the targets of `requested_checks` when given.
 
-        Without `requested_checks`, an unresolved check that matches no target adds every target without an artifact.
+        Without `requested_checks`, an unresolved check that has no artifact and matches no target adds every target
+        without an artifact.
         """
         if requested_checks is None:
             candidates = set(self._check_ids_by_target(checks=self._unresolved_checks))
-            # A check that matches no target can belong to a target renamed before its first artifact existed.
-            if any(not self._target_ids_of(check) for check in self._unresolved_checks):
+            # An unmatched check without an artifact can belong to a target renamed before its first artifact existed.
+            if any(not check.artifact_id and not self._target_ids_of(check) for check in self._unresolved_checks):
                 candidates.update(self._target_ids_without_artifact)
             return self._plan(candidates=candidates, scoped=False, requested={})
         self._ensure_requested_checks_match_targets(requested_checks=requested_checks)
