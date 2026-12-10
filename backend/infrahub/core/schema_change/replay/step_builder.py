@@ -61,6 +61,7 @@ class SchemaReplayStepBuilder:
                     operation=operation,
                     last_kind_names=decisions.last_kind_names,
                     last_element_names=decisions.last_element_names,
+                    path_element_names=decisions.path_element_names.get(operation.place, {}),
                 )
                 for operation in applied
             )

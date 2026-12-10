@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaOperationType
 from infrahub.core.schema_change.operations import (
     ADD_OPERATION_TYPES,
@@ -72,6 +73,7 @@ class AdditionDecider(Decider):
         refusals: dict[int, str] = {}
         last_kind_names: dict[AddedKey, KindName] = {}
         last_element_names: dict[AddedKey, str] = {}
+        path_element_names: dict[tuple[int, int], dict[str, str]] = {}
         for addition in replay.undecided(decided=decided):
             added = addition.subject
             if (
@@ -112,6 +114,10 @@ class AdditionDecider(Decider):
                     last_kind_names[added] = last_kind_name
                 elif last_name.name is not None:
                     last_element_names[added] = last_name.name
+                    for place, names in self._path_element_names(
+                        replay=replay, addition=addition, renames=renames
+                    ).items():
+                        path_element_names.setdefault(place, {}).update(names)
                 continue
             if last_name.section is not None:
                 refusals.setdefault(
@@ -135,7 +141,35 @@ class AdditionDecider(Decider):
             refusals=refusals,
             last_kind_names=last_kind_names,
             last_element_names=last_element_names,
+            path_element_names=path_element_names,
         )
+
+    def _path_element_names(
+        self, *, replay: Replay, addition: SideOperation, renames: Sequence[SideOperation]
+    ) -> dict[tuple[int, int], dict[str, str]]:
+        """Return, for each path property that the side set on the kind of an added element before its last rename, the name to replace.
+
+        The renames are left out, so no step rewrites the paths that name the element by a name before its last one.
+        """
+        last_name = renames[-1].operation.value
+        if not isinstance(last_name, str):
+            return {}
+        names: dict[tuple[int, int], dict[str, str]] = {}
+        for operation in replay.operations:
+            if not (
+                addition.place < operation.place < renames[-1].place
+                and operation.kind == addition.kind
+                and operation.operation.operation_type == SchemaOperationType.NODE_PROPERTY
+                and operation.operation.property_name in SCHEMA_PATH_PROPERTIES
+            ):
+                continue
+            name_then = addition.operation.element_name
+            for rename in renames:
+                if rename.place < operation.place and isinstance(rename.operation.value, str):
+                    name_then = rename.operation.value
+            if name_then is not None and name_then != last_name:
+                names[operation.place] = {name_then: last_name}
+        return names
 
     def _last_kind_name(self, *, renames: Sequence[SideOperation]) -> KindName | None:
         kind_renames = [
@@ -250,7 +284,11 @@ class AdditionDecider(Decider):
         """
         operations = [
             self.target_namer.on_target_names(
-                replay=replay, operation=operation, last_kind_names=last_kind_names, last_element_names={}
+                replay=replay,
+                operation=operation,
+                last_kind_names=last_kind_names,
+                last_element_names={},
+                path_element_names={},
             )
             for operation in compared
         ]

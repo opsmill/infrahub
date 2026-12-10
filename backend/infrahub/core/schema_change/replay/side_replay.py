@@ -68,6 +68,13 @@ class Decisions:
     last_element_names: dict[AddedKey, str] = field(default_factory=dict)
     """The name under which an added kind or element is applied, when the side renamed it afterwards."""
 
+    path_element_names: dict[tuple[int, int], dict[str, str]] = field(default_factory=dict)
+    """The element names to replace in the paths of an operation, by the place of the operation.
+
+    Each name is one that an added element had when the operation was made, and it is replaced by the name under which
+    the element is applied.
+    """
+
     def followed_by(self, later: Decisions) -> Decisions:
         """Return both sets of decisions, keeping these where both decide the same operation or schema change."""
         return Decisions(
@@ -75,6 +82,10 @@ class Decisions:
             refusals={**later.refusals, **self.refusals},
             last_kind_names={**later.last_kind_names, **self.last_kind_names},
             last_element_names={**later.last_element_names, **self.last_element_names},
+            path_element_names={
+                place: {**later.path_element_names.get(place, {}), **self.path_element_names.get(place, {})}
+                for place in later.path_element_names.keys() | self.path_element_names.keys()
+            },
         )
 
 

@@ -76,6 +76,13 @@ example `already_removed_on_default_branch`) or refuses a schema change with a t
 the other operations, moved to the names of the target side, and keeps the stored position of each
 one (`operation_positions`).
 
+When both sides add a kind or an element and the source side then renames it to a name that the
+target side does not hold, `AdditionDecider` applies the addition under the last name and leaves out
+the renames (`included_in_addition`). A path property, such as `human_friendly_id`, that the source
+side set on the kind between the addition of an element and its last rename names the element by a
+name before its last one; the step applies it with the last name, since no step applies the rename
+that would rewrite it.
+
 `SchemaReplayStepBuilder` builds the candidate of each step with
 `SchemaCandidateBuilder.from_operations`, so its migrations and validations get causes at the stored
 positions (see [Schema Change Causes](schema-change-causes.md)). An error of the applier or of

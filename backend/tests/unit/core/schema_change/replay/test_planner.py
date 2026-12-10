@@ -271,6 +271,11 @@ ASSET_TAG_NUMBER = device_attribute("asset_tag", "Number")
 ASSET_TAG_NUMBER_LABELLED_TAG = device_attribute("asset_tag", "Number", label="Tag")
 TAG_NUMBER_LABELLED_TAG = device_attribute("tag", "Number", label="Tag")
 TAG_NUMBER = device_attribute("tag", "Number")
+TAG_TEXT = device_attribute("tag", "Text")
+IDENTIFY_DEVICES_BY_ASSET_TAG = set_kind_property(
+    kind=DEVICE, property_name="human_friendly_id", value=["asset_tag__value"]
+)
+IDENTIFY_DEVICES_BY_TAG = set_kind_property(kind=DEVICE, property_name="human_friendly_id", value=["tag__value"])
 LABEL_ASSET_TAG = set_device_attribute("asset_tag", "label", "Tag")
 LABEL_TAG = set_device_attribute("tag", "label", "Tag")
 ASSET_TAG_KIND_TEXT = set_device_attribute("asset_tag", "kind", "Text")
@@ -647,6 +652,18 @@ ADDITION_CASES: list[PlanCase] = [
         ],
         final_attribute_kinds={"asset_tag": "Text", "tag": "Number"},
         final_attribute_texts={"tag": ("Tag", "The tag of the device"), "asset_tag": ("Asset Tag", None)},
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_named_by_a_path_property_and_renamed_on_the_branch",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_TEXT], [IDENTIFY_DEVICES_BY_ASSET_TAG], [RENAME_ASSET_TAG_TO_TAG]],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            applied(TAG_TEXT),
+            applied(IDENTIFY_DEVICES_BY_TAG),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
+        final_attribute_kinds={"asset_tag": "Text", "tag": "Text"},
     ),
     PlanCase(
         name="attribute_added_on_both_sides_then_renamed_on_the_default_branch_to_a_name_that_the_branch_lacks",
