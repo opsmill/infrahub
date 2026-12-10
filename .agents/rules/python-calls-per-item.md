@@ -8,7 +8,7 @@ paths:
 Applies when code makes the same call for several items, including code moved into a function that runs once per item.
 
 - A call that returns the same result for every item runs once, before the items, and its result is passed in.
-- When the items run at the same time, so does every API request or database query inside them: limit how many run at once, or make those calls in a loop before the items start.
+- When the items run at the same time, so does every API request or database query inside them: limit how many run at once, or make those calls in a loop before the items start, catching each item's failure inside the loop.
 - For database queries, first merge them into one query that takes the inputs as a list parameter.
 - When independent queries cannot be merged and `db.is_transaction` is false, start them together and await them together, each in its own session and with a bound on how many run at once.
 - Await a query inside a `for` loop only as the last resort: when a query needs the result of the one before it, or when the queries belong to one transaction.

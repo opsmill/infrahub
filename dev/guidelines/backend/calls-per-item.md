@@ -5,8 +5,9 @@
 When code gets moved into a function that runs once per item, check every call inside it. If a call
 returns the same result for every item, make it once before and pass the result in. If a call sends a
 request to the API or the database, the items may now run at the same time, so limit how many of
-those requests run at once, or make the calls in the loop before the items start. For database
-queries, the order in the next section decides between the two.
+those requests run at once, or make the calls in a loop before the items start and catch each item's
+failure inside it, so that one failed call does not stop the other items. For database queries, the
+order in the next section decides between the two.
 
 ```python
 # ❌ Bad - every target looks up the same repository, and all targets send their API request at once
@@ -19,7 +20,14 @@ await asyncio.gather(*(check_target(member=member) for member in members))
 
 # ✅ Good - one repository lookup, the API requests one at a time, then the checks together
 repository = branch_diff.get_repository(repository_id=repository_id)
-prepared = [(member, await member.extract(params=params)) for member in members]
+prepared = []
+for member in members:
+    try:
+        variables = await member.extract(params=params)
+    except SdkError as exc:
+        await record_failure(member=member, error=exc)
+        continue
+    prepared.append((member, variables))
 await asyncio.gather(
     *(run_check(repository=repository, member=member, variables=variables) for member, variables in prepared)
 )
