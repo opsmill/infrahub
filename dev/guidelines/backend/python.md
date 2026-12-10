@@ -131,9 +131,11 @@ Fix the import where the checker flags it, not across existing call sites, and a
 
 Use the appropriate data structure based on context. Do not use Pydantic everywhere.
 
-### Pydantic Models (External APIs)
+### Pydantic Models (Validated Input)
 
-Use Pydantic for data structures that cross system boundaries (REST/GraphQL APIs, configuration files, external integrations):
+Use Pydantic for data whose values must be checked when it is built: REST/GraphQL input and output,
+configuration files, external integrations, and values that a replaceable component, such as a service an
+edition overrides, hands to Infrahub:
 
 ```python
 # ✅ Good - API input/output models
@@ -149,15 +151,30 @@ class BranchResponse(BaseModel):
     is_default: bool
 ```
 
-Pydantic is appropriate when you need:
-
-- Input validation and serialization
-- OpenAPI/JSON schema generation
-- Data coming from or going to external systems
-
 ### Dataclasses (Internal Structures)
 
-Use dataclasses for internal data structures that don't require validation or serialization.
+Use dataclasses for internal structures whose field types the type checker already guarantees. A
+dataclass's `__post_init__` checks only how its fields relate to each other, such as an end before its
+start. When a field's own type has to be checked at runtime, the value comes from code the type checker
+does not cover, so use a Pydantic model instead, with `strict=True` when a value of another type must fail
+rather than be converted:
+
+```python
+# ❌ Bad - a dataclass re-implementing type validation
+@dataclass(frozen=True)
+class ServiceReport:
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.label is not None and not isinstance(self.label, str):
+            raise ValueError(f"'label' must be text or None, got {self.label!r}")
+
+# ✅ Good - Pydantic checks the type
+class ServiceReport(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    label: str | None = None
+```
 
 **Prefer frozen dataclasses** (`frozen=True`) when instances don't need to be mutated after creation. Frozen dataclasses are immutable, memory efficient, hashable, and make code easier to reason about:
 
@@ -221,14 +238,6 @@ class RelationshipPeerData:
     source_id: UUID
     peer_id: UUID
 ```
-
-Dataclasses are appropriate when you need:
-
-- Simple internal data containers
-- Lightweight objects without validation overhead
-- Data passed between internal functions/classes
-
-Use `frozen=True` unless you have a specific reason to mutate instances (e.g., builder pattern, accumulating results during iteration).
 
 ### Avoid Plain Dictionaries
 
