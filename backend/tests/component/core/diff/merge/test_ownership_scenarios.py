@@ -654,6 +654,39 @@ async def test_rebase_refuses_different_owner_changes_on_both_branches(
     assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason=(
+        "a rebase moves the deleted owner edge of the branch to the time of the rebase, so the merge closes an owner "
+        "that the default branch adds again after the rebase"
+    ),
+)
+async def test_owner_that_the_default_branch_adds_again_after_a_rebase_stays_after_the_merge(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    dependency_provider: Provider,
+    memory_cache: MemoryCache,
+    workflow_recorder: WorkflowRecorder,
+) -> None:
+    node_id = await NODE.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
+    branch = await create_branch(db=db, branch_name="rebase-add-back")
+    await NODE.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=())
+    await NODE.write(db=db, branch=default_branch, dataset=dataset, node_id=node_id, names=())
+    await rebase_with_conflict_check(
+        db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
+    )
+    await NODE.write(db=db, branch=default_branch, dataset=dataset, node_id=node_id, names=START)
+    branch = await Branch.get_by_name(db=db, name=branch.name)
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+
+    await merge(db=db, branch=branch)
+
+    assert await NODE.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(START)
+
+
 @dataclass
 class RemovalTestCase:
     name: str

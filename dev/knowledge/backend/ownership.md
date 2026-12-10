@@ -474,7 +474,8 @@ the row of that branch, and a peer that another branch added shows in it too.
 - A rebase keeps every open edge of the branch and sets its `from` to the time of the rebase
   (`RebaseBranchQuery`). A `deleted` edge of the branch then closes, at the merge, an owner that the default
   branch added again after the rebase, with no change in the diff. The release before has the same problem: after
-  a rebase, the merge also reverts a later value change of the default branch.
+  a rebase, the merge also reverts a later value change of the default branch. `test_ownership_scenarios.py` marks
+  this case as an expected failure.
 - A branch that changed the owner of an attribute and then renamed the attribute before the upgrade has two open
   owner edges of the branch on the new attribute vertex, because the rename of the release before copies the latest
   edge to each owner. Step 1 of `m085` hides only an owner of a parent branch, so after the upgrade the branch reads both
