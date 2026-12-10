@@ -1,0 +1,22 @@
+backend/infrahub/core/query/node.py
+  s_93115f408b0b41::t_56890dceb304e7 750
+  s_93115f408b0b41::t_8e917383b95961 742-749,751-752
+backend/infrahub/core/manager.py
+  s_93115f408b0b41::t_8e917383b95961 23,1138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e37371b0610edad2affae31558aad8a1d073965d",
+  "prompts": {},
+  "sessions": {
+    "s_93115f408b0b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68b35138-7f25-44bc-9897-37eff46f7b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
