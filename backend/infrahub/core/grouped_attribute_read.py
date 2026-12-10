@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import MetadataOptions
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.query.node import GROUPED_ATTRIBUTE_FIELD_KEYS
+from infrahub.core.query.node import GROUPED_ATTRIBUTE_FIELDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -52,7 +52,7 @@ class GroupedAttributeReadPolicy:
 
         # An empty sub-selection passes the subset check without selecting anything the grouped row holds.
         if not all(
-            isinstance(selection, dict) and selection and selection.keys() <= GROUPED_ATTRIBUTE_FIELD_KEYS.keys()
+            isinstance(selection, dict) and selection and selection.keys() <= GROUPED_ATTRIBUTE_FIELDS
             for selection in selected.values()
         ):
             return False

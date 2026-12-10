@@ -739,15 +739,8 @@ class NodeCheckIDQuery(Query):
         self.return_labels = ["n"]
 
 
-GROUPED_ATTRIBUTE_FIELD_KEYS: dict[str, str | None] = {
-    "id": "attr_uuid",
-    "__typename": None,
-    "value": "value",
-    "is_default": "is_default",
-    "is_from_profile": "is_from_profile",
-    "is_protected": "flag_properties",
-}
-"""Attribute fields a grouped read serves and the key the query collects for each; None comes from the schema."""
+GROUPED_ATTRIBUTE_FIELDS = frozenset({"id", "__typename", "value", "is_default", "is_from_profile", "is_protected"})
+"""Attribute fields that the attributes collected by a grouped read can serve."""
 
 
 class NodeListGetAttributeQuery(Query):
