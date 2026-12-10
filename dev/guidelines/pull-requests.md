@@ -19,10 +19,10 @@ For the issue reference, use the GitHub issue (`#1234`) when there is one, and t
 the PR number: GitHub appends it to the title when it merges the PR.
 
 ```text
-✅ fix: log "New commit detected" only for a branch the sync imports [#7549]
+✅ fix: log "New commit detected" only for a branch the sync imports [#8859]
 ✅ fix: log "New commit detected" only for a branch the sync imports [IFC-2448]
 ❌ fix: update base.py and repository.py
-❌ fix: log "New commit detected" only for a branch the sync imports [#7549] (#7612)
+❌ fix: log "New commit detected" only for a branch the sync imports [#8859] (#11426)
 ```
 
 ## Sections
@@ -36,8 +36,9 @@ under **Why**.
 State the problem as users, operators or developers meet it today, then what the PR achieves. Add
 what the PR deliberately does not do when a reviewer would otherwise ask.
 
-Put the GitHub issue on the `Closes` line when there is one: GitHub closes the issue when the PR
-merges. `Closes` has no effect on a Jira key, so put a Jira issue on the `Jira` line, next to the
+Put the GitHub issue on the `Closes` line when there is one. GitHub closes the issue when the PR
+merges into the default branch, `stable`; a PR into `develop` or a release branch leaves it open.
+`Closes` has no effect on a Jira key, so put a Jira issue on the `Jira` line, next to the
 GitHub issue or on its own. Link the design doc and the spec when they exist, and the related pull
 requests: the ones this PR depends on, the ones that build on it, and the order in which they merge.
 

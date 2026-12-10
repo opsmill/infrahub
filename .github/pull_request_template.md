@@ -12,7 +12,7 @@ a lint fix or a typo fix needs one line under "Why".
 
 <!-- Out of scope: what this PR deliberately does not do. -->
 
-Closes <!-- #1234: the GitHub issue, which GitHub closes when the PR merges -->
+Closes <!-- #1234: the GitHub issue. GitHub closes it when the PR merges into the default branch, stable -->
 
 Jira: <!-- IFC-1234, when there is a Jira issue -->
 
