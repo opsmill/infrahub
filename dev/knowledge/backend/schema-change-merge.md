@@ -117,9 +117,9 @@ The refusals each end with what the user does. Examples from the deciders:
    An active edge that has an end never counts either: the same side removed the peer or the attribute
    that the edge added, so a peer or an attribute that one side added and then removed refuses nothing.
    The diff cannot answer this: its default branch side covers only the fields that the branch
-   changed. The query reads each edge type that counts through its index on `from` for the default
-   branch, whose `branch` index holds nearly every edge, and through its index on `branch` for the
-   branch, so its cost follows the edges that changed and not the number of nodes of the kind.
+   changed. The query starts from the nodes of the renamed kinds through the `Node(kind)` index, so
+   its cost follows the size of those kinds, which the migration of the rename reads anyway, and not
+   the number of edges that any branch wrote since `branched_from`.
 4. The data conflict gate of the entry point refuses the merge for a conflict of the diff:
    `RefuseEveryConflictGate` for a merge without a proposed change, `RefuseUnresolvedConflictGate` for
    the merge of a proposed change.

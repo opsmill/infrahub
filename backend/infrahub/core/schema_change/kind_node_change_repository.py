@@ -52,8 +52,8 @@ class KindNodeChangesQuery(Query):
     given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses. An active edge that
     has an end does not count, because the same side removed the attribute or the peer that the edge added.
 
-    Each edge type is read through its index on `from` when `changed_after` is given, and through its index on `branch`
-    otherwise, so the read follows the edges that changed and not the nodes of the kinds.
+    The read starts from the nodes of the kinds, so its cost follows the size of the renamed kinds, which the migration
+    of the rename reads anyway, and not the number of edges that any branch wrote since `branched_from`.
     """
 
     name = "schema-change-kind-node-changes"
@@ -86,38 +86,32 @@ class KindNodeChangesQuery(Query):
             "active": RelationshipStatus.ACTIVE.value,
             "max_listed": max_listed,
         }
-        # The `branch` index keeps nearly every edge of the default branch, which is the side that gives `changed_after`.
-        if changed_after is not None:
-            seek_property, seek_filter = "from", "e.from > $changed_after AND e.branch = $changed_on"
-        else:
-            seek_property, seek_filter = "branch", "e.branch = $changed_on"
-        edge_reads = [
+        changed_after_filter = " AND e.from > $changed_after" if changed_after is not None else ""
+        edge_checks = [
             f"""
-            MATCH {_NODE_EDGE_PATTERNS[edge_type]}
-            USING INDEX SEEK e:{edge_type.value}({seek_property})
-            WHERE {seek_filter} AND e.status IN $edge_statuses.{edge_type.value}
-            AND (e.to IS NULL OR e.status <> $active)
-            RETURN DISTINCT n
+            EXISTS {{
+                MATCH {_NODE_EDGE_PATTERNS[edge_type]}
+                WHERE e.branch = $changed_on{changed_after_filter} AND e.status IN $edge_statuses.{edge_type.value}
+                AND (e.to IS NULL OR e.status <> $active)
+            }}
             """
             for edge_type in edge_statuses
         ]
         query = """
-        CALL () {
-            %(edge_reads)s
-        }
-        WITH DISTINCT n
-        WHERE n:Node AND n.kind IN $kinds
+        MATCH (n:Node)
+        WHERE n.kind IN $kinds
         AND EXISTS {
             MATCH (n)-[e:IS_PART_OF]->()
             WHERE e.branch = $default_branch AND e.status = $active AND e.from <= $branched_from
             AND (e.to IS NULL OR e.to > $branched_from)
         }
+        AND (%(edge_checks)s)
         WITH n.kind AS kind, n.uuid AS node_id
         ORDER BY kind, node_id
         WITH kind, count(*) AS total, collect(node_id)[..$max_listed] AS listed_ids
         RETURN kind, listed_ids, total
         ORDER BY kind
-        """ % {"edge_reads": "UNION ALL".join(edge_reads)}
+        """ % {"edge_checks": "OR".join(edge_checks)}
         self.add_to_query(query)
         self.return_labels = ["kind", "listed_ids", "total"]
 

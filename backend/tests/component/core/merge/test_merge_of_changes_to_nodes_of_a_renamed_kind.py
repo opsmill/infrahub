@@ -250,8 +250,6 @@ class EdgeReadCase:
     name: str
     changed_on_default_branch: bool
     edge_statuses: dict[DatabaseEdgeType, tuple[RelationshipStatus, ...]]
-    expected_seeks: set[tuple[str, str]]
-    """The edge type and the property of each relationship index that the plan seeks."""
 
 
 EDGE_READ_CASES: list[EdgeReadCase] = [
@@ -263,16 +261,14 @@ EDGE_READ_CASES: list[EdgeReadCase] = [
             DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
             DatabaseEdgeType.IS_RELATED: (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
         },
-        expected_seeks={("IS_PART_OF", "from"), ("HAS_ATTRIBUTE", "from"), ("IS_RELATED", "from")},
     ),
     EdgeReadCase(
         name="branch_from_its_attribute_edges",
         changed_on_default_branch=False,
         edge_statuses={DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,)},
-        expected_seeks={("HAS_ATTRIBUTE", "branch")},
     ),
 ]
-RELATIONSHIP_INDEX_SEEK = re.compile(r"RelationshipIndexSeek.*:(\w+)\((from|branch)\)\]")
+NODE_KIND_INDEX_SEEK = re.compile(r"^NodeIndexSeek\S*: RANGE INDEX n:Node\(kind\) WHERE kind ")
 
 
 class TestKindNodeChangeRepository:
@@ -397,7 +393,7 @@ class TestKindNodeChangeRepository:
         assert changes == [KindNodeChanges(kind=STICKER, node_ids=dataset.sorted_ids("sticker-one"), total=1)]
 
     @pytest.mark.parametrize("case", EDGE_READ_CASES, ids=lambda case: case.name)
-    async def test_read_starts_from_the_indexes_of_the_edges_and_not_from_the_nodes(
+    async def test_read_starts_from_the_nodes_of_the_kinds(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -417,16 +413,14 @@ class TestKindNodeChangeRepository:
 
         plan_operators = await explain_plan_operators(db=db, query=query)
 
-        seeks = {match.groups() for operator in plan_operators if (match := RELATIONSHIP_INDEX_SEEK.search(operator))}
-        assert seeks == case.expected_seeks, plan_operators
-        # A seek on the kind of the nodes reads every node of the kind, however few of them changed.
-        node_reads = [
+        # The edges that any branch wrote since the branch was created do not bound the read, the nodes of the kinds do.
+        assert [operator for operator in plan_operators if NODE_KIND_INDEX_SEEK.search(operator)] != [], plan_operators
+        assert [
             operator
             for operator in plan_operators
-            if "NodeIndexSeek" in operator.partition(": ")[0]
+            if "RelationshipIndexSeek" in operator.partition(": ")[0]
             or any(scan in operator.partition(": ")[0] for scan in WHOLE_GRAPH_SCANS)
-        ]
-        assert node_reads == []
+        ] == [], plan_operators
 
 
 async def test_merge_is_refused_before_any_write(
