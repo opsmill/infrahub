@@ -112,13 +112,15 @@ class OwnershipDiffer:
             node_uuids=candidate_uuids,
             node_kinds=None,
         )
-        # A node that the previous diff already covers only needs the base branch changes since that diff.
-        start_times: dict[OwnerHolderChange, Timestamp] = {}
-        for change, field_name in base_changes.items():
-            if change.node_uuid in removed_uuids or field_name in new_fields.get(change.node_uuid, set()):
-                start_times[change] = request.branch_from_time
-            elif change.node_uuid in current_uuids and change.changed_at >= request.from_time:
-                start_times[change] = start_time
+        # The combined diff keeps the start state of the first diff that holds a base list, and an earlier diff may
+        # not have read this holder, so every base list starts at the branch start.
+        start_times: dict[OwnerHolderChange, Timestamp] = {
+            change: request.branch_from_time
+            for change, field_name in base_changes.items()
+            if change.node_uuid in removed_uuids
+            or field_name in new_fields.get(change.node_uuid, set())
+            or (change.node_uuid in current_uuids and change.changed_at >= request.from_time)
+        }
         await self._apply_changes(
             root=base_root,
             start_branch=request.base_branch,

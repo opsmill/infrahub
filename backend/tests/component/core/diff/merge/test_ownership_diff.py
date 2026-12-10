@@ -19,6 +19,7 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
+    HolderVertex,
     OwnerOrigin,
 )
 from infrahub.exceptions import MergeConflictsUnresolvedError
@@ -145,6 +146,50 @@ async def test_later_diff_update_keeps_the_whole_owner_lists(
     assert (owners.conflict.base_branch_value, owners.conflict.diff_branch_value) == (
         dataset.owner_list(("security",)),
         dataset.owner_list(third),
+    )
+
+
+@pytest.mark.parametrize(
+    ("holder", "field_name"),
+    [(NODE_HOLDER, OWNERS_FIELD), (HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"), "name")],
+    ids=["node", "attribute"],
+)
+async def test_base_owner_list_back_to_its_start_state_gives_no_conflict_after_several_diff_updates(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: HolderKey,
+    field_name: str,
+) -> None:
+    """The first diff update reads no owners, because the branch changes only the name of the tenant."""
+    tenant_id = dataset.ids["tenant-a"]
+    await set_owners(
+        db=db, branch=default_branch, node_id=tenant_id, owner_ids=dataset.owners(("dc-emea",)), holder=holder
+    )
+    branch = await create_branch(db=db, branch_name="base-owner-back")
+    await set_owners(
+        db=db, branch=default_branch, node_id=tenant_id, owner_ids=dataset.owners(("security",)), holder=holder
+    )
+    tenant = await NodeManager.get_one(db=db, branch=branch, id=tenant_id, raise_on_error=True)
+    tenant.name.value = "tenant-renamed"
+    await tenant.save(db=db)
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await set_owners(
+        db=db, branch=default_branch, node_id=tenant_id, owner_ids=dataset.owners(("dc-emea",)), holder=holder
+    )
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    await set_owners(
+        db=db, branch=branch, node_id=tenant_id, owner_ids=dataset.owners(("network-emea",)), holder=holder
+    )
+
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+
+    owners = owner_property(diff=diff, node_id=tenant_id, field_name=field_name)
+    assert (owners.previous_value, owners.new_value, owners.conflict) == (
+        dataset.owner_list(("dc-emea",)),
+        dataset.owner_list(("network-emea",)),
+        None,
     )
 
 
