@@ -118,7 +118,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -154,7 +154,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -197,7 +197,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -239,7 +239,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -487,7 +487,18 @@ jobs:
       - name: Install dependencies
         run: "uv sync --all-groups"
       - name: "Unit Tests"
-        run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests"
+        id: testcontainers_tests
+        run: "uv run pytest --rootdir=. -c pyproject.toml -vs tests --junitxml=pytest-junit.xml"
+      - name: Upload testcontainers test results
+        if: ${{ !cancelled() && steps.testcontainers_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: python_testcontainers/pytest-junit.xml
+          disable_search: true
+          name: testcontainers-unit-python-${{ matrix.python-version }}
 
   infrahub-testcontainers-uv-check:
     if: |
@@ -516,9 +527,6 @@ jobs:
           - "3.14"
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      # Coveralls receives the unit coverage of one Python version, so the other versions do not measure it.
-      MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -536,21 +544,27 @@ jobs:
       - name: Install dependencies
         run: "uv sync --all-groups"
       - name: "Unit Tests"
-        run: |
-          if [ "$MEASURE_COVERAGE" = "true" ]; then
-            uv run invoke backend.test-unit
-          else
-            uv run invoke backend.test-unit --no-coverage
-          fi
-      - name: "Coveralls : Unit Tests"
-        if: env.MEASURE_COVERAGE == 'true'
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        id: backend_unit_tests
+        run: uv run invoke backend.test-unit
+      - name: Upload backend unit coverage
+        if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
         with:
-          flag-name: backend-unit
-          parallel: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
+          flags: backend-unit-python-${{ matrix.python-version }}
+      - name: Upload backend unit test results
+        if: ${{ !cancelled() && steps.backend_unit_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: pytest-junit.xml
+          disable_search: true
+          name: backend-unit-python-${{ matrix.python-version }}
 
   # ------------------------------------------ Huge-runner gate ------------------------------------------
   huge-runner-gate:
@@ -652,15 +666,27 @@ jobs:
       - name: Install dependencies
         run: "uv sync --all-groups"
       - name: "Component Tests (${{ matrix.shard }})"
+        id: component_tests
         run: "uv run invoke backend.test-component --shard ${{ matrix.shard }}"
-      - name: "Coveralls : Component Tests"
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+      - name: Upload component coverage
+        if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
         with:
-          flag-name: backend-component-${{ matrix.shard }}
-          parallel: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
+          flags: backend-component-${{ matrix.shard }}
+      - name: Upload component test results
+        if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: pytest-junit.xml
+          disable_search: true
+          name: backend-component-${{ matrix.shard }}
       # - name: Generate tracing spans
       #   if: always() && github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]'
       #   uses: inception-health/otel-upload-test-artifact-action@v1
@@ -715,15 +741,27 @@ jobs:
         if: matrix.shard == 'b'
         run: "uv run invoke backend.validate-integration-shards"
       - name: "Integration Tests (${{ matrix.shard }})"
+        id: integration_tests
         run: "uv run invoke backend.test-integration --shard ${{ matrix.shard }}"
-      - name: "Coveralls : Integration Tests"
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+      - name: Upload integration coverage
+        if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
         with:
-          flag-name: backend-integration-${{ matrix.shard }}
-          parallel: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
+          flags: backend-integration-${{ matrix.shard }}
+      - name: Upload integration test results
+        if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: pytest-junit.xml
+          disable_search: true
+          name: backend-integration-${{ matrix.shard }}
 
   backend-tests-functional:
     if: |
@@ -760,15 +798,27 @@ jobs:
       - name: Install dependencies
         run: "uv sync --all-groups"
       - name: "Functional Tests"
+        id: functional_tests
         run: "uv run invoke backend.test-functional"
-      - name: "Coveralls : Functional Tests"
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+      - name: Upload functional coverage
+        if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
         with:
-          flag-name: backend-functional
-          parallel: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.xml
+          disable_search: true
+          flags: backend-functional
+      - name: Upload functional test results
+        if: ${{ !cancelled() && steps.functional_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: pytest-junit.xml
+          disable_search: true
+          name: backend-functional
 
   backend-docker-integration:
     if: |
@@ -835,8 +885,19 @@ jobs:
       - name: "Build container"
         run: "uv run invoke dev.build"
       - name: "Run tests"
+        id: docker_tests
         # Use tini to properly propagate cancellation signal to pytest, so that containers are properly destroyed
         run: "exec tini -s -g -- uv run pytest backend/tests/integration_docker/ -m shard_${{ matrix.shard }}"
+      - name: Upload Docker integration test results
+        if: ${{ !cancelled() && steps.docker_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: pytest-junit.xml
+          disable_search: true
+          name: backend-docker-integration-${{ matrix.shard }}
 
   # ---------------------------------------------------
   # DISABLING Memgraph for now :(
@@ -933,7 +994,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       - name: Install NodeJS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # https://github.com/microsoft/playwright/issues/41000
           node-version: 24.15.0
@@ -946,20 +1007,42 @@ jobs:
         working-directory: ./frontend/app
         run: pnpm exec playwright install chromium
       - name: "Run unit tests"
+        id: frontend_tests
         working-directory: ./frontend/app
-        run: "pnpm test:coverage"
-      - name: "Run unit tests (@infrahub/graph)"
-        working-directory: ./frontend/packages/graph
-        run: "pnpm test"
-      - name: "Coveralls : Unit Tests"
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
+        run: "pnpm test:coverage --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
+      - name: Upload frontend coverage
+        if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
         with:
-          flag-name: frontend-unit
-          parallel: true
-          file: frontend/app/coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: frontend/app/coverage/lcov.info
+          disable_search: true
+          flags: frontend-unit
+      - name: Upload frontend test results
+        if: ${{ !cancelled() && steps.frontend_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: frontend/app/junit.xml
+          disable_search: true
+          name: frontend-unit
+      - name: "Run unit tests (@infrahub/graph)"
+        id: graph_tests
+        working-directory: ./frontend/packages/graph
+        run: "pnpm test --reporter=default --reporter=junit --outputFile.junit=./junit.xml"
+      - name: Upload graph test results
+        if: ${{ !cancelled() && steps.graph_tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: frontend/packages/graph/junit.xml
+          disable_search: true
+          name: frontend-graph
 
   graphql-schema:
     if: |
@@ -1059,7 +1142,7 @@ jobs:
         with:
           submodules: true
       - name: Install NodeJS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'npm'
@@ -1097,7 +1180,7 @@ jobs:
         with:
           submodules: true
       - name: Install NodeJS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'npm'
@@ -1273,13 +1356,25 @@ jobs:
           uv run invoke dev.build
           echo "::endgroup::"
       - name: Run Playwright tests
+        id: e2e_tests
         if: matrix.shard != 'tutorial'
         env:
           INFRAHUB_TESTING_RESPONSE_DELAY: ${{ needs.files-changed.outputs.e2e_pytest_tests == 'true' && '1' || '0' }}
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e --ignore=tests/e2e/tutorial -m shard_${{ matrix.shard }}
       - name: Run tutorial Playwright tests
+        id: tutorial_tests
         if: matrix.shard == 'tutorial'
         run: exec tini -s -g -- uv run pytest -c tests/e2e/pytest.ini tests/e2e/tutorial
+      - name: Upload E2E test results
+        if: ${{ !cancelled() && (steps.e2e_tests.outcome != 'skipped' || steps.tutorial_tests.outcome != 'skipped') }}
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        continue-on-error: true
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: playwright-junit.xml
+          disable_search: true
+          name: e2e-${{ matrix.shard }}
       - name: e2e-artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1426,59 +1521,17 @@ jobs:
 
       - name: Run all benchmarks
         if: contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: instrumentation
-          run: "uv run pytest -vvv backend/tests/benchmark/ --benchmark-verbose --codspeed"
+          mode: simulation
+          run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed"
 
       - name: Run non-intensive benchmarks
         if: |
           !contains(github.event.pull_request.labels.*.name, 'ci/run-intensive-benchmarks')
-        uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: instrumentation
-          run: "uv run pytest -vvv backend/tests/benchmark/ --benchmark-verbose --codspeed --ignore=backend/tests/benchmark/intensive"
-
-  # ------------------------------------------ Coverall Report  ------------------------------------------
-  coverall-report:
-    needs:
-      - backend-tests-component
-      - backend-tests-integration
-      - backend-tests-unit
-      - frontend-tests
-    if: |
-      always() && !cancelled()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # # NOTE: The ref value should be different when triggered by pull_request event.
-      # #       See: https://github.com/lewagon/wait-on-check-action/issues/25.
-      # - name: Wait on tests (PR)
-      #   uses: lewagon/wait-on-check-action@e106e5c43e8ca1edea6383a39a01c5ca495fd812
-      #   if: github.event_name == 'pull_request'
-      #   with:
-      #     ref: ${{ github.event.pull_request.head.sha }}
-      #     repo-token: ${{ secrets.GITHUB_TOKEN }}
-      #     wait-interval: 10
-      #     running-workflow-name: report
-      #     allowed-conclusions: success,skipped,cancelled,failure
-
-      # - name: Wait on tests (push)
-      #   if: github.event_name != 'pull_request'
-      #   uses: lewagon/wait-on-check-action@e106e5c43e8ca1edea6383a39a01c5ca495fd812
-      #   with:
-      #     ref: ${{ github.sha }}
-      #     repo-token: ${{ secrets.GITHUB_TOKEN }}
-      #     wait-interval: 10
-      #     running-workflow-name: report
-      #     allowed-conclusions: success,skipped,cancelled,failure
-
-      - uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
-        continue-on-error: true
-        env:
-          COVERALLS_SERVICE_NUMBER: ${{ github.sha }}
-        with:
-          carryforward: "backend-unit,backend-integration-a,backend-integration-b,frontend-unit,backend-component-graphql,backend-component-core-diff,backend-component-core-schema,backend-component-resource-manager-git,backend-component-other"
-          parallel-finished: true
+          mode: simulation
+          run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"

@@ -682,7 +682,7 @@ class Query:
 
         return self
 
-    async def count(self, db: InfrahubDatabase) -> int:
+    async def count(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> int:
         """Count the number of results matching a READ query.
 
         OFFSET and LIMIT are automatically excluded when counting.
@@ -699,7 +699,11 @@ class Query:
             raise ValueError(f"unknown value for {self.type}")
 
         results = await db.execute_query(
-            query=self.get_count_query(), params=self.params, name=f"{self.name}_count", type=QueryType.READ
+            query=self.get_count_query(),
+            params=self.params,
+            name=f"{self.name}_count",
+            type=QueryType.READ,
+            timeout_seconds=timeout_seconds,
         )
 
         if not results and self.raise_error_if_empty:

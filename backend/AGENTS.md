@@ -111,7 +111,7 @@ already exists.
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
 - `dev/guidelines/backend/asgi-middleware.md` - ASGI middleware — load when adding, changing or reviewing middleware in `server.py`
 - `dev/guidelines/backend/prefect-payloads.md` - Prefect payloads — load when adding, changing or reviewing a `@flow` or `@task`, or passing data across one (return values, task arguments, subflow parameters)
-- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
+- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
 - `dev/guidelines/backend/checklist.md` - feature checklist — walk when planning, implementing or reviewing a backend feature (migrations, query efficiency, permissions)
 - Use the `creating-changelog-entries` skill - Changelog fragment creation
 
@@ -140,7 +140,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/async-tasks.md` - Prefect workflows, priority lanes, failure/best-effort handling; read before creating or changing a workflow
 - `dev/knowledge/backend/task-workers.md` - How task workers poll, reserve, claim and start flow runs; read before changing the worker or diagnosing a run that waits before it starts
 - `dev/knowledge/backend/message-bus.md` - Message bus system; read when adding or changing a message
-- `dev/knowledge/backend/observability.md` - Traces, logs and Prometheus metrics (trace propagation, sampling and the temporary ratio, span masking, multiprocess gauge modes); read before adding a span, a log field or a metric, or changing how processes start
+- `dev/knowledge/backend/observability.md` - Traces, logs and Prometheus metrics (trace propagation, sampling and the temporary ratio, span masking, multiprocess gauge modes); read before adding a span, a log field or a metric, changing how processes start, or upgrading FastAPI, Prefect or an OpenTelemetry package
 - `dev/knowledge/backend/telemetry.md` - Anonymous usage telemetry (categories, windowing, retention, degradation); read when adding or changing telemetry metrics or the collection window
 - `dev/knowledge/backend/webhooks.md` - Webhook delivery and failure classification; read when touching webhook delivery
 - `dev/knowledge/backend/computed-attributes.md` - Jinja2 and Python-transform computed attributes, their automations and recompute paths; read when touching either

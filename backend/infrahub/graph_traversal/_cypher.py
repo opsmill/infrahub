@@ -14,7 +14,7 @@ Two terminal predicates are served by separate entry points:
 
   - ``render_reachable_targets``: per-depth chained ``DISTINCT`` CALLs discover
     up to ``$max_targets`` distinct terminal vertices. Inter-CALL
-    ``ORDER BY kind, uuid LIMIT $max_targets`` clauses bound intermediate
+    ``WITH DISTINCT … ORDER BY kind, uuid LIMIT $max_targets`` clauses bound intermediate
     cardinality. Returns ``collect(target.uuid) AS terminal_uuids``.
   - ``render_paths_to_targets``: per-depth fixed-length ``MATCH`` queries
     anchored on ``source`` and ``target.uuid IN $terminal_uuids`` (a bound
@@ -249,7 +249,7 @@ _REACHABLE_TARGETS_ENVELOPE = """
 CALL (source) {
 %(phase_one_inner)s
 }
-WITH source, target
+WITH DISTINCT target
 ORDER BY target.kind ASC, target.uuid ASC
 LIMIT $max_targets
 RETURN collect(target.uuid) AS terminal_uuids
@@ -852,7 +852,7 @@ class GraphTraversalCypherRenderer:
         """Phase 1 per-depth query: chained DISTINCT-capped CALLs returning ``target``.
 
         Each hop is a separate ``CALL (var) { ... RETURN DISTINCT bN }``
-        subquery. Between hops, a ``WITH … ORDER BY bN.kind, bN.uuid LIMIT $max_targets``
+        subquery. Between hops, a ``WITH DISTINCT bN ORDER BY bN.kind, bN.uuid LIMIT $max_targets``
         clause caps intermediate cardinality so the chain can't multiply out.
 
         Example shape for depth=3::
@@ -862,7 +862,7 @@ class GraphTraversalCypherRenderer:
               WHERE <edge active> AND <hop1 triple> AND b1.uuid <> $source_id AND <deletion shadow>
               RETURN DISTINCT b1
             }
-            WITH source, b1
+            WITH DISTINCT b1
             ORDER BY b1.kind ASC, b1.uuid ASC
             LIMIT $max_targets
             CALL (b1) {
@@ -870,7 +870,7 @@ class GraphTraversalCypherRenderer:
               WHERE <edge active> AND <hop2 triple> AND b2.uuid <> $source_id AND <deletion shadow>
               RETURN DISTINCT b2
             }
-            WITH source, b1, b2
+            WITH DISTINCT b2
             ORDER BY b2.kind ASC, b2.uuid ASC
             LIMIT $max_targets
             CALL (b2) {
@@ -882,7 +882,6 @@ class GraphTraversalCypherRenderer:
         """
         depth = depth_render.depth
         parts: list[str] = []
-        accumulated: list[str] = ["source"]
         for hop in range(1, depth + 1):
             from_var = "source" if hop == 1 else f"b{hop - 1}"
             to_var = "target" if hop == depth else f"b{hop}"
@@ -920,14 +919,15 @@ CALL (%(from_var)s) {
                     "preds": " AND ".join(preds),
                 }
             )
-            accumulated.append(to_var)
             if hop < depth:
+                # A node reached from several frontier nodes must fill one slot of the cap, not one per
+                # path, or a shared hub crowds out the other nodes and is expanded once per path.
                 parts.append(
                     """
-WITH %(accumulated)s
+WITH DISTINCT %(to_var)s
 ORDER BY %(to_var)s.kind ASC, %(to_var)s.uuid ASC
 LIMIT $max_targets"""
-                    % {"accumulated": ", ".join(accumulated), "to_var": to_var}
+                    % {"to_var": to_var}
                 )
         parts.append("    RETURN target")
         return "\n".join(parts)

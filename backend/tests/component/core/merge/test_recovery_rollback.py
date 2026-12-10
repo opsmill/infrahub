@@ -14,7 +14,8 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer, RecoveryOutcome
+from infrahub.core.merge.failure_recoverer import RecoveryOutcome
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.node import Node
@@ -496,7 +497,7 @@ class TestRecoverySchemaMetadataRestore:
         cache: MemoryCache,
         component: InfrahubComponent,
     ) -> None:
-        # The production recoverer loads the schema from the DB; this is the one test that persists the
+        # The production realignment loads the schema from the DB; this is the one test that persists the
         # schema and proves the DB-loaded hash equals what a worker recomputes from the same graph.
         expected_hash = (await registry.schema.load_schema_from_db(db=db, branch=default_branch)).get_hash_full()
         pre_merge_changed_at = Timestamp().to_string()
@@ -514,7 +515,7 @@ class TestRecoverySchemaMetadataRestore:
             cache=cache,
             component=component,
             default_branch=default_branch,
-            recoverer_class=MergeFailureRecoverer,
+            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
         )
         report = await recovery.recover()
         assert report.outcome == RecoveryOutcome.RECOVERED

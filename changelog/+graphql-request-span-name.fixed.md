@@ -1,0 +1,1 @@
+Fixed the request span of a GraphQL request, which had been named `POST` with no `http.route` attribute since Infrahub 1.11.0: with tracing turned on, the span is named `POST /graphql` or `POST /graphql/{branch_name:path}` again and carries `http.route`.

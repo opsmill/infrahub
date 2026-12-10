@@ -5530,6 +5530,12 @@
                         "type": "array",
                         "title": "Permissions"
                     },
+                    "collapsed": {
+                        "type": "boolean",
+                        "title": "Collapsed",
+                        "description": "Whether the group starts collapsed in the object menu",
+                        "default": false
+                    },
                     "children": {
                         "items": {
                             "$ref": "#/components/schemas/MenuItemList"
