@@ -14,7 +14,7 @@ allowed-tools:
   - Bash(uv run ruff check:*)
   - Bash(uv run ruff format:*)
   - Bash(uv run ty check:*)
-  - Bash(uv run yamllint:*)
+  - Bash(uv run invoke yamllint:*)
   - Bash(uv run --directory python_testcontainers pytest:*)
   - Bash(uv lock --check:*)
   - Bash(uv lock:*)
@@ -140,8 +140,9 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 
 **2C. YAML** — *if yaml changed*
 
-1. `uv run yamllint -s .` — the yamllint hook that CI's `lint` job runs through prek. Call it
-   directly, not via `uv run invoke lint`, which bundles unrelated steps.
+1. `uv run invoke yamllint` — runs `prek run yamllint --all-files`, the same hook (version and
+   exclusions from `prek.toml`) that CI's `lint` job runs. Call this focused task, not
+   `uv run invoke lint`, which bundles unrelated steps.
 2. `uv run invoke ci.validate-huge-runner-gate` — the `lint` job's step after the prek hooks. Every
    huge-runner job in `ci.yml` must depend on `huge-runner-gate`, and the gate on every
    GitHub-hosted job; this fails when a new job is not wired in.
@@ -274,7 +275,7 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Main Python lint | python-lint | ... |
 | Ruff (CI parity) | python-lint | ... |
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
-| YAML lint (`yamllint -s .`) | lint | ... |
+| YAML lint (`invoke yamllint`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
 | Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
