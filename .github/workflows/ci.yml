@@ -26,7 +26,6 @@ env:
   PYTEST_XDIST_WORKER_COUNT: 4
   INFRAHUB_USE_TEST_CONTAINERS: 1
   INFRAHUB_TESTING_BROKER_DRIVER: "redis"
-  VALE_VERSION: "3.12.0"
   GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
   METRICS_ENDPOINT: ${{ secrets.METRICS_ENDPOINT }}
 
@@ -73,10 +72,7 @@ jobs:
           filters: .github/file-filters.yml
 
   # ------------------------------------------ All Linter  ------------------------------------------
-  yaml-lint:
-    if: |
-      needs.files-changed.outputs.yaml == 'true' ||
-      needs.files-changed.outputs.infrahub_uv_files == 'true'
+  lint:
     needs:
       - files-changed
       - prepare-environment
@@ -87,6 +83,13 @@ jobs:
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           submodules: true
+      - name: Run prek hooks
+        uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        with:
+          # Keep in sync with the prek version locked in uv.lock
+          prek-version: "0.4.1"
+        env:
+          SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
       - name: Set up Python
         id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -98,8 +101,6 @@ jobs:
           version: ${{ needs.prepare-environment.outputs.UV_VERSION }}
       - name: Install dependencies
         run: "uv sync --all-groups"
-      - name: "Linting: yamllint"
-        run: "uv run yamllint -s ."
       - name: "Validate huge-runner gate wiring"
         run: "uv run invoke ci.validate-huge-runner-gate"
 
@@ -361,10 +362,6 @@ jobs:
           version: ${{ needs.prepare-environment.outputs.UV_VERSION }}
       - name: Install dependencies
         run: "uv sync --all-groups"
-      - name: "Linting: ruff check"
-        run: "uv run ruff check . --exclude python_sdk,.specify"
-      - name: "Linting: ruff format"
-        run: "uv run ruff format --check --diff --exclude python_sdk,.specify ."
       - name: "Linting: ty check"
         run: "uv run ty check ."
       - name: "Linting: mypy"
@@ -373,61 +370,6 @@ jobs:
       # huge-runner shard it used to delay.
       - name: "Validate component test shards"
         run: "uv run invoke backend.validate-component-shards"
-
-  markdown-lint:
-    if: |
-      needs.files-changed.outputs.documentation == 'true' ||
-      needs.files-changed.outputs.release == 'true' ||
-      needs.files-changed.outputs.github_workflows
-    needs: ["files-changed"]
-    runs-on: "ubuntu-latest"
-    timeout-minutes: 5
-    steps:
-      - name: "Check out repository code"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          submodules: true
-      - name: "Linting: markdownlint"
-        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
-        with:
-          globs: "docs/docs/**/*.md docs/docs/**/*.mdx"
-
-  action-lint:
-    if: needs.files-changed.outputs.github_workflows == 'true'
-    needs:
-      - files-changed
-      - prepare-environment
-    runs-on: "ubuntu-latest"
-    timeout-minutes: 5
-    steps:
-      - name: "Check out repository code"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          submodules: true
-      - name: Check workflow files
-        run: |
-          bash <(curl https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-          ./actionlint -color
-        shell: bash
-        env:
-          SHELLCHECK_OPTS: --exclude=SC2086 --exclude=SC2046 --exclude=SC2004 --exclude=SC2129
-      - name: Set up Python
-        id: python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ needs.prepare-environment.outputs.PYTHON_VERSION }}
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
-        with:
-          version: ${{ needs.prepare-environment.outputs.UV_VERSION }}
-      # zizmor is a standalone static analyzer, so only the dev group is needed;
-      # building the project itself would make a cheap lint job slow.
-      - name: Install dependencies
-        run: "uv sync --only-group dev"
-      # Fails when a `uses:` reference is not pinned to a full commit SHA.
-      # See .github/zizmor.yml for the policy and the audits still to enable.
-      - name: "Linting: zizmor"
-        run: "uv run zizmor --no-progress --config .github/zizmor.yml .github/workflows/"
 
   infrahub-uv-check:
     if: |
@@ -487,7 +429,7 @@ jobs:
         needs.files-changed.outputs.testcontainers == 'true' ||
         needs.files-changed.outputs.github_workflows == 'true'
       )
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     strategy:
       matrix:
         python-version:
@@ -547,7 +489,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.files-changed.outputs.backend == 'true'
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "infrahub-testcontainers-check"]
+    needs: ["prepare-environment", "files-changed", "lint", "infrahub-testcontainers-check"]
     strategy:
       fail-fast: false
       matrix:
@@ -617,7 +559,7 @@ jobs:
     needs:
       - prepare-environment
       - files-changed
-      - yaml-lint
+      - lint
       - frontend-lint
       - frontend-validate-openapi-types
       - frontend-validate-error-catalogue
@@ -625,8 +567,6 @@ jobs:
       - validate-observability-standalone
       - backend-tests-grafana-mcp
       - python-lint
-      - markdown-lint
-      - action-lint
       - infrahub-uv-check
       - infrahub-testcontainers-check
       - backend-testcontainers-unit
@@ -640,8 +580,6 @@ jobs:
       - documentation
       - validate-generated-documentation
       - validate-dev-guideline-links
-      - validate-documentation-style
-      - validate-release-notes-style
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -947,7 +885,7 @@ jobs:
   #     !contains(needs.*.result, 'failure') &&
   #     !contains(needs.*.result, 'cancelled') &&
   #     needs.files-changed.outputs.backend == 'true'
-  #   needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
+  #   needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
   #   runs-on:
   #     group: huge-runners
   #   timeout-minutes: 45
@@ -992,7 +930,7 @@ jobs:
       (needs.files-changed.outputs.backend == 'true' ||
       needs.files-changed.outputs.documentation == 'true' ||
       needs.files-changed.outputs.error_catalogue == 'true')
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository code
@@ -1019,7 +957,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.files-changed.outputs.frontend == 'true'
-    needs: ["files-changed", "yaml-lint", "frontend-lint"]
+    needs: ["files-changed", "lint", "frontend-lint"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 30
     steps:
@@ -1088,7 +1026,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.files-changed.outputs.backend == 'true'
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     runs-on: "ubuntu-22.04"
     steps:
       - name: Check out repository code
@@ -1114,7 +1052,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.files-changed.outputs.backend == 'true'
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     runs-on: "ubuntu-22.04"
     steps:
       - name: Check out repository code
@@ -1141,7 +1079,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.files-changed.outputs.backend == 'true'
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint"]
     runs-on: "ubuntu-22.04"
     steps:
       - name: Check out repository code
@@ -1171,7 +1109,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       (needs.files-changed.outputs.release == 'true') || (needs.files-changed.outputs.documentation == 'true')
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
     steps:
@@ -1209,7 +1147,7 @@ jobs:
       !contains(needs.*.result, 'cancelled') &&
       (needs.files-changed.outputs.python == 'true' ||
       needs.files-changed.outputs.documentation == 'true')
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-22.04"
     timeout-minutes: 5
     steps:
@@ -1246,7 +1184,7 @@ jobs:
       (needs.files-changed.outputs.dev_guidelines == 'true') ||
       (needs.files-changed.outputs.javascript == 'true') ||
       (needs.files-changed.outputs.github_workflows == 'true')
-    needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
+    needs: ["prepare-environment", "files-changed", "lint", "python-lint", "infrahub-testcontainers-check"]
     runs-on: "ubuntu-24.04"
     timeout-minutes: 5
     steps:
@@ -1262,58 +1200,6 @@ jobs:
             --config dev/lychee.toml
             --files-from dev/lychee-files.txt
           fail: true
-
-  validate-documentation-style:
-    if: |
-      always() && !cancelled() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      (needs.files-changed.outputs.release == 'true' ||
-      needs.files-changed.outputs.documentation == 'true')
-    needs: ["files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
-    runs-on: "ubuntu-22.04"
-    timeout-minutes: 5
-    steps:
-      - name: "Check out repository code"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          submodules: true
-
-      # The official GitHub Action for Vale doesn't work, installing manually instead:
-      # https://github.com/errata-ai/vale-action/issues/103
-      - name: Download Vale
-        run: |
-          curl -sL "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" -o vale.tar.gz
-          tar -xzf vale.tar.gz
-        env:
-          VALE_VERSION: ${{ env.VALE_VERSION }}
-      - name: "Validate documentation style"
-        run: ./vale --config=./.vale.ini $(find ./docs -type f \( -name "*.mdx" -o -name "*.md" \) -not -path "./docs/node_modules/*")
-
-  validate-release-notes-style:
-    if: |
-      always() && !cancelled() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      needs.files-changed.outputs.release == 'true'
-    needs: ["files-changed", "yaml-lint", "python-lint", "infrahub-testcontainers-check"]
-    runs-on: "ubuntu-22.04"
-    timeout-minutes: 5
-    steps:
-      - name: "Check out repository code"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          submodules: true
-      # The official GitHub Action for Vale doesn't work, installing manually instead:
-      # https://github.com/errata-ai/vale-action/issues/103
-      - name: Download Vale
-        run: |
-          curl -sL "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" -o vale.tar.gz
-          tar -xzf vale.tar.gz
-        env:
-          VALE_VERSION: ${{ env.VALE_VERSION }}
-      - name: "Validate release notes style"
-        run: ./vale --config=./.vale.ini $(find ./changelog ./docs/docs/release-notes/infrahub -type f \( -name '*.mdx' -o -name '*.md' \)) CHANGELOG.md
 
   # ----------------------------- E2E pytest-playwright (infrahub-testcontainers) -----------------------------
   # Python e2e suite: infrahub-testcontainers spins up the stack and pytest

@@ -8,6 +8,7 @@ from infrahub.core.constants import (
     RelationshipHierarchyDirection,
     ValidatorConclusion,
 )
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.order import AttributeValuePriority, OrderModel
@@ -33,7 +34,8 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+        self._grouped_attribute_read_policy = grouped_attribute_read_policy
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     async def get_descendant_ids(
@@ -291,6 +293,7 @@ class ManyRelationshipResolver:
                 fetch_peers=True,
                 include_metadata=include_metadata,
                 order=order,
+                grouped_attribute_read_policy=self._grouped_attribute_read_policy,
             )
             if not objs:
                 return None
@@ -326,7 +329,9 @@ class ManyRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = PeerRelationshipsDataLoader(db=db, query_params=query_params)
+            loader = PeerRelationshipsDataLoader(
+                db=db, query_params=query_params, grouped_attribute_read_policy=self._grouped_attribute_read_policy
+            )
             self._data_loader_instances[query_params] = loader
         all_peer_rels = []
         for node_id in ids:
