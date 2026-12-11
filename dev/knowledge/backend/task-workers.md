@@ -111,6 +111,23 @@ The reservation must outlive a claim. With unbounded claiming a claim took longe
 expiry under load, the reservation lapsed while the first worker was still claiming, and the second
 worker claimed the same run.
 
+## A run ends alone
+
+Keep the end of one flow run inside that run: the worker runs every flow in its own event loop, in the
+task group that holds all of its runs, so an exception that leaves `InfrahubWorkerAsync.run` cancels
+that group, crashes every other run and stops the worker. Two endings reach `run` as a
+`BaseException`, which Prefect's `BaseWorker` does not catch:
+
+- A cancellation of the run alone. Prefect cancels a run of a deployment with a `concurrency_limit`
+  when the renewal of its concurrency lease fails three times, and the flow engine records the run as
+  `Crashed` before the cancellation leaves it.
+- A Prefect signal about the run (`Abort`, `Pause`), for example a flow that suspends itself.
+
+`run` logs both and returns its result, and the other runs continue. A cancellation that the worker
+requested, at shutdown, still leaves `run`: it is the only one still pending on the task once the
+flow engine has exited, because a cancel scope that cancels itself withdraws its request on exit.
+`backend/tests/integration/workers/test_run_isolation.py` covers the three cases.
+
 ## Known gaps
 
 - A worker that dies between claiming a run and starting its flow leaves the run `Pending` for good.
