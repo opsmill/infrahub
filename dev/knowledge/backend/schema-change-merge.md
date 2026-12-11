@@ -82,7 +82,8 @@ target side does not hold, `AdditionDecider` applies the addition under the last
 the renames (`included_in_addition`). A path property, such as `human_friendly_id`, that the source
 side set on the kind between the addition of an element and its last rename names the element by a
 name before its last one; the step applies it with the last name, since no step applies the rename
-that would rewrite it.
+that would rewrite it. The previous value of the operation is rewritten too, so the causes of the
+step's validations count only the paths that the operation changed.
 
 `SchemaReplayStepBuilder` builds the candidate of each step with
 `SchemaCandidateBuilder.from_operations`, so its migrations and validations get causes at the stored

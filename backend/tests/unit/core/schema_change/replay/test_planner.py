@@ -291,6 +291,12 @@ IDENTIFY_DEVICES_BY_ASSET_TAG = set_kind_property(
     kind=DEVICE, property_name="human_friendly_id", value=["asset_tag__value"]
 )
 IDENTIFY_DEVICES_BY_TAG = set_kind_property(kind=DEVICE, property_name="human_friendly_id", value=["tag__value"])
+IDENTIFY_DEVICES_BY_ASSET_TAG_AND_NAME = set_kind_property(
+    kind=DEVICE, property_name="human_friendly_id", value=["asset_tag__value", "name__value"]
+).model_copy(update={"previous_value": ["asset_tag__value"]})
+IDENTIFY_DEVICES_BY_TAG_AND_NAME = set_kind_property(
+    kind=DEVICE, property_name="human_friendly_id", value=["tag__value", "name__value"]
+).model_copy(update={"previous_value": ["tag__value"]})
 LABEL_ASSET_TAG = set_device_attribute("asset_tag", "label", "Tag")
 LABEL_TAG = set_device_attribute("tag", "label", "Tag")
 ASSET_TAG_KIND_TEXT = set_device_attribute("asset_tag", "kind", "Text")
@@ -742,6 +748,24 @@ ADDITION_CASES: list[PlanCase] = [
         branch_on_default=[
             applied(TAG_TEXT),
             applied(IDENTIFY_DEVICES_BY_TAG),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
+        final_attribute_kinds={"asset_tag": "Text", "tag": "Text"},
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_named_twice_by_a_path_property_and_renamed_on_the_branch",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[
+            [ASSET_TAG_TEXT],
+            [IDENTIFY_DEVICES_BY_ASSET_TAG],
+            [IDENTIFY_DEVICES_BY_ASSET_TAG_AND_NAME],
+            [RENAME_ASSET_TAG_TO_TAG],
+        ],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            applied(TAG_TEXT),
+            applied(IDENTIFY_DEVICES_BY_TAG),
+            applied(IDENTIFY_DEVICES_BY_TAG_AND_NAME),
             left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
         ],
         final_attribute_kinds={"asset_tag": "Text", "tag": "Text"},

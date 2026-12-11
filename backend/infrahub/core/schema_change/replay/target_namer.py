@@ -35,7 +35,8 @@ class SchemaReplayTargetNamer:
         """Return a stored operation in the names of the schema that it is applied to.
 
         Args:
-            path_element_names: The element names to replace in the paths that the operation sets.
+            path_element_names: The element names to replace in the paths that the operation sets and in the paths
+                that it replaces.
 
         """
         (moved,) = self.name_mover.move(
@@ -61,6 +62,7 @@ class SchemaReplayTargetNamer:
             and moved.property_name in SCHEMA_PATH_PROPERTIES
         ):
             update["value"] = self._paths(value=moved.value, element_names=path_element_names)
+            update["previous_value"] = self._paths(value=moved.previous_value, element_names=path_element_names)
         return moved.model_copy(update=update) if update else moved
 
     def _paths(self, *, value: JsonValue, element_names: Mapping[str, str]) -> JsonValue:
