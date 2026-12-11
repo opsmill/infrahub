@@ -251,6 +251,7 @@ The following are required for production deployments using Helm:
 - Data persistence must be enabled for the Neo4j database and the task manager PostgreSQL database
 - Multiple replicas of the Infrahub API Server and Infrahub Task workers should be deployed: you can use the `affinity` variable to define the affinity policy for the pods
 - S3 storage should be configured for the Infrahub API Server, it is required if you have multiple replicas
+- The chart sets public default values for the API tokens and the secret key. Replace them before the first start, or on a running instance as described in [Replace the default tokens and secret key on a running instance](../production-deployment/overview.mdx#replace-the-default-tokens-and-secret-key-on-a-running-instance)
 
 :::warning
 
