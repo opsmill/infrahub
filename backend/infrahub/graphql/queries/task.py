@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from graphene import Field, Int, List, NonNull, ObjectType, String
@@ -8,8 +9,13 @@ from prefect.client.schemas.objects import StateType
 
 from infrahub.core.constants import TaskConclusion
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.queries.task_actions import TaskActionGenerator
+from infrahub.graphql.queries.task_actions import AvailableAction, TaskActionGenerator
 from infrahub.graphql.types.task import TaskNodes, TaskState
+from infrahub.proposed_change.artifact_task_retry import (
+    ArtifactCheckTask,
+    RetryRefusal,
+    build_artifact_task_retry_planner,
+)
 from infrahub.task_manager.flow_run.constants import CONCLUSION_STATE_MAPPING, LOG_LEVEL_MAPPING
 from infrahub.task_manager.flow_run.models import (
     EnrichedFlowRun,
@@ -22,9 +28,46 @@ from infrahub.utils import get_nested_dict
 from infrahub.workflows.constants import WorkflowTag
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from graphql import GraphQLResolveInfo
 
     from infrahub.graphql.initialization import GraphqlContext
+    from infrahub.proposed_change.artifact_task_retry import ArtifactTaskRetryPlanner
+
+
+NO_RETRY_REFUSALS: Mapping[str, str] = MappingProxyType({})
+
+
+class ArtifactRetryRefusalReader:
+    """Reads why a retry would be refused for the finished artifact check tasks among task runs."""
+
+    def __init__(self, action_generator: TaskActionGenerator, planner: ArtifactTaskRetryPlanner) -> None:
+        self.action_generator = action_generator
+        self.planner = planner
+
+    async def read(self, runs: Sequence[EnrichedFlowRun]) -> dict[str, str]:
+        """Return the reason of each refused retry, keyed by the ID of the task."""
+        finished_runs = [
+            run
+            for run in runs
+            if self.action_generator.reads_retry_outcome(
+                workflow_name=run.workflow_name, state_type=run.flow_run.state_type
+            )
+        ]
+        if not finished_runs:
+            return {}
+        outcomes = await self.planner.plan(
+            tasks=[
+                ArtifactCheckTask(workflow_name=run.workflow_name, parameters=run.flow_run.parameters)
+                for run in finished_runs
+            ]
+        )
+        return {
+            str(run.flow_run.id): outcome.reason
+            for run, outcome in zip(finished_runs, outcomes, strict=True)
+            if isinstance(outcome, RetryRefusal)
+        }
 
 
 class FlowRunConnectionSerializer:
@@ -33,13 +76,16 @@ class FlowRunConnectionSerializer:
     def __init__(self) -> None:
         self._action_generator = TaskActionGenerator()
 
-    def serialize(self, result: FlowRunQueryResult) -> dict[str, Any]:
+    def serialize(
+        self, result: FlowRunQueryResult, retry_refusals: Mapping[str, str] = NO_RETRY_REFUSALS
+    ) -> dict[str, Any]:
+        """Render the runs of a query result, with the reason of each refused retry keyed by the ID of its task."""
         return {
             "count": result.count,
-            "edges": [{"node": self._serialize_node(run)} for run in result.runs],
+            "edges": [{"node": self._serialize_node(run=run, retry_refusals=retry_refusals)} for run in result.runs],
         }
 
-    def _serialize_node(self, run: EnrichedFlowRun) -> dict[str, Any]:
+    def _serialize_node(self, run: EnrichedFlowRun, retry_refusals: Mapping[str, str]) -> dict[str, Any]:
         flow = run.flow_run
         related_node = run.related_nodes[0] if run.related_nodes else None
         http = run.http or {}
@@ -62,7 +108,7 @@ class FlowRunConnectionSerializer:
             "branch": run.branch,
             "tags": flow.tags,
             "workflow": run.workflow_name,
-            "available_actions": self._action_generator.generate(run.workflow_name, flow.state_type),
+            "available_actions": self._available_actions(run=run, retry_refusals=retry_refusals),
             "related_node": related_node.id if related_node else None,
             "related_node_kind": related_node.kind if related_node else None,
             "related_nodes": [node.model_dump() for node in run.related_nodes],
@@ -75,6 +121,13 @@ class FlowRunConnectionSerializer:
             "http_request": http.get("request"),
             "http_response": http.get("response"),
         }
+
+    def _available_actions(self, run: EnrichedFlowRun, retry_refusals: Mapping[str, str]) -> list[AvailableAction]:
+        actions = self._action_generator.generate(workflow_name=run.workflow_name, state_type=run.flow_run.state_type)
+        retry_refusal = retry_refusals.get(str(run.flow_run.id))
+        if retry_refusal is None:
+            return actions
+        return self._action_generator.refuse_retry(actions=actions, reason=retry_refusal)
 
 
 def _build_fetch_options(fields: dict[str, Any], log_limit: int | None, log_offset: int | None) -> FlowRunFetchOptions:
@@ -94,6 +147,11 @@ def _build_fetch_options(fields: dict[str, Any], log_limit: int | None, log_offs
         log_limit=log_limit,
         log_offset=log_offset,
     )
+
+
+def _selects_available_actions(fields: dict[str, Any]) -> bool:
+    node_fields = get_nested_dict(nested_dict=fields, keys=["edges", "node"]) or {}
+    return "available_actions" in node_fields
 
 
 class Tasks(ObjectType):
@@ -174,10 +232,16 @@ class Tasks(ObjectType):
         )
         options = _build_fetch_options(fields=fields, log_limit=log_limit, log_offset=log_offset)
 
+        retry_refusals: dict[str, str] = {}
         async with get_client(sync_client=False) as client, graphql_context.db.start_session(read_only=True) as db:
             service = await build_prefect_task_service(db=db, client=client)
             result = await service.query(criteria=criteria, options=options)
-        return FlowRunConnectionSerializer().serialize(result=result)
+            if _selects_available_actions(fields=fields):
+                refusal_reader = ArtifactRetryRefusalReader(
+                    action_generator=TaskActionGenerator(), planner=build_artifact_task_retry_planner(db=db)
+                )
+                retry_refusals = await refusal_reader.read(runs=result.runs)
+        return FlowRunConnectionSerializer().serialize(result=result, retry_refusals=retry_refusals)
 
 
 Task = Field(
