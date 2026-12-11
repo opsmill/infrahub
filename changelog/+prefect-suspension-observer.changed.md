@@ -1,0 +1,1 @@
+Changed the task worker to stop watching each flow run it starts for a suspension request, which Prefect 3.9 does with one thread and one connection to the task manager per flow run: suspending a running flow run from the task manager no longer stops it, and Infrahub does not suspend flow runs itself.

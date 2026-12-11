@@ -50,6 +50,7 @@ from infrahub.workers.dependencies import (
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 
@@ -254,6 +255,7 @@ class InfrahubWorkerAsync(BaseWorker):
         with (
             track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
             bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+            skip_flow_run_suspension_observer(flow_run_id=flow_run.id),
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client

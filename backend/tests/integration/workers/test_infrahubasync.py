@@ -1,4 +1,8 @@
 import asyncio
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from types import FrameType
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,6 +26,23 @@ from tests.helpers.test_worker import TestWorkerInfrahubAsync
 
 if TYPE_CHECKING:
     from prefect.client.schemas.objects import FlowRun
+
+
+@contextmanager
+def record_suspension_calls_in_new_threads() -> Iterator[set[str]]:
+    """Record every function about flow run suspension that a thread started inside the context calls."""
+    calls: set[str] = set()
+
+    def profile(frame: FrameType, event: str, arg: object) -> None:
+        if event == "call" and "suspen" in frame.f_code.co_qualname.lower():
+            calls.add(f"{frame.f_globals.get('__name__')}.{frame.f_code.co_qualname}")
+
+    previous = threading.getprofile()
+    threading.setprofile(profile)
+    try:
+        yield calls
+    finally:
+        threading.setprofile(previous)
 
 
 class TestWorker(TestWorkerInfrahubAsync):
@@ -116,6 +137,29 @@ class TestWorker(TestWorkerInfrahubAsync):
             await flow_after.state.result(raise_on_failure=True)
 
         assert "validation error for DummyOutput" in str(exc.value)
+
+    async def test_flow_run_starts_no_suspension_observer(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        prefect_client: PrefectClient,
+        prefect_worker: InfrahubWorkerAsync,
+        dummy_flows_deployment: None,
+        client: InfrahubClient,
+    ) -> None:
+        flow: FlowRun = await run_deployment(
+            name=DUMMY_FLOW.full_name, parameters={"data": DummyInput(firstname="John", lastname="Doe")}, timeout=0
+        )  # type: ignore[return-value, misc]
+        assert flow.deployment_id
+
+        with record_suspension_calls_in_new_threads() as calls:
+            result_worker = await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=flow)
+
+        assert result_worker.status_code == 0
+        flow_after = await prefect_client.read_flow_run(flow_run_id=flow.id)
+        assert flow_after.state
+        assert flow_after.state.type == StateType.COMPLETED
+        assert calls == set()
 
     async def _run_git_command(self, *args: str) -> str | None:
         proc = await asyncio.create_subprocess_exec(
