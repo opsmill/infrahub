@@ -54,6 +54,7 @@ from tests.unit.core.schema_change.helpers import (
     MANUFACTURER_PARAMETERS,
     RANGES_POOL_ATTRIBUTE,
     TAG_STATUS_ATTRIBUTE,
+    VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
     ApplierCall,
     BrokenRecordOperationBuilder,
     BrokenRecordProcessor,
@@ -1212,7 +1213,19 @@ def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
 class RemovedElementCase:
     name: str
     files: list[dict[str, Any]]
+    operations: list[tuple[SchemaOperationType, str, str | None]]
 
+
+DEVICE_ATTRIBUTES_WITH_STORED_VALUES: list[dict[str, Any]] = [
+    {"name": "manufacturer", "kind": "Text"},
+    {"name": "part_number", "kind": "Text", "read_only": True},
+]
+MEMBERS_RELATIONSHIP: dict[str, Any] = {
+    "name": VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+    "peer": TestKind.PHYSICAL_INTERFACE,
+    "kind": "Component",
+    "cardinality": "many",
+}
 
 REMOVED_ELEMENT_CASES = [
     RemovedElementCase(
@@ -1223,23 +1236,39 @@ REMOVED_ELEMENT_CASES = [
                 TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "state": "absent"}]
             ),
         ],
+        operations=[(SchemaOperationType.ELEMENT_REMOVE, TestKind.DEVICE, "manufacturer")],
     ),
     RemovedElementCase(
-        name="removed_kind_that_lists_its_attribute",
+        name="removed_kind_that_lists_its_attributes",
+        files=[node_file_payload(TestKind.DEVICE, state="absent", attributes=DEVICE_ATTRIBUTES_WITH_STORED_VALUES)],
+        operations=[(SchemaOperationType.NODE_REMOVE, TestKind.DEVICE, None)],
+    ),
+    RemovedElementCase(
+        name="kind_removed_by_a_later_file",
         files=[
-            node_file_payload(TestKind.DEVICE, state="absent", attributes=[{"name": "manufacturer", "kind": "Text"}])
+            node_file_payload(TestKind.DEVICE, attributes=DEVICE_ATTRIBUTES_WITH_STORED_VALUES),
+            node_file_payload(TestKind.DEVICE, state="absent", attributes=DEVICE_ATTRIBUTES_WITH_STORED_VALUES),
         ],
+        operations=[(SchemaOperationType.NODE_REMOVE, TestKind.DEVICE, None)],
+    ),
+    RemovedElementCase(
+        name="removed_kind_that_lists_its_relationship",
+        files=[node_file_payload(TestKind.VIRTUAL_INTERFACE, state="absent", relationships=[MEMBERS_RELATIONSHIP])],
+        operations=[(SchemaOperationType.NODE_REMOVE, TestKind.VIRTUAL_INTERFACE, None)],
     ),
 ]
 
 
 @pytest.mark.parametrize("test_case", REMOVED_ELEMENT_CASES, ids=lambda case: case.name)
-def test_a_removed_element_gets_no_kept_value_warning(
+def test_a_removed_element_gets_no_kept_value_warning_and_no_other_operation(
     clearable_values_schema: SchemaBranch, test_case: RemovedElementCase
 ) -> None:
     candidate = _candidate_from_files(clearable_values_schema, *test_case.files)
 
     assert candidate.warnings == []
+    assert [
+        (operation.operation_type, operation.kind, operation.element_name) for operation in candidate.operations
+    ] == test_case.operations
 
 
 def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_parameters_and_warns(

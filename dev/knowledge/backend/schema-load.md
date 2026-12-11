@@ -54,9 +54,8 @@ their own warning. It records:
 - `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing. The value
   is converted to a bool as the load converts it, so `"false"`, `"no"` and `0` are recorded as `False`
 
-It skips a node or generic with `state: absent`, with its attributes and relationships, and an
-attribute or relationship with `state: absent`, because the load removes it and no stored value is
-left to keep or clear.
+It skips an attribute or relationship with `state: absent`, because the load removes it and no stored
+value is left to keep or clear.
 
 `SchemaFieldClearsReader.read` combines the records of the files in request order into one
 `SchemaFieldClears`: a value in a later file drops an earlier file's `null` on the same path (a
@@ -94,7 +93,10 @@ names of the file and no ID.
 The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
 per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). An attribute that a later file of
 the same load removes with `state: absent` gives no `kept_value` warning, because laying that file over
-the copy removes the element. The candidate builder keeps the warnings of the clearer, and
+the copy removes the element. Neither does an attribute or relationship of a node or generic that the
+load removes with `state: absent`: the reader still records the elements the file lists under it, so
+the clearer keeps their stored `optional` values and the load makes no operation on them, and the
+clearer skips them when it builds the `kept_value` warnings. The candidate builder keeps the warnings of the clearer, and
 `SchemaCandidate.warnings` returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
 changes nothing and takes the early return. A Git repository sync
 (`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the
