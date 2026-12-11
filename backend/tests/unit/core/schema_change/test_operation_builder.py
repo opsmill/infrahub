@@ -358,6 +358,25 @@ def test_an_added_relationship_holds_the_identifier_that_processing_generated(
     ] == [("markers", "testingdevice__testingtag"), ("devices", "testingdevice__testingticket")]
 
 
+def test_an_added_element_whose_file_sets_no_identifier_and_no_order_weight_holds_those_that_processing_gave_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    """A file can set a property to null, which processing treats as missing."""
+    device = base_node_definition(TestKind.DEVICE)
+    device.relationships.append(
+        RelationshipSchema(name="markers", peer=TestKind.TAG, cardinality="many", optional=True, identifier=None)
+    )
+    device.attributes.append(AttributeSchema(name="serial", kind="Text", optional=True, order_weight=None))
+
+    result = _build(branch_schema=equivalence_base_schema, schema_root=SchemaRoot(nodes=[device]))
+
+    assert [
+        (operation.element_name, operation.value.get("identifier"), operation.value.get("order_weight"))
+        for operation in result.operations
+        if isinstance(operation.value, dict)
+    ] == [("serial", None, 1000), ("markers", "testingdevice__testingtag", 13000)]
+
+
 DIRECT_LOAD_SCHEMA_CASES: list[EquivalenceCase] = [
     EquivalenceCase(name="add_attribute_to_generic", schema_file=_add_attribute_to_generic),
     EquivalenceCase(name="rename_attribute_on_generic", schema_file=_rename_attribute_on_generic),

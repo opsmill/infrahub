@@ -205,13 +205,13 @@ class SchemaOperationBuilder:
         element: AttributeSchema | RelationshipSchema,
         processed_element: AttributeSchema | RelationshipSchema | None,
     ) -> dict[str, JsonValue]:
-        """Return the definition of an added element, with the order weight that processing gave it when the file has none.
+        """Return the definition of an added element, with the order weight that processing gave it when the file sets none.
 
         Processing numbers an element without a weight by its place in the merged list of the kind, which an operation
         does not carry.
         """
         definition = self._definition(model=element)
-        if ORDER_WEIGHT_KEY not in definition and processed_element is not None:
+        if definition.get(ORDER_WEIGHT_KEY) is None and processed_element is not None:
             definition[ORDER_WEIGHT_KEY] = processed_element.order_weight
         self._add_identifier(definition=definition, processed_element=processed_element)
         return definition
@@ -219,13 +219,13 @@ class SchemaOperationBuilder:
     def _add_identifier(
         self, definition: dict[str, JsonValue], processed_element: AttributeSchema | RelationshipSchema | None
     ) -> None:
-        """Add to the definition of a relationship the identifier that processing generated, when the file has none.
+        """Add to the definition of a relationship the identifier that processing generated, when the file sets none.
 
         The identifier names the edges of the relationship and processing generates it from the names of its kind and
         its peer, so a load that renames either of them later must not generate it again.
         """
         if (
-            IDENTIFIER_KEY not in definition
+            definition.get(IDENTIFIER_KEY) is None
             and isinstance(processed_element, RelationshipSchema)
             and processed_element.identifier is not None
         ):

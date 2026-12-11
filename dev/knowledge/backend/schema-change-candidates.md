@@ -49,7 +49,7 @@ through `api/schema.py::build_candidate_from_schemas`:
    frees. A changed element is matched to the file's element by ID first, because before
    processing a node can hold an element inherited from a generic beside its own element of the
    same name. An added relationship, alone or in an added kind, holds the identifier that processing
-   generated from the names of its kind and its peer when the file states none, because the edges of
+   generated from the names of its kind and its peer when the file states none or sets it to null, because the edges of
    the relationship carry that identifier, and a merge that applies the addition under a later name of
    its kind would otherwise generate another one.
 4. When the operations free an attribute name of a kind, or a kind, and give it to another owner
