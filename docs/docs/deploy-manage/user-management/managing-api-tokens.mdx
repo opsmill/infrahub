@@ -29,6 +29,8 @@ API tokens can be used as an authentication mechanism for Infrahub's REST- and G
 
 ## Creating a new API Token
 
+Infrahub accepts these mutations and this query only from a login session, such as the GraphQL sandbox when you are logged in to the web interface. A request authenticated with an API token gets the error `This operation requires authentication with a JWT token`. Each operation applies to the tokens of the account you are logged in with.
+
 In the GraphQL sandbox, execute the following mutation, replace the name of the token in the mutation with a value that is appropriate for your use case:
 
 ```graphql
@@ -89,3 +91,16 @@ X-INFRAHUB-KEY: 06438eb2-8019-4776-878c-0941b1f1d1ec
 ```
 
 :::
+
+## Rotate an API token
+
+An account can have several API tokens, and each one stays valid until you delete it or its expiration date passes. To replace a token without interrupting the client that uses it:
+
+1. Create a new token, with an expiration date if your security policy requires one.
+2. Update the client to send the new token, and restart it if it reads the token only when it starts.
+3. Check that the client works with the new token.
+4. Delete the old token.
+
+If a token has an expiration date, replace it before that date. After the expiration date, Infrahub rejects the token with HTTP 401, and the client stops working.
+
+The Infrahub task workers also authenticate with an API token. To replace theirs, see [Replace the default tokens and secret key on a running instance](../install-configure/production-deployment/overview.mdx#replace-the-default-tokens-and-secret-key-on-a-running-instance).
