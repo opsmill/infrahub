@@ -1,7 +1,7 @@
 [project]
 name = "infrahub-testcontainers"
 dynamic = ["version"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 description = "Testcontainers instance for Infrahub to easily build integration tests"
 authors = [{ name = "OpsMill", email = "info@opsmill.com" }]
@@ -10,7 +10,6 @@ license = "Apache-2.0"
 classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -24,7 +23,7 @@ dependencies = [
     "pytest",
     "httpx>=0.20",
     "pydantic>=2.10.6,<3",
-    "prefect-client==3.8.6",
+    "prefect-client==3.9.6",
 ]
 
 [project.urls]
@@ -43,7 +42,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 preview = true
@@ -59,6 +58,7 @@ ignore = [
     "ISC",      # flake8-implicit-str-concat
     "COM812",   # missing-trailing-comma
     "S101",     # Use of assert allowed as the producation code is used within tests
+    "UP042",    # `StrEnum` changes what `str()` and f-strings return for the members of public enums
 ]
 
 [tool.ruff.lint.per-file-ignores]
