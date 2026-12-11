@@ -15,15 +15,18 @@ resolved in favor of the branch. Such a conflict resolved the other way must be 
 the branch first; every other conflict — an attribute the default branch removed, node-level,
 relationship, cardinality-one peer — blocks the rebase until the data is updated so both branches
 agree. A removed attribute leaves the branch's value edge hanging from nothing, which is why a
-resolution in favor of the branch cannot save it. A conflict on any owner list or source list is
-attribute-level in the diff, but it also blocks the rebase. These lists are the owners of a node
+resolution in favor of the branch cannot save it. A conflict on an owner list or a source list is
+attribute-level in the diff, so the same rule applies to it. These lists are the owners of a node
 (`node_metadata__owners`), of an attribute (the `HAS_OWNER` property of the attribute) and of a
 relationship field, the owners that a profile or an object template gives, and the sources of a
 node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the attribute) and
-of a relationship (`<relationship>__sources`). Each list is a set of edges, so the branch would read the owners or
-the sources that the default branch added next to its own. The gate is the explicit
-check in `rebase_branch` (`backend/infrahub/core/branch/tasks.py`) — do not reuse `resolvable` as
-"rebasable".
+of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
+branch would also read the owners or the sources that the default branch added. So, in the
+transaction that moves the branch, the rebase first reads the list that the branch stores for each
+of these conflicts, with the mark of a copy from an object template. After the move, it writes that
+list again on the branch, which hides the other owners on the branch (`_read_branch_owner_lists` and
+`_write_branch_owner_lists`). The gate is the explicit check in `rebase_branch`
+(`backend/infrahub/core/branch/tasks.py`) — do not reuse `resolvable` as "rebasable".
 
 A merge can apply either side of a conflict on a list of owners or of sources, for each holder: a
 node, an attribute, or the set of a relationship or of a profile or object template target. In favor of
@@ -65,5 +68,5 @@ The sources of a node show as the attribute `node_metadata__sources`, and the so
 relationship as `<relationship>__sources`, each with one `HAS_SOURCE` property that holds the
 whole list of sources. The value of each list is a JSON list of the sorted source IDs. The rules of
 an owner list apply to each source list: the conflict rule, the two resolutions of the merge, and
-the block of the rebase (`is_list_property` and `is_owner_list_path` in
+the write of the rebase (`is_list_property` and `is_owner_list_path` in
 `backend/infrahub/core/ownership/fields.py`).

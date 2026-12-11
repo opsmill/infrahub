@@ -434,8 +434,6 @@ the row of that branch, and a peer that another branch added shows in it too.
 - When a branch gives a branch-agnostic source to an attribute and the source is then deleted, the attribute on that
   branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
   list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
-- A rebase stops on a conflict of owners or sources until both branches hold the same list. See
-  [Diff Conflicts](diff-conflicts.md).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.
   It cannot show that the origin of the owners changed from `TEMPLATE` to `SELF`.
   `DiffCombiner` compares only the owner IDs when it combines two diffs of one branch. So when the mark alone

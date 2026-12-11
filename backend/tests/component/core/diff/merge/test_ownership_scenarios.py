@@ -5,7 +5,6 @@ Each test runs one scenario on the holders that no other test of this package co
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -621,7 +620,7 @@ async def test_different_owner_changes_on_both_branches_conflict_and_the_merge_a
 
 
 @pytest.mark.parametrize("holder", _params(ALL_HOLDERS))
-async def test_rebase_refuses_different_owner_changes_on_both_branches(
+async def test_rebase_keeps_the_owners_of_the_branch_after_a_conflict_resolved_for_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
     diff_repository: DiffRepository,
@@ -631,6 +630,7 @@ async def test_rebase_refuses_different_owner_changes_on_both_branches(
     workflow_recorder: WorkflowRecorder,
     holder: OwnerListHolder,
 ) -> None:
+    """The rebase hides on the branch the owners that the default branch added, so the branch keeps its own list."""
     after = _branch_change(holder)
     node_id = await holder.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
     branch = await create_branch(db=db, branch_name="rebase-conflict")
@@ -643,14 +643,18 @@ async def test_rebase_refuses_different_owner_changes_on_both_branches(
     assert conflict is not None
     assert diff.get_all_conflicts()[conflict_paths[0]].uuid == conflict.uuid
 
-    message = f"Update the data so that both branches agree on these conflicts: {conflict_paths[0]}."
-    with pytest.raises(ValidationError, match=f"{re.escape(message)}$"):
+    with pytest.raises(ValidationError, match="Resolve these conflicts in favor of the branch"):
         await rebase_with_conflict_check(
             db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
         )
+    await diff_repository.update_conflict_by_id(conflict_id=conflict.uuid, selection=ConflictSelection.DIFF_BRANCH)
+    await rebase_with_conflict_check(
+        db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider
+    )
 
-    assert (await Branch.get_by_name(db=db, name=branch.name)).branched_from == branch.branched_from
-    assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(after)
+    rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
+    assert rebased_branch.branched_from != branch.branched_from
+    assert await holder.read(db=db, branch=rebased_branch, node_id=node_id) == dataset.owners(after)
     assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(OTHER)
 
 
