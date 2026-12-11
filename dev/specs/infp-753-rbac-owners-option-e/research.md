@@ -56,7 +56,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Decision: the shape of the product meeting of 2026-11-09, in [contracts/graphql-schema.graphql](contracts/graphql-schema.graphql).
   - `ownership` on `node_metadata`, on each attribute and on each relationship field: `state`, `origin`, `origin_node`, `owners`.
   - `target_ownership` and `target_field_ownership(fields:)` on `node_metadata` of profiles and object templates (FR-012).
-  - Since 2026-12-11, also `target_sources` and `target_field_sources(fields:)` on `node_metadata` of profiles and object templates, in the pull request of FR-054.
+  - Since 2026-12-11, also `target_sources` and `target_field_sources(fields:)` on `node_metadata` of profiles and object templates, in pull request 4.
   - Each owner and the origin node give `id`, `kind`, `display_label`, `hfid` and `is_deleted`.
   - A read of owners needs no view permission on accounts or account groups (D-11).
 - Code: `graphql/types/ownership.py::InfrahubOwnership`, `InfrahubMetadataNode`, wired in `graphql/manager.py`.
@@ -73,7 +73,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
   - A key left out changes nothing. `null` gives inherit. `[]` gives no owner. A list gives own owners (D-5).
 - `core/ownership/input.py` validates the input before any write. It refuses the whole mutation for each case of FR-003: owner not found, another kind, unknown kind, neither an ID nor a kind with an HFID, HFID of the wrong length.
 - `target_owners` and `target_field_owners` are valid only on profiles and object templates. Infrahub refuses them on other kinds.
-  - Since 2026-12-11, `target_sources` and `target_field_sources` follow the same rule, in the pull request of FR-054.
+  - Since 2026-12-11, `target_sources` and `target_field_sources` follow the same rule, in pull request 4.
 - The mutation calls `core/ownership/writer.py` inside its transaction, after the node is saved.
 - A change of owners or sources updates `updated_at` and `updated_by` of the node vertex, with the rule of `core/query/node.py::NodeUpdateMetadataQuery` (FR-053, a proposal of the spec). Not checked: whether a mutation that sends only `node_metadata` already updates them.
   - Decision of 2026-11-16 (PD-4): the change updates `updated_at` and `updated_by` of the changed node only.

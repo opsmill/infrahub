@@ -386,6 +386,7 @@ The maintainer decided this on 2026-12-11. spec.md ("Session 2026-12-11") record
 - An entry of `target_field_sources` that leaves out `sources` changes nothing, as an entry of `target_field_owners` (decision of 2026-11-26). `target_field_sources(fields:)` refuses a name that is not valid, with an error that names it, as `target_field_ownership(fields:)` does.
 - The review of the inputs of profiles and object templates stays pending. It can still move these inputs and the owner inputs into the input of each attribute and relationship. On 2026-12-11, the maintainer chose to wait for that review.
 - The work ships in the pull request of FR-054, with its storage. The decisions of 2026-12-10 call it "pull request 4", but "Pull Request Split" in tasks.md now gives that number to the pull request for object files (decisions of 2026-12-07). The number and the order of these two pull requests are not decided. Today the code refuses sources on the vertex of a profile or an object template (`core/ownership/models.py:58`).
+  - Replaced on 2026-12-11: pull request 4 holds this work, and the object files become pull request 5 ("Decision of 2026-12-11: pull request 4 holds the sources from profiles and object templates").
 
 The rules below are provisional values. Nobody has confirmed them.
 
@@ -393,3 +394,12 @@ The rules below are provisional values. Nobody has confirmed them.
 |---|---|---|---|
 | PD-21 | `null` and `[]` in `target_sources` and `target_field_sources` | Both mean "gives no source". A value that the profile or the template sets then holds the profile or the template alone, as today (FR-054). A key left out changes nothing. Owners follow another rule: `[]` in `target_owners` gives "no owner". | `core/ownership/input.py:187` (head of pull request 2) |
 | PD-22 | The names that `target_field_sources` accepts | An attribute or a relationship that the profile or the template can set, because the given sources apply only with the value or the peers that it sets there (PD-17). `target_field_owners` accepts every attribute and relationship of the kind of the nodes. The schema of a profile leaves out the attributes and the relationships in a uniqueness constraint, and those that do not support profiles. It is not decided whether Infrahub refuses a name that has no value on the profile or the template, or ignores it (PD-17). | `core/ownership/input.py:210` (head of pull request 2), `core/schema/basenode_schema.py:936`, `core/schema/schema_branch.py:3015` |
+
+## Decision of 2026-12-11: pull request 4 holds the sources from profiles and object templates
+
+The maintainer decided this on 2026-12-11. It replaces the point of the decision of 2026-12-11 on the inputs that says the number and the order of the pull request of FR-054 and of the pull request for object files are not decided.
+
+- Pull request 4 holds the sources that profiles and object templates give (FR-054, tasks T169 to T177), as the decisions of 2026-12-10 say. It ships in release 1.13, after pull request 3.
+- The object files (T139 to T143) become pull request 5. The decisions of 2026-12-07 moved them out of pull request 3 and gave them the number 4.
+- Reason: the work of FR-054 has a release target, and its backend part needs nothing outside this repository. The object files wait for the pull request on the SDK repository and for the open tasks T163 and T164 of pull request 2.
+- The pull request and the release of FR-055 stay not decided.

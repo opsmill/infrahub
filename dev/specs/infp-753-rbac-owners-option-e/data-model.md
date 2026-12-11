@@ -164,7 +164,7 @@ A deleted owner stays in the list with `is_deleted: true` and does not count as 
 | A failed owner check refuses the whole mutation and changes nothing | FR-003 |
 | `target_owners` and `target_field_owners` only on profiles and object templates | FR-012 |
 | A field name in `target_field_owners` is an attribute or a relationship of the kind. `field_owners` is removed on 2026-11-30 | FR-013 |
-| `target_sources` and `target_field_sources` only on profiles and object templates (decision of 2026-12-11, the pull request of FR-054) | FR-054 |
+| `target_sources` and `target_field_sources` only on profiles and object templates (decision of 2026-12-11, pull request 4) | FR-054 |
 | A name in `target_field_sources` is an attribute or a relationship that the profile or the template can set (provisional PD-22) | FR-054 |
 | A source is an account, an account group, a repository, a resource pool, a profile or an object template | FR-033 |
 | In Community, `applies_to` is `all_objects` | FR-048 |
