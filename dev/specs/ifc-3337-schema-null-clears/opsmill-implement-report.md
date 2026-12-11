@@ -1,6 +1,6 @@
 # Implementation report: clear a schema value by loading an explicit null
 
-**Status: INCOMPLETE.** T042 (the quickstart walk) is open, and T005 waits for the SDK pull request (see *Tasks not completed*). T032, T033 and T034 were closed after the run (see *Decisions after the run*).
+**Status: INCOMPLETE.** T042 (the quickstart walk) is open (see *Tasks not completed*). T005 was closed on 2026-12-11. T032, T033 and T034 were closed after the run (see *Decisions after the run*).
 
 - Spec directory: `dev/specs/ifc-3337-schema-null-clears`
 - Branch: `ifc-3677-schema-null-clears`
@@ -27,7 +27,6 @@
 
 ## Tasks not completed
 
-- **T005.** Waits for the SDK pull request to merge. After that, the `python_sdk` pointer moves to the merged commit.
 - **T042.** All changed tests pass. On 2026-12-02, quickstart Scenarios 1, 2, 3, 5, 6 and 7 were walked with `infrahubctl` from the submodule against a development instance built from this branch (`opsmill/infrahub:local-x`). Results:
   - Scenarios 1, 2, 3, 5 and 6 give the expected results, including the schema integrity check of the proposed change (`success`), the merge, and the `ignored_value` warnings.
   - Scenario 7 gives the expected result (regex kept, one `kept_value` warning) when the `regex` line is removed and when the whole `parameters` key is removed. It does not when the `parameters` key is kept with nothing under it, as step 2 also allows: in YAML that key is `null`, so the load clears every parameter with no warning, as FR-001 specifies for `parameters: null`. The quickstart step is wrong, and the customer docs do not say that an empty key is `null`. Decision needed.
@@ -265,5 +264,5 @@ Test run: `uv run invoke backend.lint` passed. Unit tests under `backend/tests/u
 1. Decide whether `key: !!null` with no text should clear (it is now dropped), and whether to fix the low findings of the Phase 8 review.
 2. Push the SDK branch `ifc-3676-schema-null-clears` (after approval) and open its pull request against `infrahub-develop`.
 3. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
-4. After the SDK pull request merges, move the pointer to the head of `infrahub-develop` (T005).
+4. Done on 2026-12-11 (T005): SDK pull request #1582 was squash-merged into `infrahub-develop` as `80d5153d56`, and `develop` moved the `python_sdk` pointer to that commit together with `whenever` 0.10.5 in #11978. The feature branch took the pointer by merging `develop` (`3020b767af`).
 5. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.
