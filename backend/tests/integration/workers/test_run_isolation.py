@@ -8,6 +8,7 @@ import pytest
 from prefect import Flow, flow
 from prefect.client.orchestration import PrefectClient, get_client
 from prefect.client.schemas.objects import FlowRun, State, StateType
+from prefect.flow_runs import asuspend_flow_run
 from prefect.states import Pending
 from prefect.utilities.engine import propose_state
 from prefect.workers.base import BaseJobConfiguration, BaseWorkerResult
@@ -21,6 +22,7 @@ SHORT_HOLD_SECONDS = 10
 LONG_HOLD_SECONDS = 60
 RUNNING_TIMEOUT_SECONDS = 30
 STATE_POLL_SECONDS = 0.2
+SUSPEND_TIMEOUT_SECONDS = 300
 
 
 @flow(name="hold-flow")
@@ -47,6 +49,12 @@ async def hold_flow_losing_its_lease(seconds: int) -> None:
     await asyncio.sleep(seconds)
 
 
+@flow(name="suspending-flow")
+async def suspending_flow() -> None:
+    await asuspend_flow_run(timeout=SUSPEND_TIMEOUT_SECONDS)
+
+
+SUSPENDING_FLOW = WorkflowDefinition(name="suspending-flow", module=__name__, function="suspending_flow")
 HOLD_FLOW = WorkflowDefinition(name="hold-flow", module=__name__, function="hold_flow")
 HOLD_FLOW_LOSING_ITS_LEASE = WorkflowDefinition(
     name="hold-flow-losing-its-lease", module=__name__, function="hold_flow_losing_its_lease", concurrency_limit=1
@@ -72,11 +80,15 @@ class TestRunIsolation(TestWorkerInfrahubAsync):
             for workflow in [HOLD_FLOW, HOLD_FLOW_LOSING_ITS_LEASE]
         }
 
+    @pytest.fixture(scope="class")
+    async def suspending_flow_deployment(self, work_pool: WorkerPoolDefinition, prefect_client: PrefectClient) -> UUID:
+        return await SUSPENDING_FLOW.save(client=prefect_client, work_pool=INFRAHUB_WORKER_POOL)
+
     @classmethod
-    async def claim_run(cls, client: PrefectClient, deployment_id: UUID, seconds: int) -> FlowRun:
+    async def claim_run(cls, client: PrefectClient, deployment_id: UUID, seconds: int | None = None) -> FlowRun:
         """Create a run of the deployment and claim it the way a worker does, so that it holds its deployment slot."""
         scheduled = await client.create_flow_run_from_deployment(
-            deployment_id=deployment_id, parameters={"seconds": seconds}
+            deployment_id=deployment_id, parameters={} if seconds is None else {"seconds": seconds}
         )
         await propose_state(client, Pending(), flow_run_id=scheduled.id)
         return await client.read_flow_run(flow_run_id=scheduled.id)
@@ -165,6 +177,35 @@ class TestRunIsolation(TestWorkerInfrahubAsync):
         assert [result for result in outcome.results if result.identifier == str(other_run.id)] == [
             InfrahubWorkerAsyncResult(status_code=0, identifier=str(other_run.id))
         ]
+        assert outcome.group_was_cancelled is False
+        assert outcome.errors == []
+
+    async def test_run_that_suspends_itself_ends_alone(
+        self,
+        prefect_client: PrefectClient,
+        prefect_worker: InfrahubWorkerAsync,
+        hold_flow_deployments: dict[str, UUID],
+        suspending_flow_deployment: UUID,
+    ) -> None:
+        """The run that suspends itself leaves the worker as paused, and the worker's other run completes."""
+        other_run = await self.claim_run(
+            client=prefect_client, deployment_id=hold_flow_deployments[HOLD_FLOW.name], seconds=SHORT_HOLD_SECONDS
+        )
+        suspended_run = await self.claim_run(client=prefect_client, deployment_id=suspending_flow_deployment)
+
+        outcome = await self.run_together(
+            worker=prefect_worker, client=prefect_client, flow_runs=[other_run, suspended_run]
+        )
+
+        assert await self.state_type(client=prefect_client, flow_run_id=suspended_run.id) == StateType.PAUSED
+        assert await self.state_type(client=prefect_client, flow_run_id=other_run.id) == StateType.COMPLETED
+        assert sorted(outcome.results, key=lambda result: result.identifier) == sorted(
+            [
+                InfrahubWorkerAsyncResult(status_code=0, identifier=str(other_run.id)),
+                InfrahubWorkerAsyncResult(status_code=0, identifier=str(suspended_run.id)),
+            ],
+            key=lambda result: result.identifier,
+        )
         assert outcome.group_was_cancelled is False
         assert outcome.errors == []
 
