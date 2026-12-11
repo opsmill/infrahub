@@ -46,6 +46,7 @@ from .selective_regen.definition_selector.generator_selector import GeneratorSel
 from .selective_regen.gate import DefinitionGate
 from .selective_regen.generator_output import GeneratorCascadeOutput, GeneratorTrackingGroupDiffCapturer
 from .selective_regen.orchestrator import build_merge_selective_regeneration
+from .source_write_lock import MergeSourceWriteLock
 from .start_gate import MergeStartGate
 from .write_blocker import MergeWriteBlocker
 
@@ -169,7 +170,9 @@ async def build_branch_merge_orchestrator(
         post_merge_dispatcher=post_merge_dispatcher,
         merge_write_blocker=merge_write_blocker,
         merge_start_gate=MergeStartGate(
-            merge_write_blocker=merge_write_blocker, repository_import_guard=build_repository_import_guard(db=db)
+            merge_write_blocker=merge_write_blocker,
+            repository_import_guard=build_repository_import_guard(db=db),
+            source_write_lock=MergeSourceWriteLock(lock_registry=lock.registry),
         ),
         ipam_diff_parser=ipam_diff_parser,
         diff_repository=diff_repository,

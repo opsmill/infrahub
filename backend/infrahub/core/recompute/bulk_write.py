@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME
 from infrahub.core.manager import NodeManager
+from infrahub.core.recompute.merge_gate import MergeGateVerdict
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventMeta
 from infrahub.events.node_action import NodeUpdatedEvent
@@ -16,6 +17,7 @@ from infrahub.utilities.chunks import chunked
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
+    from infrahub.core.recompute.merge_gate import MergeSourceWriteGate
     from infrahub.database import InfrahubDatabase
     from infrahub.events.models import EventContext
     from infrahub.services.adapters.event import InfrahubEventService
@@ -56,17 +58,20 @@ class BulkRecomputeWriter:
 
     Writes are grouped by node so a node reached by several families is saved once, applied in
     bounded transactions to keep the lock footprint contained, then followed by one live update
-    event per node so values that read them still recompute.
+    event per node so values that read them still recompute. Writes aimed at the source branch of an
+    in-progress merge wait for the merge to end, and are dropped once the branch has merged.
     """
 
     def __init__(
         self,
         db: InfrahubDatabase,
         event_service: InfrahubEventService,
+        merge_gate: MergeSourceWriteGate,
         transaction_chunk_size: int = 100,
     ) -> None:
         self.db = db
         self.event_service = event_service
+        self.merge_gate = merge_gate
         self.transaction_chunk_size = transaction_chunk_size
 
     async def write(
@@ -100,25 +105,45 @@ class BulkRecomputeWriter:
                 # and it can only do that when they are loaded.
                 nodes = await NodeManager.get_many(db=session, ids=chunk, branch=branch)
                 saved: list[tuple[Node, list[str]]] = []
-                async with session.start_transaction() as dbt:
-                    for node_id in chunk:
-                        node = nodes.get(node_id)
-                        if node is None:
-                            continue
-                        fields = sorted({item.field for item in writes_by_node[node_id]})
-                        for item in writes_by_node[node_id]:
-                            await _apply(node=node, write=item)
-                        await node.save(db=dbt, user_id=user_id, fields=fields)
-                        # A recompute can render a value identical to the stored one; skip the event and
-                        # the chained write for a no-op save so it does not fan out.
-                        if node.node_changelog.has_changes:
-                            # A save cascades to same-node derived values; report every field it changed
-                            # so their cross-node readers chain too, not only the requested ones.
-                            saved.append((node, sorted(set(node.node_changelog.updated_fields))))
+                # The read comes before the gate, so that a merge of the branch waits for the saves only.
+                async with self.merge_gate.admission(branch=branch) as verdict:
+                    if verdict is MergeGateVerdict.CLOSED:
+                        break
+                    if verdict is MergeGateVerdict.REOPENED:
+                        nodes = await NodeManager.get_many(db=session, ids=chunk, branch=branch)
+                    saved = await self._save_chunk(
+                        session=session,
+                        nodes=[nodes[node_id] for node_id in chunk if node_id in nodes],
+                        writes_by_node=writes_by_node,
+                        user_id=user_id,
+                    )
                 for node, fields in saved:
                     await self._emit(node=node, fields=fields, branch=branch, context=context, origin=origin)
                     written.append(WrittenNode(node_id=node.get_id(), kind=node.get_kind(), fields=tuple(fields)))
         return written
+
+    async def _save_chunk(
+        self,
+        *,
+        session: InfrahubDatabase,
+        nodes: list[Node],
+        writes_by_node: dict[str, list[AttributeValueWrite]],
+        user_id: str,
+    ) -> list[tuple[Node, list[str]]]:
+        saved: list[tuple[Node, list[str]]] = []
+        async with session.start_transaction() as dbt:
+            for node in nodes:
+                node_writes = writes_by_node[node.get_id()]
+                for item in node_writes:
+                    await _apply(node=node, write=item)
+                await node.save(db=dbt, user_id=user_id, fields=sorted({item.field for item in node_writes}))
+                # A recompute can render a value identical to the stored one; skip the event and
+                # the chained write for a no-op save so it does not fan out.
+                if node.node_changelog.has_changes:
+                    # A save cascades to same-node derived values; report every field it changed
+                    # so their cross-node readers chain too, not only the requested ones.
+                    saved.append((node, sorted(set(node.node_changelog.updated_fields))))
+        return saved
 
     async def _emit(
         self,
