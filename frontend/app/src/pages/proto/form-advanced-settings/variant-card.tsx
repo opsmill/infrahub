@@ -8,7 +8,18 @@ import { DynamicField } from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
-import { fieldMetaName, INHERIT, type LineageValue, QuietPicker } from "./shared";
+import {
+  FIELD_STATES,
+  FormKindContext,
+  fieldMetaName,
+  type LineageKind,
+  type LineageValue,
+  QuietPicker,
+  QuietRow,
+  type StateOption,
+  TEMPLATE_KIND,
+  useIsObjectForm,
+} from "./shared";
 
 export const LOCKED_HINT = "Can't close while values are set";
 
@@ -28,10 +39,12 @@ export function useAdvancedDisclosure(isSet: boolean) {
   };
 }
 
+/** True once any owners or sources of the field are set: the target's, or on a profile or template, its own value's. */
 function useHasFieldLineage(field: DynamicFieldProps) {
-  const owners: LineageValue = useWatch({ name: fieldMetaName(field.name, "owners") }) ?? INHERIT;
-  const sources: LineageValue = useWatch({ name: fieldMetaName(field.name, "sources") }) ?? INHERIT;
-  return owners.state !== "inherit" || sources.state !== "inherit";
+  const meta: Partial<Record<string, LineageValue>> | undefined = useWatch({
+    name: `meta.${field.name}`,
+  });
+  return Object.values(meta ?? {}).some((value) => !!value && value.state !== "inherit");
 }
 
 /** Lifts only the input's frame above the grey shape, one level, so the field's dropdown (level 10) still covers the fields below. */
@@ -137,10 +150,67 @@ export function FieldCard({ field }: { field: DynamicFieldProps }) {
           id={panelId}
           className="motion-safe:fade-in-0 mt-2 flex flex-col border-border border-t pt-1.5 motion-safe:animate-in motion-safe:duration-150"
         >
-          <QuietPicker field={field} kind="owners" spacing={rowSpacing} />
-          <QuietPicker field={field} kind="sources" spacing={rowSpacing} />
+          <FieldLineageRows field={field} spacing={rowSpacing} />
         </div>
       )}
     </ShadedArea>
+  );
+}
+
+const KINDS = ["owners", "sources"] as const;
+
+/**
+ * The owners and sources rows of an open field. On a profile or template there are two groups: the value's own,
+ * then, under a divider, the ones the field gives to its target object.
+ */
+function FieldLineageRows({ field, spacing }: { field: DynamicFieldProps; spacing: string }) {
+  const isObjectForm = useIsObjectForm();
+  const subject = React.use(FormKindContext) === TEMPLATE_KIND ? "Template" : "Profile";
+
+  if (isObjectForm) {
+    return KINDS.map((kind) => (
+      <QuietPicker key={kind} field={field} kind={kind} spacing={spacing} />
+    ));
+  }
+
+  const ownStates: Record<LineageKind, StateOption[]> = {
+    owners: [
+      { id: "inherit", label: `Same owner as ${subject.toLowerCase()}` },
+      { id: "none", label: "No owner" },
+    ],
+    sources: [
+      { id: "inherit", label: `Same source as ${subject.toLowerCase()}` },
+      { id: "none", label: "No source" },
+    ],
+  };
+
+  return (
+    <>
+      {KINDS.map((kind) => (
+        <QuietRow
+          key={`own-${kind}`}
+          name={`meta.${field.name}.own_${kind}`}
+          kind={kind}
+          label={`${subject} ${kind}`}
+          ariaLabel={`${field.label} ${subject.toLowerCase()} ${kind}`}
+          stateOptions={ownStates[kind]}
+          labelClassName="w-28"
+          spacing={spacing}
+        />
+      ))}
+      <hr className="my-1.5 border-border border-t" />
+      {KINDS.map((kind) => (
+        <QuietRow
+          key={`target-${kind}`}
+          name={fieldMetaName(field.name, kind)}
+          kind={kind}
+          label={`Target ${kind}`}
+          ariaLabel={`${field.label} target ${kind}`}
+          stateOptions={FIELD_STATES[kind]}
+          labelClassName="w-28"
+          spacing={spacing}
+        />
+      ))}
+    </>
   );
 }
