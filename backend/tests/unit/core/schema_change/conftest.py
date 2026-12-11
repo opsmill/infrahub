@@ -4,6 +4,7 @@ import pytest
 
 from infrahub import config
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -12,6 +13,7 @@ from tests.unit.core.schema_change.equivalence_cases import COMBINED_LOAD_CASES
 from tests.unit.core.schema_change.helpers import (
     CombinedLoad,
     build_direct_load_result,
+    build_schema_with_clearable_values,
     merge_schema_files,
     validate_candidate_schema,
 )
@@ -39,6 +41,15 @@ def combined_base_schema() -> SchemaBranch:
 
 
 @pytest.fixture(scope="session")
+def clearable_values_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with a value in every field that a schema file can clear with null, and two number pools.
+
+    Built once for the session, so no test may change it.
+    """
+    return build_schema_with_clearable_values(base=equivalence_base_schema)
+
+
+@pytest.fixture(scope="session")
 def combined_load(combined_base_schema: SchemaBranch) -> CombinedLoad:
     """The schema files of every case of the combined load, loaded directly and through operations.
 
@@ -50,10 +61,11 @@ def combined_load(combined_base_schema: SchemaBranch) -> CombinedLoad:
         schema_root=merge_schema_files(case.schema_file(case.scope, base) for case in COMBINED_LOAD_CASES),
         default_branch_schema=base,
     )
-    build_result = SchemaOperationBuilder().build(
+    build_result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
         branch_schema=base,
         schema_root=merge_schema_files(case.schema_file(case.scope, base) for case in COMBINED_LOAD_CASES),
         default_branch_schema=base,
+        clears=SchemaFieldClears(),
     )
     applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=base, operations=build_result.operations, default_branch_schema=base

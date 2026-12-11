@@ -6,6 +6,7 @@ from infrahub.api.schema import build_candidate_from_schemas
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaChangeSource
@@ -31,6 +32,7 @@ def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
 
 
 SCHEMA_FILE_VERSION = "1.0"
+NO_FIELD_CLEARS = SchemaFieldClears()
 
 
 def build_schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
@@ -87,14 +89,20 @@ def widget_file(attributes: list[dict[str, Any]], description: str | None = None
     return {"version": SCHEMA_FILE_VERSION, "nodes": [widget]}
 
 
-async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: SchemaRoot) -> None:
-    """Load a schema on a branch the way the schema load endpoint does, running its migrations in this process."""
+async def load_schema_on_branch(
+    db: InfrahubDatabase, branch: Branch, schema: SchemaRoot, clears: SchemaFieldClears = NO_FIELD_CLEARS
+) -> None:
+    """Load a schema on a branch the way the schema load endpoint does, running its migrations in this process.
+
+    `clears` holds the nulls of the schema file, which `schema` cannot hold.
+    """
     branch_schema = registry.schema.get_schema_branch(name=branch.name)
     candidate = build_candidate_from_schemas(
         candidate_builder=build_schema_candidate_builder(),
         branch_schema=branch_schema,
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=[schema.model_copy(deep=True)],
+        clears=clears,
     )
     runner = build_schema_change_application_runner(
         db=db,

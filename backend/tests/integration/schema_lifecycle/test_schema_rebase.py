@@ -5,10 +5,13 @@ from infrahub_sdk import InfrahubClient
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.schema import SchemaRoot
 from infrahub.database import InfrahubDatabase
+from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.test_app import TestInfrahubApp
 
 WIDGET_KIND = "TestingWidget"
@@ -29,14 +32,18 @@ def _widget_schema(*attribute_names: str) -> dict[str, Any]:
     }
 
 
-def _build_schema_analyzer(
+async def _build_schema_analyzer(
     db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch
 ) -> MergeSchemaAnalyzer:
+    component_registry = get_component_registry()
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
     return MergeSchemaAnalyzer(
         db=db,
         source_branch=source_branch,
         destination_branch=destination_branch,
+        diff_repository=diff_repository,
         schema_manager=registry.schema,
+        cleared_value_resolver=ClearedValueResolver(),
     )
 
 
@@ -79,7 +86,7 @@ class TestSchemaRebase(TestInfrahubApp):
         was already on main when the branch was rebased and must not resurface as a branch change.
         """
         branch = await Branch.get_by_name(name=rebased_branch, db=db)
-        analyzer = _build_schema_analyzer(db=db, source_branch=branch, destination_branch=default_branch)
+        analyzer = await _build_schema_analyzer(db=db, source_branch=branch, destination_branch=default_branch)
         diff_3way = await analyzer.get_3ways_diff_schema()
 
         assert WIDGET_KIND in diff_3way.changed

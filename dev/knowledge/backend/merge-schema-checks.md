@@ -88,6 +88,11 @@ that only the default branch changed is replaced by the source branch's older va
 that field. Checking that change against the default branch's current data would refuse nodes that the default
 branch's schema allows.
 
+For an allow-listed field (see [schema-load.md](schema-load.md)), `MergeSchemaAnalyzer.get_candidate_schema` gives
+the candidate the source branch's value, `None` included, when the default branch did not change the field since the
+branch was created, so a value cleared on the branch is not replaced by the default branch's value. It loads the
+default branch's schema at the creation of the branch for this only when the schemas differ.
+
 ## Limits
 
 - Rebase: a schema change made on the default branch is checked against the branch's data only through the
@@ -97,8 +102,13 @@ branch's schema allows.
   can refuse a rebase that combining both changes would allow.
 - Rebase: a dropdown choice removed on the branch is not checked against the default branch's current data:
   `SchemaBranch.update` merges lists of choices and keeps a choice that only the default branch still holds.
+- Rebase and the Schema Integrity check of a proposed change: a value cleared on the branch keeps the default
+  branch's value in the candidate when the default branch changed the same field since the branch was created; for
+  `parameters`, a change to any parameter counts. The diff reports the conflict.
+- When the schema at the creation of the branch cannot be loaded, the candidate of the Schema Integrity check keeps
+  the default branch's value of each field the branch cleared, and a warning names the branch.
 - The Schema Integrity check of a proposed change keeps the combined calculation: it validates the candidate of
-  `SchemaBranch.update` and the constraints of the data diff, without the diff nodes of the four schema kinds, in
+  `MergeSchemaAnalyzer.get_candidate_schema_for_check` and the constraints of the data diff, without the diff nodes of the four schema kinds, in
   the branch view. It therefore can fail while the `BranchMerge` mutation accepts the merge, and pass while the
   merge is refused. One-time runs of the merge cases of the ordered steps found no case that failed the check. The
   check passed in two cases that the merge refuses: both branches add the same attribute with the same

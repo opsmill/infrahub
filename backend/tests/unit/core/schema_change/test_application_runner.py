@@ -90,6 +90,7 @@ def _build_run_input() -> RunInput:
             operations=[operation],
             schema=SchemaBranch(cache={}, name="runner-branch"),
             validation=SchemaUpdateValidationResult(diff=diff, migrations=[migration]),
+            warnings=[],
         ),
         at=Timestamp(),
         context=InfrahubContext(

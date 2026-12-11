@@ -3,8 +3,10 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import HashableModelState, InfrahubKind, SchemaPathType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.node import Node
@@ -16,14 +18,18 @@ from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 
 
-def _get_schema_analyzer(
+async def _get_schema_analyzer(
     db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch
 ) -> MergeSchemaAnalyzer:
+    component_registry = get_component_registry()
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
     return MergeSchemaAnalyzer(
         db=db,
         source_branch=source_branch,
         destination_branch=destination_branch,
+        diff_repository=diff_repository,
         schema_manager=registry.schema,
+        cleared_value_resolver=ClearedValueResolver(),
     )
 
 
@@ -235,7 +241,7 @@ async def test_merge_update_schema(
     component_registry = get_component_registry()
     diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch2)
     await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch2)
-    schema_analyzer = _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
+    schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
     migrations = await schema_analyzer.calculate_migrations(target_schema=schema_branch)
     assert sorted(migrations, key=lambda x: x.path.get_path()) == sorted(
         [
@@ -317,10 +323,10 @@ async def test_source_validations_hold_the_branch_changes_with_their_migration_v
     await registry.schema.update_schema_branch(
         db=db, branch=branch2, schema=schema_branch, limit=["TestPerson"], update_db=True
     )
-    schema_analyzer = _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
+    schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
 
     validations = await schema_analyzer.calculate_source_validations(
-        target_schema=schema_analyzer.get_candidate_schema()
+        target_schema=await schema_analyzer.get_candidate_schema()
     )
 
     assert sorted(

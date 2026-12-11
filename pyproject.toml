@@ -64,7 +64,7 @@ dependencies = [
     # Dependencies specific to the SDK
     "rich>=13,<14",
     "dulwich==1.2.9",
-    "whenever==0.9.3",
+    "whenever==0.10.5",
     "netutils==1.12.0",
     "ariadne-codegen==0.18.0",
 ]
@@ -119,7 +119,7 @@ dev = [
     "docker==7.1.0",
     "jwcrypto==1.5.7",
     "ty==0.0.69",
-    "prek>=0.3.0",
+    "prek>=0.4.1",
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
     "zizmor>=1.30.0",
@@ -999,6 +999,148 @@ allow-dunder-method-names = [
     "S311",     # Standard pseudo-random generators are not suitable for crypto
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
+
+[tool.rumdl]
+disable = [
+  # line-length — https://rumdl.dev/md013/
+  "MD013",
+  # ol-prefix — https://rumdl.dev/md029/
+  "MD029",
+  # no-inline-html — https://rumdl.dev/md033/
+  "MD033",
+  # existing-relative-links — https://rumdl.dev/md057/
+  "MD057",
+  # table-format — https://rumdl.dev/md060/
+  "MD060",
+  # forbidden-terms — https://rumdl.dev/md061/
+  "MD061",
+  # link-destination-whitespace — https://rumdl.dev/md062/
+  "MD062",
+  # heading-capitalization — https://rumdl.dev/md063/
+  "MD063",
+  # no-multiple-consecutive-spaces — https://rumdl.dev/md064/
+  "MD064",
+  # blanks-around-horizontal-rules — https://rumdl.dev/md065/
+  "MD065",
+  # footnote-validation — https://rumdl.dev/md066/
+  "MD066",
+  # footnote-definition-order — https://rumdl.dev/md067/
+  "MD067",
+  # empty-footnote-definition — https://rumdl.dev/md068/
+  "MD068",
+  # no-duplicate-list-markers — https://rumdl.dev/md069/
+  "MD069",
+  # nested-code-fence — https://rumdl.dev/md070/
+  "MD070",
+  # blank-line-after-frontmatter — https://rumdl.dev/md071/
+  "MD071",
+  # frontmatter-key-sort — https://rumdl.dev/md072/
+  "MD072",
+  # toc-validation — https://rumdl.dev/md073/
+  "MD073",
+  # mkdocs-nav — https://rumdl.dev/md074/
+  "MD074",
+  # orphaned-table-rows — https://rumdl.dev/md075/
+  "MD075",
+  # list-item-spacing — https://rumdl.dev/md076/
+  "MD076",
+  # list-continuation-indent — https://rumdl.dev/md077/
+  "MD077",
+  # missing-chunk-labels — https://rumdl.dev/md078/
+  "MD078",
+  # chunk-label-spaces — https://rumdl.dev/md079/
+  "MD079",
+  # heading-anchor-collision — https://rumdl.dev/md080/
+  "MD080",
+  # no-excessive-emphasis — https://rumdl.dev/md081/
+  "MD081",
+  # no-empty-sections — https://rumdl.dev/md082/
+  "MD082",
+  # mojibake — https://rumdl.dev/md083/
+  "MD083",
+  # invisible-characters — https://rumdl.dev/md084/
+  "MD084",
+  # paragraph-continuation-indent — https://rumdl.dev/md085/
+  "MD085",
+  # no-unclosed-comments — https://rumdl.dev/md086/
+  "MD086",
+  # unused-disable-comment — https://rumdl.dev/md087/
+  "MD087",
+  # quotes-dashes — https://rumdl.dev/md088/
+  "MD088",
+  # cjk-spacing — https://rumdl.dev/md089/
+  "MD089",
+  # no-hr-before-heading — https://rumdl.dev/md090/
+  "MD090",
+  # no-markdown-in-html — https://rumdl.dev/md091/
+  "MD091",
+  # merge-conflict — https://rumdl.dev/md092/
+  "MD092",
+  # no-formatting-in-headings — https://rumdl.dev/md093/
+  "MD093",
+  # invalid-encoding — https://rumdl.dev/md094/
+  "MD094",
+]
+exclude = ["docs/docs/reference/**", "docs/docs/release-notes/**", "**/AGENTS.md", "CHANGELOG.md"]
+
+# no-duplicate-heading — https://rumdl.dev/md024/
+[tool.rumdl.MD024]
+siblings-only = true
+allow-different-link-anchors = false
+
+# single-title — https://rumdl.dev/md025/
+[tool.rumdl.MD025]
+front-matter-title = ""
+
+# Scope rumdl's parser and rule differences to the affected files to preserve existing markup.
+[tool.rumdl.per-file-ignores]
+# first-line-heading — https://rumdl.dev/md041/
+# Towncrier provides the headings; fragments contain only the entry text.
+"changelog/*.md" = ["MD041"]
+# link-fragments — https://rumdl.dev/md051/
+# The SDK anchor is on a different page, at a URL expanded by Docusaurus.
+"docs/docs/computed-attributes/overview.mdx" = ["MD051"]
+# code-block-style — https://rumdl.dev/md046/
+# rumdl reports the four-space-indented category examples as a code block.
+"docs/docs/development/changelog.mdx" = ["MD046"]
+# no-emphasis-as-heading — https://rumdl.dev/md036/
+# The bold option labels belong to a numbered step, not the page outline.
+"docs/docs/development/git-best-practices.mdx" = ["MD036"]
+# Indented content and repeated headings are scoped to separate MDX tabs.
+"docs/docs/deploy-manage/user-management/permissions-roles/manage-accounts-and-permissions.mdx" = [
+  # list-indent — https://rumdl.dev/md005/
+  "MD005",
+  # blanks-around-headings — https://rumdl.dev/md022/
+  "MD022",
+  # heading-start-left — https://rumdl.dev/md023/
+  "MD023",
+  # no-duplicate-heading — https://rumdl.dev/md024/
+  "MD024",
+]
+# blanks-around-tables — https://rumdl.dev/md058/
+# Tables sit directly against the opening and closing MDX tab tags.
+"docs/docs/deploy-manage/user-management/sso/configure-sso.mdx" = ["MD058"]
+# These pages indent list markers inside MDX content; rumdl expects column one.
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/git-integration/connect-repository.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/learn/tutorials/build-a-check.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/learn/tutorials/generators/build-your-first-generator.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/object-templates/allocate-resources-from-pools.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/object-templates/use.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/overview/quickstart.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/tutorials/getting-started/git-integration.mdx" = ["MD005"]
+# link-fragments — https://rumdl.dev/md051/
+# The CLI anchors are on a different page, at URLs expanded by Docusaurus.
+"docs/docs/objects/manage-from-cli.mdx" = ["MD051"]
+# blanks-around-tables — https://rumdl.dev/md058/
+# The schema snippet generator places tables directly against the MDX tab tags.
+"docs/docs/snippets/attribute-kind-params.mdx" = ["MD058"]
 
 [tool.towncrier]
 

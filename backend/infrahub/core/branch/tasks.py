@@ -42,6 +42,7 @@ from infrahub.core.merge.builder import (
     build_default_branch_barrier,
     build_post_merge_regeneration_dispatcher,
 )
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
 from infrahub.core.merge.constraints import report_validation_error, without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
@@ -302,7 +303,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             db=db,
             source_branch=user_branch,
             destination_branch=base_branch,
+            diff_repository=diff_repository,
             schema_manager=registry.schema,
+            cleared_value_resolver=ClearedValueResolver(),
         )
         schema_update_coordinator = SchemaUpdateCoordinator(
             db=db,
@@ -349,7 +352,7 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
         )
 
-        candidate_schema = schema_analyzer.get_candidate_schema()
+        candidate_schema = await schema_analyzer.get_candidate_schema()
         determiner = build_constraint_validator_determiner(db=db, branch=user_branch, at=rebase_at)
         data_diff_constraints = await determiner.get_constraints(
             schema_branch=candidate_schema, node_diffs=node_diff_field_summaries
@@ -836,7 +839,7 @@ async def post_process_branch_merge(
             return
 
         # send diff update requests for every active branch-tracking diff
-        active_branches = await Branch.get_list(db=db)
+        active_branches = await Branch.get_list(db=db, limit=None)
         active_branch_names = {branch.name for branch in active_branches}
         diff_roots = await diff_repository.get_roots_metadata(base_branch_names=[target_branch])
         for diff_root in diff_roots:

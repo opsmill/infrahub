@@ -11,7 +11,6 @@ from infrahub_sdk.schema.generated.read import (
     TemplateSchemaRead,
 )
 from infrahub_sdk.schema.generated.write import InfrahubSchemaWrite
-from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from pydantic import (
     BaseModel,
@@ -46,12 +45,12 @@ from infrahub.core.schema import (
     ProfileSchema,
     SchemaRoot,
     SchemaWarning,
-    SchemaWarningKind,
-    SchemaWarningType,
     TemplateSchema,
 )
+from infrahub.core.schema.cleared_fields import SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
@@ -99,35 +98,10 @@ class SchemaReadAPI(BaseModel):
     namespaces: list[SchemaNamespace] = Field(default_factory=list)
 
 
-def read_only_field_warnings(details: list[SchemaValidationWarningDetail]) -> list[SchemaWarning]:
-    """Aggregate read-only field findings into one warning per field name.
-
-    A payload read back from the schema API repeats the same read-only field on every node and
-    attribute it contains, so grouping by field name keeps the response proportional to the number
-    of distinct offending fields rather than to the size of the schema.
-    """
-    grouped: dict[str, list[SchemaWarningKind]] = {}
-    for detail in details:
-        kinds = grouped.setdefault(detail.name, [])
-        if detail.kind is None:
-            continue
-        kind = SchemaWarningKind(kind=detail.kind, field=detail.element)
-        if kind not in kinds:
-            kinds.append(kind)
-
-    return [
-        SchemaWarning(
-            type=SchemaWarningType.DEPRECATION,
-            kinds=kinds,
-            message=f"'{name}' is a read-only field, the submitted value is ignored",
-        )
-        for name, kinds in grouped.items()
-    ]
-
-
 class SchemaLoadAPI(InfrahubSchemaWrite):
     _internal_schema: SchemaRoot = PrivateAttr()
     _contract_warnings: list[SchemaWarning] = PrivateAttr(default_factory=list)
+    _payload: dict[str, Any] = PrivateAttr(default_factory=dict)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -154,6 +128,8 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
 
         if result is not None:
             instance._contract_warnings = read_only_field_warnings(details=result.warnings)
+        if isinstance(data, dict):
+            instance._payload = data
         return instance
 
     @model_validator(mode="after")
@@ -172,6 +148,11 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
     @property
     def contract_warnings(self) -> list[SchemaWarning]:
         return self._contract_warnings
+
+    @property
+    def payload(self) -> dict[str, Any]:
+        """The schema file as submitted, where a null and a missing key are told apart."""
+        return self._payload
 
 
 class SchemasLoadAPI(BaseModel):
@@ -230,6 +211,7 @@ def build_candidate_from_schemas(
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: SchemaFieldClears,
 ) -> SchemaCandidate:
     """Merge the schema files of a request and build their candidate schema over the branch schema.
 
@@ -246,6 +228,7 @@ def build_candidate_from_schemas(
             branch_schema=branch_schema,
             schema_root=_merge_candidate_schemas(schemas=schemas),
             default_branch_schema=default_branch_schema,
+            clears=clears,
         )
     except ValueError as exc:
         raise SchemaNotValidError(message=str(exc)) from exc
@@ -269,6 +252,7 @@ async def build_candidate_from_submitted_schemas(
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: SchemaFieldClears,
 ) -> SubmittedSchemaCandidate:
     """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
 
@@ -291,6 +275,7 @@ async def build_candidate_from_submitted_schemas(
         branch_schema=branch_schema,
         default_branch_schema=default_branch_schema,
         schemas=resolution.schemas,
+        clears=clears,
     )
     return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
@@ -492,6 +477,7 @@ async def load_schema(
         )
 
     candidate_builder = build_schema_candidate_builder()
+    clears_reader = SchemaFieldClearsReader()
     service: InfrahubServices = request.app.state.service
     migration_validator = SchemaMigrationValidator(workflow=service.workflow, renderer=ValidationRefusalRenderer())
     coordinator = SchemaUpdateCoordinator(
@@ -517,6 +503,7 @@ async def load_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
+    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
 
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
@@ -533,10 +520,12 @@ async def load_schema(
             branch_schema=branch_schema,
             default_branch_schema=default_branch_schema,
             schemas=candidate_schemas,
+            clears=clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += candidate.warnings
 
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
@@ -581,6 +570,7 @@ async def check_schema(
     _: AccountSession = Depends(get_current_user),
 ) -> JSONResponse:
     candidate_builder = build_schema_candidate_builder()
+    clears_reader = SchemaFieldClearsReader()
     service: InfrahubServices = request.app.state.service
     migration_validator = SchemaMigrationValidator(workflow=service.workflow, renderer=ValidationRefusalRenderer())
     log.info("schema_check_request", branch=branch.name)
@@ -597,6 +587,7 @@ async def check_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
+    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
 
     submitted = await build_candidate_from_submitted_schemas(
         db=db,
@@ -604,9 +595,11 @@ async def check_schema(
         branch_schema=registry.schema.get_schema_branch(name=branch.name),
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=candidate_schemas,
+        clears=clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += candidate.warnings
 
     # ----------------------------------------------------------
     # Validate if the new schema is valid with the content of the database

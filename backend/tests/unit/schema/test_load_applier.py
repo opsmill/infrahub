@@ -84,6 +84,7 @@ def _setup(error: Exception | None = None) -> LoadSetup:
         validation=SchemaUpdateValidationResult(
             diff=SchemaDiff(changed={CHANGED_KIND: HashableModelDiff(added={"color": None})})
         ),
+        warnings=[],
     )
     applier = SchemaLoadApplier(
         runner=SchemaChangeApplicationRunner(recorder=RecordingApplicationRecorder(calls=calls), executor=executor),

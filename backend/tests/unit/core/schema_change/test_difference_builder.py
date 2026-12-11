@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -52,9 +53,9 @@ def _target(operation: SchemaOperation) -> OperationTarget:
 
 
 def _build(*, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[list[SchemaOperation]]:
-    return SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()).build(
-        start_schema=start_schema, end_schema=end_schema
-    )
+    return SchemaDifferenceOperationBuilder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer())
+    ).build(start_schema=start_schema, end_schema=end_schema)
 
 
 def _schema_after_loads(*, schema: SchemaBranch, loads: Sequence[Sequence[SchemaOperation]]) -> SchemaBranch:

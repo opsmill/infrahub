@@ -27,6 +27,9 @@ from infrahub.core.schema import (
     SchemaRoot,
     core_models,
 )
+from infrahub.core.schema.attribute_parameters import NumberAttributeParameters, TextAttributeParameters
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
+from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -226,6 +229,76 @@ def build_processed_schema(schema_roots: Sequence[SchemaRoot]) -> SchemaBranch:
         schema.load_schema(schema=schema_root)
     schema.process()
     return schema
+
+
+MANUFACTURER_PARAMETERS: dict[str, JsonValue] = {"regex": "^[A-Z]", "min_length": 2, "max_length": 50}
+WEIGHT_MAX_VALUE = 500
+SERIAL_NUMBER_REGEX = "^S"
+PART_NUMBER_COMPUTED_ATTRIBUTE: dict[str, JsonValue] = {"kind": "Jinja2", "jinja2_template": "{{ name__value }}"}
+VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP = "members"
+MEMBERS_COMMON_PARENT = "device"
+
+
+def build_schema_with_clearable_values(base: SchemaBranch) -> SchemaBranch:
+    """Return a processed copy of the base schema with a value in every field that a schema file can clear with null.
+
+    It also holds the number pools of `counter_definition`.
+    """
+    device = base_node_definition(TestKind.DEVICE)
+    device.get_attribute(name="manufacturer").parameters = TextAttributeParameters.model_validate(
+        MANUFACTURER_PARAMETERS
+    )
+    device.get_attribute(name="weight").parameters = NumberAttributeParameters(max_value=WEIGHT_MAX_VALUE)
+    part_number = device.get_attribute(name="part_number")
+    part_number.read_only = True
+    part_number.computed_attribute = ComputedAttribute.model_validate(PART_NUMBER_COMPUTED_ATTRIBUTE)
+    sfp = base_node_definition(TestKind.SFP)
+    sfp.get_attribute(name="serial_number").parameters = TextAttributeParameters(regex=SERIAL_NUMBER_REGEX)
+    virtual_interface = base_node_definition(TestKind.VIRTUAL_INTERFACE)
+    virtual_interface.relationships.append(
+        RelationshipSchema(
+            name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+            peer=TestKind.PHYSICAL_INTERFACE,
+            kind=RelationshipKind.COMPONENT,
+            cardinality=RelationshipCardinality.MANY,
+            optional=True,
+            common_parent=MEMBERS_COMMON_PARENT,
+        )
+    )
+    schema = base.duplicate()
+    schema.load_schema(schema=SchemaRoot(nodes=[device, sfp, virtual_interface, counter_definition()]))
+    schema.process()
+    return schema
+
+
+def _without_nulls(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _without_nulls(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_without_nulls(item) for item in value]
+    return value
+
+
+def node_file_payload(
+    kind: str,
+    *,
+    attributes: Iterable[dict[str, Any]] = (),
+    relationships: Iterable[dict[str, Any]] = (),
+    **fields: Any,
+) -> dict[str, Any]:
+    """Return the raw payload of a schema file that states a base node with only the given attributes and relationships."""
+    node: dict[str, Any] = base_node_definition(kind).model_dump(
+        mode="json", exclude_unset=True, exclude={"attributes", "relationships"}
+    )
+    node.update(fields)
+    node["attributes"] = list(attributes)
+    node["relationships"] = list(relationships)
+    return {"version": "1.0", "nodes": [node]}
+
+
+def schema_file_with_nulls(payload: dict[str, Any]) -> tuple[SchemaRoot, SchemaFieldClears]:
+    """Return a schema file parsed without its nulls, as the load API parses it, and the nulls that it records."""
+    return SchemaRoot.model_validate(_without_nulls(payload)), SchemaFieldClearsReader().read(payloads=[payload])
 
 
 def schema_element_id(schema: SchemaBranch, kind: str, element_name: str | None = None) -> str:
@@ -1003,17 +1076,29 @@ class FixedOperationsBuilder(SchemaOperationBuilder):
     """An operation builder that lays the schema file over the branch schema, then returns the given operations."""
 
     def __init__(self, operations: Sequence[SchemaOperation]) -> None:
+        super().__init__(clearer=SchemaFieldClearer())
         self.operations = list(operations)
 
     @override
     def build(
-        self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        schema_root: SchemaRoot,
+        default_branch_schema: SchemaBranch,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         result = super().build(
-            branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=default_branch_schema
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            default_branch_schema=default_branch_schema,
+            clears=clears,
         )
         return SchemaOperationBuildResult(
-            operations=self.operations, direct_load_schema=result.direct_load_schema, diff=result.diff
+            operations=self.operations,
+            direct_load_schema=result.direct_load_schema,
+            diff=result.diff,
+            warnings=result.warnings,
         )
 
 
@@ -1022,10 +1107,18 @@ class BrokenRecordOperationBuilder(SchemaOperationBuilder):
 
     @override
     def build(
-        self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        schema_root: SchemaRoot,
+        default_branch_schema: SchemaBranch,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         result = super().build(
-            branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=default_branch_schema
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            default_branch_schema=default_branch_schema,
+            clears=clears,
         )
         build_record_without_source()
         return result

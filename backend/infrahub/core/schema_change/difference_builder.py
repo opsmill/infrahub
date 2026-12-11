@@ -11,6 +11,7 @@ from infrahub.core.constants.schema import (
     USED_BY_PROPERTY,
 )
 from infrahub.core.schema import GenericSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.operations import INSTANCE_ID_KEY, KindName
 from infrahub.core.schema_change.schema_elements import find_element, find_element_by_id, section_elements
@@ -101,6 +102,7 @@ class SchemaDifferenceOperationBuilder:
                 branch_schema=start_schema,
                 schema_root=self._renames_file(start_schema=start_schema, renames=renames),
                 default_branch_schema=start_schema,
+                clears=SchemaFieldClears(),
             )
             groups.append(renamed.operations)
             renamed_schema = renamed.direct_load_schema
@@ -108,7 +110,10 @@ class SchemaDifferenceOperationBuilder:
         difference_file = self._difference_file(start_schema=renamed_schema, end_schema=end_schema)
         if difference_file.nodes or difference_file.generics:
             difference = self.operation_builder.build(
-                branch_schema=renamed_schema, schema_root=difference_file, default_branch_schema=start_schema
+                branch_schema=renamed_schema,
+                schema_root=difference_file,
+                default_branch_schema=start_schema,
+                clears=SchemaFieldClears(),
             )
             groups.append(difference.operations)
         return [group for group in groups if group]

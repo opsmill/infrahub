@@ -9,6 +9,7 @@ from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.update_coordinator import DirectMigrations
 from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
@@ -496,6 +497,7 @@ async def load_schema_file(*, db: InfrahubDatabase, branch: Branch, schema_file:
         branch_schema=branch_schema,
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=[SchemaRoot(**schema_file)],
+        clears=SchemaFieldClearsReader().read(payloads=[schema_file]),
     )
     coordinator = build_direct_coordinator(db=db)
     runner = build_schema_change_application_runner(

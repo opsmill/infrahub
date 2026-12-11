@@ -91,7 +91,7 @@ class TestObjectUpdate:
         await expect(admin_page.get_by_label("Name *")).to_have_value("atl1-core1-new-name")
         await expect(admin_page.get_by_label("Description")).to_have_value("New description")
         await expect(admin_page.get_by_label("Type *")).to_have_value("MX204")
-        await expect(admin_page.get_by_label("Status")).to_have_text("Maintenance")
+        await expect(admin_page.get_by_label("Status", exact=True)).to_have_text("Maintenance")
         await expect(admin_page.get_by_label("Role")).to_have_text("Edge Router")
         await expect(admin_page.get_by_label("Asn")).to_have_text("AS174 174")
 

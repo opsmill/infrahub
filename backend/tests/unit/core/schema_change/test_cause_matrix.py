@@ -9,7 +9,9 @@ import pytest
 from infrahub.core.constants import HashableModelState, SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import GenericSchema, MainSchemaTypes, SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.attribute_parameters import TextAttributeParameters
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.derivation import SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -27,6 +29,8 @@ from infrahub.core.validators.models.validate_migration import SchemaValidatorPa
 from tests.unit.core.schema_change.cause_matrix_cases import (
     ASSET_TAG_ATTRIBUTE,
     CAUSE_MATRIX_PAIRS,
+    CODE_ATTRIBUTE,
+    CODE_REGEX,
     DEVICE_KIND,
     EQUIPMENT_KIND,
     GENERIC_CONTEXT,
@@ -220,7 +224,7 @@ def cause_matrix_base_schemas(cause_matrix_base_schema_build: CauseMatrixBaseSch
 
 def _build_candidate_builder(processor: SchemaProcessor) -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(),
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
         applier=SchemaChangeApplier(processor=processor),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),
@@ -245,7 +249,10 @@ def _build_matrix_run(base_build: CauseMatrixBaseSchemas, context: MatrixContext
     processor = RecordingSchemaProcessor()
 
     candidate = _build_candidate_builder(processor=processor).from_schema_root(
-        branch_schema=base_schema, schema_root=schema_root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
     return MatrixRun(
         candidate=candidate,
@@ -734,7 +741,10 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
     make_attribute_unique(schema_file)
 
     candidate = _build_candidate_builder(processor=FixedDerivationsProcessor(derivations=[])).from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert find_items_without_cause(candidate) == [
@@ -1152,13 +1162,72 @@ def test_each_item_of_a_schema_change_has_its_exact_causes(
     test_case.change(schema_file)
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == test_case.expected_operations
     items = item_causes(candidate.validation)
     assert len(items) == len(test_case.expected_items)
     assert causes_by_item(items) == causes_by_item(test_case.expected_items)
+
+
+def test_a_value_cleared_with_null_is_the_stated_cause_of_its_validation(
+    cause_matrix_base_schemas: dict[str, SchemaBranch],
+) -> None:
+    base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
+    schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
+    code_parameters = schema_file.subject.get_attribute(name=CODE_ATTRIBUTE).parameters
+    assert isinstance(code_parameters, TextAttributeParameters)
+    code_parameters.regex = None
+    payload = schema_file.root.model_dump(mode="json", exclude_none=True)
+    payload_code = next(
+        attribute
+        for node in payload["nodes"]
+        for attribute in node["attributes"]
+        if f"{node['namespace']}{node['name']}" == DEVICE_KIND and attribute["name"] == CODE_ATTRIBUTE
+    )
+    payload_code["parameters"]["regex"] = None
+
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClearsReader().read(payloads=[payload]),
+    )
+
+    assert _operation_targets(candidate) == [
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=DEVICE_KIND,
+            element_name=CODE_ATTRIBUTE,
+            property_name="parameters.regex",
+        ),
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=DEVICE_KIND,
+            element_name=CODE_ATTRIBUTE,
+            property_name="regex",
+        ),
+    ]
+    assert [(operation.value, operation.previous_value) for operation in candidate.operations] == [
+        (None, CODE_REGEX),
+        (None, CODE_REGEX),
+    ]
+    expected_items = [
+        ItemCauses(
+            item_type=ItemType.VALIDATION,
+            name="attribute.parameters.regex.update",
+            schema_path="schema/MatrixDevice/code/parameters.regex",
+            causes=[stated(0)],
+        )
+    ]
+    items = item_causes(candidate.validation)
+    assert len(items) == len(expected_items)
+    assert causes_by_item(items) == causes_by_item(expected_items)
+    assert find_refusal_lines_without_their_operations(candidate=candidate, branch_schema=base_schema) == []
 
 
 def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
@@ -1174,7 +1243,10 @@ def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
     schema_file.subject.label = DEVICE_LABEL
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=branch_schema, schema_root=schema_file.root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [
@@ -1207,7 +1279,10 @@ def test_a_rename_that_one_uniqueness_constraint_names_is_no_cause_of_the_change
     subject.human_friendly_id = [f"{LABEL_ATTRIBUTE}__value"]
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=branch_schema, schema_root=schema_file.root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [
@@ -1255,7 +1330,10 @@ def test_the_refusal_line_of_a_regex_stated_outside_parameters_names_the_change_
     schema_file.subject.get_attribute(name=LEGACY_CODE_ATTRIBUTE).regex = r"^[A-Z0-9]+$"
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [

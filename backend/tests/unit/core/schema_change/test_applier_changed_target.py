@@ -1,4 +1,5 @@
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -32,11 +33,12 @@ def test_an_attribute_added_to_a_generic_reaches_a_kind_that_the_target_gained(
     interface = base_generic_definition(TestKind.INTERFACE)
     interface.attributes.append(AttributeSchema(name="mtu", kind="Number", optional=True))
     operations = (
-        SchemaOperationBuilder()
+        SchemaOperationBuilder(clearer=SchemaFieldClearer())
         .build(
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(generics=[interface]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
         .operations
     )
@@ -67,11 +69,12 @@ def test_a_label_change_keeps_a_change_that_the_target_made_to_the_same_kind(
     device = base_node_definition(TestKind.DEVICE)
     device.get_attribute(name="manufacturer").label = "Maker"
     operations = (
-        SchemaOperationBuilder()
+        SchemaOperationBuilder(clearer=SchemaFieldClearer())
         .build(
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(nodes=[device]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
         .operations
     )

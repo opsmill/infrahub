@@ -12,6 +12,7 @@ from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
 from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, CreatedNodesScope
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
@@ -151,7 +152,7 @@ def build_harness(
     return StepRunnerHarness(
         runner=SchemaReplayStepRunner(
             candidate_builder=SchemaCandidateBuilder(
-                operation_builder=SchemaOperationBuilder(),
+                operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
                 applier=applier,
                 comparer=SchemaCandidateComparer(),
                 linker=SchemaCauseLinker(),
