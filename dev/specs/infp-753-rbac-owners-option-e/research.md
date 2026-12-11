@@ -335,4 +335,3 @@ The maintainer made the decisions of 2026-11-16 ([provisional-decisions.md](prov
 - The diff, the merge, the conflicts and the changelog handle field sources with the owner path of R-9. The diff gives the source of an attribute as a JSON list of the sorted source IDs, as it gives the owner of an attribute.
 - Not verified: how the kind migration and the schema migrations keep several `HAS_SOURCE` edges of one attribute, and the `HAS_SOURCE` edges of a `LineageSet`. Each gets a test (R-11).
 - No new edge type and no new index: `source_branch` on `HAS_SOURCE(branch)` exists.
-
