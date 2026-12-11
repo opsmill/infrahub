@@ -6,6 +6,7 @@ from infrahub.api.schema import build_candidate_from_schemas
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
@@ -25,6 +26,7 @@ async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: Sc
         branch_schema=branch_schema,
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=[schema.model_copy(deep=True)],
+        clears=SchemaFieldClears(),
     )
     runner = build_schema_change_application_runner(
         db=db,

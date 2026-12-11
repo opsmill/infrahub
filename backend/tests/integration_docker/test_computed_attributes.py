@@ -157,6 +157,38 @@ async def wait_for_device_names(
     return names
 
 
+BADGE_KIND = "TestingBadge"
+BADGE_JINJA2_LABEL = {"kind": "Jinja2", "jinja2_template": "Badge {{ name__value }}"}
+
+
+def badge_schema(**label_fields: bool | dict[str, str] | None) -> dict:
+    return {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": "Badge",
+                "namespace": "Testing",
+                "human_friendly_id": ["name__value"],
+                "attributes": [
+                    {"name": "name", "kind": "Text", "unique": True},
+                    {"name": "label", "kind": "Text", "optional": True, **label_fields},
+                ],
+            }
+        ],
+    }
+
+
+async def wait_for_badge_label(client: InfrahubClient, *, badge_id: str, expected: str) -> str | None:
+    label = None
+    deadline = time.monotonic() + PREFECT_EVENT_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        label = (await client.get(kind=BADGE_KIND, id=badge_id, include=["label"])).label.value
+        if label == expected:
+            break
+        await sleep(1)
+    return label
+
+
 def bump_order_weight(field: dict) -> None:
     """Increment ``order_weight`` so the schema diff records a real change.
 
@@ -664,3 +696,26 @@ class TestComputedAttributes(TestInfrahubDockerClient):
         # one chunked flow.
         runs_for_the_rebase = await count_transform_runs(client, flow_name=DEVICE_NAME_FLOW) - runs_before
         assert runs_for_the_rebase == 1
+
+    async def test_a_null_computed_attribute_stops_the_recompute(self, client: InfrahubClient) -> None:
+        await load_schema_and_wait(client, badge_schema(read_only=True, computed_attribute=BADGE_JINJA2_LABEL))
+        badge = await client.create(kind=BADGE_KIND, data={"name": "alpha"})
+        await badge.save()
+        assert await wait_for_badge_label(client, badge_id=badge.id, expected="Badge alpha") == "Badge alpha"
+
+        renamed = await client.get(kind=BADGE_KIND, id=badge.id)
+        renamed.name.value = "beta"
+        await renamed.save()
+        assert await wait_for_badge_label(client, badge_id=badge.id, expected="Badge beta") == "Badge beta"
+
+        await load_schema_and_wait(client, badge_schema(computed_attribute=None))
+        label_schema = (await client.schema.get(kind=BADGE_KIND, refresh=True)).get_attribute(name="label")
+
+        cleared = await client.get(kind=BADGE_KIND, id=badge.id)
+        cleared.name.value = "gamma"
+        await cleared.save()
+        assert await wait_until_tasks_settle(client), "the queue never drained, so the label is read too early"
+        badge_after = await client.get(kind=BADGE_KIND, id=badge.id, include=["name", "label"])
+
+        assert (label_schema.computed_attribute, label_schema.read_only) == (None, False)
+        assert (badge_after.name.value, badge_after.label.value) == ("gamma", "Badge beta")

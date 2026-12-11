@@ -59,6 +59,7 @@ from infrahub.core.migrations.shared import (
 )
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
@@ -1055,6 +1056,7 @@ def build_core_schema_candidate(
             schema_root=build_core_schema_root(),
             default_branch_schema=branch_schema,
             enforce_update_support=False,
+            clears=SchemaFieldClears(),
         )
     except Exception as exc:  # noqa: BLE001
         console.log(f"{ERROR_BADGE} | Unable to update the schema: {escape(error_text(exc))}")

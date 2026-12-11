@@ -1,10 +1,21 @@
 import json
+from dataclasses import dataclass
+from typing import Any
 
 import pytest
 from pydantic import JsonValue
 
 from infrahub.core.constants import HashableModelState
-from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import (
+    AttributeSchema,
+    GenericSchema,
+    NodeSchema,
+    SchemaRoot,
+    SchemaWarning,
+    SchemaWarningKind,
+    SchemaWarningType,
+)
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -13,6 +24,10 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
+    BOUNDS_POOL_ATTRIBUTE,
+    COUNTER_KIND,
+    SERIAL_NUMBER_REGEX,
+    VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
     EquivalenceCase,
     assert_same_load_result,
     base_generic_definition,
@@ -20,7 +35,9 @@ from tests.unit.core.schema_change.helpers import (
     build_base_schema_root,
     build_direct_load_result,
     describe_operation,
+    node_file_payload,
     schema_element_id,
+    schema_file_with_nulls,
     validate_candidate_schema,
 )
 
@@ -45,8 +62,11 @@ OperationTarget = tuple[
 
 
 def _build(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaOperationBuildResult:
-    return SchemaOperationBuilder().build(
-        branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
+    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+        branch_schema=branch_schema,
+        schema_root=schema_root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
 
@@ -431,3 +451,256 @@ class TestOperationsOfAFileWithEveryOperationType:
         ).schema
         assert from_loaded.get_hash() == from_built.get_hash()
         assert from_loaded.to_dict() == from_built.to_dict()
+
+
+def _build_with_nulls(*, branch_schema: SchemaBranch, payload: dict[str, Any]) -> SchemaOperationBuildResult:
+    schema_root, clears = schema_file_with_nulls(payload)
+    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+        branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema, clears=clears
+    )
+
+
+def _attribute_set_to_none(kind: str, element_name: str, property_name: str) -> tuple[object, ...]:
+    return (
+        SchemaOperationType.ELEMENT_PROPERTY,
+        kind,
+        SchemaOperationSection.ATTRIBUTES,
+        element_name,
+        property_name,
+        None,
+    )
+
+
+def _set_value(operation: SchemaOperation) -> tuple[object, ...]:
+    return (
+        operation.operation_type,
+        operation.kind,
+        operation.section,
+        operation.element_name,
+        operation.property_name,
+        operation.value,
+    )
+
+
+@dataclass(frozen=True)
+class NullOperationCase:
+    name: str
+    payload: dict[str, Any]
+    expected: list[tuple[object, ...]]
+
+
+NULL_OPERATION_CASES = [
+    NullOperationCase(
+        name="number_parameter",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "weight", "kind": "Number", "parameters": {"max_value": None}}]
+        ),
+        expected=[_attribute_set_to_none(TestKind.DEVICE, "weight", "parameters.max_value")],
+    ),
+    NullOperationCase(
+        name="default_value",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "height", "kind": "Number", "default_value": None}]
+        ),
+        expected=[_attribute_set_to_none(TestKind.DEVICE, "height", "default_value")],
+    ),
+    NullOperationCase(
+        name="computed_attribute",
+        payload=node_file_payload(
+            TestKind.DEVICE,
+            attributes=[{"name": "part_number", "kind": "Text", "read_only": False, "computed_attribute": None}],
+        ),
+        expected=[
+            _attribute_set_to_none(TestKind.DEVICE, "part_number", "computed_attribute"),
+            (
+                SchemaOperationType.ELEMENT_PROPERTY,
+                TestKind.DEVICE,
+                SchemaOperationSection.ATTRIBUTES,
+                "part_number",
+                "read_only",
+                False,
+            ),
+        ],
+    ),
+    NullOperationCase(
+        name="enum",
+        payload=node_file_payload(TestKind.DEVICE, attributes=[{"name": "airflow", "kind": "Text", "enum": None}]),
+        expected=[_attribute_set_to_none(TestKind.DEVICE, "airflow", "enum")],
+    ),
+    NullOperationCase(
+        name="common_parent",
+        payload=node_file_payload(
+            TestKind.VIRTUAL_INTERFACE,
+            relationships=[
+                {
+                    "name": VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                    "peer": TestKind.PHYSICAL_INTERFACE,
+                    "kind": "Component",
+                    "cardinality": "many",
+                    "common_parent": None,
+                }
+            ],
+        ),
+        expected=[
+            (
+                SchemaOperationType.ELEMENT_PROPERTY,
+                TestKind.VIRTUAL_INTERFACE,
+                SchemaOperationSection.RELATIONSHIPS,
+                VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                "common_parent",
+                None,
+            )
+        ],
+    ),
+    NullOperationCase(
+        name="parameters",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": None}]
+        ),
+        expected=[
+            _attribute_set_to_none(TestKind.DEVICE, "manufacturer", property_name)
+            for property_name in (
+                "max_length",
+                "min_length",
+                "parameters.max_length",
+                "parameters.min_length",
+                "parameters.regex",
+                "regex",
+            )
+        ],
+    ),
+    NullOperationCase(
+        name="field_that_was_never_set",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "default_value": None}]
+        ),
+        expected=[],
+    ),
+]
+
+
+def test_a_null_on_a_parameter_sets_it_and_its_deprecated_field_to_none(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    result = _build_with_nulls(
+        branch_schema=clearable_values_schema,
+        payload=node_file_payload(
+            TestKind.SFP, attributes=[{"name": "serial_number", "kind": "Text", "parameters": {"regex": None}}]
+        ),
+    )
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                kind=TestKind.SFP,
+                section=SchemaOperationSection.ATTRIBUTES,
+                element_name="serial_number",
+                property_name=property_name,
+                value=None,
+                previous_value=SERIAL_NUMBER_REGEX,
+            )
+        )
+        for property_name in ("parameters.regex", "regex")
+    ]
+
+
+def test_a_null_on_an_attribute_renamed_by_id_in_the_same_load_gives_the_rename_and_the_clear(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    attribute_id = schema_element_id(clearable_values_schema, TestKind.DEVICE, "manufacturer")
+    payload = node_file_payload(
+        TestKind.DEVICE,
+        attributes=[{"id": attribute_id, "name": "maker", "kind": "Text", "parameters": {"regex": None}}],
+    )
+
+    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=payload)
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                kind=TestKind.DEVICE,
+                section=SchemaOperationSection.ATTRIBUTES,
+                element_name="manufacturer",
+                property_name=property_name,
+                value=value,
+                previous_value=previous_value,
+            )
+        )
+        for property_name, value, previous_value in (
+            ("parameters.regex", None, "^[A-Z]"),
+            ("regex", None, "^[A-Z]"),
+            ("name", "maker", "manufacturer"),
+        )
+    ]
+
+
+@pytest.mark.parametrize("test_case", NULL_OPERATION_CASES, ids=lambda case: case.name)
+def test_a_null_on_a_field_with_a_value_gives_an_operation_that_sets_it_to_none(
+    clearable_values_schema: SchemaBranch, test_case: NullOperationCase
+) -> None:
+    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=test_case.payload)
+
+    assert [_set_value(operation) for operation in result.operations] == test_case.expected
+    assert all(operation.previous_value is not None for operation in result.operations if operation.value is None)
+
+
+def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    payload = node_file_payload(TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text"}])
+    # The load API parses the file with the model defaults, which state `optional: false`.
+    parsed_payload = node_file_payload(
+        TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text", "optional": False}]
+    )
+
+    result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+        branch_schema=clearable_values_schema,
+        schema_root=SchemaRoot.model_validate(parsed_payload),
+        default_branch_schema=clearable_values_schema,
+        clears=SchemaFieldClearsReader().read(payloads=[payload]),
+    )
+
+    assert result.operations == []
+
+
+def test_the_build_result_holds_the_warnings_of_the_nulls(clearable_values_schema: SchemaBranch) -> None:
+    payload = node_file_payload(
+        COUNTER_KIND,
+        attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
+    )
+    payload["nodes"].extend(
+        node_file_payload(TestKind.DEVICE, human_friendly_id=None, attributes=[{"name": "height", "kind": "Number"}])[
+            "nodes"
+        ]
+    )
+
+    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=payload)
+
+    assert result.warnings == [
+        SchemaWarning(
+            type=SchemaWarningType.IGNORED_VALUE,
+            kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
+            message=(
+                f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
+                "the submitted value is ignored"
+            ),
+        ),
+        SchemaWarning(
+            type=SchemaWarningType.IGNORED_VALUE,
+            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
+            message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
+        ),
+        SchemaWarning(
+            type=SchemaWarningType.KEPT_VALUE,
+            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field="height")],
+            message="'default_value' is not in the file and keeps its stored value, set it to null to remove it",
+        ),
+    ]
+
+
+def test_the_build_result_has_no_warnings_without_nulls(equivalence_base_schema: SchemaBranch) -> None:
+    result = _build(branch_schema=equivalence_base_schema, schema_root=build_base_schema_root())
+
+    assert result.warnings == []

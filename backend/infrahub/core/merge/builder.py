@@ -28,6 +28,7 @@ from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.workers.dependencies import get_cache, get_client, get_event_service, get_workflow
 
+from .cleared_value_resolver import ClearedValueResolver
 from .constraints import MergeConstraintValidator
 from .graph_merger import GraphMerger
 from .orchestrator import BranchMergeOrchestrator
@@ -95,6 +96,7 @@ async def build_branch_merge_orchestrator(
         destination_branch=destination_branch,
         diff_repository=diff_repository,
         schema_manager=registry.schema,
+        cleared_value_resolver=ClearedValueResolver(),
     )
     constraint_validator = MergeConstraintValidator(
         branch=source_branch,
