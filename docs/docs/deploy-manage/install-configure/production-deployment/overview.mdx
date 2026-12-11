@@ -147,18 +147,20 @@ GRANT SHOW SETTING server.cypher.parallel.worker_limit, server.memory.heap.max_s
 
 ### Redis
 
-Infrahub uses Redis for caching and distributed locks, and in distributed deployments the task manager also uses it for workflow coordination. The task manager is based on Prefect, which coordinates the task manager's background services, such as the scheduler, with a component called Docket. When the Docket URL points at Redis, Docket publishes task state, progress and cancellation events on Redis Pub/Sub channels and subscribes to the cancellation events. The user needs read and write access to keys, the connection commands used to authenticate, the scripting commands used by the locks, transactions (`MULTI`/`EXEC`) used by the task manager, and the Pub/Sub commands with access to every channel. It does not need administrative or destructive commands. With a Redis ACL file:
+Infrahub uses Redis for caching and distributed locks, and in distributed deployments the task manager also uses it for workflow coordination. The task manager is based on Prefect, which coordinates the task manager's background services, such as the scheduler, with a component called Docket. When the Docket URL points at Redis, Docket publishes task state, progress and cancellation events on Redis Pub/Sub channels and subscribes to the cancellation events. The user needs read and write access to keys, the connection commands used to authenticate, the scripting commands used by the locks, transactions (`MULTI`/`EXEC`) used by the task manager, the `TIME` command, which the task manager uses to read the clock of Redis when it trims its message streams, and the Pub/Sub commands with access to every channel. It does not need administrative or destructive commands. With a Redis ACL file:
 
 ```text title="users.acl"
 user default off
-user infrahub on ><strong-cache-password> ~* allchannels +@read +@write +@connection +@scripting +@transaction +@pubsub -@dangerous
+user infrahub on ><strong-cache-password> ~* allchannels +@read +@write +@connection +@scripting +@transaction +@pubsub +time -@dangerous
 ```
 
 :::note
-`+@transaction` is only used when the task manager is backed by Redis (distributed or high-availability deployments). `+@pubsub` and `allchannels` are only used when the Docket URL, `PREFECT_SERVER_DOCKET_URL`, points at Redis, as it does in the Enterprise Docker Compose file and the Enterprise Helm sizing presets. Prefect's default Docket URL is in-memory (`memory://`). All three are harmless to grant otherwise.
+`+@transaction` and `+time` are only used when the task manager is backed by Redis (distributed or high-availability deployments). `+@pubsub` and `allchannels` are only used when the Docket URL, `PREFECT_SERVER_DOCKET_URL`, points at Redis, as it does in the Enterprise Docker Compose file and the Enterprise Helm sizing presets. Prefect's default Docket URL is in-memory (`memory://`). All four are harmless to grant otherwise.
 :::
 
 Since Redis 7.0, a new ACL user has no access to Pub/Sub channels unless the ACL grants it, so keep `allchannels` in the line. Without `allchannels` or `+@pubsub`, the task manager stops at startup with an error such as `NoPermissionError: User infrahub has no permissions to run the 'publish' command` or `NoPermissionError: No permissions to access a channel`.
+
+`TIME` belongs to no other category that the line grants, so keep `+time` in the line. Without it, the task manager logs errors such as `User infrahub has no permissions to run the 'time' command` and retries, and activities stop appearing in Infrahub.
 
 ### RabbitMQ
 

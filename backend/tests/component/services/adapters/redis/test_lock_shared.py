@@ -34,6 +34,7 @@ DOCUMENTED_ACL_RULES = (
     "+@scripting",
     "+@transaction",
     "+@pubsub",
+    "+time",
     "-@dangerous",
 )
 

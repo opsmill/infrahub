@@ -11,12 +11,12 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from http import HTTPStatus
 from pathlib import Path
+from typing import Self
 
 from testcontainers.compose import DockerCompose
 from testcontainers.core.config import testcontainers_config
 from testcontainers.core.container import Reaper
 from testcontainers.core.exceptions import ContainerIsNotRunning
-from typing_extensions import Self
 
 from infrahub_testcontainers import __version__ as infrahub_version
 from infrahub_testcontainers.reaper import ComposeProjectReaper

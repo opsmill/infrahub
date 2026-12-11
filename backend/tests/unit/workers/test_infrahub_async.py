@@ -5,9 +5,11 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from infrahub_sdk import InfrahubClient
 from prefect import flow
 from prefect.workers.server import build_healthcheck_server
 
+from infrahub.exceptions import InitializationError
 from infrahub.services import InfrahubServices
 from infrahub.workers import infrahub_async
 from infrahub.workers.infrahub_async import (
@@ -52,17 +54,44 @@ async def test_inject_service_parameter_leaves_a_flow_without_the_slot_alone() -
     assert parameters == {"name": "repo-a"}
 
 
-def test_prefect_health_check_server_answers_on_the_path_excluded_from_tracing() -> None:
-    server = build_healthcheck_server(
-        worker=InfrahubWorkerAsync(work_pool_name="infrahub-worker"), query_interval_seconds=30
-    )
-    health_check_app = server.config.app
-    assert isinstance(health_check_app, FastAPI)
+class WorkerWithoutServices(InfrahubWorkerAsync):
+    async def setup(
+        self, client: InfrahubClient | None = None, metric_port: int | None = None, **kwargs: Any
+    ) -> None: ...
 
-    response = TestClient(health_check_app).get(PREFECT_WORKER_HEALTHCHECK_PATH)
+
+class WorkerFailingStartup(InfrahubWorkerAsync):
+    async def setup(self, client: InfrahubClient | None = None, metric_port: int | None = None, **kwargs: Any) -> None:
+        raise InitializationError("The database is not reachable")
+
+
+def health_check_app(worker: InfrahubWorkerAsync) -> FastAPI:
+    app = build_healthcheck_server(worker=worker, query_interval_seconds=30).config.app
+    assert isinstance(app, FastAPI)
+    return app
+
+
+async def test_health_check_answers_on_the_path_excluded_from_tracing_once_the_startup_completed() -> None:
+    worker = WorkerWithoutServices(work_pool_name="infrahub-worker")
+    client = TestClient(health_check_app(worker))
+
+    assert client.get(PREFECT_WORKER_HEALTHCHECK_PATH).status_code == 503
+
+    async with worker:
+        response = client.get(PREFECT_WORKER_HEALTHCHECK_PATH)
 
     assert response.status_code == 200
     assert response.json() == {"message": "OK"}
+
+
+async def test_health_check_reports_a_worker_whose_startup_failed_as_unhealthy() -> None:
+    worker = WorkerFailingStartup(work_pool_name="infrahub-worker")
+
+    with pytest.raises(InitializationError, match=r"^The database is not reachable$"):
+        async with worker:
+            pass
+
+    assert TestClient(health_check_app(worker)).get(PREFECT_WORKER_HEALTHCHECK_PATH).status_code == 503
 
 
 def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> None:
