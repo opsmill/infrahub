@@ -17,6 +17,10 @@ choose among edges visible at that snapshot. Keep optional elections not tested 
 
 These fixtures insert graph shapes directly; they do not assert that normal writes produce them.
 
+A kind migration control uses two vertices with the same UUID. A historical read returns only the
+previous vertex's value, and a read after the migration boundary returns only the replacement
+vertex's value. This checks the canonical query against a synthetic migration shape.
+
 | Removed election | Canonical rows | Candidate rows |
 | --- | --- | --- |
 | `HAS_ATTRIBUTE` or `HAS_VALUE`, with a winning branch tombstone | No row on the user branch or in the branch-agnostic read. Main and the historical user-branch read each returned one inherited row. | One inherited row in every read, including the two where the canonical row was absent. |

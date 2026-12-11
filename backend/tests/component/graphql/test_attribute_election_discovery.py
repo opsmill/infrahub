@@ -52,6 +52,29 @@ CREATE (:Node {uuid: $id})-[:HAS_ATTRIBUTE $edge]->(a:Attribute {name: 'label'})
     )
 
 
+async def test_uuid_read_only_returns_attributes_from_vertex_visible_at_read_time(
+    db: InfrahubDatabase, default_branch: Branch, raw_attribute: None
+) -> None:
+    await db.execute_query(
+        query="""
+MATCH (current:Node {uuid: $id})-[r:HAS_ATTRIBUTE]->(a)-[v:HAS_VALUE]->()
+MATCH (a)-[p:IS_PROTECTED]->(protected)
+CREATE (:Node:TestPreviousKind {uuid: $id})-[old_attr:HAS_ATTRIBUTE]->(old:Attribute {name: a.name}),
+       (old)-[old_value:HAS_VALUE]->(:AttributeValue {value: 'previous', is_default: false}),
+       (old)-[old_protection:IS_PROTECTED]->(protected)
+SET current:TestCurrentKind,
+    old_attr = properties(r), old_attr.to = $change, r.from = $change,
+    old_value = properties(v), old_protection = properties(p)
+        """,
+        params={"id": RAW_NODE, "change": CHANGE},
+        type=QueryType.WRITE,
+    )
+    previous = (RAW_NODE, "label", "previous", False, False, None)
+    for at, expected_row in [(BEFORE_CHANGE, previous), (AFTER_CHANGE, INHERITED)]:
+        query = await NodeListGetAttributeQuery.init(db=db, ids=[RAW_NODE], branch=default_branch, at=at)
+        assert await read_rows(db, query) == Counter({expected_row: 1})
+
+
 @pytest.mark.parametrize(
     ("selector", "mutation"),
     [
