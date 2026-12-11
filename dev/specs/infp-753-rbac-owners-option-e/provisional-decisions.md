@@ -189,6 +189,7 @@ Product reviewed the GraphQL shape at the product sync of the week before. The m
 - The changes to the Python SDK and to the frontend for the new relationship input are separate tickets. The server change ships in the same release as these changes, or after them.
 - The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`) stay as they are until a separate review of these inputs.
   - Since 2026-12-10, the review also covers the inputs for the sources that profiles and object templates give.
+  - Since 2026-12-11, these inputs are `target_sources` and `target_field_sources`, next to the owner inputs. See "Decision of 2026-12-11: the inputs for the sources that profiles and object templates give".
 
 ## Decisions of 2026-12-01: field sources and pull requests
 
@@ -334,7 +335,9 @@ Changes that pull request 4 needs, from the same code:
 - The check that refuses sources on the vertex of a profile or a template goes away (`core/ownership/models.py:56`).
 - The profile applier compares the single `source` with the profile (`profiles/node_applier.py:105`). With more than one source, the single `source` gives `null`, so the applier must compare the whole list.
 - New GraphQL inputs on profiles and object templates, next to `target_owners` and `target_field_owners`. The review of these inputs covers them before the API changes. The names are not decided.
+  - Decided on 2026-12-11: `target_sources` and `target_field_sources`, with outputs of the same names. See "Decision of 2026-12-11: the inputs for the sources that profiles and object templates give".
 - A key in object files for these sources, next to `target_owners`.
+  - Decided on 2026-12-11: `target_sources` under `node_metadata`. See "Decision of 2026-12-11: the inputs for the sources that profiles and object templates give".
 - The diff and the merge of `HAS_SOURCE` edges from the vertex of a profile or a template. `HOLDER_LIST_EDGES` already holds `HAS_SOURCE`. Nobody checked the diff and the merge for this case yet.
 
 ## Decisions of 2026-12-11: attributes and relationships inherit the sources of their node
@@ -370,3 +373,23 @@ The maintainer decided this on 2026-12-11, after a review of pull request 1. It 
 - A conflict on an owner list or a source list follows the rule of a conflict on the value of an attribute: the rebase needs a resolution in favor of the branch.
 - In the transaction that moves the branch, the rebase reads the list that the branch stores, with the mark of a copy from an object template. After the move, it writes the list again on the branch. This hides the owners and the sources that the default branch added, so the branch keeps its own list.
 - The reason: the upgrade makes each open branch rebase before a merge. With the old rule, a branch where both sides changed the same owners or sources could not be merged until one side changed its data.
+
+## Decision of 2026-12-11: the inputs for the sources that profiles and object templates give
+
+The maintainer decided this on 2026-12-11. spec.md ("Session 2026-12-11") records it as a clarification. It names the inputs that "Changes that pull request 4 needs" of 2026-12-10 left open.
+
+- A profile and an object template set and show the sources that they give in the same way as the owners that they give:
+  - The input `target_sources` in `node_metadata`: the sources given to the nodes.
+  - The input `target_field_sources` in `node_metadata`: the sources given to one attribute or relationship of the nodes, as a list of `{field, sources}`.
+  - The outputs `target_sources` and `target_field_sources(fields:)` in `node_metadata`.
+- Infrahub refuses these inputs on a kind that is not a profile or an object template, as it refuses `target_owners`.
+- An entry of `target_field_sources` that leaves out `sources` changes nothing, as an entry of `target_field_owners` (decision of 2026-11-26). `target_field_sources(fields:)` refuses a name that is not valid, with an error that names it, as `target_field_ownership(fields:)` does.
+- The review of the inputs of profiles and object templates stays pending. It can still move these inputs and the owner inputs into the input of each attribute and relationship. On 2026-12-11, the maintainer chose to wait for that review.
+- The work ships in the pull request of FR-054, with its storage. The decisions of 2026-12-10 call it "pull request 4", but "Pull Request Split" in tasks.md now gives that number to the pull request for object files (decisions of 2026-12-07). The number and the order of these two pull requests are not decided. Today the code refuses sources on the vertex of a profile or an object template (`core/ownership/models.py:58`).
+
+The rules below are provisional values. Nobody has confirmed them.
+
+| ID | Open point | Provisional value | Source in the code |
+|---|---|---|---|
+| PD-21 | `null` and `[]` in `target_sources` and `target_field_sources` | Both mean "gives no source". A value that the profile or the template sets then holds the profile or the template alone, as today (FR-054). A key left out changes nothing. Owners follow another rule: `[]` in `target_owners` gives "no owner". | `core/ownership/input.py:187` (head of pull request 2) |
+| PD-22 | The names that `target_field_sources` accepts | An attribute or a relationship that the profile or the template can set, because the given sources apply only with the value or the peers that it sets there (PD-17). `target_field_owners` accepts every attribute and relationship of the kind of the nodes. The schema of a profile leaves out the attributes and the relationships in a uniqueness constraint, and those that do not support profiles. It is not decided whether Infrahub refuses a name that has no value on the profile or the template, or ignores it (PD-17). | `core/ownership/input.py:210` (head of pull request 2), `core/schema/basenode_schema.py:936`, `core/schema/schema_branch.py:3015` |

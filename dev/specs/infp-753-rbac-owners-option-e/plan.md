@@ -311,6 +311,7 @@ Order and dependencies:
 - The backend team chose the vertex for the sources of a relationship on 2026-12-01 (R-23), so the tasks for these sources can start.
 - Field sources (R-23): it is not verified how the kind migration and the schema migrations keep several `HAS_SOURCE` edges of one attribute and the `HAS_SOURCE` edges of a `LineageSet`. Each gets a test.
 - The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`) wait for their separate review. A change there adds tasks.
+  - Since 2026-12-11, the inputs for the sources that profiles and object templates give are `target_sources` and `target_field_sources`, in the pull request of FR-054 (tasks T169 to T171).
 - The `python_sdk` submodule is not checked out in this worktree. The file names of the SDK come from the earlier draft (R-18).
 
 ## Complexity Tracking
