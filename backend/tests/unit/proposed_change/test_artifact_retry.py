@@ -217,6 +217,57 @@ def test_checks_matched_by_a_shared_name(test_case: SharedNameCase) -> None:
     assert planner.plan_failed_retry(requested_checks=None) == test_case.expected
 
 
+FAILED_OF_SWITCH_A = ArtifactCheckState(
+    check_id="failed-switch-a",
+    artifact_id="artifact-a",
+    name="config: switch",
+    conclusion=ValidatorConclusion.FAILURE.value,
+)
+FAILED_BY_SHARED_NAME = ArtifactCheckState(
+    check_id="failed-by-name", artifact_id=None, name="config: switch", conclusion=ValidatorConclusion.FAILURE.value
+)
+
+
+@dataclass
+class ArtifactBeforeNameCase:
+    name: str
+    unresolved_checks: list[ArtifactCheckState]
+    requested_checks: list[ArtifactCheckState] | None
+
+
+ARTIFACT_BEFORE_NAME_CASES: list[ArtifactBeforeNameCase] = [
+    ArtifactBeforeNameCase(
+        name="check_matched_by_name_read_first",
+        unresolved_checks=[FAILED_BY_SHARED_NAME, FAILED_OF_SWITCH_A],
+        requested_checks=None,
+    ),
+    ArtifactBeforeNameCase(
+        name="check_matched_by_artifact_read_first",
+        unresolved_checks=[FAILED_OF_SWITCH_A, FAILED_BY_SHARED_NAME],
+        requested_checks=None,
+    ),
+    ArtifactBeforeNameCase(
+        name="check_matched_by_name_requested",
+        unresolved_checks=[FAILED_BY_SHARED_NAME, FAILED_OF_SWITCH_A],
+        requested_checks=[FAILED_BY_SHARED_NAME],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in ARTIFACT_BEFORE_NAME_CASES])
+def test_a_target_takes_the_check_of_its_artifact_before_a_check_matched_by_name(
+    test_case: ArtifactBeforeNameCase,
+) -> None:
+    planner = make_planner(*test_case.unresolved_checks)
+
+    assert planner.plan_failed_retry(requested_checks=test_case.requested_checks) == ArtifactRunPlan(
+        target_ids=["switch-a", "switch-b"],
+        check_ids={"switch-a": "failed-switch-a", "switch-b": "failed-by-name"},
+        obsolete_check_ids=[],
+        keeps_failure=False,
+    )
+
+
 @dataclass
 class ChangeRunCase:
     name: str

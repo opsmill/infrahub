@@ -9,7 +9,7 @@ from infrahub.core.constants import ValidatorConclusion
 from infrahub.exceptions import ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Collection, Sequence
 
 UNRESOLVED_CHECK_CONCLUSIONS = (ValidatorConclusion.FAILURE.value, ValidatorConclusion.UNKNOWN.value)
 
@@ -82,24 +82,29 @@ class ArtifactRunPlanner:
             # An unmatched check without an artifact can belong to a target renamed before its first artifact existed.
             if any(not check.artifact_id and not self._target_ids_of(check) for check in self._unresolved_checks):
                 candidates.update(self._target_ids_without_artifact)
-            return self._plan(candidates=candidates, scoped=False, requested={})
+            return self._plan(candidates=candidates, scoped=False, requested_checks=())
         self._ensure_requested_checks_match_targets(requested_checks=requested_checks)
-        unresolved_requested = self._check_ids_by_target(
-            checks=[check for check in requested_checks if check.is_unresolved]
+        unresolved_requested = [check for check in requested_checks if check.is_unresolved]
+        return self._plan(
+            candidates=self._check_ids_by_target(checks=unresolved_requested),
+            scoped=True,
+            requested_checks=unresolved_requested,
         )
-        return self._plan(candidates=unresolved_requested, scoped=True, requested=unresolved_requested)
 
     def plan_changes(
         self, changed_target_ids: Collection[str], requested_checks: Sequence[ArtifactCheckState] | None
     ) -> ArtifactRunPlan:
         """Plan a run of the changed targets, limited to the targets of `requested_checks` when given."""
         if requested_checks is None:
-            return self._plan(candidates=changed_target_ids, scoped=False, requested={})
+            return self._plan(candidates=changed_target_ids, scoped=False, requested_checks=())
         self._ensure_requested_checks_match_targets(requested_checks=requested_checks)
-        requested = self._check_ids_by_target(checks=requested_checks)
         changed = set(changed_target_ids)
         return self._plan(
-            candidates=[target_id for target_id in requested if target_id in changed], scoped=True, requested=requested
+            candidates=[
+                target_id for target_id in self._check_ids_by_target(checks=requested_checks) if target_id in changed
+            ],
+            scoped=True,
+            requested_checks=requested_checks,
         )
 
     def _target_ids_of(self, check: ArtifactCheckState) -> list[str]:
@@ -124,18 +129,21 @@ class ArtifactRunPlanner:
                 )
 
     def _plan(
-        self, *, candidates: Collection[str], scoped: bool, requested: Mapping[str, Sequence[str]]
+        self, *, candidates: Collection[str], scoped: bool, requested_checks: Sequence[ArtifactCheckState]
     ) -> ArtifactRunPlan:
         selected = [target_id for target_id in self._target_ids if target_id in candidates]
-        unresolved = self._check_ids_by_target(checks=self._unresolved_checks)
+        checks = [*requested_checks, *self._unresolved_checks]
+        by_artifact = self._check_ids_by_target(checks=[check for check in checks if check.artifact_id])
+        by_name = self._check_ids_by_target(checks=[check for check in checks if not check.artifact_id])
         check_ids: dict[str, str] = {}
         assigned_check_ids: set[str] = set()
         for target_id in selected:
-            # A check matched by a shared name is updated by one target only, so each target takes a check no other took.
+            # Several targets can share a name, so a target takes the check of its artifact before a check matched by
+            # name, and never a check that another target took.
             check_id = next(
                 (
                     check_id
-                    for check_id in (*requested.get(target_id, ()), *unresolved.get(target_id, ()))
+                    for check_id in (*by_artifact.get(target_id, ()), *by_name.get(target_id, ()))
                     if check_id not in assigned_check_ids
                 ),
                 None,
