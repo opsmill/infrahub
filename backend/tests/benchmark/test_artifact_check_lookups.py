@@ -174,6 +174,7 @@ def test_plan_failed_retry_of_a_large_definition(benchmark: BenchmarkFixture) ->
     unresolved_checks = [
         ArtifactCheckState(
             check_id=f"check-{index}",
+            target_id=None,
             artifact_id=f"artifact-{index}" if index % 2 else None,
             name=f"config: device-{index}",
             conclusion=ValidatorConclusion.FAILURE.value,

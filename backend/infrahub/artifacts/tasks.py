@@ -29,6 +29,7 @@ async def create(model: CheckArtifactCreate) -> ValidatorConclusion:
         client=client,
         validator_id=model.validator_id,
         check_id=model.check_id,
+        target_id=model.target_id,
         artifact_id=model.artifact_id,
         name=artifact_check_name(artifact_name=model.artifact_name, target_name=model.target_name),
         origin=model.repository_id,

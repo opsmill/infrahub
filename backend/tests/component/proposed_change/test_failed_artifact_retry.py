@@ -120,25 +120,36 @@ class RetryHistory:
 
 
 class ArtifactCheckWorkflow(ArtifactWorkerDouble):
-    """Write each artifact check the way the artifact worker does, failing or losing the given targets."""
+    """Write each artifact check the way the artifact worker does, failing or losing the given targets.
+
+    The worker of a crashing target ends without writing a check.
+    """
 
     def __init__(
-        self, client: InfrahubClient, failing_target_ids: Collection[str] = (), lost_target_ids: Collection[str] = ()
+        self,
+        client: InfrahubClient,
+        failing_target_ids: Collection[str] = (),
+        lost_target_ids: Collection[str] = (),
+        crashing_target_ids: Collection[str] = (),
     ) -> None:
         super().__init__()
         self.client = client
         self.failing_target_ids = set(failing_target_ids)
         self.lost_target_ids = set(lost_target_ids)
+        self.crashing_target_ids = set(crashing_target_ids)
 
     async def run_check(self, model: CheckArtifactCreate) -> ValidatorConclusion:
         if model.target_id in self.lost_target_ids:
             raise WorkflowOrchestrationError("Lost contact with the artifact worker before its final state")
+        if model.target_id in self.crashing_target_ids:
+            raise RuntimeError("Artifact worker terminated without a result")
         failed = model.target_id in self.failing_target_ids
         conclusion = ValidatorConclusion.FAILURE if failed else ValidatorConclusion.SUCCESS
         await save_artifact_check(
             client=self.client,
             validator_id=model.validator_id,
             check_id=model.check_id,
+            target_id=model.target_id,
             artifact_id=model.artifact_id,
             name=artifact_check_name(artifact_name=model.artifact_name, target_name=model.target_name),
             origin=model.repository_id,
@@ -627,6 +638,95 @@ class TestFailedArtifactRetry(ArtifactRetryTestBase):
         assert await self._check_conclusions(db=db, validator_id=history.validator_id) == dict.fromkeys(
             [*history.check_ids.values(), check_ids_by_target[unrendered_device.id]], ValidatorConclusion.SUCCESS.value
         )
+        await self._assert_validator(
+            db=db,
+            validator_id=history.validator_id,
+            state=ValidatorState.COMPLETED,
+            conclusion=ValidatorConclusion.SUCCESS,
+        )
+
+    async def test_failed_retry_renders_a_renamed_target_through_the_target_that_its_check_stores(
+        self,
+        db: InfrahubDatabase,
+        dataset: RetryDataset,
+        memory_cache: MemoryCache,
+        client: InfrahubClient,
+        dependency_provider: Provider,
+        default_branch: Branch,
+        admin_account: CoreAccount,
+    ) -> None:
+        history = await self._history(db=db, dataset=dataset)
+        device = await Node.init(db=db, schema="TestRetryDevice", branch=SOURCE_BRANCH)
+        await device.new(db=db, name="name-at-the-failed-run", color="blue", site=dataset.site_id)
+        await device.save(db=db)
+        group = await NodeManager.get_one(
+            db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True
+        )
+        await group.members.update(db=db, data=[*(member.id for member in dataset.devices), device.id])
+        await group.members.save(db=db)
+        model = self._request(dataset=dataset, proposed_change_id=history.proposed_change_id, retry_failed_only=False)
+        await set_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id, diff_summary=[], cache=memory_cache)
+        context = self._make_context(admin_account, default_branch)
+        workflow = ArtifactCheckWorkflow(client=client, crashing_target_ids=[device.id])
+        artifact = await Node.init(db=db, schema=InfrahubKind.ARTIFACT, branch=SOURCE_BRANCH)
+        try:
+            with override_workflow(workflow=workflow, dependency_provider=dependency_provider):
+                await validate_artifacts_generation(model=model, context=context)
+                checks = await NodeManager.query(
+                    db=db, schema="CoreArtifactCheck", filters={"validator__ids": [history.validator_id]}
+                )
+                failed_checks = [check for check in checks if check.id not in history.conclusions]
+                assert [
+                    (check.target_id.value, check.artifact_id.value, check.name.value, check.conclusion.value.value)
+                    for check in failed_checks
+                ] == [(device.id, None, "device-config: name-at-the-failed-run", ValidatorConclusion.FAILURE.value)]
+                assert len(checks) == len(history.conclusions) + 1
+
+                renamed_device = await NodeManager.get_one(
+                    db=db, id=device.id, kind="TestRetryDevice", branch=SOURCE_BRANCH, raise_on_error=True
+                )
+                renamed_device.name.value = "name-at-the-retry"
+                await renamed_device.save(db=db)
+                await artifact.new(
+                    db=db,
+                    name="device-config",
+                    status="Pending",
+                    content_type="text/plain",
+                    object=device,
+                    definition=dataset.definition.definition_id,
+                )
+                await artifact.save(db=db)
+
+                workflow.reset()
+                workflow.crashing_target_ids.clear()
+                await validate_artifacts_generation(
+                    model=model.model_copy(update={"retry_failed_only": True}), context=context
+                )
+                retry_calls = workflow.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)
+        finally:
+            restored_group = await NodeManager.get_one(
+                db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True
+            )
+            await restored_group.members.update(db=db, data=[member.id for member in dataset.devices])
+            await restored_group.members.save(db=db)
+            if artifact.id:
+                await artifact.delete(db=db)
+
+        assert len(retry_calls) == 4
+        assert {
+            call["parameters"]["model"].target_id: call["parameters"]["model"].check_id for call in retry_calls
+        } == {
+            **{member.id: history.check_ids[member.id] for member in dataset.devices[:3]},
+            device.id: failed_checks[0].id,
+        }
+        assert await self._check_conclusions(db=db, validator_id=history.validator_id) == dict.fromkeys(
+            [*history.check_ids.values(), failed_checks[0].id], ValidatorConclusion.SUCCESS.value
+        )
+        retried_check = await NodeManager.get_one(
+            db=db, id=failed_checks[0].id, kind="CoreArtifactCheck", raise_on_error=True
+        )
+        assert retried_check.name.value == "device-config: name-at-the-retry"
+        assert retried_check.artifact_id.value == artifact.id
         await self._assert_validator(
             db=db,
             validator_id=history.validator_id,
