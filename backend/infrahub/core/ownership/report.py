@@ -74,15 +74,21 @@ class RepositoryOwnersReportQuery(Query):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         # The upgrade closes the edges that this report lists, and a branch reads the attribute of a node that the
-        # default branch deleted after the start of the branch.
+        # default branch deleted after the start of the branch. One edge to the node gives the kind, because a kind
+        # change leaves the attribute with edges from the vertex of each kind.
         query = """
-MATCH (repository:%(repository_label)s)<-[r:HAS_OWNER]-(attribute:Attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
-WHERE %(open_edge)s AND (r.branch_level > 1 OR %(open_attribute_edge)s)
-        """ % {
-            "repository_label": InfrahubKind.GENERICREPOSITORY,
-            "open_edge": OPEN_EDGE_FILTER,
-            "open_attribute_edge": OPEN_ATTRIBUTE_EDGE_FILTER,
-        }
+MATCH (repository:%(repository_label)s)<-[r:HAS_OWNER]-(attribute:Attribute)
+WHERE %(open_edge)s
+CALL (attribute) {
+    MATCH (attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
+    WHERE ha.status = "active"
+    RETURN node, ha.to IS NULL AS open_attribute_edge
+    ORDER BY open_attribute_edge DESC, ha.from DESC
+    LIMIT 1
+}
+WITH repository, r, attribute, node, open_attribute_edge
+WHERE r.branch_level > 1 OR open_attribute_edge
+        """ % {"repository_label": InfrahubKind.GENERICREPOSITORY, "open_edge": OPEN_EDGE_FILTER}
         self.add_to_query(query)
         self.return_labels = [
             "repository.uuid AS repository_id",

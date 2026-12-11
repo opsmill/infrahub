@@ -4,15 +4,17 @@ from rich.console import Console
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import InfrahubKind, MetadataOptions
+from infrahub.core.constants import InfrahubKind, MetadataOptions, SchemaPathType
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
 from infrahub.core.migrations.graph.m085_prepare_owners_and_sources.queries import HideGlobalRepositoryOwnersQuery
+from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.ownership.models import HolderKey, HolderVertex
 from infrahub.core.ownership.repository import OwnershipRepository
+from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -226,6 +228,47 @@ async def test_branch_reads_no_repository_owner_of_its_own_after_the_default_bra
         "Closed 0 owner edge(s) from links.",
     ]
     assert await _color_owner_ids(db=db, branch=branch, node_id=car.id) is None
+
+
+async def test_report_lists_a_branch_repository_owner_once_after_a_kind_change_on_the_default_branch(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    """After the kind change, the vertex of the previous kind and the new vertex both have an edge to the attribute."""
+    repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
+    await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git")
+    await repository.save(db=db)
+    person = await Node.init(db=db, schema="TestPerson")
+    await person.new(db=db, name="John")
+    await person.save(db=db)
+    car = await create_car(db=db, name="kind-changed-on-default-branch", person=person)
+    branch = await create_branch(db=db, branch_name="branch1")
+    await add_owner_edge(db=db, query=ADD_ATTRIBUTE_OWNER, branch=branch, node_id=car.id, owner_id=repository.id)
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    new_car_schema = schema.duplicate().get(name="TestCar")
+    new_car_schema.name = "NewCar"
+    new_car_schema.namespace = "Test2"
+    migration = NodeKindUpdateMigration(
+        previous_node_schema=schema.get(name="TestCar"),
+        new_node_schema=new_car_schema,
+        schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="namespace"),
+    )
+    assert not (await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)).errors
+
+    console = Console(width=1000, log_time=False, log_path=False)
+    with console.capture() as capture:
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
+
+    assert result.errors == []
+    assert [line.rstrip() for line in capture.get().splitlines()] == [
+        "Attributes that a repository owns, before the close: 1",
+        f"  Test2NewCar.color, repository {repository.id} ({InfrahubKind.REPOSITORY}), branch {branch.name}: 1",
+        "Closed 1 owner edge(s) from attributes to repositories.",
+        f"  repository {repository.id} ({InfrahubKind.REPOSITORY}): 1",
+        "Closed 0 owner edge(s) from links.",
+    ]
 
 
 async def test_branch_made_before_the_upgrade_reads_no_repository_owner_after_the_upgrade(
