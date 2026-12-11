@@ -165,13 +165,26 @@ class InfrahubMultiLock:
         self._held.append(acquired)
 
     async def release(self) -> None:
+        """Release every lock of the latest acquisition, in reverse order.
+
+        Raises:
+            RedisError: When a lock fails to release, once the other locks are released; the first such error.
+            RuntimeError: When a lock is released without being held, once the other locks are released.
+
+        """
         if not self._held:
             return
-        acquired = self._held[-1]
-        while acquired:
-            await acquired[-1].release()
-            acquired.pop()
-        self._held.pop()
+        acquired = self._held.pop()
+        first_error: RedisError | RuntimeError | None = None
+        for lock in reversed(acquired):
+            try:
+                await lock.release()
+            except (RedisError, RuntimeError) as exc:
+                # A lock that fails to release must not keep the locks after it held.
+                log.exception("Could not release a lock of a multi-lock", lock=lock.name)
+                first_error = first_error or exc
+        if first_error is not None:
+            raise first_error
 
 
 class RedisLock:
