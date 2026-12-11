@@ -7,7 +7,7 @@ import { type Given, givesSomething, type LineageValue } from "./data";
 import { NodeList } from "./metadata";
 
 export const DEVICE_KIND = "InfraDevice";
-export const OBJECT_LABEL = "Owner and source of each device object";
+export const OBJECT_LABEL = "Owner and source of each target object";
 export const FIELD_LABEL = "Given to devices";
 
 type Kind = "owners" | "sources";
@@ -70,7 +70,7 @@ export const SeparatorContext = React.createContext<Separator>("keyValue");
 
 const NAME_STYLES: NameStyle[] = ["keyValue", "bubble", "colon"];
 
-const OBJECT_TRIGGER_LABEL = "Device object";
+const OBJECT_TRIGGER_LABEL = "Target object";
 
 const JOINER: Record<Exclude<Separator, NameStyle>, string> = {
   and: "and",
@@ -283,7 +283,7 @@ function StatePair({ style, ...props }: PairProps & { style: StateStyle }) {
   }
 }
 
-/** "Owners 5", "No owner" or "Owner unchanged". */
+/** "Owners 5", "Owner 0" or "Owner inherited". */
 function NoneUnchangedPair({ value, kind }: PairProps) {
   const count = value.nodes.length;
   switch (value.state) {
@@ -296,21 +296,24 @@ function NoneUnchangedPair({ value, kind }: PairProps) {
       );
     case "none":
       return (
-        <span className="whitespace-nowrap font-medium text-foreground">No {NOUN[kind].one}</span>
+        <span className="whitespace-nowrap">
+          <span className="text-foreground-muted">{capitalize(NOUN[kind].one)}</span>{" "}
+          <span className="font-medium text-foreground tabular-nums">0</span>
+        </span>
       );
     case "inherit":
       return (
         <span className="whitespace-nowrap text-foreground-muted">
-          {capitalize(NOUN[kind].one)} unchanged
+          {capitalize(NOUN[kind].one)} inherited
         </span>
       );
   }
 }
 
-/** Open-card text for State words: "none" is a value the profile sets, "unchanged" means it sets nothing. */
+/** Open-card text for State words: "none" is a value the profile sets, "inherited" means it sets nothing. */
 const NONE_UNCHANGED_TEXT = {
-  field: { inherit: "Unchanged: same as device object", none: "None" },
-  object: { inherit: "Unchanged: each device keeps its own", none: "None" },
+  field: { inherit: "Inherited: same as device object", none: "None" },
+  object: { inherit: "Inherited: each device keeps its own", none: "None" },
 } as const;
 
 function StatePairs({ given, level, style }: FoldProps & { style: StateStyle }) {
