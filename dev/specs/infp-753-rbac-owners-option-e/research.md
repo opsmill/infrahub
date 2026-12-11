@@ -110,7 +110,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Decision: `HAS_SOURCE` edges from the node vertex to each source, with branch and time data. No edge means no sources.
   - `core/graph/schema.py::GraphNodeRelationships` declares `HAS_SOURCE` and `HAS_OWNER` for the node vertex as incoming edges only: the node is the source or the owner of an attribute or of a relationship. The declaration must also cover the edges that start at the node (R-11).
   - A node can have the same vertex as owner and as source, for example an account group. Two edges of different types then go from the node vertex to one vertex (R-11).
-  - Sources have no "inherit" state and no marker vertex (D-10).
+  - Sources have no "inherit" state and no marker vertex (D-10). Replaced on 2026-12-11 for attributes and relationship fields: they inherit the sources of their node, and "no source" needs a mark (FR-055, PD-19). Node sources keep no state.
   - A source is an account, an account group, a repository, a resource pool, a profile or an object template (FR-033).
   - Code: a new module `core/ownership/sources.py` for the write and the filter. The read of the stored owner states (`core/ownership/queries.py`) also reads the source edges of the node vertex, and `sources.py` takes the sources out of that read.
 - GraphQL (proposal of this plan): `node_metadata { sources { id kind display_label hfid is_deleted } }`, the input `node_metadata { sources }`, and the filter `node_metadata__sources__ids`.

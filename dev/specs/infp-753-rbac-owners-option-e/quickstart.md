@@ -97,8 +97,10 @@ Run each scenario as an administrator in the GraphQL sandbox, unless the step na
    - Expected: the device, with the correct `count`.
 3. Set two sources on an attribute with `name: { value, sources: [...] }`, then read `source` and `sources` of the attribute (decision of 2026-12-01).
    - Expected: `sources` gives both sources, and the deprecated `source` gives null. With one source, `source` gives it.
-4. Apply a profile that sets the value of the attribute.
-   - Expected: `sources` gives the profile alone.
+4. Apply a profile that sets the value of the attribute and gives it no source.
+   - Expected: `sources` gives the profile alone. When the profile also gives sources, `sources` gives them, then the profile (FR-054).
+5. Set the source `cmdb-sync` on the device. Then read `sources` and `source` of an attribute that has no own sources (FR-055).
+   - Expected: `sources` gives `cmdb-sync` from the device, and the deprecated `source` gives null.
 
 ### 6. Upgrade (user story 5)
 

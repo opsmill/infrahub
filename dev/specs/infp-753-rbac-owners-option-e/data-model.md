@@ -22,7 +22,7 @@ Key of a `LineageSet`:
 | Owners that a profile or template gives to an attribute | `HAS_TARGET_LINEAGE_SET` | `attribute` |
 | Owners that a profile or template gives to a relationship field | `HAS_TARGET_LINEAGE_SET` | `identifier` and `direction` |
 
-- Infrahub creates a `LineageSet` at the first owner or the first "no owner" of the set. Since 2026-12-01, the first source of a relationship field also creates the `LineageSet` of the field.
+- Infrahub creates a `LineageSet` at the first owner or the first "no owner" of the set. Since 2026-12-01, the first source of a relationship field also creates the `LineageSet` of the field. Since 2026-12-11, the first "no source" also creates it (PD-19).
 - A write first reuses a vertex with the same key under the same node, created by any branch.
 - When the set goes back to inherit, its edges close and the vertex stays.
 
@@ -67,6 +67,8 @@ State changes:
 | any | `[]` | no owner | close all `HAS_OWNER` and `HAS_OWNER_SOURCE`, add a `HAS_OWNER` edge to `NoOwner` |
 | any | `null` | inherit | close all `HAS_OWNER` and `HAS_OWNER_SOURCE` |
 | new node | created from a template that gives owners | template copy | add `HAS_OWNER` and `HAS_OWNER_SOURCE` |
+
+Since 2026-12-11, the sources of an attribute or a relationship field have three states too: inherit the sources of the node, own sources, or no source (FR-055). No `HAS_SOURCE` edge is inherit. How Infrahub stores "no source" is not decided (PD-19). The sources of a node have no state.
 
 A write on a branch hides each owner edge that the branch inherits with a `deleted` edge, also when the branch has its own edge to the same owner.
 

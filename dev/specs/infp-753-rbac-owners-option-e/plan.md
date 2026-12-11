@@ -272,7 +272,7 @@ Product reviewed the GraphQL shape on 2026-11-30, and the maintainer decided the
 | Rename `OwnerSet` to `LineageSet`, `HAS_OWNER_SET` to `HAS_LINEAGE_SET` and `HAS_TARGET_OWNER_SET` to `HAS_TARGET_LINEAGE_SET`, with the indexes, classes, files and tests that carry the name. No migration: pull request 1 is not released | Database | 1 |
 | A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch and prints the counts. The write of a link writes no owner. The upgrade report and the upgrade note say that the upgrade removes these owners (D-9) | Upgrade | 1 |
 | `properties { owner }` on links is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input (D-9) | GraphQL | 2 |
-| The profile sets the list of a value that it sets to the profile alone, and clears it as today | Database | 1 |
+| The profile sets the list of a value that it sets to the profile alone, and clears it as today. Since 2026-12-10, pull request 4 puts the sources that the profile gives before the profile (FR-054) | Database | 1 |
 | Diff, merge, conflicts, rebase and changelog of field sources, with the owner path of R-9 | Branch | 1 |
 | The kind migration and the schema migrations keep the field sources (R-11) | Upgrade | 1 |
 
