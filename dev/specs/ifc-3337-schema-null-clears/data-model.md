@@ -55,7 +55,7 @@ Validation rules:
 
 ## `SchemaFieldClearer`
 
-Component in `backend/infrahub/core/schema/cleared_fields.py`. Takes no collaborators. `SchemaCandidateBuilder` takes it as a required constructor parameter, and `core/schema_change/factory.py::build_schema_candidate_builder` passes it. (Until IFC-3734, `SchemaOperationBuilder` took it.)
+Component in `backend/infrahub/core/schema/cleared_fields.py`. Takes no collaborators. `SchemaCandidateBuilder` takes it as a required constructor parameter, and `core/schema_change/factory.py::build_schema_candidate_builder` passes it. (Before a later change, `SchemaOperationBuilder` took it.)
 
 - `apply(before: SchemaBranch, candidate: SchemaBranch, clears: SchemaFieldClears) -> SchemaFieldClearResult`, in this order:
   1. Sets each cleared field in `candidate` to its never-set value (research Decision 3), including the deprecated top-level fields for `parameters` (FR-005). Skips a path whose element is not in `candidate`, and skips a `parameters` clear on a `NumberPool` attribute with an FR-004 warning.
