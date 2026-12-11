@@ -200,7 +200,9 @@ class SchemaCandidateBuilder:
         # Laying the file over the branch schema and saving the schema both find a kind without an ID by its name, so
         # a new kind under the name of a renamed kind replaces that kind or is lost, depending on the order in the file.
         kinds_by_id = {
-            kind_id: kind for kind, kind_id in branch_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            kind_id: kind
+            for kind, kind_id in branch_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            if kind_id is not None
         }
         items = [*schema_root.generics, *schema_root.nodes]
         renamed_kinds = {

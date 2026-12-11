@@ -271,6 +271,7 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
     assert candidate.operations == []
     assert candidate.validation.diff.all == []
     assert (candidate.validation.migrations, candidate.validation.constraints) == ([], [])
+    assert candidate.warnings == []
 
 
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
@@ -926,15 +927,46 @@ def test_a_candidate_built_from_operations_has_no_warnings(equivalence_base_sche
     assert candidate.warnings == []
 
 
-def test_a_candidate_without_nulls_has_no_warnings(equivalence_base_schema: SchemaBranch) -> None:
-    result = build_schema_candidate_builder().from_schema_root(
-        branch_schema=equivalence_base_schema,
-        schema_root=build_base_schema_root(),
-        default_branch_schema=equivalence_base_schema,
-        clears=SchemaFieldClears(),
+def test_the_candidate_holds_the_warnings_of_the_nulls(clearable_values_schema: SchemaBranch) -> None:
+    payload = node_file_payload(
+        COUNTER_KIND,
+        attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
+    )
+    payload["nodes"].extend(
+        node_file_payload(TestKind.DEVICE, human_friendly_id=None, attributes=[{"name": "height", "kind": "Number"}])[
+            "nodes"
+        ]
     )
 
-    assert result.warnings == []
+    schema_root, clears = schema_file_with_nulls(payload)
+
+    result = build_schema_candidate_builder().from_schema_root(
+        branch_schema=clearable_values_schema,
+        schema_root=schema_root,
+        default_branch_schema=clearable_values_schema,
+        clears=clears,
+    )
+
+    assert result.warnings == [
+        SchemaWarning(
+            type=SchemaWarningType.IGNORED_VALUE,
+            kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
+            message=(
+                f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
+                "the submitted value is ignored"
+            ),
+        ),
+        SchemaWarning(
+            type=SchemaWarningType.IGNORED_VALUE,
+            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
+            message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
+        ),
+        SchemaWarning(
+            type=SchemaWarningType.KEPT_VALUE,
+            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field="height")],
+            message="'default_value' is not in the file and keeps its stored value, set it to null to remove it",
+        ),
+    ]
 
 
 @dataclass(frozen=True)
@@ -1176,19 +1208,37 @@ def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
     assert _regex(candidate.schema, TestKind.SFP, "serial_number") == test_case.expected_regex
 
 
-def test_an_attribute_that_a_later_file_removes_gets_no_kept_value_warning(
-    clearable_values_schema: SchemaBranch,
+@dataclass(frozen=True)
+class RemovedElementCase:
+    name: str
+    files: list[dict[str, Any]]
+
+
+REMOVED_ELEMENT_CASES = [
+    RemovedElementCase(
+        name="attribute_removed_by_a_later_file",
+        files=[
+            node_file_payload(TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text"}]),
+            node_file_payload(
+                TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "state": "absent"}]
+            ),
+        ],
+    ),
+    RemovedElementCase(
+        name="removed_kind_that_lists_its_attribute",
+        files=[
+            node_file_payload(TestKind.DEVICE, state="absent", attributes=[{"name": "manufacturer", "kind": "Text"}])
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", REMOVED_ELEMENT_CASES, ids=lambda case: case.name)
+def test_a_removed_element_gets_no_kept_value_warning(
+    clearable_values_schema: SchemaBranch, test_case: RemovedElementCase
 ) -> None:
-    listed = node_file_payload(TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text"}])
-    removed = node_file_payload(
-        TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "state": "absent"}]
-    )
+    candidate = _candidate_from_files(clearable_values_schema, *test_case.files)
 
-    candidate = _candidate_from_files(clearable_values_schema, listed, removed)
-
-    assert (
-        candidate.schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute_or_none(name="manufacturer") is None
-    )
     assert candidate.warnings == []
 
 

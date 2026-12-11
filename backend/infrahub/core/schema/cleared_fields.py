@@ -108,6 +108,8 @@ class _PayloadWalk:
         if not isinstance(definition, dict) or not isinstance(kind, str):
             return
         self._record_id(path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind), definition=definition)
+        if _is_removed(definition):
+            return
         for key, value in definition.items():
             if value is None and key not in read_only:
                 self.ignored.append(
