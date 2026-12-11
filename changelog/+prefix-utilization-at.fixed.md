@@ -1,0 +1,1 @@
+Fixed the `utilization` of an IP prefix read at a past time, with the `at` parameter or the time selector of the web interface: Infrahub counted the current IP addresses and child prefixes instead of those that existed at that time.

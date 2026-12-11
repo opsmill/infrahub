@@ -63,7 +63,7 @@ class TestBulkEditSomeRows:
         await admin_page.get_by_role("option", name="den1").click()
         await admin_page.get_by_label("Description").fill("test desc")
         await admin_page.get_by_label("Type").fill("test type")
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_role("option", name="Drained Temporarily taken out").click()
         await admin_page.get_by_label("Role").click()
         await admin_page.get_by_role("option", name="Leaf Switch Top of Rack part").click()

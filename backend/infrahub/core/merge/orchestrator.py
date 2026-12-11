@@ -136,8 +136,8 @@ class BranchMergeOrchestrator:
             self.log.info("Acquiring global graph lock for merge")
             async with lock.registry.global_graph_lock():
                 self.log.info("Global graph lock acquired for merge")
-                # Under the graph lock, which includes the schema lock, so that a schema load waiting for it commits
-                # before the capture and the merge start.
+                # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
+                # before this capture and the merge start.
                 pre_merge_state = await self._capture_pre_merge_state()
                 merge_at = pre_merge_state.captured_at
                 await self._record_merge_start(merge_at=merge_at, user_id=user_id)

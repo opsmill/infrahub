@@ -1,5 +1,5 @@
 import pytest
-from pytest_benchmark.fixture import BenchmarkFixture
+from pytest_codspeed import BenchmarkFixture
 
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.cleared_fields import SchemaFieldClears

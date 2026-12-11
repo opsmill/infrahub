@@ -8,14 +8,20 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionDecision
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
+from infrahub.core.ipam.utilization_reader import PrefixUtilizationReader
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.auth.query_permission_checker.interface import CheckerResolution
 from infrahub.graphql.auth.query_permission_checker.super_admin_checker import SuperAdminPermissionChecker
 from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
+from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
 from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
+from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.permissions import PermissionManager
 
 if TYPE_CHECKING:
@@ -121,8 +127,13 @@ class TestSuperAdminPermission:
             types=MagicMock(),
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
+            hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
             object_by_id_resolver=ObjectByIdResolver(),
+            prefix_utilization_resolver=PrefixUtilizationResolver(
+                reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
+            ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )

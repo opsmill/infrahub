@@ -73,7 +73,7 @@ class TestVerifiesObjectCreation:
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_role("combobox", name="Kind").click()
         await admin_page.get_by_role("option", name="Repository Core", exact=True).click()
-        await admin_page.get_by_label("Repository").click()
+        await admin_page.get_by_label("Repository", exact=True).click()
         await expect(admin_page.get_by_text("Read-Only Repository", exact=True)).not_to_be_visible()
 
     async def test_verifies_values_in_kind_and_parent_selects(self, admin_page: Page, select_branch: str) -> None:

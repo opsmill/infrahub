@@ -31,7 +31,7 @@ from infrahub.api.exceptions import SchemaNotValidError
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
-from infrahub.core.branch import Branch  # noqa: TC001
+from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions, PermissionDecision
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.models import (  # noqa: TC001
@@ -438,6 +438,19 @@ class SchemaMigrationValidator:
             raise SchemaNotValidError(refusal)
 
 
+async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, branch: Branch) -> None:
+    """Raise when the branch status or a merge blocks writes to the branch.
+
+    Raises:
+        ValidationError: if the branch does not accept writes.
+
+    """
+    try:
+        await branch_status_checker.check(branch=branch)
+    except BranchStatusError as err:
+        raise ValidationError(input_value=str(err)) from err
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -448,12 +461,10 @@ async def load_schema(
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
 ) -> SchemaUpdate:
-    try:
-        await BranchStatusChecker(
-            db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-        ).check(branch=branch)
-    except BranchStatusError as err:
-        raise ValidationError(input_value=str(err)) from err
+    branch_status_checker = BranchStatusChecker(
+        db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
+    )
+    await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     permission_manager.raise_for_permission(
         permission=define_global_permission_from_branch(
@@ -498,6 +509,10 @@ async def load_schema(
     clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
 
     async with lock.registry.global_schema_lock():
+        # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
         original_hash = branch_schema.get_hash()
@@ -521,14 +536,14 @@ async def load_schema(
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database
         # ----------------------------------------------------------
-        await migration_validator.validate(branch=branch, candidate=candidate, context=context)
+        await migration_validator.validate(branch=stored_branch, candidate=candidate, context=context)
 
         origin_schema = branch_schema.duplicate()
 
         log.info("Schema has diff, will need to be updated", diff=result.diff.all, branch=branch.name)
 
         updated_hash = await runner.run(
-            branch=branch,
+            branch=stored_branch,
             origin_schema=origin_schema,
             candidate=candidate,
             at=Timestamp(),
@@ -538,6 +553,7 @@ async def load_schema(
             # context puts the migration task tree in the interactive lane.
             migrations_run=WorkflowMigrations(context=context.model_copy(update={"priority": WorkflowPriority.HIGH})),
         )
+        registry.refresh_cached_branch(stored_branch)
 
     await service.component.refresh_schema_hash(branches=[branch.name])
 
@@ -545,13 +561,13 @@ async def load_schema(
     request_id = log_data.get("request_id", "")
     event = SchemaUpdatedEvent(
         branch_name=branch.name,
-        schema_hash=branch.active_schema_hash.main,
+        schema_hash=stored_branch.active_schema_hash.main,
         changed_elements=build_changed_elements_payload(result.diff),
         meta=EventMeta(
             initiator_id=WORKER_IDENTITY,
             request_id=request_id,
             account_id=account_session.account_id,
-            branch=branch,
+            branch=stored_branch,
             context=context.to_event_context(),
         ),
     )

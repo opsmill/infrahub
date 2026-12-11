@@ -740,6 +740,10 @@ class NodeCheckIDQuery(Query):
         self.return_labels = ["n"]
 
 
+GROUPED_ATTRIBUTE_FIELDS = frozenset({"id", "__typename", "value", "is_default", "is_from_profile", "is_protected"})
+"""Attribute fields that the attributes collected by a grouped read can serve."""
+
+
 class NodeListGetAttributeQuery(Query):
     name = "node_list_get_attribute"
     type = QueryType.READ
@@ -757,6 +761,7 @@ class NodeListGetAttributeQuery(Query):
         fields: dict | None = None,
         include_metadata: MetadataOptions = MetadataOptions.NONE,
         tracking_pool_attribute_names: Iterable[str] | None = None,
+        group_values: bool = False,
         **kwargs: Any,
     ) -> None:
         """Read the attributes of the nodes `ids` name.
@@ -767,10 +772,11 @@ class NodeListGetAttributeQuery(Query):
         self.ids = ids
         self.fields = fields
         self.include_metadata = include_metadata
+        self.group_values = group_values
         self.tracking_pool_attribute_names = (
             frozenset(tracking_pool_attribute_names) if tracking_pool_attribute_names is not None else None
         )
-        super().__init__(order_by=["n.uuid", "a.name"], **kwargs)
+        super().__init__(order_by=["node_uuid"] if group_values else ["n.uuid", "a.name"], **kwargs)
 
     @property
     def _include_source(self) -> bool:
@@ -990,8 +996,21 @@ CALL (a) {
         """ % {"branch_filter": branch_filter}
         self.add_to_query(query)
 
-        self.return_labels.extend(["isp", "rel_isp"])
+        if self.group_values:
+            self.add_to_query("""
+WITH n.uuid AS node_uuid, collect({
+    name: a.name, attr_labels: labels(a), attr_id: elementId(a), attr_uuid: a.uuid,
+    attr_value_id: elementId(av), attr_value_uuid: av.uuid,
+    value: av.value, content: properties(av), is_default: av.is_default,
+    is_from_profile: coalesce(is_from_profile, false),
+    flag_properties: {is_protected: isp.value},
+    deleted: rel_isp.status = "deleted"
+}) AS attributes
+            """)
+            self.return_labels = ["node_uuid", "attributes"]
+            return
 
+        self.return_labels.extend(["isp", "rel_isp"])
         self._add_source_to_query(branch_filter_str=branch_filter)
         self._add_owner_to_query(branch_filter_str=branch_filter)
         self._add_tracking_pool_to_query()
@@ -1013,6 +1032,38 @@ CALL (a) {
             attrs_by_node[node_id].attrs[attr_name] = attr
 
         return attrs_by_node
+
+    def get_grouped_attribute_values(self) -> dict[str, dict[str, AttributeFromDB]] | None:
+        attributes_by_node: dict[str, dict[str, AttributeFromDB]] = {}
+
+        for result in self.results:
+            node_uuid = result.get_as_type(label="node_uuid", return_type=str)
+            node_attributes = attributes_by_node.setdefault(node_uuid, {})
+            seen: set[str] = set()
+            attributes: list[dict[str, Any]] = result.get_as_list_of_type(label="attributes", return_type=dict)
+            for attribute in attributes:
+                name = attribute["name"]
+                if not isinstance(name, str) or name in seen:
+                    return None
+                seen.add(name)
+                if attribute["deleted"]:
+                    continue
+                node_attributes[name] = AttributeFromDB(
+                    name=name,
+                    attr_labels=attribute["attr_labels"],
+                    attr_id=attribute["attr_id"],
+                    attr_uuid=attribute["attr_uuid"],
+                    attr_value_id=attribute["attr_value_id"],
+                    attr_value_uuid=attribute["attr_value_uuid"],
+                    value=attribute["value"],
+                    content=attribute["content"],
+                    branch=self.branch.name,
+                    is_default=attribute["is_default"],
+                    is_from_profile=attribute["is_from_profile"],
+                    flag_properties=attribute["flag_properties"],
+                )
+
+        return attributes_by_node
 
     def get_result_by_id_and_name(self, node_id: str, attr_name: str) -> tuple[AttributeFromDB, QueryResult]:
         for result in self.get_results_group_by(("n", "uuid"), ("a", "name")):
@@ -2122,14 +2173,18 @@ WITH %(tracked_vars)s,
             }
             self.add_to_query(topquery)
         else:
+            # Without the hint Neo4j can seek the IS_PART_OF index on `from`, which reads the edge of every
+            # node in the database before it checks the kind.
             topquery = """
             MATCH (root:Root)<-[r:IS_PART_OF]-(n:%(node_labels)s)
+            %(scan_hint)s
             WHERE %(where)s
             WITH n, r as rb
             WHERE rb.status = "active"
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
+                "scan_hint": "" if node_ids_where else f"USING SCAN n:{self.schema.kind}",
             }
             self.add_to_query(topquery)
 
@@ -2640,17 +2695,26 @@ class NodeGetHierarchyQuery(Query):
 
     def __init__(
         self,
-        node_id: str,
         direction: RelationshipHierarchyDirection,
         node_schema: NodeSchema | GenericSchema,
+        node_id: str | None = None,
+        node_ids: list[str] | None = None,
         filters: dict | None = None,
         hierarchical_ordering: bool = False,
         order: OrderModel | None = None,
         **kwargs: Any,
     ) -> None:
+        """Read the ancestors or descendants of one node (``node_id``) or of several nodes (``node_ids``).
+
+        Raises:
+            ValueError: When neither or both of ``node_id`` and ``node_ids`` are given.
+
+        """
+        if (node_id is None) == (node_ids is None):
+            raise ValueError("Exactly one of node_id and node_ids is required")
         self.filters = filters or {}
         self.direction = direction
-        self.node_id = node_id
+        self.node_ids = [node_id] if node_id is not None else list(node_ids or [])
         self.node_schema = node_schema
         self.hierarchical_ordering = hierarchical_ordering
         self.requested_order = order
@@ -2662,7 +2726,7 @@ class NodeGetHierarchyQuery(Query):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
         self.order_by = []
-        self.params["uuid"] = self.node_id
+        self.params["uuids"] = self.node_ids
 
         filter_str = "[:IS_RELATED*2..%s { hierarchy: $hierarchy }]" % (
             config.SETTINGS.database.max_depth_search_hierarchy * 2,
@@ -2681,7 +2745,9 @@ class NodeGetHierarchyQuery(Query):
         )
 
         query = """
-        MATCH path = (n:Node { uuid: $uuid } )%(filter)s(peer:Node)
+        MATCH (n:Node)
+        WHERE n.uuid IN $uuids
+        MATCH path = (n)%(filter)s(peer:Node)
         WHERE $hierarchy IN LABELS(peer) AND all(r IN relationships(path) WHERE (%(branch_filter)s))
         """ % {"filter": filter_str, "branch_filter": branch_filter}
 
@@ -2696,12 +2762,12 @@ class NodeGetHierarchyQuery(Query):
             ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
             LIMIT 1
         }
-        WITH peer, is_active
+        WITH n.uuid AS source_uuid, peer, is_active
         """ % {"filter": filter_str, "branch_filter": branch_filter, "with_clause": with_clause}
         else:
             query += """
         WITH DISTINCT n, last(nodes(path)) AS peer, all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
-        WITH peer, is_active
+        WITH n.uuid AS source_uuid, peer, is_active
             """
 
         self.add_to_query(query)
@@ -2716,7 +2782,7 @@ class NodeGetHierarchyQuery(Query):
 
         self.add_to_query("WHERE " + " AND ".join(where_clause))
 
-        self.return_labels = ["peer"]
+        self.return_labels = ["source_uuid", "peer"]
 
         # ----------------------------------------------------------------------------
         # FILTER Results
@@ -2840,6 +2906,19 @@ class NodeGetHierarchyQuery(Query):
     def get_peer_ids(self) -> Generator[str]:
         for result in self.get_results_group_by(("peer", "uuid")):
             yield result.get_node("peer").get("uuid")
+
+    def get_peer_ids_by_source(self) -> dict[str, list[str]]:
+        """Return the IDs of the peers of each node the query started from, in the order of the query."""
+        peer_ids_by_source: dict[str, list[str]] = {node_id: [] for node_id in self.node_ids}
+        seen: set[tuple[str, str]] = set()
+        for result in self.get_results():
+            source_uuid = result.get_as_type("source_uuid", return_type=str)
+            peer_uuid = str(result.get_node("peer").get("uuid"))
+            if (source_uuid, peer_uuid) in seen:
+                continue
+            seen.add((source_uuid, peer_uuid))
+            peer_ids_by_source.setdefault(source_uuid, []).append(peer_uuid)
+        return peer_ids_by_source
 
     def get_relatives(self) -> Generator[PeerInfo]:
         for result in self.get_results_group_by(("peer", "uuid")):
