@@ -167,14 +167,15 @@ CALL (field) {
 WITH n, field, change_user_id, change_time
 WHERE change_user_id IS NOT NULL
 // --------------------
-// make sure not to set the previous_updated_at multiple times
+// make sure not to set the previous_updated_at multiple times. updated_by is always set, because the owner
+// resolution of the merge stamps an attribute at $at with the user of the merge
 // --------------------
-CALL (field, change_user_id) {
+CALL (field) {
     WITH field
     WHERE field.updated_at <> $at OR field.updated_at IS NULL
     SET field.previous_updated_at = field.updated_at, field.previous_updated_by = field.updated_by
-    SET field.updated_at = $at, field.updated_by = change_user_id
 }
+SET field.updated_at = $at, field.updated_by = change_user_id
 
 // Aggregate to find the latest change across all fields for Node-level metadata
 WITH n, change_user_id, change_time, change_user_id STARTS WITH "__" AS is_system

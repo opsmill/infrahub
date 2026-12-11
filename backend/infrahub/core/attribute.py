@@ -26,17 +26,16 @@ from infrahub.core.constants import (
     MetadataOptions,
     PoolRecordProvenance,
 )
+from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.graph.schema import get_attribute_value_key
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
+from infrahub.core.ownership.fields import attribute_owners_change
+from infrahub.core.ownership.input import OWNER_RULE, SOURCE_RULE, check_owner_kinds
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex, StoredOwnerState
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
-from infrahub.core.query.attribute import (
-    AttributeClearNodePropertyQuery,
-    AttributeDeleteQuery,
-    AttributeUpdateFlagQuery,
-    AttributeUpdateNodePropertyQuery,
-    AttributeUpdateValueQuery,
-)
+from infrahub.core.query.attribute import AttributeDeleteQuery, AttributeUpdateFlagQuery, AttributeUpdateValueQuery
 from infrahub.core.query.node import AttributeFromDB, NodeListGetAttributeQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import convert_ip_to_binary_str
@@ -566,11 +565,23 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         # ---------- Update the Node Properties ----------
         for prop_name in self._node_properties:
             current_prop_id = getattr(self, f"{prop_name}_id")
-            database_prop_id: str | None = None
-            if prop_name in current_attr_data.node_properties:
-                database_prop_id = current_attr_data.node_properties[prop_name].uuid
+            database_prop = current_attr_data.node_properties.get(prop_name)
+            database_prop_id: str | None = database_prop.uuid if database_prop else None
             needs_update = current_prop_id is not None and current_prop_id != database_prop_id
             needs_clear = self.is_clear(prop_name) and database_prop_id
+            peer_id = str(current_prop_id) if needs_update else None
+
+            if await self._replace_stored_list(
+                db=db,
+                prop_name=prop_name,
+                peer_id=peer_id,
+                database_prop_id=database_prop_id,
+                write_branch=branch,
+                at=update_at,
+                user_id=user_id,
+                changelog=changelog,
+            ):
+                continue
 
             if not needs_update and not needs_clear:
                 continue
@@ -580,29 +591,14 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 value_current=current_prop_id,
                 value_previous=database_prop_id,
             )
-
-            if needs_update:
-                query = await AttributeUpdateNodePropertyQuery.init(
-                    db=db,
-                    branch=branch,
-                    attr=self,
-                    user_id=user_id,
-                    at=update_at,
-                    prop_name=prop_name,
-                    prop_id=current_prop_id,
-                )
-                await query.execute(db=db)
-
-            if needs_clear:
-                query = await AttributeClearNodePropertyQuery.init(
-                    db=db,
-                    branch=branch,
-                    attr=self,
-                    user_id=user_id,
-                    at=update_at,
-                    prop_name=prop_name,
-                )
-                await query.execute(db=db)
+            await self._replace_list(
+                db=db,
+                prop_name=prop_name,
+                peer_id=peer_id,
+                write_branch=branch,
+                at=update_at,
+                user_id=user_id,
+            )
 
         if changelog.has_updates:
             return changelog
@@ -681,6 +677,86 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 related_node_ids.add(self.source_id)
 
         return response
+
+    def _list_holder(self, prop_name: str) -> HolderKey:
+        """Return the holder of the list that a single property of the attribute is one entry of."""
+        holds = HolderList.OWNERS if prop_name == NodeProperty.OWNER.value else HolderList.SOURCES
+        return HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=holds, attribute=self.name)
+
+    async def _replace_list(
+        self,
+        db: InfrahubDatabase,
+        prop_name: str,
+        peer_id: str | None,
+        write_branch: Branch,
+        at: Timestamp,
+        user_id: str,
+    ) -> None:
+        """Replace all own owners or all sources of the attribute with one node, or clear them without a node.
+
+        Without a node, the attribute inherits its owners.
+
+        Raises:
+            ValidationError: When the owner or the source is not an active node, or the owner is not an account or an
+                account group.
+
+        """
+        repository = OwnershipRepository(db=db, branch=self.branch, at=None)
+        if peer_id is not None:
+            rule = OWNER_RULE if prop_name == NodeProperty.OWNER.value else SOURCE_RULE
+            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=f"{self.name}.{prop_name}", rule=rule)
+        await repository.write(
+            node_id=self.node.get_id(),
+            holder=self._list_holder(prop_name=prop_name),
+            state=StoredOwnerState(owner_ids=(peer_id,) if peer_id is not None else None),
+            write_branch=write_branch,
+            at=at,
+            user_id=user_id,
+        )
+
+    async def _replace_stored_list(
+        self,
+        db: InfrahubDatabase,
+        prop_name: str,
+        peer_id: str | None,
+        database_prop_id: str | None,
+        write_branch: Branch,
+        at: Timestamp,
+        user_id: str,
+        changelog: AttributeChangelog,
+    ) -> bool:
+        """Write the owners or the sources of the attribute when the single property read gives no entry.
+
+        The changelog then records the stored list that the write replaces. A clear reads it for the owners and the
+        sources, and a new single entry reads it for the owners only.
+
+        Returns:
+            True when the write is handled here: the read gave no single entry, for none, several entries, "no owner"
+            or a copy from an object template.
+
+        """
+        if database_prop_id or (peer_id is None and not self.is_clear(prop_name)):
+            return False
+        # A profile sets the single source of each attribute that it fills, so a read here would run for each of them.
+        if peer_id is not None and prop_name == NodeProperty.SOURCE.value:
+            return False
+        holder = self._list_holder(prop_name=prop_name)
+        node_id = self.node.get_id()
+        stored = await OwnershipRepository(db=db, branch=self.branch, at=None).read(node_ids=[node_id], attributes=True)
+        previous = stored[node_id].get(holder) if node_id in stored else None
+        previous_ids = previous.owner_ids if previous else None
+        if peer_id is None and previous_ids is None:
+            return True
+        name, value, value_previous = attribute_owners_change(
+            owner_ids=None if peer_id is None else (peer_id,),
+            previous_owner_ids=previous_ids,
+            is_source=prop_name == NodeProperty.SOURCE.value,
+        )
+        changelog.add_property(name=name, value_current=value, value_previous=value_previous)
+        await self._replace_list(
+            db=db, prop_name=prop_name, peer_id=peer_id, write_branch=write_branch, at=at, user_id=user_id
+        )
+        return True
 
     def _owner_reference_for_graphql(self) -> dict[str, Any] | None:
         """The object `owner` names, for its field resolver to load."""

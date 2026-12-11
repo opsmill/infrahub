@@ -8,7 +8,12 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType
-from infrahub.core.initialization import create_default_branch, create_global_branch, create_root_node
+from infrahub.core.initialization import (
+    create_default_branch,
+    create_global_branch,
+    create_no_owner_vertex,
+    create_root_node,
+)
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -36,6 +41,7 @@ async def reset_environment(db: InfrahubDatabase) -> None:
     registry.delete_all()
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture(scope="module")

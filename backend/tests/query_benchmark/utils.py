@@ -1,7 +1,13 @@
 from infrahub import config
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.initialization import add_indexes, create_default_branch, create_global_branch, create_root_node
+from infrahub.core.initialization import (
+    add_indexes,
+    create_default_branch,
+    create_global_branch,
+    create_no_owner_vertex,
+    create_root_node,
+)
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.database import InfrahubDatabaseMode, QueryConfig, get_db
 from tests.helpers.constants import PORT_BOLT_NEO4J
@@ -21,6 +27,7 @@ async def start_db_and_create_default_branch(
 
     # Create default branch
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
     await create_global_branch(db=db)
     registry.schema = SchemaManager()

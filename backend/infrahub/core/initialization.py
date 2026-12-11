@@ -28,6 +28,7 @@ from infrahub.core.node.proposed_change import CoreProposedChange
 from infrahub.core.node.resource_manager.ip_address_pool import CoreIPAddressPool
 from infrahub.core.node.resource_manager.ip_prefix_pool import CoreIPPrefixPool
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
+from infrahub.core.ownership.queries import NoOwnerVertexCreateQuery
 from infrahub.core.protocols import CoreAccount, CoreAccountGroup, CoreAccountRole
 from infrahub.core.root import Root
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -232,6 +233,12 @@ async def create_root_node(db: InfrahubDatabase) -> Root:
     registry.default_branch = root.default_branch
 
     return root
+
+
+async def create_no_owner_vertex(db: InfrahubDatabase) -> None:
+    # Every "no owner" write ends at this vertex, so it must exist before two writes can each create one.
+    query = NoOwnerVertexCreateQuery()
+    await query.execute(db=db)
 
 
 async def reset_deployment_id(db: InfrahubDatabase, new_uuid: str | None = None) -> tuple[str, str]:
@@ -562,6 +569,7 @@ async def first_time_initialization(db: InfrahubDatabase) -> None:
     # Create the default Branch
     # --------------------------------------------------
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
     await create_global_branch(db=db)
 

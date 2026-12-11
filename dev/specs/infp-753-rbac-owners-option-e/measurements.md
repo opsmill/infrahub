@@ -142,6 +142,8 @@ uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py 
 
 ## Update and upsert with the lock of the node (2026-11-20)
 
+Decision of 2026-12-08: `Node._update` no longer takes this lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08"). So this section measures code that is no longer in the pull request.
+
 `Node._update` locks the node vertex at its start, so each update runs one more query. This section compares one update and one upsert that changes nothing with `develop`.
 
 ### Run
@@ -248,6 +250,51 @@ uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py 
 
 - One run on each commit gives each value. It is not known how many runs give a stable comparison with a limit of 5%.
 - The base and the head ran at different times of the day, on a shared VM.
+
+## Indexes of the owner edge types (2026-12-09)
+
+Pull request 1 adds 9 range indexes: `from`, `to` and `branch` on `HAS_OWNER_SOURCE`, `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. This run measures what they cost on writes and what they give to the reads of a branch.
+
+### Run and data set
+
+- Run: 2026-12-09, at commit `93b25a7078`, before the change to `USING INDEX SEEK` below. One test that is not committed, on the Neo4j test container.
+- Data set: 10,000 sites on the default branch, created from one object template that gives owners to the site, to its `name` and to its `children`. The graph has 30,000 `HAS_OWNER_SOURCE` edges, 10,000 `HAS_LINEAGE_SET` edges, 3 `HAS_TARGET_LINEAGE_SET` edges and 200,133 edges in all.
+- Reads: a branch with 50 new sites, and new owners of `children` on 50 sites of the default branch. Each query ran 20 times. The tables give the median time and the database hits of one `PROFILE` run.
+- Writes: 6 rounds of 1,000 site creates, then 1,000 changes of the owners of `children`. Before each round, the test drops or creates the 9 indexes and resamples the statistics of the planner.
+
+### Results: writes
+
+| Round | The 9 indexes | Create of a site, median | Change of the owners of `children`, median |
+|---|---|---|---|
+| 1 | no | 19.8 ms | 5.5 ms |
+| 2 | yes | 21.5 ms | 5.3 ms |
+| 3 | yes | 22.1 ms | 5.3 ms |
+| 4 | no | 22.7 ms | 5.4 ms |
+| 5 | no | 23.2 ms | 5.3 ms |
+| 6 | yes | 22.9 ms | 5.3 ms |
+
+- Each create writes 3 `HAS_OWNER_SOURCE` edges and 1 `HAS_LINEAGE_SET` edge. Each change of the owners closes 1 `HAS_OWNER_SOURCE` edge.
+- The time of a create grows with the graph, from 19.8 ms in round 1 to 23.2 ms in round 5. Rounds 4 and 5, without the indexes, are slower than rounds 2 and 3, with the indexes. So the run measures no cost of the 9 indexes.
+
+### Results: reads
+
+| Query | Indexes that the test drops | With the indexes | Without them |
+|---|---|---|---|
+| `DiffCountChanges` | `from` and `to` | 2.7 ms, 10,772 db hits | 37.4 ms, 171,784 db hits |
+| `BulkMergeOwnershipEdgesQuery` | `branch` | 14.2 ms, 21,961 db hits | 48.9 ms, 190,453 db hits |
+| `DiffOwnerHoldersQuery`, hint `USING INDEX` | `branch` | 130.8 ms, 587,245 db hits | 78.8 ms, 338,348 db hits |
+| `DiffOwnerHoldersQuery`, hint `USING INDEX SEEK` | none | 15.0 ms, 127,215 db hits | not measured |
+
+- Without the indexes, the count and the merge read every edge of the three types (`DirectedRelationshipTypeScan`).
+- With `USING INDEX`, the plan of `DiffOwnerHoldersQuery` read the whole `branch` index of `HAS_OWNER` and of `HAS_OWNER_SOURCE` (`DirectedRelationshipIndexScan`). It used a seek only for `HAS_SOURCE`. Without the `branch` indexes, the planner used the `from` index, which cost less. With `USING INDEX SEEK`, each read is a seek, so the query now uses this hint.
+- The merge query uses a seek on each of its 8 reads with `USING INDEX`. `USING INDEX SEEK` gives the same 21,961 db hits. The query now uses `USING INDEX SEEK`, as the other bulk merge queries do, so that its plan does not depend on the statistics.
+- With the indexes dropped, the queries that name them in a hint still ran. Neo4j ignores a hint that it cannot use, unless `dbms.cypher.hints_error` is set.
+
+### Limits of these numbers
+
+- One run on one data set. The run of the merge query with `USING INDEX SEEK` overlapped with a lint run on the same machine, so the table gives only its db hits.
+- The data set has no profile and only 3 `HAS_TARGET_LINEAGE_SET` edges. The writes of the owners that a profile gives were not measured.
+- `RebaseBranchQuery` and the other diff queries also name these indexes in a hint. They were not measured.
 
 ## Spike on the storage of option E (tasks T022 and T023)
 

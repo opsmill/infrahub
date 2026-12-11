@@ -703,8 +703,8 @@ async def test_query_relationship_node_property(
     assert len(results["Jane"]["cars"]["edges"]) == 1
 
     assert results["John"]["cars"]["edges"][0]["node"]["name"]["value"] == "volt"
-    assert results["John"]["cars"]["edges"][0]["properties"]["owner"]
-    assert results["John"]["cars"]["edges"][0]["properties"]["owner"]["id"] == first_account.id
+    # A link has no owner, so the owner given at the create is not stored.
+    assert results["John"]["cars"]["edges"][0]["properties"]["owner"] is None
     assert results["John"]["cars"]["edges"][0]["properties"]["source"] is None
 
     assert results["Jane"]["cars"]["edges"][0]["node"]["name"]["value"] == "bolt"
@@ -759,8 +759,7 @@ async def test_query_relationship_node_property(
     assert set(results.keys()) == {"volt", "bolt"}
 
     assert results["volt"]["owner"]["node"]["name"]["value"] == "John"
-    assert results["volt"]["owner"]["properties"]["owner"]
-    assert results["volt"]["owner"]["properties"]["owner"]["id"] == first_account.id
+    assert results["volt"]["owner"]["properties"]["owner"] is None
     assert results["volt"]["owner"]["properties"]["source"] is None
 
     assert results["bolt"]["owner"]["node"]["name"]["value"] == "Jane"
@@ -843,8 +842,7 @@ async def test_query_relationship_node_property(
     assert len(owner_results["Jane"]["cars"]["edges"]) == 1
 
     assert owner_results["John"]["cars"]["edges"][0]["node"]["name"]["value"] == "volt"
-    assert owner_results["John"]["cars"]["edges"][0]["properties"]["owner"]
-    assert owner_results["John"]["cars"]["edges"][0]["properties"]["owner"]["id"] == first_account.id
+    assert owner_results["John"]["cars"]["edges"][0]["properties"]["owner"] is None
     assert "source" not in owner_results["John"]["cars"]["edges"][0]["properties"]
 
     assert owner_results["Jane"]["cars"]["edges"][0]["node"]["name"]["value"] == "bolt"
@@ -1076,19 +1074,8 @@ async def test_properties_on_different_query_paths(
     db: InfrahubDatabase,
     default_branch: Branch,
     hierarchical_location_data_thing: dict[str, Node],
-    account_bob: Node,
     account_bill: Node,
 ) -> None:
-    paris_owner = account_bob
-    paris_rack_ids = [node.id for name, node in hierarchical_location_data_thing.items() if name.startswith("paris-r")]
-    paris_racks = await NodeManager.get_many(db=db, ids=paris_rack_ids)
-    for rack in paris_racks.values():
-        thing_rels = await rack.things.get_relationships(db=db)
-        await rack.things.update(
-            db=db, data=[{"id": rel.peer_id, "_relation__owner": paris_owner.id} for rel in thing_rels]
-        )
-        await rack.save(db=db)
-
     london_source = account_bill
     london_rack_ids = [
         node.id for name, node in hierarchical_location_data_thing.items() if name.startswith("london-r")
@@ -1177,15 +1164,11 @@ async def test_properties_on_different_query_paths(
     assert result.errors is None
     assert result.data
 
-    # check owners are correct
+    # a link has no owner
     for rack in result.data["LocationRack"]["edges"]:
-        rack_name = rack["node"]["name"]["value"]
         for thing_rel in rack["node"]["things"]["edges"]:
             assert "source" not in thing_rel["properties"]
-            if rack_name.startswith("paris"):
-                assert thing_rel["properties"]["owner"]["id"] == paris_owner.id
-            else:
-                assert thing_rel["properties"]["owner"] is None
+            assert thing_rel["properties"]["owner"] is None
 
     # check sources are correct
     for site in result.data["LocationSite"]["edges"]:

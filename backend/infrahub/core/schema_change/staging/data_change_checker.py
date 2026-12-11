@@ -24,7 +24,8 @@ _PROPERTY_EDGE_TYPES = (
     DatabaseEdgeType.HAS_SOURCE,
     DatabaseEdgeType.HAS_OWNER,
 )
-"""The edge types that start at the vertex of an attribute or of a relationship."""
+"""The edge types that start at the vertex of an attribute or of a relationship, and for the sources and the owners
+also at the node vertex or at a set of owners and sources of the node."""
 
 DATA_CHANGE_EDGE_TYPES = (*_NODE_EDGE_TYPES, *_PROPERTY_EDGE_TYPES)
 """The edge types whose start after a time counts as a change to a node."""
@@ -50,8 +51,9 @@ class DataChangedQueryResult:
 class DataChangedQuery(Query):
     """Return whether an edge of the branches named that started or ended after a time changed a node with one of the labels.
 
-    The edges are those of the node vertex to the root, to its attributes and to its relationships, and those of its
-    attributes and relationships to their values and properties. An edge of a type that a change can end without
+    The edges are those of the node vertex to the root, to its attributes and to its relationships, those of its
+    attributes and relationships to their values and properties, and those of the node vertex and of its sets of
+    owners and sources to its sources and owners. An edge of a type that a change can end without
     writing an edge also counts when it ended after the time. The query reads the changed edges from the indexes on
     their start and on their end, which hold the edges of every branch, so it reads at most `edge_limit` of them, in
     no set order and whatever their branch, and stops at the first one that changed such a node. When none did, a
@@ -118,8 +120,10 @@ class DataChangedQuery(Query):
             OR (
                 type(e) IN $property_edge_types
                 AND (
-                    EXISTS { MATCH (start_vertex:Attribute)<-[:HAS_ATTRIBUTE]-(:%(labels)s) }
+                    start_vertex:%(labels)s
+                    OR EXISTS { MATCH (start_vertex:Attribute)<-[:HAS_ATTRIBUTE]-(:%(labels)s) }
                     OR EXISTS { MATCH (start_vertex:Relationship)-[:IS_RELATED]-(:%(labels)s) }
+                    OR EXISTS { MATCH (start_vertex:LineageSet)<-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]-(:%(labels)s) }
                 )
             )
             RETURN e AS changed_edge

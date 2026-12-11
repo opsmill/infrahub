@@ -28,7 +28,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipKind,
 )
-from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX
+from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX, NodeProperty
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo, MetadataQueryOptions
 from infrahub.core.mutation_context import NodeMutationContext
@@ -78,7 +78,6 @@ class RelationshipCreateData(BaseModel):
     is_protected: bool
     hierarchical: str | None = None
     source_prop: list[NodePropertyData] = Field(default_factory=list)
-    owner_prop: list[NodePropertyData] = Field(default_factory=list)
 
 
 @dataclass
@@ -110,7 +109,6 @@ class PeerWithRelationshipMetadata:
     created_by: str | None = None
     updated_at: Timestamp | None = None
     updated_by: str | None = None
-    owner_id: str | None = None
     source_id: str | None = None
     is_protected: bool | None = None
 
@@ -123,6 +121,8 @@ def _use_global_branch(schema: MainSchemaTypes) -> bool:
 
 class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
     rel_type: str = "IS_RELATED"
+    # A link has no owner: the owners of a relationship belong to the node.
+    _node_properties: list[str] = [NodeProperty.SOURCE.value]
 
     def __init__(
         self,
@@ -297,8 +297,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self._set_updated_by(data.updated_by)
         if data.is_protected is not None:
             self.is_protected = data.is_protected
-        if data.owner_id is not None:
-            self.set_owner(value=data.owner_id)
         if data.source_id is not None:
             self.set_source(value=data.source_id)
 
@@ -719,9 +717,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         )
         if hasattr(self, "source_id") and self.source_id:
             data.source_prop.append(NodePropertyData(name="source", peer_id=str(self.source_id)))
-
-        if hasattr(self, "owner_id") and self.owner_id:
-            data.owner_prop.append(NodePropertyData(name="owner", peer_id=str(self.owner_id)))
 
         return data
 

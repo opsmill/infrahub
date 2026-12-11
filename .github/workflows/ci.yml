@@ -618,6 +618,7 @@ jobs:
         shard:
           - "graphql"
           - "core-diff"
+          - "core-migrations"
           - "core-schema"
           - "resource-manager-git"
           - "other"

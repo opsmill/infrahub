@@ -65,9 +65,13 @@ from infrahub.exceptions import (
 )
 from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from infrahub.services.component import InfrahubComponent
+from infrahub.workers.dependencies import build_component, build_event_service
 from tests.adapters.cache import MemoryCache
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.component import build_worker_component
+from tests.helpers.dependency_override import override_dependency
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
@@ -76,6 +80,7 @@ from tests.helpers.merge_application_doubles import (
     MergeStoreCall,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.ownership import OWNERS_FIELD, load_owner_dataset, set_owners
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema, widget_file
 
@@ -305,7 +310,7 @@ class _RecordingCollectorFactory:
         self.branch: Branch | None = None
 
     def __call__(
-        self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch
+        self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch, merge_at: Timestamp
     ) -> _ProbingChangelogCollector | _RaisingChangelogCollector:
         self.diff = diff
         self.branch = branch
@@ -1498,3 +1503,48 @@ class TestMergeOfABranchWithASchemaChange:
         )
         assert schema_events[0].changed_elements is not None
         assert schema_events[0].changed_elements.changed_fields == {WIDGET_KIND: ["color"]}
+
+
+class TestMergeChangelogOfOwners:
+    """The node events of a merge record only the owner changes that the merge writes on the default branch."""
+
+    @pytest.mark.usefixtures("workflow_recorder", "register_core_models_schema")
+    async def test_events_leave_out_the_owners_that_the_default_branch_already_held(
+        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+    ) -> None:
+        dataset = await load_owner_dataset(db=db, default_branch=default_branch)
+        tenant_id, rack_id = dataset.ids["tenant-a"], dataset.ids["rack-a"]
+        for node_id in (tenant_id, rack_id):
+            await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=dataset.owners(("dc-emea",)))
+        source_branch = await create_branch(db=db, branch_name="owner-events")
+        for write_branch in (default_branch, source_branch):
+            await set_owners(
+                db=db,
+                branch=write_branch,
+                node_id=tenant_id,
+                owner_ids=dataset.owners(("dc-emea", "network-emea")),
+            )
+        await set_owners(db=db, branch=source_branch, node_id=rack_id, owner_ids=dataset.owners(("security",)))
+
+        event_service = MemoryInfrahubEvent()
+        component = await build_worker_component(db=db, cache=memory_cache)
+        with (
+            override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
+            override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        ):
+            diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
+            orchestrator = await build_branch_merge_orchestrator(
+                db=db,
+                source_branch=source_branch,
+                destination_branch=default_branch,
+                conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
+            )
+            await orchestrator.merge(context=_context(default_branch))
+
+        owner_changes = {
+            event.node_id: (attribute.value_previous, attribute.value)
+            for event in event_service.events
+            if isinstance(event, NodeMutatedEvent)
+            and (attribute := event.changelog.attributes.get(OWNERS_FIELD)) is not None
+        }
+        assert owner_changes == {rack_id: (dataset.owner_list(("dc-emea",)), dataset.owner_list(("security",)))}
