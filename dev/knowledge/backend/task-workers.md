@@ -118,6 +118,35 @@ port 8080: the port opens when the process starts, and the worker answers 503 un
 finished, so only a worker that can run flows passes. Once started, the worker answers 503 when it has
 not polled for 30 polling intervals.
 
+## No suspension observer per flow run
+
+The worker keeps Prefect from watching each flow run it starts for a suspension request
+(`workers/suspension.py`). For every flow run that has a deployment, the Prefect flow engine starts a
+suspension observer: a thread with its own event loop, Prefect client and events subscription, which
+waits for a `Suspended` state of that run set from outside the process. The worker runs all its flow
+runs in its own process, so that is one thread and one connection to the task manager for each flow
+run in progress. Since Prefect 3.9.0, each observer also reconnects its events subscription after an
+outage, and in a dataset load through two task workers this observer accounted for the rise in the
+peak memory of each worker over Prefect 3.8.6. Which allocation stays in memory is not known.
+
+Infrahub never suspends or pauses a flow run. Cancellation does not use this observer: the worker
+watches the `Cancelling` events of its work pool through one observer for all its runs, and the worker
+cancels only a run that has not started.
+
+The worker registers, for each run it starts, an observer that is already ready and watches nothing,
+in the registry of prestarted observers of `prefect._flow_run_suspension`. The engine adopts a
+prestarted observer instead of starting its own; it is the mechanism Prefect uses when it starts the
+observer before it loads the flow. The registry, its lock and the observer types are private to
+Prefect, so a Prefect upgrade can rename them or stop consulting the registry:
+
+- `backend/tests/unit/workers/test_suspension.py` fails when the names move;
+- `backend/tests/integration/workers/test_infrahubasync.py::TestWorker::test_flow_run_starts_no_suspension_observer`
+  fails when a flow run started by the worker starts an observer again.
+
+The limit: suspending a flow run that a task worker runs, from the task manager UI or API, no longer
+stops the flow. Remove the workaround once Prefect lets a worker turn the observer off or shares one
+observer between the flow runs of a process.
+
 ## Known gaps
 
 - Before the worker exists, while `prefect worker start` checks the work pool, Prefect answers 200 on

@@ -1,0 +1,1 @@
+Changed the task worker so that it uses less memory and opens fewer connections to the task manager for each flow run in progress: suspending a flow run that a task worker runs, from the task manager UI or API, no longer stops the flow, and Infrahub does not suspend flow runs itself.
