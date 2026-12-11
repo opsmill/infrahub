@@ -34,11 +34,13 @@ the application of a merge, its steps, its validation records and its copies.
    set back, and the branch still has an open edge for it.
 4. `MergeSchemaStepApplier.apply` runs the steps, the final check and the completion.
 5. The merge reads the IPAM details, releases the global graph lock, sets the branch to `MERGED` and
-   lifts the write protection. A failed release of the lock is logged and changes neither a committed
-   merge nor a rolled-back one. The lock has no time to live: when the release is refused because
-   another process deleted the key, nothing is left held; when Redis does not answer, the key stays
-   held, which raising the error would not change, and raising it would leave a committed merge
-   `MERGING` for a recovery to roll back.
+   lifts the write protection. A failed release of the lock is logged and changes none of the outcomes
+   of the merge: committed, rolled back or left for a recovery. `InfrahubMultiLock.release` releases
+   the global schema lock and the global graph lock each even when the other fails, then raises the
+   first error. The locks have no time to live: when a release is refused because another process
+   deleted the key, nothing is left held; when Redis does not answer, the key may stay held, which
+   raising the error would not change, and raising it would leave a committed merge `MERGING` for a
+   recovery to roll back.
 
 Any error after the capture of step 2 goes to the rollback of the merge (see
 [When a merge fails](#when-a-merge-fails)).
