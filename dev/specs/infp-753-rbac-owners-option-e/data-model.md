@@ -88,7 +88,7 @@ The numbers are the next free numbers when the work starts.
 
 | Migration | Requirement |
 |---|---|
-| `m085`: hide the attribute owner of the default branch that a branch replaced. It runs before `m086`, so a branch that replaced an account group with a repository reads as inherit | FR-037 |
+| `m085`: hide the attribute owner of the default branch that a branch replaced, and the global owner of a branch-local attribute of a branch-agnostic node that the default branch replaced. It runs before `m086`, so a branch that replaced an account group with a repository reads as inherit | FR-037 |
 | `m086`: close the `HAS_OWNER` edges from attributes to repositories, on every branch, and add a `deleted` edge on each branch that still reads a closed edge of the default branch, and on the global branch for a closed global edge that a branch still reads | FR-036 |
 | `m087`: create the `NoOwner` vertex, so that two first "no owner" writes at the same time cannot each create one | none |
 | `m088`: close the `HAS_OWNER` edges from `Relationship` vertices on every branch, delete nothing and print the number of closed edges (decision of 2026-12-01, T158) | FR-036, D-9 |
