@@ -1,0 +1,1 @@
+Changed the task manager to run the Redis `TIME` command when it is backed by Redis: a Redis user restricted by an ACL now needs `+time` in its ACL, as the least-privilege ACL of the production deployment guide shows.
