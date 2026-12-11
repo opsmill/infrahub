@@ -123,16 +123,15 @@ not polled for 30 polling intervals.
 The worker keeps Prefect from watching each flow run it starts for a suspension request
 (`workers/suspension.py`). For every flow run that has a deployment, the Prefect flow engine starts a
 suspension observer: a thread with its own event loop, Prefect client and events subscription, which
-waits for a `Suspended` state of that run. In a worker that runs every flow in its own process, that
-is one thread and one connection to the task manager per flow run in progress. Prefect 3.8.6 already
-started this observer; since Prefect 3.9.0, each observer also reconnects its events subscription
-after an outage. In a performance test that loads a dataset through two task workers, each worker
-reached a peak memory 120 to 145 MiB higher with Prefect 3.9 than with 3.8.6, and this observer
-accounted for the difference. Which allocation stays in memory is not known.
+waits for a `Suspended` state of that run set from outside the process. The worker runs all its flow
+runs in its own process, so that is one thread and one connection to the task manager for each flow
+run in progress. Since Prefect 3.9.0, each observer also reconnects its events subscription after an
+outage, and in a dataset load through two task workers this observer accounted for the rise in the
+peak memory of each worker over Prefect 3.8.6. Which allocation stays in memory is not known.
 
 Infrahub never suspends or pauses a flow run. Cancellation does not use this observer: the worker
-watches the `Cancelling` events of its work pool through one observer for all its runs, and cancels
-the run itself.
+watches the `Cancelling` events of its work pool through one observer for all its runs, and the worker
+cancels only a run that has not started.
 
 The worker registers, for each run it starts, an observer that is already ready and watches nothing,
 in the registry of prestarted observers of `prefect._flow_run_suspension`. The engine adopts a
