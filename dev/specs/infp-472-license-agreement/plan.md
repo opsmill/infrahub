@@ -58,9 +58,10 @@ entry point:
 
 - `license_allows_start(service) -> bool`: an exception, or an answer that is not a boolean, counts as allowed and is logged.
 - `async run_license_startup(service, db) -> None`: an exception is logged, never raised.
-- `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception, or an answer that is
-  not a `LicenseStatus`, gives `LicenseStatus(status=UNKNOWN)`, logged once per exception type or answer
-  type.
+- `LicenseStatusReader(service)` with `async read(db, now=None) -> LicenseStatus`: an exception, or an
+  answer that is not a `LicenseStatus`, gives `LicenseStatus(status=UNKNOWN)`, logged the first time the
+  reader meets each exception type or answer type. The API server builds one reader at startup and keeps it
+  on `app.state`, so a failing service is not logged on every request.
 
 Why three methods: the upgrade output has to know whether the agreement is accepted without writing to the
 database, while the first API server or task worker started with `eval` records the evaluation start. A
@@ -133,7 +134,7 @@ regenerated (`uv run invoke docs.generate`).
 (`datetime | None`, start and end of the current evaluation or license, in UTC),
 `banner: BannerAPI(audience: BannerAudience, message: str | None, link: BannerLinkAPI(label, href) | None)`
 from the status the service gives. The endpoint gains `db` and the license
-service as dependencies; `get_current_user` already admits an anonymous caller when anonymous access is
+status reader of the process as dependencies; `get_current_user` already admits an anonymous caller when anonymous access is
 on. Regenerate `schema/openapi.json` (`uv run invoke schema.generate-jsonschema`) and
 `frontend/app/src/shared/api/rest/types.generated.ts` (`cd frontend/app && pnpm codegen`) in the same
 commit; add `license` to the two frontend test mocks of `getAppInfo` so the frontend type check passes.
@@ -141,8 +142,9 @@ commit; add `license` to the two frontend test mocks of `getAppInfo` so the fron
 ### `infrahub upgrade`
 
 `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)` after "Upgrade complete" and
-before "Run 'infrahub upgrade'" in the check; calls `license_allows_start`, and `read_license_status` only
-when allowed; any exception is logged and the section skipped; output with `markup=False`.
+before "Run 'infrahub upgrade'" in the check; calls `license_allows_start`, and reads the status through a
+`LicenseStatusReader` only when allowed; output with `markup=False`. The section needs no error handling of
+its own, because the helpers already report a failing service as allowed or `unknown`.
 
 ### Telemetry
 

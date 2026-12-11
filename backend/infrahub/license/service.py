@@ -86,11 +86,6 @@ async def run_license_startup(service: LicenseService, db: InfrahubDatabase) -> 
         log.exception("The license service failed its startup step; continuing the startup")
 
 
-# A service that keeps failing would otherwise log the same error on every request.
-_reported_failure_types: list[type[Exception]] = []
-_reported_answer_types: list[type] = []
-
-
 def _is_first_report[T](reported: list[T], item: T) -> bool:
     """Record `item` and return True, or return False when it is already recorded."""
     # Compared by identity, because a class whose metaclass defines equality without a hash cannot be hashed.
@@ -100,26 +95,35 @@ def _is_first_report[T](reported: list[T], item: T) -> bool:
     return True
 
 
-async def read_license_status(
-    service: LicenseService, db: InfrahubDatabase, now: datetime | None = None
-) -> LicenseStatus:
-    """Return the service's license state, reporting an error or a wrong answer as unknown, logged once per type."""
-    try:
-        status = await service.status(db=db, now=now)
-        if isinstance(status, LicenseStatus):
-            # A status built or changed without validation would otherwise fail the API response.
-            status = LicenseStatus.model_validate(status)
-    # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
-    except Exception as exc:
-        if _is_first_report(reported=_reported_failure_types, item=type(exc)):
-            log.exception("The license service failed; reporting the license state as unknown")
-        return UNKNOWN_STATUS
-    if not isinstance(status, LicenseStatus):
-        if _is_first_report(reported=_reported_answer_types, item=type(status)):
-            log.error(
-                "The license service returned something other than a license status; "
-                "reporting the license state as unknown",
-                returned_type=type(status).__name__,
-            )
-        return UNKNOWN_STATUS
-    return status
+class LicenseStatusReader:
+    """Reads the license state from a service, reporting an error or a wrong answer as unknown.
+
+    Each exception type and each type of wrong answer is logged the first time this reader meets it, so a process
+    that keeps one reader does not log a failing service on every read.
+    """
+
+    def __init__(self, service: LicenseService) -> None:
+        self._service = service
+        self._reported_failure_types: list[type[Exception]] = []
+        self._reported_answer_types: list[type] = []
+
+    async def read(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
+        try:
+            status = await self._service.status(db=db, now=now)
+            if isinstance(status, LicenseStatus):
+                # A status built or changed without validation would otherwise fail the API response.
+                status = LicenseStatus.model_validate(status)
+        # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
+        except Exception as exc:
+            if _is_first_report(reported=self._reported_failure_types, item=type(exc)):
+                log.exception("The license service failed; reporting the license state as unknown")
+            return UNKNOWN_STATUS
+        if not isinstance(status, LicenseStatus):
+            if _is_first_report(reported=self._reported_answer_types, item=type(status)):
+                log.error(
+                    "The license service returned something other than a license status; "
+                    "reporting the license state as unknown",
+                    returned_type=type(status).__name__,
+                )
+            return UNKNOWN_STATUS
+        return status

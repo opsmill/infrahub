@@ -23,9 +23,8 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import DatabaseError
 from infrahub.license.reporting import license_report_lines
-from infrahub.license.service import license_allows_start, read_license_status
+from infrahub.license.service import LicenseStatusReader, license_allows_start
 from infrahub.lock import initialize_lock
-from infrahub.log import get_logger
 from infrahub.menu.menu import default_menu
 from infrahub.menu.models import MenuDict
 from infrahub.menu.repository import MenuRepository
@@ -60,7 +59,6 @@ if TYPE_CHECKING:
 
 app = AsyncTyper()
 console = get_migration_console()
-log = get_logger()
 
 
 async def validate_prerequisites(db: InfrahubDatabase) -> bool:
@@ -288,14 +286,9 @@ async def _upgrade_check(
 
 async def _print_license_section(service: LicenseService, db: InfrahubDatabase) -> None:
     """Print whether the license agreement is accepted and the license state; never prompts or raises."""
-    try:
-        may_start = license_allows_start(service=service)
-        status = await read_license_status(service=service, db=db) if may_start else None
-        lines = license_report_lines(may_start=may_start, status=status)
-    # Best-effort report: the section is only a reminder, so failing to build it must not fail an upgrade.
-    except Exception:
-        log.exception("The license section of the upgrade output could not be built; skipping it")
-        return
+    may_start = license_allows_start(service=service)
+    status = await LicenseStatusReader(service=service).read(db=db) if may_start else None
+    lines = license_report_lines(may_start=may_start, status=status)
     if lines:
         # The lines are plain text, and a square bracket in them must not be read as Rich markup.
         console.log("\n" + "\n".join(lines), markup=False)

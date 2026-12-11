@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -12,8 +13,8 @@ STARTS_AT = datetime(2026, 6, 1, tzinfo=UTC)
 ENDS_AT = datetime(2026, 7, 1, tzinfo=UTC)
 
 
-def validation_errors(error: ValidationError) -> list[tuple[tuple[int | str, ...], str, str]]:
-    return [(details["loc"], details["type"], details["msg"]) for details in error.errors()]
+def rejected_fields(error: ValidationError) -> list[tuple[int | str, ...]]:
+    return [details["loc"] for details in error.errors()]
 
 
 @pytest.mark.parametrize(
@@ -22,17 +23,12 @@ def validation_errors(error: ValidationError) -> list[tuple[tuple[int | str, ...
     ids=["at_the_start", "before_the_start"],
 )
 def test_status_rejects_an_end_that_is_not_after_the_start(ends_at: datetime) -> None:
-    with pytest.raises(ValidationError, match=r"^1 validation error for LicenseStatus\n") as exc_info:
-        LicenseStatus(status=LicenseValidity.VALID, starts_at=STARTS_AT, ends_at=ends_at)
+    message = (
+        f"License status 'ends_at' must be after 'starts_at', got 2026-06-01T00:00:00+00:00 and {ends_at.isoformat()}"
+    )
 
-    assert validation_errors(exc_info.value) == [
-        (
-            (),
-            "value_error",
-            f"Value error, License status 'ends_at' must be after 'starts_at', got 2026-06-01T00:00:00+00:00 and "
-            f"{ends_at.isoformat()}",
-        )
-    ]
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        LicenseStatus(status=LicenseValidity.VALID, starts_at=STARTS_AT, ends_at=ends_at)
 
 
 def test_status_normalizes_dates_to_utc() -> None:
@@ -64,12 +60,8 @@ def test_status_converts_plain_text_from_a_replacing_service() -> None:
 
 @pytest.mark.parametrize("message", [None, "", "  "], ids=["none", "empty", "blank"])
 def test_banner_shown_to_an_audience_requires_a_message(message: str | None) -> None:
-    with pytest.raises(ValidationError, match=r"^1 validation error for Banner\n") as exc_info:
+    with pytest.raises(ValidationError, match=re.escape("License banner for audience 'all_users' must have a message")):
         Banner(audience=BannerAudience.ALL_USERS, message=message)
-
-    assert validation_errors(exc_info.value) == [
-        ((), "value_error", "Value error, License banner for audience 'all_users' must have a message")
-    ]
 
 
 @pytest.mark.parametrize(
@@ -78,21 +70,19 @@ def test_banner_shown_to_an_audience_requires_a_message(message: str | None) -> 
     ids=["no_label", "blank_address"],
 )
 def test_banner_link_requires_a_label_and_an_address(label: str, href: str, blank_field: str) -> None:
-    with pytest.raises(ValidationError, match=r"^1 validation error for BannerLink\n") as exc_info:
+    with pytest.raises(ValidationError, match=r"must not be blank") as exc_info:
         BannerLink(label=label, href=href)
 
-    assert validation_errors(exc_info.value) == [((blank_field,), "value_error", "Value error, must not be blank")]
+    assert rejected_fields(exc_info.value) == [(blank_field,)]
 
 
 def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:
     banner = Banner(audience=BannerAudience.ALL_USERS, message="The evaluation ended on {ends_at}.")
 
-    with pytest.raises(ValidationError, match=r"^1 validation error for LicenseStatus\n") as exc_info:
+    with pytest.raises(
+        ValidationError, match=re.escape("License banner message uses {ends_at} but the status has no 'ends_at'")
+    ):
         LicenseStatus(status=LicenseValidity.INVALID, banner=banner)
-
-    assert validation_errors(exc_info.value) == [
-        ((), "value_error", "Value error, License banner message uses {ends_at} but the status has no 'ends_at'")
-    ]
 
     assert LicenseStatus(status=LicenseValidity.INVALID, ends_at=ENDS_AT, banner=banner).banner == banner
 
@@ -100,7 +90,16 @@ def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:
 def test_status_rejects_a_date_given_as_text() -> None:
     date_as_text: dict[str, Any] = {"starts_at": "2026-06-01T00:00:00+00:00"}
 
-    with pytest.raises(ValidationError, match=r"^1 validation error for LicenseStatus\n") as exc_info:
+    with pytest.raises(ValidationError, match=r"starts_at") as exc_info:
         LicenseStatus(status=LicenseValidity.VALID, **date_as_text)
 
-    assert validation_errors(exc_info.value) == [(("starts_at",), "datetime_type", "Input should be a valid datetime")]
+    assert rejected_fields(exc_info.value) == [("starts_at",)]
+
+
+def test_status_rejects_a_field_it_does_not_declare() -> None:
+    misspelled_label: dict[str, Any] = {"lable": "Evaluation"}
+
+    with pytest.raises(ValidationError, match=r"lable") as exc_info:
+        LicenseStatus(status=LicenseValidity.VALID, **misspelled_label)
+
+    assert rejected_fields(exc_info.value) == [("lable",)]

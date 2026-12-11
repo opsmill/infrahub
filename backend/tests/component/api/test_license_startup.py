@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.license import service as license_service_module
 from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.startup import LicenseAgreementNotAcceptedError
 from tests.adapters.license import FailingLicenseService, RecordingLicenseService
@@ -79,11 +78,8 @@ class TestApiServerLicenseStartup:
         client_headers: dict[str, str],
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
-        monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        # A failure type logged by an earlier test in the process is not logged again.
-        monkeypatch.setattr(license_service_module, "_reported_failure_types", [])
         use_license_service(FailingLicenseService())
 
         with caplog.at_level("INFO", logger="infrahub"), client:

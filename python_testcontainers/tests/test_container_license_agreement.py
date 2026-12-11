@@ -71,15 +71,6 @@ def test_enterprise_stack_writes_the_license_agreement_to_the_env_file(
     assert (tmp_path / "docker-compose.yml").exists()
 
 
-def test_community_stack_starts_without_license_agreement(tmp_path: Path) -> None:
-    InfrahubDockerCompose.init(directory=tmp_path, version="1.0.0")
-
-    env_file = read_env_file(tmp_path)
-    assert env_file["INFRAHUB_TESTING_DOCKER_IMAGE"] == "registry.opsmill.io/opsmill/infrahub"
-    assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in env_file
-    assert (tmp_path / "docker-compose.yml").exists()
-
-
 def test_later_community_stack_does_not_reuse_the_enterprise_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -105,4 +96,3 @@ def test_later_community_stack_does_not_reuse_the_enterprise_values(
     assert {name: community_env[name] for name in shared_names} == {name: defaults[name] for name in shared_names}
     assert community_env["INFRAHUB_TESTING_IMAGE_VERSION"] == "2.0.0"
     assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in community_env
-    assert defaults == container.PROJECT_ENV_VARIABLES

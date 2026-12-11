@@ -38,7 +38,7 @@ from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError
 from infrahub.graphql.api.endpoints import router as graphql_router
-from infrahub.license.service import run_license_startup
+from infrahub.license.service import LicenseStatusReader, run_license_startup
 from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
@@ -72,6 +72,8 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
     _validate_feature_selection(configuration=config.SETTINGS.active_settings)
     license_service = get_license_service()
     ensure_license_allows_start(service=license_service)
+    # One reader per process, so a failing license service is logged once per error type, not on every request.
+    application.state.license_status_reader = LicenseStatusReader(service=license_service)
     storage_codec = build_storage_codec(storage=config.SETTINGS.storage, security=config.SETTINGS.security)
 
     # Build the admission controller once here, at startup, and publish it (with the kill-switch)
