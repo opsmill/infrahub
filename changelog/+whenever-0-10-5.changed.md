@@ -1,1 +1,0 @@
-Upgraded `whenever` from 0.9.3 to 0.10.5, which the Python SDK now requires. A timestamp with second 60, such as `2016-12-31T23:59:60Z`, given as the value of a `DateTime` attribute or as a time argument of the API, is now read as second 59 instead of being rejected.
