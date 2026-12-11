@@ -1,0 +1,1 @@
+Changed the health check of a task worker started with `--with-healthcheck`: its port now opens when the process starts, and `/health` returns 503 from when the worker has found its work pool until it has finished its startup.
