@@ -15,5 +15,5 @@ export const CONFIG = {
     return date ? `${url}?at=${date.toISOString()}` : url;
   },
   SEARCH_URL: (query: string, limit: number = 3) =>
-    `${INFRAHUB_API_SERVER_URL}/api/search/docs?query=${query}&limit=${limit}`,
+    `${INFRAHUB_API_SERVER_URL}/api/search/docs?query=${encodeURIComponent(query)}&limit=${limit}`,
 };
