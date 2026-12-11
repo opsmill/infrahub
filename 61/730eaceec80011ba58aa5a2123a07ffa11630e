@@ -1,0 +1,23 @@
+changelog/+schema-change-merge-application-query.added.md
+  s_e76953468a0a75::t_602f57d9760dc0 1
+backend/tests/unit/core/schema/fixtures/processed_internal_and_core_schema.json
+  s_e76953468a0a75::t_660813d6ca2c8f 2-102
+backend/tests/unit/core/schema/processed_schema_fixture.py
+  s_e76953468a0a75::t_660813d6ca2c8f 64,66-69,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61730eaceec80011ba58aa5a2123a07ffa11630e",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
