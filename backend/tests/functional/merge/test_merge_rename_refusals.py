@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -107,14 +108,15 @@ class TestMergeRefusals(TestInfrahubApp):
             new_name="summary",
         )
 
-        with pytest.raises(GraphQLError) as refusal:
-            await client.branch.merge(branch_name=branch.name)
-
         expected = (
             "The default branch renamed the attribute 'description' of 'TestingTag' to 'summary', and the branch "
             f"changed its value on 1 node ({tag_id}). Rebase the branch, then set the value again under the name "
             "'summary'."
         )
+        # The text of the SDK error also holds the query and every field of each error, so only the refusal is matched.
+        with pytest.raises(GraphQLError, match=re.escape(expected)) as refusal:
+            await client.branch.merge(branch_name=branch.name)
+
         assert [error["message"] for error in refusal.value.errors] == [expected]
         tag_after = await NodeManager.get_one(db=db, id=tag_id, branch=registry.default_branch)
         assert tag_after is not None

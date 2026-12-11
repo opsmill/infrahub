@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -57,7 +58,14 @@ class FailedFinalChecks:
 async def _failed_merge_message(
     db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider
 ) -> str:
-    with pytest.raises(MergeFailedError) as raised:
+    # The validations that the text lists vary with each scenario, whose test asserts the whole text.
+    with pytest.raises(
+        MergeFailedError,
+        match=(
+            rf"^Failed to merge branch '{re.escape(branch.name)}': the final check failed\. .+ The merge was rolled back "
+            r"and the default branch is unchanged\. Fix the cause and merge again\.$"
+        ),
+    ) as raised:
         await merge_with_the_components_of_a_merge(
             db=db,
             branch=branch,
