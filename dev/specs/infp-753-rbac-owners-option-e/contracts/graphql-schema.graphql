@@ -138,8 +138,11 @@ input NodeMetadataInput {
 # Added to every attribute input, next to `value`:
 #   owners: [MetadataNodeInput!]
 #   sources: [MetadataNodeInput!]   Left out: no change. null or []: no sources (decision of 2026-11-30).
+#     Since 2026-12-11: []: no source. null: inherit the sources of the node (FR-055, provisional PD-20).
 # The `source` input and output of an attribute stay, deprecated for clients. `sources` is the plural of `source`
 # (decision of 2026-12-01). The `source` output gives the source when the list holds exactly one, else null.
+# Since 2026-12-11, `source` reads the own list only, so it gives null when the attribute inherits (FR-055).
+# How the API gives the state and the origin of the sources of a field is not decided.
 # A write of `source` replaces the list with that one source. When one input gives `source` and `sources`,
 # `sources` is written and `source` is ignored.
 #

@@ -181,11 +181,14 @@ Product reviewed the GraphQL shape at the product sync of the week before. The m
   - Rollout: one release. The current relationship inputs are not kept as deprecated inputs. Product decided this on 2026-11-30, because two input formats at the same time confuse users.
   - Names of the peer keys: `peer` for a relationship of cardinality one, `peers` for cardinality many. Product proposed them on 2026-11-30, and the team confirmed them on 2026-12-01.
 - Each attribute and each relationship field holds a list of sources, set or cleared directly. No states, no inheritance, no sources from profiles or object templates. This changes D-10.
+  - Replaced on 2026-12-10 for profiles and object templates: see "Decisions of 2026-12-10: sources from profiles and object templates".
+  - Replaced on 2026-12-11 for states and inheritance: see "Decisions of 2026-12-11: attributes and relationships inherit the sources of their node".
 - The single `source` of an attribute stays separate from the new list. Infrahub keeps writing and reading it to mark a value that a profile sets. The API marks it as deprecated for clients. The upgrade copies nothing into the new list.
   - Reason: profiles use the single `source` to know which values they set, so a list that users edit must not hold it.
   - Replaced on 2026-12-01: see "Decisions of 2026-12-01: field sources and pull requests".
 - The changes to the Python SDK and to the frontend for the new relationship input are separate tickets. The server change ships in the same release as these changes, or after them.
 - The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`) stay as they are until a separate review of these inputs.
+  - Since 2026-12-10, the review also covers the inputs for the sources that profiles and object templates give.
 
 ## Decisions of 2026-12-01: field sources and pull requests
 
@@ -195,10 +198,12 @@ The maintainer made these decisions on 2026-12-01. spec.md ("Session 2026-12-01"
   - Reason: `sources` does not change the meaning of `source`. It only allows more than one.
   - The deprecated `source` gives the source when the list holds exactly one, else `null`. A write of `source` replaces the list with that one source. When one attribute input gives `source` and `sources`, `sources` is written and `source` is ignored, as for `owner` and `owners`.
   - A profile that sets a value sets the list to the profile alone. When a user changes that value, or the profile stops giving it, the list is cleared. This is the behaviour of today with one source.
+    - Replaced on 2026-12-10: the list holds the sources that the profile gives, then the profile. See "Decisions of 2026-12-10: sources from profiles and object templates".
 - Decision of 2026-12-01, backend team meeting: the sources of a relationship of a node are `HAS_SOURCE` edges from the vertex that holds its owners (D-8). The vertex is renamed from `OwnerSet` to `LineageSet`, and its edges to `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The rename goes into pull request 1, which is not released, so it needs no migration.
   - Product confirmed on 2026-12-01, in the comments of the engineering design: the sources belong to the whole relationship field, not to each peer, and a relationship field with no peers can have sources, like owners.
 - The changes of 2026-11-30 are split by layer. Pull request 1 holds the storage, diff, merge, changelog and migrations of field sources. Pull request 2 holds the API changes.
 - When the last peer of a relationship field is removed, its sources stay, like its owners. Only `sources: null` or `sources: []` clears them. The maintainer confirmed this on 2026-12-01, with the behaviour of the deprecated `source` and of profiles above.
+  - Since 2026-12-11, `null` gives inherit and `[]` gives no source (PD-20).
 
 ## Decisions of 2026-12-01: link owners
 
@@ -218,3 +223,59 @@ The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02"
 - The object file loader of the SDK sends a name as `{kind, hfid: [name]}` ([contracts/object-file.md](contracts/object-file.md), "What the Python SDK sends").
 - In an object file, the typed form of an owner or a source is `{kind, hfid}`, like a reference to a node in another relationship of an object file. This replaces the typed form `{kind, name}` of contracts/object-file.md. A plain name stays an account group.
   - Reason: the same as for `MetadataNodeInput`. The maintainer chose the same forms as the other references to a node.
+
+## Decisions of 2026-12-10: sources from profiles and object templates
+
+Product decided the first two points on 2026-12-09, in a thread with the frontend team. The maintainer decided the other points on 2026-12-10. spec.md ("Session 2026-12-10") records them as clarifications. They replace "no sources from profiles or object templates" of 2026-11-30 and "the profile alone" of 2026-12-01.
+
+- A profile or an object template can give sources to its nodes: to the node, to its attributes and to its relationships.
+- The holder then holds the given sources, then the profile or the template. For example, a profile that gives `A` and `B` to an attribute gives `[A, B, profile]`, not `[A, B]`. A profile that gives no source gives `[profile]`, as today.
+- This rule is for sources only. A profile or an object template never becomes an owner, because only accounts and account groups can own (D-4). The owners that profiles and object templates give do not change (D-6, D-7).
+- Users keep setting sources by hand, several on each node, attribute and relationship (FR-033, FR-035). Product gave the reason on 2026-12-09: a source set by hand shows that another system is authoritative for the data, for example when the data is not synchronized.
+- The work ships in release 1.13, in pull request 4, after pull request 3.
+
+The rules for each holder are provisional values. The maintainer proposed them from the code at the head of pull request 3. Product has not confirmed them.
+
+| ID | Open point | Provisional value | Source in the code |
+|---|---|---|---|
+| PD-11 | Stored, or read through the profile | Infrahub stores the given sources on each holder as `HAS_SOURCE` edges, as it stores the single source of a profile today. It does not read them through the profile, as it reads owners (D-6), because the source filter reads only stored edges and a node does not inherit sources. | `profiles/node_applier.py:105`, `core/ownership/sources.py:65` |
+| PD-12 | Attributes and relationships of a profile | A profile gives its list to each attribute whose value it sets and to each relationship whose peers it sets. Each link that it adds keeps the profile as `source`, as today. When a user changes the value or the peers, or the profile stops giving them, Infrahub clears the list, as it clears the source today. | `profiles/node_applier.py:94`, `core/attribute.py:812`, `core/relationship/model.py:1412` |
+| PD-13 | The node and its profile | A list of the node that holds the profile belongs to the profile. The profile gives its list to a node that has no source, or whose list holds the profile. When the node loses the profile, or the profile stops giving sources to the node, Infrahub clears that list. A user write that removes the profile from the list takes the list over. Limit: a user who adds the profile to the list by hand gives the list to the profile. | None. The node has no mark for a value that a profile sets. |
+| PD-14 | Holders of an object template | At the creation, a template gives its list to the node, to each attribute whose value it copies and to each relationship whose peers it copies. It gives nothing to a holder that the create gives sources to. Later changes to the template do not reach existing nodes, as for owners (D-7). An attribute of the template whose value comes from a profile gives the list of that profile, as it gives the profile as `source` today. No mark like `HAS_OWNER_SOURCE`: the template in the list shows the origin. | `templates/node_applier.py:112`, `core/node/create.py:623` |
+| PD-15 | Two profiles, and a profile with a template | The sources follow the value. The profile that wins the value, by priority, gives the sources. A profile of the node does not replace a value that the template copied at the creation, so it does not replace the sources of that value. Owners follow another rule: a profile replaces the owners that the template copied (D-7). | `profiles/node_applier.py:295`, `test_create_device_with_template_and_profile` in `backend/tests/functional/profiles/test_profiles.py` |
+| PD-16 | Refresh when the given sources change | A change of the sources that a profile gives starts the refresh of its nodes, as a change of its values does. Today the refresh trigger matches only the attributes and relationships of the profile schema. Infrahub records a change of the owners that a profile gives under a reserved name, such as `node_metadata__target_owners`, so the trigger does not match it. Owners need no refresh, because Infrahub reads them through the profile. | `profiles/gather.py:19`, `profiles/models.py:39`, `core/ownership/writer.py:139` |
+| PD-17 | Sources given without a value | The sources that a profile or a template gives to an attribute or a relationship apply only with the value or the peers that it sets there. Without a value, they apply to nothing. It is not decided whether the API refuses them. | None |
+
+Changes that pull request 4 needs, from the same code:
+
+- The check that refuses sources on the vertex of a profile or a template goes away (`core/ownership/models.py:56`).
+- The profile applier compares the single `source` with the profile (`profiles/node_applier.py:105`). With more than one source, the single `source` gives `null`, so the applier must compare the whole list.
+- New GraphQL inputs on profiles and object templates, next to `target_owners` and `target_field_owners`. The review of these inputs covers them before the API changes. The names are not decided.
+- A key in object files for these sources, next to `target_owners`.
+- The diff and the merge of `HAS_SOURCE` edges from the vertex of a profile or a template. `HOLDER_LIST_EDGES` already holds `HAS_SOURCE`. Nobody checked the diff and the merge for this case yet.
+
+## Decisions of 2026-12-11: attributes and relationships inherit the sources of their node
+
+The maintainer decided these points on 2026-12-11. spec.md ("Session 2026-12-11") records them as clarifications. They replace "no states, no inheritance" of 2026-11-30.
+
+- Each attribute and each relationship field has three source states: inherit the sources of its node (the default), own sources, or no source. Own sources replace the sources of the node.
+- Only the node gives its sources to its attributes and relationship fields. A node does not inherit sources from its parent, and a node has no source states. Owners follow another rule: they also pass from a parent to its children (D-3).
+- The deprecated `source` of an attribute gives `null` when the attribute inherits. It gives a source only from the own list of the attribute, so existing queries read the same value as before the upgrade.
+- At the upgrade, attributes and relationship fields without a source start in the inherit state. An attribute without a source then shows the sources of its node as soon as the node gets one.
+- The product design describes the same three states ([design, sections 1, 7.1 and 10](https://app.notion.com/p/3f2228b8302581699421d37be2c6f094)).
+- The pull request and the release of this work are not decided.
+
+The rules below are provisional values. The maintainer proposed them from the code at the head of pull request 3. Nobody has confirmed them.
+
+| ID | Open point | Provisional value | Source in the code |
+|---|---|---|---|
+| PD-18 | The sources after a user changes a value that a profile set | Infrahub clears the list, as it clears the source today (PD-12). The attribute or the relationship then inherits the sources of its node. To keep no source, the user gives `[]`. | `core/attribute.py:812`, `core/relationship/model.py:1412` |
+| PD-19 | How Infrahub stores "no source" | A `HAS_SOURCE` edge to a shared vertex, as a `HAS_OWNER` edge to `NoOwner` stores "no owner". It is not decided whether this is `NoOwner` or a new vertex. Today a write of `[]` stores no source edge, which reads as inherit, so this write changes. The first "no source" of a relationship also creates its `LineageSet`. | `core/ownership/sources.py:40`, `core/ownership/constants.py:3` |
+| PD-20 | The input | As for owners (D-5): a key left out changes nothing, a list gives own sources, `[]` gives no source, and `null` gives inherit. On a node, `null` and `[]` both give no source, as today, because a node has no source states. | `graphql/types/ownership.py:99` |
+
+Changes that the code needs, from the same code:
+
+- No migration for the upgrade. A holder without source edges already reads as inherit (`core/ownership/models.py:177`, `core/ownership/sources.py:18`).
+- The read of the sources of an attribute or a relationship falls back to the sources of its node when the field inherits. The stored state of a node already holds the sources of the node and of each field (`core/ownership/repository.py:89`), so this needs no new query.
+- The read of the stored sources (`core/ownership/sources.py:18`) and the diff (`core/diff/query/ownership.py:45`) must tell the "no source" mark apart from a source. The diff must show the source state, as it shows the owner state.
+- GraphQL must give the state and the origin of the sources of a field. This changes the GraphQL schema, and the shape is not decided.

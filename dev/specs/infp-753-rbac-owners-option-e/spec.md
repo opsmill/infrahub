@@ -60,7 +60,7 @@ Each step builds on the step before it ([eng, section 1][eng]).
 - Step 1 (P1.1): node owners, inheritance and the owner filter. User stories 1 and 5.
 - Step 2 (P1.2): owners given by profiles and object templates. User story 2.
 - Step 3 (P1.3): owners of single attributes and relationship fields. User story 3.
-- Step 4 (P1.4): node sources, and, since 2026-11-30, field sources. User story 4.
+- Step 4 (P1.4): node sources, and, since 2026-11-30, field sources. Since 2026-12-10, also the sources that profiles and object templates give. Since 2026-12-11, also the three source states of attributes and relationship fields. User story 4.
 - Step 5: the extension points for Infrahub Enterprise. User story 6.
 - Step 6: the account group tree behind a setting. User story 7.
 
@@ -107,7 +107,7 @@ Product reviewed the GraphQL shape at the product sync of the week before. The m
 
 - Q: Where does a mutation set the owners of an attribute or a relationship field? → A: Directly on the input of the attribute or of the relationship. `node_metadata { field_owners }` is removed. An attribute takes `owners` next to `value`.
 - Q: How does a relationship input hold its owners? → A: The relationship input becomes an object with the peers and the owners, for example `site: { peer: { id }, owners }` and `interfaces: { peers: [{ id }], owners }`. This is a breaking change of the GraphQL API. A key left out changes nothing, so a mutation that changes only the owners leaves out the peers. The peer keys are named `peer` (cardinality one) and `peers` (cardinality many), confirmed on 2026-12-01 (see "Decisions that product owes").
-- Q: Do attributes and relationship fields have sources? → A: Yes. Each attribute and each relationship field holds a list of sources, set or cleared directly, as for nodes. Field sources have no states and no inheritance, and profiles and object templates do not give them. A profile that sets a value still writes itself as the source of that value, as today (session of 2026-12-01).
+- Q: Do attributes and relationship fields have sources? → A: Yes. Each attribute and each relationship field holds a list of sources, set or cleared directly, as for nodes. Field sources have no states and no inheritance, and profiles and object templates do not give them. A profile that sets a value still writes itself as the source of that value, as today (session of 2026-12-01). Replaced on 2026-12-10: profiles and object templates give sources (session of 2026-12-10). Replaced on 2026-12-11: attributes and relationship fields inherit the sources of their node, in three states (session of 2026-12-11).
 - Q: What happens to the single `source` of an attribute, which a profile writes when it sets a value? → A: It stays separate from the new list. Infrahub keeps writing and reading it to mark a value that a profile sets. The API marks it as deprecated for clients. The upgrade copies nothing into the new list. Replaced by the session of 2026-12-01.
 - Q: Who changes the Python SDK and the frontend for the new relationship input? → A: Separate tickets, outside these specs. These specs state the dependency and the release order.
 - Q: Does the new relationship input replace the current input in one release, or do both inputs exist for some releases? → A: One release. Product decided this on 2026-11-30, because two input formats at the same time confuse users. The current relationship inputs are not kept as deprecated inputs.
@@ -118,11 +118,11 @@ Product reviewed the GraphQL shape at the product sync of the week before. The m
 The maintainer decided the answers below on 2026-12-01.
 
 - Q: Is the list of sources of an attribute a new thing next to its single `source`, or the plural of it? → A: The plural. `sources` has the same meaning as `source`, and an attribute can now hold several sources. The single `source` is one entry of the list, so the upgrade changes nothing. This replaces the answer of 2026-11-30 that kept them separate.
-- Q: What does a profile do to the sources of a value that it sets? → A: The same as today with one source: the profile sets the list to the profile alone. When a user changes that value, or the profile stops giving it, the list is cleared.
+- Q: What does a profile do to the sources of a value that it sets? → A: The same as today with one source: the profile sets the list to the profile alone. When a user changes that value, or the profile stops giving it, the list is cleared. Replaced on 2026-12-10: the list holds the sources that the profile gives, then the profile (session of 2026-12-10).
 - Q: Which pull requests hold the changes of 2026-11-30? → A: Split by layer. The storage, diff, merge and migrations of field sources go into pull request 1. The API changes go into pull request 2: no `field_owners`, the relationship input as an object, the `sources` inputs and outputs of fields, and the deprecation of `source`.
 - Q: Are the sources of a relationship set for the whole relationship field, or for each peer? → A: For the whole relationship field, like its owners: one list for "the interfaces of device X". The `source` of each link (`properties { source }`) stays as it is today. Product answered this on 2026-12-01, in the comments of the [engineering design][eng].
 - Q: Can a relationship field with no peers have sources? → A: Yes, like owners. A mutation can set `sources` on a relationship input without peers. Product answered this on 2026-12-01, in the comments of the [engineering design][eng].
-- Q: What happens to the sources of a relationship field when its last peer is removed? → A: They stay, like owners. Only `sources: null` or `sources: []` clears them.
+- Q: What happens to the sources of a relationship field when its last peer is removed? → A: They stay, like owners. Only `sources: null` or `sources: []` clears them. Since 2026-12-11, `null` gives inherit and `[]` gives no source (session of 2026-12-11).
 - Q: How does the deprecated single `source` of an attribute behave with the list? → A: Like the deprecated `owner`: it gives the source when the list holds exactly one, else `null`. A write of `source` replaces the list with that one source. When one input gives `source` and `sources`, `sources` is written and `source` is ignored.
 - Q: Which vertex holds the owners and the sources of a relationship of a node? → A: The vertex that already holds its owners. The sources are `HAS_SOURCE` edges from it. The backend team chose this option in its meeting of 2026-12-01. The other option was a new vertex for each relationship of each node, between the node and its links.
 - Q: Does this vertex keep the name `OwnerSet`? → A: No. It holds owners and sources, so it becomes `LineageSet`, and its edges become `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The backend team decided the rename, and the maintainer chose the name. The rename goes into pull request 1, which adds the vertex. Pull request 1 is not released, so the rename needs no migration.
@@ -136,6 +136,24 @@ The maintainer decided the answers below on 2026-12-02.
 
 - Q: Can a mutation give an owner or a source as `{kind, name}`? → A: No. An owner or a source is `{id}` or `{kind, hfid}`, the same forms as the other inputs that reference a node. `MetadataNodeInput` has no field `name`. This replaces the field `name` of PD-6.
 - Q: Does an object file give an account owner as `{kind, name}`? → A: No. The typed form is `{kind, hfid}`, like a reference to a node in another relationship of an object file. A plain name stays an account group.
+
+### Session 2026-12-10
+
+Product decided the first two answers on 2026-12-09, in a thread with the frontend team. The maintainer decided the other answers on 2026-12-10. The rules for each holder are provisional values PD-11 to PD-17 in [provisional-decisions.md](provisional-decisions.md) ("Decisions of 2026-12-10: sources from profiles and object templates").
+
+- Q: Can a profile or an object template give sources to its nodes, as it gives owners? → A: Yes: to the node, to its attributes and to its relationships. This replaces the answer of 2026-11-30.
+- Q: What does a holder hold when a profile or an object template gives it the sources `A` and `B`? → A: `[A, B, profile]` or `[A, B, template]`. A profile that gives no source gives `[profile]`, as today. This replaces the answer of 2026-12-01 ("the profile alone").
+- Q: Does this rule also add the profile or the template to the owners? → A: No. Only accounts and account groups can own (D-4), and the owners that profiles and object templates give do not change (D-6, D-7).
+- Q: Can users still set sources by hand? → A: Yes, several on each node, attribute and relationship (FR-033, FR-035). A source set by hand shows that another system is authoritative for the data, for example when the data is not synchronized. Product confirmed this on 2026-12-09.
+- Q: When does this ship? → A: In release 1.13, in pull request 4, after pull request 3.
+
+### Session 2026-12-11
+
+The maintainer decided the answers below on 2026-12-11. The rules for the storage and the input are provisional values PD-18 to PD-20 in [provisional-decisions.md](provisional-decisions.md) ("Decisions of 2026-12-11: attributes and relationships inherit the sources of their node").
+
+- Q: Do sources inherit, like owners? → A: Only from the node to its attributes and relationship fields. Each attribute and each relationship field has three source states: inherit the sources of its node, own sources, or no source. A node does not inherit sources from its parent. This replaces the answer of 2026-11-30 ("no states and no inheritance").
+- Q: What does the deprecated `source` of an attribute give when the attribute inherits? → A: `null`, as today for an attribute without a source. It gives a source only from the own list of the attribute.
+- Q: Which state do attributes and relationship fields without a source get at the upgrade? → A: Inherit. An attribute without a source then shows the sources of its node as soon as the node gets one.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -230,8 +248,12 @@ Teams that load data from other systems record the system that each node comes f
 2. **Given** a device with the sources `cmdb-sync` and the repository `infra-data`, **When** an engineer filters devices by `infra-data`, **Then** the list includes the device.
 3. **Given** a user with update permission on the device kind, **When** the user changes the sources of a device, **Then** Infrahub stores the new sources, and the activity log records the old and new values.
 4. **Given** a device with two sources, **When** a client reads the sources of the device in a list query, **Then** the client gets both sources.
-5. **Given** an attribute whose value a profile sets, **When** a client reads the source of the attribute, **Then** the client gets the profile, as before this feature.
-6. **Given** a device, **When** an engineer sets the sources `cmdb-sync` and `infra-data` on its `description` attribute and on its `interfaces` field, **Then** both fields show both sources, and the other fields show none.
+5. **Given** an attribute whose value a profile sets, and the profile gives no source, **When** a client reads the source of the attribute, **Then** the client gets the profile, as before this feature.
+6. **Given** a device without sources, **When** an engineer sets the sources `cmdb-sync` and `infra-data` on its `description` attribute and on its `interfaces` field, **Then** both fields show both sources, and the other fields show none.
+7. **Given** a profile that sets the `description` of devices and gives it the sources `cmdb-sync` and `infra-data`, **When** a device uses the profile, **Then** the `description` of the device holds `cmdb-sync`, `infra-data` and the profile.
+8. **Given** an object template that gives the source `cmdb-sync` to its devices, **When** an engineer creates a device from the template and gives no source, **Then** the device holds `cmdb-sync` and the template.
+9. **Given** a device with the source `cmdb-sync`, and its `description` attribute without its own sources, **When** a client reads the sources of `description`, **Then** the client gets `cmdb-sync` with the state inherit, and the deprecated `source` gives `null`.
+10. **Given** the same device, **When** an engineer sets `description` to no source, **Then** `description` shows no source, and the device still shows `cmdb-sync`.
 
 ---
 
@@ -253,6 +275,7 @@ Before the upgrade, an administrator runs a report that lists the data whose mea
 6. **Given** a client that reads `is_protected` or filters by it, **When** the client runs its query after the upgrade, **Then** the client gets the same results, and the schema marks the field and the filter as deprecated.
 7. **Given** a customer that has no owners, **When** users run list queries, create, update and delete nodes, load object files and run generators, **Then** the time of each stays within the limits of SC-001 and SC-002.
 8. **Given** existing roles and permissions, **When** the upgrade runs, **Then** every user can do exactly what the user could do before.
+9. **Given** an attribute without a source before the upgrade, **When** a client reads its sources after the upgrade, **Then** the state is inherit, and `source` gives `null`, as before the upgrade.
 
 ---
 
@@ -333,7 +356,7 @@ The numbers D-1 to D-11 are the numbers of the earlier phase 1 spec. The enginee
 - D-7: object templates copy owners at creation. The copy keeps the origin "template" and the template as origin node. A profile replaces these owners. A direct change replaces both. Later changes to the template do not reach existing nodes. Source: session of 2026-10-22.
 - D-8: the owners of a relationship field belong to the node, with one owner state per field. They exist when the field has no peers, and they apply to all links of the field. Source: session of 2026-10-22, [eng, section 6][eng].
 - D-9: links have no owners. The upgrade closes the `HAS_OWNER` edges from relationship vertices on every branch and deletes nothing. `properties { owner }` on links is deprecated and gives `null`, and a write of a link owner is refused. The `source` of each link does not change. Source: session of 2026-12-01, which replaces the decision of 2026-10-22 that kept the owners of links as data.
-- D-10: sources are on nodes, and, since 2026-11-30, on each attribute and relationship field as a list that users set. The single `source` of an attribute is deprecated for clients: since 2026-12-01, the list is its plural, and a profile that sets a value sets the list to the profile alone. `properties { source }` of links does not change. Anyone with update permission on the kind can change sources. Source: session of 2026-10-22, sessions of 2026-11-30 and 2026-12-01.
+- D-10: sources are on nodes, and, since 2026-11-30, on each attribute and relationship field as a list that users set. The single `source` of an attribute is deprecated for clients: since 2026-12-01, the list is its plural. Since 2026-12-10, profiles and object templates give sources, and a profile that sets a value sets the list to the sources that it gives, then itself (FR-054). Since 2026-12-11, each attribute and relationship field has three source states: inherit the sources of its node, own sources, or no source (FR-055). A node does not inherit sources. `properties { source }` of links does not change. Anyone with update permission on the kind can change sources. Source: session of 2026-10-22, sessions of 2026-11-30, 2026-12-01, 2026-12-10 and 2026-12-11.
 - D-11: a read of owners and sources needs no view permission on accounts or account groups, as for `owner` today. Source: session of 2026-10-22, [eng, section 2][eng].
 - D-12: Infrahub does not restrict view by owner or by field. Source: scope change of 2026-11-02.
 - D-13: the check of Infrahub Enterprise runs inside the mutation, through a Community change check. Changes that follow from the change of a user do not call it. Source: session of 2026-10-27 (H-2).
@@ -434,8 +457,12 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: set two sources on a branch. The default branch shows none. After the merge, it shows both.
 - **FR-034**: Users MUST be able to filter list queries by one or more sources, in GraphQL. A node matches if any of its sources matches.
   - Check: the filter on the source `cmdb-sync` returns 2,000 devices with the correct count.
-- **FR-035**: Users MUST be able to set and read a list of sources on each attribute and each relationship field, in the input of the field and in a `sources` field of the field, with the same kinds of sources as FR-033. A key left out changes nothing, and `null` or `[]` clears the list. The single `source` of an attribute MUST be marked as deprecated. It MUST give the source when the list holds exactly one, else `null`, and a write of `source` MUST replace the list with that one source. A profile that sets a value MUST set the list to the profile alone, as it sets the single source today (session of 2026-12-01). The sources of a relationship MUST belong to the whole relationship field, not to each peer, and a relationship field with no peers MUST accept sources, as it accepts owners (session of 2026-12-01). `properties { source }` of links MUST stay as it is today (D-10).
-  - Check: set two sources on an attribute and on a relationship field without peers, read them, then clear them. The `source` of an attribute whose value a profile sets still gives the profile.
+- **FR-035**: Users MUST be able to set and read a list of sources on each attribute and each relationship field, in the input of the field and in a `sources` field of the field, with the same kinds of sources as FR-033. A key left out changes nothing, a list gives own sources, `[]` gives no source, and `null` gives inherit (FR-055). The single `source` of an attribute MUST be marked as deprecated. It MUST give the source when the own list of the attribute holds exactly one, else `null`, also when the attribute inherits (FR-055), and a write of `source` MUST replace the list with that one source. A profile that sets a value MUST set the list to the sources that it gives there, then the profile (FR-054). The sources of a relationship MUST belong to the whole relationship field, not to each peer, and a relationship field with no peers MUST accept sources, as it accepts owners (session of 2026-12-01). `properties { source }` of links MUST stay as it is today (D-10).
+  - Check: set two sources on an attribute and on a relationship field without peers, read them, then clear them. When a profile gives no source, the `source` of an attribute whose value it sets still gives the profile.
+- **FR-054**: A profile and an object template MUST be able to give sources to the node, to its attributes and to its relationships. The holder MUST hold the given sources, then the profile or the template. A profile or an object template MUST NOT become an owner (D-4). Infrahub MUST store these sources on each holder and apply them as PD-11 to PD-17 in [provisional-decisions.md](provisional-decisions.md) say (session of 2026-12-10).
+  - Check: user story 4, scenarios 7 and 8. Then remove the profile from the device: the `description` of the device holds no source.
+- **FR-055**: Each attribute and each relationship field MUST have one of three source states: inherit the sources of its node (the default), its own sources, or no source. Own sources replace the sources of the node. A field in the inherit state MUST show the sources of its node. A node MUST NOT inherit sources from its parent. In a mutation and in an object file, a key left out changes nothing, a list gives own sources, `[]` gives no source, and `null` gives inherit, as for owners (D-5, PD-20). The node source filter (FR-034) and the `<attribute>__source__id` filter MUST keep matching only the sources stored on the node or on the attribute ([design, section 7.2][design]). At the upgrade, attributes and relationship fields without a source MUST start in the inherit state (session of 2026-12-11).
+  - Check: user story 4, scenarios 9 and 10, and user story 5, scenario 9.
 
 #### Upgrade and schema changes
 
@@ -494,7 +521,7 @@ This section is a constraint for the plan. It comes from the request to write on
   - for a relationship field: the identifier and the direction of the relationship
   - for an attribute that a profile or template gives owners to: the name of the attribute
   - for the set that a profile or template gives to its nodes: no key
-- Infrahub creates a `LineageSet` vertex at the first owner or the first "no owner" of the set, or at the first source of a relationship. A write first reuses a vertex with the same key under the same node, created by any branch. When the set goes back to inherit, its edges close and the vertex stays.
+- Infrahub creates a `LineageSet` vertex at the first owner or the first "no owner" of the set, or at the first source of a relationship. Since 2026-12-11, also at the first "no source" of a relationship (PD-19). A write first reuses a vertex with the same key under the same node, created by any branch. When the set goes back to inherit, its edges close and the vertex stays.
 - The active edges of the node, attribute or `LineageSet` vertex give the state:
   - no edge: inherit
   - only a `HAS_OWNER` edge to the shared `NoOwner` vertex: no owner. Decision of 2026-11-27: this was a separate `HAS_NO_OWNER` edge type before.
@@ -567,7 +594,7 @@ The engineering design lists these points for option E:
 - Owner state of a field (existing for attributes, new for relationship fields): the same three states. The owners of a relationship field belong to the node, with one state per field (D-8).
 - Origin: where the owners that apply come from: the item itself, a profile, an object template, a parent, or the node of the field. The origin node is the node that holds them.
 - Node source (new): a list. A source can be an account, an account group, a repository, a resource pool, a profile or an object template.
-- Field source (new on 2026-11-30): a list on each attribute and each relationship field, with the same kinds as a node source, and no state. The list is the plural of the single `source` of an attribute (session of 2026-12-01).
+- Field source (new on 2026-11-30): a list on each attribute and each relationship field, with the same kinds as a node source, and no state. Since 2026-12-11, three states: inherit the sources of the node, own sources, or no source (FR-055). The list is the plural of the single `source` of an attribute (session of 2026-12-01).
 - Profile and object template (existing): each gives owners to nodes and to the fields of nodes, and keeps its own owners.
 - Link owner (existing before the upgrade): the owner of one relationship link. The upgrade closes it, and links have no owners after the upgrade (D-9).
 - Change check (new): the place in a mutation where Infrahub Enterprise decides if the change is allowed. In Community, it allows what is allowed today.
@@ -628,7 +655,7 @@ The spike measures two limits for Infrahub Enterprise on this storage:
   - bulk actions on the owners of selected nodes in list views, with a warning before a node stops inheriting (session of 2026-10-27)
   - the display of owner and source changes in the proposed change diff and in the activity log
   - disabled items for what the user cannot change, with the reason on hover, in place of `is_protected` in the edit form
-- Source states, inherited sources, and sources from profiles and object templates, for nodes and for fields. Several sources per field are in scope since 2026-11-30 (FR-035).
+- Source states on nodes, and sources that a node inherits from its parent. Several sources on each attribute and relationship are in scope since 2026-11-30 (FR-035). Sources from profiles and object templates are in scope since 2026-12-10 (FR-054). The three source states of attributes and relationship fields, with the sources of their node, are in scope since 2026-12-11 (FR-055).
 - The changes to the Python SDK and to the frontend that the new relationship input needs. They are separate tickets. The server change ships in the same release as these changes, or after them.
 - Filters on the owners of single fields, apart from the existing `<attribute>__owner__id`. Sorts by owner or by source.
 - A group tree built from the identity provider. Sign-in creates groups with no parent.
@@ -655,7 +682,9 @@ The spike measures two limits for Infrahub Enterprise on this storage:
   - Answer of 2026-11-30, from product: `peer` and `peers` are the preferred names. Other team members give their input first.
   - Answer of 2026-12-01: the team confirmed `peer` and `peers`, as proposed.
   - Answer of 2026-11-30, from product: the new input replaces the current input in one release.
-- The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`): a separate review of these inputs (session of 2026-11-30). Pending.
+- The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`): a separate review of these inputs (session of 2026-11-30). Pending. Since 2026-12-10, the review also covers the inputs for the sources that profiles and object templates give (FR-054).
+- The rules for the sources that profiles and object templates give: the provisional values PD-11 to PD-17 (session of 2026-12-10). Pending.
+- The rules for the source states of attributes and relationship fields: the provisional values PD-18 to PD-20 (session of 2026-12-11). Pending. Also not decided: how the API gives the state and the origin of the sources of a field, which changes the GraphQL schema, and the pull request and the release of this work.
 
 The maintainer gave these four answers on 2026-11-16. They confirm the values of PD-7 in [provisional-decisions.md](provisional-decisions.md) ("Decisions of 2026-11-16").
 
@@ -707,7 +736,7 @@ These points are constraints for `/speckit-plan`, not requirements for users.
 - III. Contracts: the GraphQL fields, filters and deprecations are defined before implementation. The change check is an interface with two implementations: the Community one that allows everything, and the Enterprise one.
 - IV. Tests: resolution, filters, the upgrade and each case of FR-030 need tests. E2E tests in `tests/e2e/` run the user stories through the API on the full stack. This spec adds no E2E test of a page, because it holds no frontend change. The kind change and the field rename need an integration Docker test, because they are schema migrations.
 - V. Query performance: the walk up to the parents is the main read cost. Each new query needs `EXPLAIN` and `PROFILE` checks on a large data set, with SC-001 to SC-006 as the limits.
-- VII. Simplicity: sources have no states and no inheritance, on nodes and on fields. An index of the owners that apply is built only if the spike shows that SC-003 needs it.
+- VII. Simplicity: nodes have no source states, and sources do not pass from a parent to its children. Since 2026-12-11, attributes and relationship fields inherit the sources of their node (FR-055). An index of the owners that apply is built only if the spike shows that SC-003 needs it.
 
 ### Governance gates that this work crosses
 
