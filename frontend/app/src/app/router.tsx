@@ -73,6 +73,11 @@ export const router = createBrowserRouter([
                 path: "/proto/diff-ownership",
                 lazy: () => import("@/pages/proto/diff-ownership"),
               },
+              // PROTO bulk-owners-sources: remove with src/pages/proto/bulk-owners-sources
+              {
+                path: "/proto/bulk-owners-sources",
+                lazy: () => import("@/pages/proto/bulk-owners-sources"),
+              },
               // PROTO form-advanced-settings: remove with src/pages/proto/form-advanced-settings
               {
                 path: "/proto/form-advanced-settings",
