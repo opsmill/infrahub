@@ -18,6 +18,7 @@ from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
 from infrahub.graphql.resolvers.many_relationship import ManyRelationshipResolver
 from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
+from infrahub.graphql.resolvers.ownership import OwnershipGraphqlResolver
 from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.graphql.resolvers.single_relationship import SingleRelationshipResolver
 from infrahub.permissions import PermissionManager
@@ -51,6 +52,7 @@ class GraphqlContext:
     object_by_id_resolver: ObjectByIdResolver
     prefix_utilization_resolver: PrefixUtilizationResolver
     grouped_attribute_read_policy: GroupedAttributeReadPolicy
+    ownership_resolver: OwnershipGraphqlResolver
     service: InfrahubServices | None = None
     at: Timestamp | None = None
     related_node_ids: set | None = None
@@ -157,6 +159,7 @@ async def prepare_graphql_params(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
             grouped_attribute_read_policy=grouped_attribute_read_policy,
+            ownership_resolver=OwnershipGraphqlResolver(),
             at=Timestamp(at),
             types=gqlm.get_graphql_types(),
             related_node_ids=set(),
