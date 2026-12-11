@@ -1,0 +1,24 @@
+backend/infrahub/workers/infrahub_async.py
+  s_f814f3a78d307b::t_1913bca36be298 1,17,84-93,256-264
+backend/tests/integration/workers/test_run_isolation.py
+  s_f814f3a78d307b::t_e0e74e1b961e0d 55-56,83,88,91,184-187,189,191-193,195-196,198-199,201-204,206-208
+  s_f814f3a78d307b::t_7cc65e1fbe7e54 25,52-53,57,84-85,183,188,190,194,197,200,205
+  s_f814f3a78d307b::t_5d64d261df5095 11,54
+  s_f814f3a78d307b::t_a4306a7d46ca4f 86,209-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a02afa7631d60e0f0bc39b0706316788dab3c0d",
+  "prompts": {},
+  "sessions": {
+    "s_f814f3a78d307b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e53ad79-9fec-4a66-8772-2b57eb1c0c2f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

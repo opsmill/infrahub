@@ -1,0 +1,31 @@
+backend/infrahub/graphql/initialization.py
+  s_93115f408b0b41::t_7269a302a1ef77 14,48,138,145,148
+backend/infrahub/graphql/loaders/peers.py
+  s_93115f408b0b41::t_522e38387441eb 13,58,65,69,75-76,78-79
+backend/infrahub/graphql/resolvers/many_relationship.py
+  s_93115f408b0b41::t_4e495cf72e8874 21,35-36,263,269-270,272-273,275-276,312
+backend/infrahub/graphql/resolvers/resolver.py
+  s_93115f408b0b41::t_0481c828ad89e9 272,275-276,279
+backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py
+  s_93115f408b0b41::t_6fc7c51cf64209 20,117-119,171-173,230-232,277-279,324-326
+backend/tests/component/graphql/auth/query_permission_checker/test_merge_operation_checker.py
+  s_93115f408b0b41::t_6417c1e1465f9c 20,157-159
+backend/tests/component/graphql/auth/query_permission_checker/test_super_admin_checker.py
+  s_93115f408b0b41::t_42d05a15087240 19,129-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a64093fd818d3054cf706f854a71c2e1aed6a090",
+  "prompts": {},
+  "sessions": {
+    "s_93115f408b0b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68b35138-7f25-44bc-9897-37eff46f7b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

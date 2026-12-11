@@ -1,0 +1,24 @@
+backend/tests/integration/workers/test_run_isolation.py
+  s_f814f3a78d307b::t_3f1b1b7646b2b0 3,8-10,31,38-49,51-52,147,157
+  s_f814f3a78d307b::t_08ab54e1bb4ff1 23,32-37,134-138
+  s_f814f3a78d307b::t_94435cc311aee6 67-73,76-80,145,148-150,152-154,172,175-180
+  s_f814f3a78d307b::t_40f90c28fb9d55 165-167
+  s_f814f3a78d307b::t_d98fdeb85de75d 1-2,4-7,12-21,24-30,50,53-66,74-75,81-99,105-122,125-131,141-144,146,151,155-156,158-164,168-171,173-174,181-182,184-189
+  s_f814f3a78d307b::t_b167b3d22ce81c 11,22,100-104,123-124,132-133,139-140,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "364a8f5d2b12ae0cd762929d50f5c402cd600705",
+  "prompts": {},
+  "sessions": {
+    "s_f814f3a78d307b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e53ad79-9fec-4a66-8772-2b57eb1c0c2f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
