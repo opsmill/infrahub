@@ -43,6 +43,7 @@ async def define_permissions(
             name=object_permission.name,
             action=object_permission.action,
             decision=object_permission.decision,
+            applies_to=object_permission.applies_to,
         )
         await obj.save(db=db)
         permissions.append(obj)

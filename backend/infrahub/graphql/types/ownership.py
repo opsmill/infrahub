@@ -3,7 +3,8 @@ from __future__ import annotations
 from graphene import Boolean, Enum, Field, InputObjectType, List, NonNull, ObjectType, String
 
 from infrahub.core.ownership.models import OwnerOrigin, OwnerState
-from infrahub.graphql.resolvers.ownership import metadata_node_resolver
+from infrahub.graphql.resolvers.ownership import field_permissions_resolver, metadata_node_resolver
+from infrahub.graphql.types.enums import BranchRelativePermissionDecision
 
 OwnerStateEnum = Enum.from_enum(OwnerState, name="OwnerState")
 OwnerOriginEnum = Enum.from_enum(OwnerOrigin, name="OwnerOrigin")
@@ -43,6 +44,29 @@ class InfrahubOwnership(ObjectType):
 class InfrahubFieldOwnership(ObjectType):
     field = String(required=True)
     ownership = Field(InfrahubOwnership, required=True)
+
+
+class InfrahubFieldPermission(ObjectType):
+    field = String(required=True)
+    update = Field(BranchRelativePermissionDecision, required=True)
+
+
+class InfrahubNodePermissions(ObjectType):
+    """What the user of the request can do to a node and to its attributes and relationships."""
+
+    update = Field(BranchRelativePermissionDecision, required=True)
+    delete = Field(BranchRelativePermissionDecision, required=True)
+    hand_over = Field(BranchRelativePermissionDecision, required=True, description="The action for changing owners")
+    fields = Field(
+        List(NonNull(InfrahubFieldPermission)),
+        required=True,
+        fields=List(NonNull(String)),
+        resolver=field_permissions_resolver,
+        description=(
+            "Without `fields`, all attributes and relationships of the node. "
+            "A name in `fields` that the node does not have gives no entry"
+        ),
+    )
 
 
 OWNERS_INPUT_DESCRIPTION = "Left out: no change. null: inherit. []: no owner. List: own owners"

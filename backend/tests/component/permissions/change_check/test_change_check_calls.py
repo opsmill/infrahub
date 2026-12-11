@@ -1,0 +1,912 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from infrahub.auth.session import AccountSession
+from infrahub.auth.types import AuthType
+from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision
+from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.models import NODE_TARGET_HOLDER, HolderKey, HolderVertex
+from infrahub.core.registry import registry
+from infrahub.core.schema import SchemaRoot
+from infrahub.graphql.error_formatter import format_graphql_errors
+from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.permissions.change_check.models import ChangeSet, ItemChange, LinkChange, LinkEnd, OwnerChange
+from infrahub.pools.number_pool_repository import NumberPoolRepository
+from infrahub.services import InfrahubServices
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.component.graphql.resource_manager.number_pools.helpers import (
+    CREATE_NUMBER_POOL,
+    CREATE_RANGE,
+    DELETE_NUMBER_POOL,
+    DELETE_RANGE,
+)
+from tests.constants import TestKind
+from tests.helpers.graphql import graphql
+from tests.helpers.ownership import add_node, set_owners
+from tests.helpers.schema import CASCADE_SCHEMA, DEVICE_SCHEMA, load_schema
+
+if TYPE_CHECKING:
+    from graphql import ExecutionResult
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.node import Node
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database import InfrahubDatabase
+
+    from .conftest import RecordingChangeCheck
+
+DEVICE = TestKind.DEVICE
+INTERFACE = TestKind.PHYSICAL_INTERFACE
+GROUP = InfrahubKind.STANDARDGROUP
+CASCADE_NODE = "TestingCascadeNode"
+
+UPDATE_NAME_AND_GROUPS = """
+mutation($id: String!, $name: String!, $groups: [RelatedNodeInput]) {
+    TestingDeviceUpdate(data: {id: $id, name: {value: $name}, member_of_groups: $groups}) { ok }
+}
+"""
+
+UPDATE_NAME_AND_MANUFACTURER = """
+mutation($id: String!, $name: String!, $manufacturer: String!) {
+    TestingDeviceUpdate(data: {id: $id, name: {value: $name}, manufacturer: {value: $manufacturer}}) { ok }
+}
+"""
+
+RENAME_DEVICE = """
+mutation($id: String!, $name: String!) {
+    TestingDeviceUpdate(data: {id: $id, name: {value: $name}}) { ok }
+}
+"""
+
+CLEAR_NAME_OWNER = """
+mutation($id: String!) {
+    TestingDeviceUpdate(data: {id: $id, name: {owner: null}}) { ok }
+}
+"""
+
+SET_OWNERS = """
+mutation($id: String!, $group_id: String!, $group_name: String!) {
+    TestingDeviceUpdate(
+        data: {
+            id: $id
+            name: {owner: $group_id}
+            node_metadata: {owners: [{kind: "CoreAccountGroup", hfid: [$group_name]}]}
+        }
+    ) { ok }
+}
+"""
+
+TWO_UPDATES = """
+mutation($id: String!, $name: String!, $manufacturer: String!) {
+    first: TestingDeviceUpdate(data: {id: $id, name: {value: $name}}) { ok }
+    second: TestingDeviceUpdate(data: {id: $id, manufacturer: {value: $manufacturer}}) { ok }
+}
+"""
+
+DELETE_DEVICE = """
+mutation($id: String!) {
+    TestingDeviceDelete(data: {id: $id}) { ok }
+}
+"""
+
+CREATE_DEVICE_FROM_TEMPLATE = """
+mutation($name: String!, $template: String!, $profile: String!) {
+    TestingDeviceCreate(
+        data: {name: {value: $name}, object_template: {id: $template}, profiles: [{id: $profile}]}
+    ) { ok object { id } }
+}
+"""
+
+UPSERT_DEVICE = """
+mutation($name: String!, $manufacturer: String!) {
+    TestingDeviceUpsert(
+        data: {
+            name: {value: $name}, manufacturer: {value: $manufacturer}, weight: {value: 1}, airflow: {value: "Passive"}
+        }
+    ) { ok object { id } }
+}
+"""
+
+SET_GROUP_MEMBERS = """
+mutation($id: String!, $members: [RelatedNodeInput]) {
+    CoreStandardGroupUpdate(data: {id: $id, members: $members}) { ok }
+}
+"""
+
+RELATIONSHIP_CHANGE = """
+mutation($id: String!, $group: String!) {
+    %(mutation)s(data: {id: $id, name: "member_of_groups", nodes: [{id: $group}]}) { ok }
+}
+"""
+
+ADD_CHILD = """
+mutation($id: String!, $name: String!, $child: String!) {
+    RelationshipAdd(data: {id: $id, name: $name, nodes: [{id: $child}]}) { ok }
+}
+"""
+
+UPDATE_CHILDREN = """
+mutation($id: String!, $child: String!) {
+    %(kind)sUpdate(data: {id: $id, %(field)s: [{id: $child}]}) { ok }
+}
+"""
+
+RENAME_CASCADE_NODE = """
+mutation($id: String!, $name: String!) {
+    TestingCascadeNodeUpdate(data: {id: $id, name: {value: $name}}) { ok }
+}
+"""
+
+UPDATE_COMPUTED_ATTRIBUTE = """
+mutation($id: String!, $value: String!) {
+    InfrahubUpdateComputedAttribute(data: {id: $id, kind: "TestingCascadeNode", attribute: "code", value: $value}) {
+        ok
+    }
+}
+"""
+
+
+@dataclass
+class ParentSideAddCase:
+    name: str
+    parent_kind: str
+    """A device holds its interfaces through a Parent relationship, and a group holds its children through a hierarchy."""
+
+    children_field: str
+    relationship_add: bool
+    """True for `RelationshipAdd` on the parent, False for the update of the parent."""
+
+    message: str
+    """The error, with `{child_id}` for the ID of the child."""
+
+    marks: tuple[pytest.MarkDecorator, ...] = ()
+
+
+PARENT_SIDE_ADD_CASES = [
+    ParentSideAddCase(
+        name="relationship_add_to_the_interfaces_of_a_device",
+        parent_kind=DEVICE,
+        children_field="interfaces",
+        relationship_add=True,
+        message=f"'{{child_id}}' '{INTERFACE}' is already related to another peer on 'device'",
+    ),
+    ParentSideAddCase(
+        name="update_of_the_interfaces_of_a_device",
+        parent_kind=DEVICE,
+        children_field="interfaces",
+        relationship_add=False,
+        message="Node {child_id} has 2 peers for interfaceholder__interfaces, maximum of 1 allowed",
+    ),
+    ParentSideAddCase(
+        name="update_of_the_children_of_a_group",
+        parent_kind=GROUP,
+        children_field="children",
+        relationship_add=False,
+        message="Node {child_id} has 2 peers for parent__child, maximum of 1 allowed",
+    ),
+    ParentSideAddCase(
+        name="relationship_add_to_the_children_of_a_group",
+        parent_kind=GROUP,
+        children_field="children",
+        relationship_add=True,
+        message=f"'{{child_id}}' '{GROUP}' is already related to another peer on 'parent'",
+        marks=(
+            pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "RelationshipAdd checks the other side of a link only when the peer kind has one relationship"
+                    " with the identifier, and a hierarchy has two (parent and children), so the child gets a"
+                    " second parent"
+                ),
+            ),
+        ),
+    ),
+]
+
+
+@dataclass
+class ChangeCheckDataset:
+    branch: Branch
+    session: AccountSession
+    """The session of a member of `network-emea` who can change every kind."""
+
+    groups: dict[str, str]
+    """The ID of each account group, by name."""
+
+
+async def _create_session(db: InfrahubDatabase, groups: dict[str, str]) -> AccountSession:
+    """Create an account that can change every kind, as a member of `network-emea`."""
+    permission = await add_node(
+        db=db,
+        kind=InfrahubKind.OBJECTPERMISSION,
+        namespace="*",
+        name="*",
+        action=PermissionAction.ANY.value,
+        decision=PermissionDecision.ALLOW_ALL.value,
+    )
+    role = await add_node(db=db, kind=InfrahubKind.ACCOUNTROLE, name="editor", permissions=[permission])
+    account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="emea-user", password="a-password")
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-emea", roles=[role], members=[account])
+    groups["network-emea"] = group.id
+    return AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id)
+
+
+async def _device(db: InfrahubDatabase, name: str, nb_interfaces: int = 0) -> tuple[Node, list[Node]]:
+    device = await add_node(db=db, kind=DEVICE, name=name, manufacturer="Acme", weight=1, airflow="Passive")
+    interfaces = [
+        await add_node(db=db, kind=INTERFACE, name=f"eth{index}", phys_type="SFP+ (10GE)", device=device)
+        for index in range(nb_interfaces)
+    ]
+    return device, interfaces
+
+
+async def _run(
+    db: InfrahubDatabase,
+    dataset: ChangeCheckDataset,
+    source: str,
+    variables: dict[str, Any],
+    service: InfrahubServices | None = None,
+) -> ExecutionResult:
+    gql_params = await prepare_graphql_params(
+        db=db, branch=dataset.branch, account_session=dataset.session, service=service
+    )
+    return await graphql(
+        schema=gql_params.schema, source=source, context_value=gql_params.context, variable_values=variables
+    )
+
+
+def _formatted_errors(result: ExecutionResult) -> list[dict[str, Any]]:
+    """Return the errors as the API gives them, without the position of each error in the request."""
+    return [
+        {key: value for key, value in error.items() if key != "locations"}
+        for error in format_graphql_errors(list(result.errors or []))
+    ]
+
+
+def _refused_field(device: Node, field: str) -> dict[str, Any]:
+    return {
+        "message": f"Only the owners can update the field {field} of TestingDevice",
+        "path": ["TestingDeviceUpdate"],
+        "extensions": {
+            "refusal": {
+                "node_id": device.id,
+                "kind": "TestingDevice",
+                "node_label": f"label of {device.id}",
+                "field": field,
+                "side": None,
+                "action": "update",
+                "data": {"required_owner": "network-na"},
+            },
+            "code": "PERMISSION_DENIED",
+            "http_status": 403,
+            "data": {"action": "update", "resource_kind": "TestingDevice"},
+        },
+    }
+
+
+async def _group_ids(db: InfrahubDatabase, branch: Branch, device: Node) -> set[str]:
+    stored = await NodeManager.get_one(db=db, branch=branch, id=device.id, raise_on_error=True)
+    return set(await stored.get_relationship("member_of_groups").get_peers(db=db))
+
+
+async def _peer_ids(db: InfrahubDatabase, branch: Branch, node: Node, name: str) -> set[str]:
+    stored = await NodeManager.get_one(db=db, branch=branch, id=node.id, raise_on_error=True)
+    return set(await stored.get_relationship(name).get_peers(db=db))
+
+
+async def _parents_and_child(db: InfrahubDatabase, kind: str, name: str) -> tuple[Node, Node, Node]:
+    """Create two parents of a kind, and a child under the first one."""
+    if kind == DEVICE:
+        old_parent, interfaces = await _device(db=db, name=f"{name}-old", nb_interfaces=1)
+        new_parent, _ = await _device(db=db, name=f"{name}-new")
+        return old_parent, new_parent, interfaces[0]
+    old_parent = await add_node(db=db, kind=kind, name=f"{name}-old")
+    new_parent = await add_node(db=db, kind=kind, name=f"{name}-new")
+    return old_parent, new_parent, await add_node(db=db, kind=kind, name=f"{name}-child", parent=old_parent)
+
+
+async def _active_ids(db: InfrahubDatabase, branch: Branch, *nodes: Node) -> set[str]:
+    return set(await NodeManager.get_many(db=db, branch=branch, ids=[node.id for node in nodes]))
+
+
+@pytest.fixture(scope="class")
+async def dataset(
+    db: InfrahubDatabase,
+    default_branch_scope_class: Branch,
+    register_core_models_schema_scope_class: SchemaBranch,
+    default_permission_backend_scope_class: None,
+) -> ChangeCheckDataset:
+    branch = default_branch_scope_class
+    await load_schema(db=db, schema=DEVICE_SCHEMA, branch_name=branch.name)
+    await load_schema(db=db, schema=CASCADE_SCHEMA, branch_name=branch.name)
+    groups = {"network-na": (await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-na")).id}
+    session = await _create_session(db=db, groups=groups)
+    return ChangeCheckDataset(branch=branch, session=session, groups=groups)
+
+
+class TestChangeCheckCalls:
+    async def test_community_stores_each_kind_of_change_on_a_node_of_another_team(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset
+    ) -> None:
+        device, interfaces = await _device(db=db, name="community-device", nb_interfaces=1)
+        await set_owners(db=db, branch=dataset.branch, node_id=device.id, owner_ids=(dataset.groups["network-na"],))
+        group = await add_node(db=db, kind=GROUP, name="community-group")
+
+        renamed = await _run(db, dataset, RENAME_DEVICE, {"id": device.id, "name": "community-device-renamed"})
+        linked = await _run(
+            db, dataset, RELATIONSHIP_CHANGE % {"mutation": "RelationshipAdd"}, {"id": device.id, "group": group.id}
+        )
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=device.id, raise_on_error=True)
+        group_ids = await _group_ids(db=db, branch=dataset.branch, device=device)
+        deleted = await _run(db, dataset, DELETE_DEVICE, {"id": device.id})
+
+        assert [renamed.errors, linked.errors, deleted.errors] == [None, None, None]
+        assert stored.get_attribute("name").value == "community-device-renamed"
+        assert group_ids == {group.id}
+        assert await _active_ids(db, dataset.branch, device, *interfaces) == set()
+
+    async def test_refused_field_writes_nothing_and_is_listed_with_its_reason(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="one-refused-field")
+        group = await add_node(db=db, kind=GROUP, name="one-refused-field-group")
+        recording_change_check.refused_fields = {"member_of_groups"}
+
+        result = await _run(
+            db,
+            dataset,
+            UPDATE_NAME_AND_GROUPS,
+            {"id": device.id, "name": "one-refused-field-renamed", "groups": [{"id": group.id}]},
+        )
+
+        assert _formatted_errors(result) == [_refused_field(device=device, field="member_of_groups")]
+        assert result.data == {"TestingDeviceUpdate": None}
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=device.id, raise_on_error=True)
+        assert stored.get_attribute("name").value == "one-refused-field"
+        assert await _group_ids(db=db, branch=dataset.branch, device=device) == set()
+        assert [call.in_transaction for call in recording_change_check.calls] == [True]
+
+    async def test_every_refused_field_is_listed_at_once(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="two-refused-fields")
+        recording_change_check.refused_fields = {"name", "manufacturer"}
+
+        result = await _run(
+            db,
+            dataset,
+            UPDATE_NAME_AND_MANUFACTURER,
+            {"id": device.id, "name": "two-refused-fields-renamed", "manufacturer": "Other"},
+        )
+
+        assert _formatted_errors(result) == [
+            _refused_field(device=device, field="name"),
+            _refused_field(device=device, field="manufacturer"),
+        ]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=device.id, raise_on_error=True)
+        assert (stored.get_attribute("name").value, stored.get_attribute("manufacturer").value) == (
+            "two-refused-fields",
+            "Acme",
+        )
+
+    async def test_second_mutation_of_a_request_runs_when_the_first_is_refused(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="two-mutations")
+        recording_change_check.refused_fields = {"name"}
+
+        result = await _run(
+            db, dataset, TWO_UPDATES, {"id": device.id, "name": "two-mutations-renamed", "manufacturer": "Other"}
+        )
+
+        assert result.data == {"first": None, "second": {"ok": True}}
+        assert [(error["message"], error["path"]) for error in _formatted_errors(result)] == [
+            ("Only the owners can update the field name of TestingDevice", ["first"])
+        ]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=device.id, raise_on_error=True)
+        assert (stored.get_attribute("name").value, stored.get_attribute("manufacturer").value) == (
+            "two-mutations",
+            "Other",
+        )
+
+    async def test_change_from_the_peer_side_gives_both_ends_of_the_link(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="peer-side")
+        group = await add_node(db=db, kind=GROUP, name="peer-side-group")
+
+        result = await _run(db, dataset, SET_GROUP_MEMBERS, {"id": group.id, "members": [{"id": device.id}]})
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == [
+            ChangeSet(
+                items=(ItemChange(node_id=group.id, kind=GROUP, action=PermissionAction.UPDATE, field="members"),),
+                links=(
+                    LinkChange(
+                        identifier="group_member",
+                        source=LinkEnd(node_id=group.id, kind=GROUP, field="members"),
+                        peer=LinkEnd(node_id=device.id, kind=DEVICE, field="member_of_groups"),
+                    ),
+                ),
+            )
+        ]
+
+    async def test_relationship_add_and_remove_give_both_ends_of_each_link(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="relationship-mutations")
+        group = await add_node(db=db, kind=GROUP, name="relationship-mutations-group")
+        variables = {"id": device.id, "group": group.id}
+
+        added = await _run(db, dataset, RELATIONSHIP_CHANGE % {"mutation": "RelationshipAdd"}, variables)
+        removed = await _run(db, dataset, RELATIONSHIP_CHANGE % {"mutation": "RelationshipRemove"}, variables)
+
+        assert [added.errors, removed.errors] == [None, None]
+        change_set = ChangeSet(
+            items=(
+                ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="member_of_groups"),
+            ),
+            links=(
+                LinkChange(
+                    identifier="group_member",
+                    source=LinkEnd(node_id=device.id, kind=DEVICE, field="member_of_groups"),
+                    peer=LinkEnd(node_id=group.id, kind=GROUP, field="members"),
+                ),
+            ),
+        )
+        assert recording_change_check.change_sets == [change_set, change_set]
+        assert [call.in_transaction for call in recording_change_check.calls] == [True, True]
+        assert await _group_ids(db=db, branch=dataset.branch, device=device) == set()
+
+    async def test_refused_relationship_add_and_remove_write_nothing(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="refused-relationship-mutations")
+        groups = [await add_node(db=db, kind=GROUP, name=f"refused-relationship-group-{index}") for index in (1, 2)]
+        await _run(
+            db, dataset, RELATIONSHIP_CHANGE % {"mutation": "RelationshipAdd"}, {"id": device.id, "group": groups[0].id}
+        )
+        recording_change_check.refused_fields = {"member_of_groups"}
+
+        added = await _run(
+            db, dataset, RELATIONSHIP_CHANGE % {"mutation": "RelationshipAdd"}, {"id": device.id, "group": groups[1].id}
+        )
+        removed = await _run(
+            db,
+            dataset,
+            RELATIONSHIP_CHANGE % {"mutation": "RelationshipRemove"},
+            {"id": device.id, "group": groups[0].id},
+        )
+
+        message = "Only the owners can update the field member_of_groups of TestingDevice"
+        assert [error["message"] for error in _formatted_errors(added)] == [message]
+        assert [error["message"] for error in _formatted_errors(removed)] == [message]
+        assert await _group_ids(db=db, branch=dataset.branch, device=device) == {groups[0].id}
+
+    @pytest.mark.parametrize(
+        "case", [pytest.param(case, id=case.name, marks=case.marks) for case in PARENT_SIDE_ADD_CASES]
+    )
+    async def test_node_that_has_a_parent_gets_no_second_parent_from_the_parent_side(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        recording_change_check: RecordingChangeCheck,
+        case: ParentSideAddCase,
+    ) -> None:
+        """A move from the parent side carries no old parent, so the write must refuse a child that already has one."""
+        old_parent, new_parent, child = await _parents_and_child(db=db, kind=case.parent_kind, name=case.name)
+
+        if case.relationship_add:
+            result = await _run(
+                db, dataset, ADD_CHILD, {"id": new_parent.id, "name": case.children_field, "child": child.id}
+            )
+        else:
+            source = UPDATE_CHILDREN % {"kind": case.parent_kind, "field": case.children_field}
+            result = await _run(db, dataset, source, {"id": new_parent.id, "child": child.id})
+
+        assert [error["message"] for error in _formatted_errors(result)] == [case.message.format(child_id=child.id)]
+        assert await _peer_ids(db, dataset.branch, old_parent, case.children_field) == {child.id}
+        assert await _peer_ids(db, dataset.branch, new_parent, case.children_field) == set()
+        assert recording_change_check.calls == []
+
+    async def test_delete_gives_every_node_of_the_cascade_before_the_delete(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, interfaces = await _device(db=db, name="cascade", nb_interfaces=2)
+        all_ids = {device.id, *(interface.id for interface in interfaces)}
+
+        result = await _run(db, dataset, DELETE_DEVICE, {"id": device.id})
+
+        assert result.errors is None
+        assert len(recording_change_check.calls) == 1
+        call = recording_change_check.calls[0]
+        assert set(call.change_set.items) == {
+            ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.DELETE),
+            *(
+                ItemChange(node_id=interface.id, kind=INTERFACE, action=PermissionAction.DELETE)
+                for interface in interfaces
+            ),
+        }
+        assert len(call.change_set.items) == 3
+        assert set(call.change_set.cascade_node_ids) == {interface.id for interface in interfaces}
+        assert (call.in_transaction, call.active_node_ids) == (True, all_ids)
+        assert await _active_ids(db, dataset.branch, device, *interfaces) == set()
+
+    async def test_refused_delete_deletes_no_node_of_the_cascade(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, interfaces = await _device(db=db, name="refused-cascade", nb_interfaces=2)
+        recording_change_check.refused_node_actions = {PermissionAction.DELETE}
+
+        result = await _run(db, dataset, DELETE_DEVICE, {"id": device.id})
+
+        assert sorted(error["message"] for error in _formatted_errors(result)) == [
+            "Only the owners can delete a node of TestingDevice",
+            "Only the owners can delete a node of TestingPhysicalInterface",
+            "Only the owners can delete a node of TestingPhysicalInterface",
+        ]
+        assert await _active_ids(db, dataset.branch, device, *interfaces) == {
+            device.id,
+            *(interface.id for interface in interfaces),
+        }
+
+    async def test_create_gives_the_node_with_the_owners_that_apply_before_the_commit(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The profile and the object template both give owners, and the owners of the profile apply."""
+        template, profile = await self._template_and_profile(db=db, dataset=dataset, name="create")
+        variables = {"name": "created-device", "template": template.id, "profile": profile.id}
+
+        result = await _run(db, dataset, CREATE_DEVICE_FROM_TEMPLATE, variables)
+
+        assert result.errors is None
+        assert result.data
+        device_id = result.data["TestingDeviceCreate"]["object"]["id"]
+        assert len(recording_change_check.calls) == 1
+        call = recording_change_check.calls[0]
+        assert {(item.node_id, item.kind, item.action, item.field) for item in call.change_set.items} == {
+            (device_id, DEVICE, PermissionAction.CREATE, field)
+            for field in (None, "name", "object_template", "profiles")
+        }
+        assert call.change_set.created_node_ids == (device_id,)
+        assert call.change_set.owner_changes == ()
+        assert (call.in_transaction, call.active_node_ids) == (True, {device_id})
+        assert call.owner_ids == {device_id: (dataset.groups["network-na"],)}
+        interfaces = await NodeManager.query(
+            db=db, branch=dataset.branch, schema=INTERFACE, filters={"device__ids": [device_id]}
+        )
+        assert [interface.get_attribute("name").value for interface in interfaces] == ["eth0"]
+
+    async def test_refused_create_writes_no_node(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        template, profile = await self._template_and_profile(db=db, dataset=dataset, name="refused-create")
+        recording_change_check.refused_node_actions = {PermissionAction.CREATE}
+        variables = {"name": "refused-device", "template": template.id, "profile": profile.id}
+        nb_interfaces = await NodeManager.count(db=db, branch=dataset.branch, schema=INTERFACE)
+
+        result = await _run(db, dataset, CREATE_DEVICE_FROM_TEMPLATE, variables)
+
+        assert [error["message"] for error in _formatted_errors(result)] == [
+            "Only the owners can create a node of TestingDevice"
+        ]
+        devices = await NodeManager.query(
+            db=db, branch=dataset.branch, schema=DEVICE, filters={"name__value": "refused-device"}
+        )
+        assert devices == []
+        assert await NodeManager.count(db=db, branch=dataset.branch, schema=INTERFACE) == nb_interfaces
+
+    async def test_rename_gives_the_renamed_node_only(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="rename", nb_interfaces=1)
+
+        result = await _run(db, dataset, RENAME_DEVICE, {"id": device.id, "name": "rename-done"})
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == [
+            ChangeSet(items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="name"),))
+        ]
+
+    async def test_values_computed_from_a_rename_are_not_checked(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The rename recomputes a computed attribute, the display label and the human-friendly ID of the node."""
+        node = await add_node(db=db, kind=CASCADE_NODE, name="computed")
+
+        renamed = await _run(db, dataset, RENAME_CASCADE_NODE, {"id": node.id, "name": "computed-renamed"})
+        # The update of a computed attribute sends its event itself.
+        service = await InfrahubServices.new(event=MemoryInfrahubEvent())
+        recomputed = await _run(
+            db, dataset, UPDATE_COMPUTED_ATTRIBUTE, {"id": node.id, "value": "recomputed"}, service=service
+        )
+
+        assert [renamed.errors, recomputed.errors] == [None, None]
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=node.id, raise_on_error=True)
+        assert stored.get_attribute("code").value == "recomputed"
+        assert recording_change_check.change_sets == [
+            ChangeSet(
+                items=(ItemChange(node_id=node.id, kind=CASCADE_NODE, action=PermissionAction.UPDATE, field="name"),)
+            )
+        ]
+
+    async def test_owners_that_the_user_sends_give_owner_changes(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The deprecated `owner` of an attribute counts as owners that the user sends."""
+        device, _ = await _device(db=db, name="owner-input")
+        group_id = dataset.groups["network-na"]
+
+        result = await _run(
+            db, dataset, SET_OWNERS, {"id": device.id, "group_id": group_id, "group_name": "network-na"}
+        )
+
+        assert result.errors is None
+        [change_set] = recording_change_check.change_sets
+        assert (change_set.items, change_set.links, change_set.moves) == ((), (), ())
+        assert set(change_set.owner_changes) == {
+            OwnerChange(node_id=device.id, kind=DEVICE),
+            OwnerChange(node_id=device.id, kind=DEVICE, field="name"),
+        }
+
+    async def test_null_in_the_owner_input_of_an_attribute_gives_no_owner_change(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="owner-null")
+        await set_owners(
+            db=db,
+            branch=dataset.branch,
+            node_id=device.id,
+            owner_ids=(dataset.groups["network-na"],),
+            holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"),
+        )
+
+        result = await _run(db, dataset, CLEAR_NAME_OWNER, {"id": device.id})
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == []
+
+    async def test_upsert_calls_the_check_at_the_create_and_at_the_update(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The update sends the stored name again, so only the manufacturer is in its change set."""
+        created = await _run(db, dataset, UPSERT_DEVICE, {"name": "upsert", "manufacturer": "Acme"})
+        updated = await _run(db, dataset, UPSERT_DEVICE, {"name": "upsert", "manufacturer": "Other"})
+
+        assert [created.errors, updated.errors] == [None, None]
+        assert created.data
+        device_id = created.data["TestingDeviceUpsert"]["object"]["id"]
+        create_set, update_set = recording_change_check.change_sets
+        assert create_set.created_node_ids == (device_id,)
+        assert create_set.items[0] == ItemChange(node_id=device_id, kind=DEVICE, action=PermissionAction.CREATE)
+        assert update_set == ChangeSet(
+            items=(ItemChange(node_id=device_id, kind=DEVICE, action=PermissionAction.UPDATE, field="manufacturer"),)
+        )
+
+    async def test_number_pool_and_range_deletes_give_their_nodes_before_the_delete(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        pool_kind, range_kind = InfrahubKind.NUMBERPOOL, InfrahubKind.NUMBERPOOLRANGE
+        created = await _run(
+            db,
+            dataset,
+            CREATE_NUMBER_POOL,
+            {"name": "heights", "node": DEVICE, "node_attribute": "height", "start_range": 1, "end_range": 10},
+        )
+        assert created.errors is None
+        assert created.data
+        pool_id = created.data["CoreNumberPoolCreate"]["object"]["id"]
+        added = await _run(db, dataset, CREATE_RANGE, {"pool_id": pool_id, "start": 20, "end": 30, "weight": 2000})
+        assert added.errors is None
+        assert added.data
+        second_range_id = added.data["CoreNumberPoolRangeCreate"]["object"]["id"]
+        first_range_id = next(
+            pool_range.get_id()
+            for pool_range in await NumberPoolRepository(db=db).get_ranges(pool_id=pool_id)
+            if pool_range.get_id() != second_range_id
+        )
+        recording_change_check.calls.clear()
+
+        range_deleted = await _run(db, dataset, DELETE_RANGE, {"range_id": second_range_id})
+        pool_deleted = await _run(db, dataset, DELETE_NUMBER_POOL, {"id": pool_id})
+
+        assert [range_deleted.errors, pool_deleted.errors] == [None, None]
+        range_call, pool_call = recording_change_check.calls
+        assert range_call.change_set == ChangeSet(
+            items=(ItemChange(node_id=second_range_id, kind=range_kind, action=PermissionAction.DELETE),)
+        )
+        assert (range_call.in_transaction, range_call.active_node_ids) == (True, {second_range_id})
+        assert set(pool_call.change_set.items) == {
+            ItemChange(node_id=pool_id, kind=pool_kind, action=PermissionAction.DELETE),
+            ItemChange(node_id=first_range_id, kind=range_kind, action=PermissionAction.DELETE),
+        }
+        assert pool_call.change_set.cascade_node_ids == (first_range_id,)
+        assert (pool_call.in_transaction, pool_call.active_node_ids) == (True, {pool_id, first_range_id})
+
+    async def test_request_without_an_account_session_is_not_checked(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="no-session")
+        recording_change_check.refused_fields = {"name"}
+        gql_params = await prepare_graphql_params(db=db, branch=dataset.branch)
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=RENAME_DEVICE,
+            context_value=gql_params.context,
+            variable_values={"id": device.id, "name": "no-session-renamed"},
+        )
+
+        assert result.errors is None
+        assert recording_change_check.calls == []
+
+    async def _template_and_profile(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, name: str
+    ) -> tuple[Node, Node]:
+        """Create a device template with one interface that gives `network-emea`, and a profile that gives `network-na`."""
+        template = await add_node(
+            db=db,
+            kind=f"Template{DEVICE}",
+            template_name=f"{name}-template",
+            manufacturer="Acme",
+            weight=1,
+            airflow="Passive",
+        )
+        await add_node(
+            db=db,
+            kind=f"Template{INTERFACE}",
+            template_name=f"{name}-template-eth0",
+            name="eth0",
+            phys_type="SFP+ (10GE)",
+            device=template.id,
+        )
+        profile = await add_node(db=db, kind=f"Profile{DEVICE}", profile_name=f"{name}-profile", profile_priority=10)
+        for node, group in ((template, "network-emea"), (profile, "network-na")):
+            await set_owners(
+                db=db,
+                branch=dataset.branch,
+                node_id=node.id,
+                owner_ids=(dataset.groups[group],),
+                holder=NODE_TARGET_HOLDER,
+            )
+        return template, profile
+
+
+CREATE_PREFIX = """
+mutation($prefix: String!) {
+    IpamIPPrefixCreate(data: {prefix: {value: $prefix}}) { ok object { id } }
+}
+"""
+
+CREATE_ADDRESS = """
+mutation($address: String!) {
+    IpamIPAddressCreate(data: {address: {value: $address}}) { ok object { id } }
+}
+"""
+
+UPDATE_ADDRESS = """
+mutation($id: String!, $description: String!) {
+    IpamIPAddressUpdate(data: {id: $id, description: {value: $description}}) { ok }
+}
+"""
+
+DELETE_PREFIX = """
+mutation($id: String!) {
+    IpamIPPrefixDelete(data: {id: $id}) { ok }
+}
+"""
+
+CONVERT_PERSON = """
+mutation($id: String!) {
+    ConvertObjectType(
+        data: {
+            node_id: $id
+            target_kind: "TestconvPerson2"
+            fields_mapping: {name: {source_field: "name"}, age: {data: {attribute_value: 30}}}
+        }
+    ) { ok node }
+}
+"""
+
+
+async def test_ipam_mutations_call_the_check(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_permission_backend: None,
+    recording_change_check: RecordingChangeCheck,
+) -> None:
+    default_branch.update_schema_hash()
+    dataset = ChangeCheckDataset(branch=default_branch, session=await _create_session(db=db, groups={}), groups={})
+
+    prefix = await _run(db, dataset, CREATE_PREFIX, {"prefix": "10.0.0.0/24"})
+    address = await _run(db, dataset, CREATE_ADDRESS, {"address": "10.0.0.1/24"})
+    assert [prefix.errors, address.errors] == [None, None]
+    assert prefix.data
+    assert address.data
+    prefix_id = prefix.data["IpamIPPrefixCreate"]["object"]["id"]
+    address_id = address.data["IpamIPAddressCreate"]["object"]["id"]
+    updated = await _run(db, dataset, UPDATE_ADDRESS, {"id": address_id, "description": "gateway"})
+    recording_change_check.refused_node_actions = {PermissionAction.DELETE}
+    refused = await _run(db, dataset, DELETE_PREFIX, {"id": prefix_id})
+    still_active = set(await NodeManager.get_many(db=db, branch=default_branch, ids=[prefix_id, address_id]))
+    recording_change_check.refused_node_actions = set()
+    deleted = await _run(db, dataset, DELETE_PREFIX, {"id": prefix_id})
+
+    assert [updated.errors, deleted.errors] == [None, None]
+    assert [error["message"] for error in _formatted_errors(refused)] == [
+        "Only the owners can delete a node of IpamIPPrefix"
+    ]
+    assert still_active == {prefix_id, address_id}
+    create_prefix, create_address, update_address, refused_delete, delete_prefix = recording_change_check.calls
+    assert create_prefix.change_set.items[0] == ItemChange(
+        node_id=prefix_id, kind="IpamIPPrefix", action=PermissionAction.CREATE
+    )
+    assert create_address.change_set.items[0] == ItemChange(
+        node_id=address_id, kind="IpamIPAddress", action=PermissionAction.CREATE
+    )
+    assert update_address.change_set == ChangeSet(
+        items=(
+            ItemChange(node_id=address_id, kind="IpamIPAddress", action=PermissionAction.UPDATE, field="description"),
+        )
+    )
+    delete_set = ChangeSet(items=(ItemChange(node_id=prefix_id, kind="IpamIPPrefix", action=PermissionAction.DELETE),))
+    assert [refused_delete.change_set, delete_prefix.change_set] == [delete_set, delete_set]
+    assert [call.in_transaction for call in recording_change_check.calls] == [True] * 5
+    assert delete_prefix.active_node_ids == {prefix_id}
+    assert set(await NodeManager.get_many(db=db, branch=default_branch, ids=[prefix_id, address_id])) == {address_id}
+
+
+async def test_object_conversion_calls_the_check_before_the_delete_and_after_the_create(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    schemas_conversion: dict[str, Any],
+    default_permission_backend: None,
+    recording_change_check: RecordingChangeCheck,
+) -> None:
+    """The create call reads the owners that the new node takes from the old node."""
+    registry.schema.register_schema(schema=SchemaRoot(**schemas_conversion), branch=default_branch.name)
+    default_branch.update_schema_hash()
+    groups = {"network-na": (await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-na")).id}
+    dataset = ChangeCheckDataset(branch=default_branch, session=await _create_session(db=db, groups=groups), groups={})
+    refused_person = await add_node(db=db, kind="TestconvPerson1", name="refused")
+    person = await add_node(db=db, kind="TestconvPerson1", name="converted")
+    await set_owners(db=db, branch=default_branch, node_id=person.id, owner_ids=(groups["network-na"],))
+
+    recording_change_check.refused_node_actions = {PermissionAction.DELETE}
+    refused = await _run(db, dataset, CONVERT_PERSON, {"id": refused_person.id})
+    recording_change_check.refused_node_actions = set()
+    converted = await _run(db, dataset, CONVERT_PERSON, {"id": person.id})
+
+    assert [error["message"] for error in _formatted_errors(refused)] == [
+        "Only the owners can delete a node of TestconvPerson1"
+    ]
+    assert converted.errors is None
+    assert converted.data
+    new_id = converted.data["ConvertObjectType"]["node"]["id"]
+    _, delete_call, create_call = recording_change_check.calls
+    assert delete_call.change_set == ChangeSet(
+        items=(ItemChange(node_id=person.id, kind="TestconvPerson1", action=PermissionAction.DELETE),)
+    )
+    assert delete_call.active_node_ids == {person.id}
+    assert {(item.node_id, item.kind, item.action, item.field) for item in create_call.change_set.items} == {
+        (new_id, "TestconvPerson2", PermissionAction.CREATE, None),
+        (new_id, "TestconvPerson2", PermissionAction.CREATE, "name"),
+        (new_id, "TestconvPerson2", PermissionAction.CREATE, "age"),
+    }
+    assert create_call.change_set.created_node_ids == (new_id,)
+    assert create_call.active_node_ids == {new_id}
+    assert create_call.owner_ids == {new_id: (groups["network-na"],)}
+    assert [call.in_transaction for call in recording_change_check.calls] == [True, True, True]
+    stored = await NodeManager.query(db=db, branch=default_branch, schema="TestconvPersonGeneric")
+    assert {(node.get_attribute("name").value, node.get_kind()) for node in stored} == {
+        ("refused", "TestconvPerson1"),
+        ("converted", "TestconvPerson2"),
+    }

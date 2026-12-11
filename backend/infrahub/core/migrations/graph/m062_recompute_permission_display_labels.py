@@ -9,7 +9,7 @@ from rich.progress import Progress, TaskID
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, PermissionAppliesTo
 from infrahub.core.initialization import get_root_node
 from infrahub.core.migrations.query.update_attribute_values import UpdateAttributeValuesQuery
 from infrahub.core.migrations.shared import (
@@ -333,6 +333,7 @@ class Migration062(MigrationRequiringRebase):
                 "name__value": row.name,
                 "action__value": row.action,
                 "decision__value": row.decision,
+                "applies_to__value": PermissionAppliesTo.ALL_OBJECTS.value,
             }
 
             try:

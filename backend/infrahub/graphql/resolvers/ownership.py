@@ -1,4 +1,4 @@
-"""Resolvers for the owner fields of node metadata."""
+"""Resolvers for the owner fields and the permission report of node metadata."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from infrahub.core.ownership.resolution import resolve_target_ownership
 from infrahub.core.ownership.resolver import OwnershipResolver
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import ValidationError
+from infrahub.workers.dependencies import get_change_check
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
+    from infrahub.permissions.change_check.interface import ChangeCheck
+    from infrahub.permissions.change_check.models import ItemPermissions
+    from infrahub.permissions.manager import PermissionManager
 
 
 MetadataNodeValue = str | tuple[str, ...] | bool | None
@@ -114,6 +118,35 @@ class MetadataNodeLoader(DataLoader[str, OwnerReference]):
         return references
 
 
+class NodePermissionsLoader(DataLoader[tuple[str, str], "ItemPermissions"]):
+    """Load what the user of one request can do to the nodes of a page, with one report for the page.
+
+    A key is the ID and the kind of a node.
+    """
+
+    def __init__(
+        self,
+        db: InfrahubDatabase,
+        branch: Branch,
+        permissions: PermissionManager,
+        change_check: ChangeCheck,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.db = db
+        self.branch = branch
+        self.permissions = permissions
+        self.change_check = change_check
+
+    async def batch_load_fn(self, keys: list[tuple[str, str]]) -> list[ItemPermissions]:
+        async with self.db.start_session(read_only=True) as db:
+            reports = await self.change_check.report(
+                db=db, branch=self.branch, permissions=self.permissions, nodes=dict(keys)
+            )
+        reports_by_node = {report.node_id: report for report in reports}
+        return [reports_by_node[node_id] for node_id, _ in keys]
+
+
 def field_ownership_reference(schema: MainSchemaTypes, node_id: str, field_name: str) -> dict[str, Any] | None:
     """Return the reference that the `ownership` of one field of a node resolves from, and None for another field."""
     holder = HolderKey.for_field(schema=schema, field_name=field_name)
@@ -137,6 +170,7 @@ class OwnershipGraphqlResolver:
         self._field_loaders: dict[tuple[str, str], FieldOwnershipLoader] = {}
         self._stored_loaders: dict[tuple[str, str], StoredOwnershipLoader] = {}
         self._metadata_node_loaders: dict[tuple[str, str], MetadataNodeLoader] = {}
+        self._permission_loaders: dict[tuple[str, str], NodePermissionsLoader] = {}
 
     @staticmethod
     def _loader_key(context: GraphqlContext) -> tuple[str, str]:
@@ -237,6 +271,22 @@ class OwnershipGraphqlResolver:
             for name, holder in holders
         ]
 
+    async def resolve_permissions(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> ItemPermissions | None:
+        """Resolve what the user can do to a node from the `{"node_id": ..., "kind": ...}` reference of the parent.
+
+        A request without an account session has no permissions, so it gets None.
+        """
+        reference = parent.get(info.field_name)
+        context: GraphqlContext = info.context
+        if not reference or context.permissions is None:
+            return None
+        key = self._loader_key(context=context)
+        if key not in self._permission_loaders:
+            self._permission_loaders[key] = NodePermissionsLoader(
+                db=context.db, branch=context.branch, permissions=context.permissions, change_check=get_change_check()
+            )
+        return await self._permission_loaders[key].load((reference["node_id"], reference["kind"]))
+
     async def load_metadata_nodes(
         self, context: GraphqlContext, node_ids: list[str], branch: Branch | None = None
     ) -> list[OwnerReference]:
@@ -301,3 +351,22 @@ async def target_field_ownership_resolver(
 async def metadata_node_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> MetadataNodeValue:
     graphql_context: GraphqlContext = info.context
     return await graphql_context.ownership_resolver.resolve_metadata_node_field(parent=parent, info=info)
+
+
+@retry_db_transaction(name="node_permissions_resolver")
+async def node_permissions_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> ItemPermissions | None:
+    graphql_context: GraphqlContext = info.context
+    return await graphql_context.ownership_resolver.resolve_permissions(parent=parent, info=info)
+
+
+def field_permissions_resolver(
+    parent: ItemPermissions,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    fields: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Filter the report of the node, so that the names in `fields` need no other report."""
+    return [
+        {"field": name, "update": decision}
+        for name, decision in parent.fields.items()
+        if fields is None or name in fields
+    ]

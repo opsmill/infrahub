@@ -106,6 +106,7 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             schema=cls._meta.active_schema,
             owners_user_id=graphql_context.assigned_user_id,
+            permissions=graphql_context.permissions,
         )
 
         await RepositoryFinalizer(

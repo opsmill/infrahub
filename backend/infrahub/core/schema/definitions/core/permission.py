@@ -4,6 +4,7 @@ from infrahub.core.constants import (
     GlobalPermissions,
     InfrahubKind,
     PermissionAction,
+    PermissionAppliesTo,
     PermissionDecision,
     SchemaAttributeDisplay,
 )
@@ -61,9 +62,12 @@ core_object_permission = NodeSchema(
     display_label=(
         "object:{{ namespace__value }}:{{ name__value }}:{{ action__value | value_to_permission_action_name | lower }}:"
         "{{ decision__value | value_to_permission_decision_name | lower }}"
+        "{{ applies_to__value | permission_applies_to_suffix }}"
     ),
-    human_friendly_id=["namespace__value", "name__value", "action__value", "decision__value"],
-    uniqueness_constraints=[["namespace__value", "name__value", "action__value", "decision__value"]],
+    human_friendly_id=["namespace__value", "name__value", "action__value", "decision__value", "applies_to__value"],
+    uniqueness_constraints=[
+        ["namespace__value", "name__value", "action__value", "decision__value", "applies_to__value"]
+    ],
     generate_profile=False,
     inherit_from=[InfrahubKind.BASEPERMISSION],
     documentation="/deploy-manage/user-management/permissions-roles/overview/",
@@ -91,6 +95,14 @@ core_object_permission = NodeSchema(
             order_weight=5000,
             description="Decide to deny or allow the action."
             "If allowed, it can be configured for the default branch, any other branches or all branches",
+        ),
+        Attr(
+            name="applies_to",
+            kind="Text",
+            description="The objects of the kind that this permission applies to, by their owners",
+            enum=PermissionAppliesTo.available_types(),
+            default_value=PermissionAppliesTo.ALL_OBJECTS.value,
+            order_weight=6000,
         ),
     ],
 )

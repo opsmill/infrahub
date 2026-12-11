@@ -40,7 +40,7 @@ from infrahub.profiles.node_applier import NodeProfilesApplier
 from infrahub.templates.node_applier import get_relationship_names_to_read
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 
     from infrahub.core.branch import Branch
     from infrahub.core.node import SchemaProtocol
@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from infrahub.pools.attribute_pool_applier import AttributePoolApplier, AttributePoolApplierInterface
 
     type TemplateOwners = dict[HolderKey, tuple[str, ...]]
+    type AfterSave = Callable[[InfrahubDatabase, Node], Awaitable[None]]
 
 
 @dataclass
@@ -769,6 +770,7 @@ async def _do_create_node(
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
     owner_write: OwnerStatesWrite | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node:
     with mutation_context:
         obj = await node_class.init(db=db, schema=schema, branch=branch)
@@ -821,6 +823,8 @@ async def _do_create_node(
                 at=at,
                 user_id=user_id,
             )
+        if change_check:
+            await change_check(db, obj)
 
     obj._mutation_context = mutation_context
     return obj
@@ -835,6 +839,7 @@ async def create_node(
     at: Timestamp | None = ...,
     user_id: str = ...,
     owner_write: OwnerStatesWrite | None = ...,
+    change_check: AfterSave | None = ...,
 ) -> SchemaProtocol: ...
 
 
@@ -847,6 +852,7 @@ async def create_node(
     at: Timestamp | None = ...,
     user_id: str = ...,
     owner_write: OwnerStatesWrite | None = ...,
+    change_check: AfterSave | None = ...,
 ) -> Node: ...
 
 
@@ -858,12 +864,14 @@ async def create_node(
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
     owner_write: OwnerStatesWrite | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node | SchemaProtocol:
     """Create a node in the database if constraint checks succeed.
 
     A schema protocol class may be passed instead of a schema object; the return type is then
     narrowed to that protocol. `owner_write` gives owner states that the create stores on the node right after
     the save, in the transaction of the save.
+    `change_check` runs last in that transaction, after the components of the object template are created.
     `at` must not be earlier than the creation of the object template and of each of its subtemplates.
 
     Raises:
@@ -948,6 +956,7 @@ async def create_node(
                 template_components=template_components,
                 generated_id=generated_id,
                 owner_write=owner_write,
+                change_check=change_check,
             )
         else:
             async with db.start_transaction() as dbt:
@@ -976,6 +985,7 @@ async def create_node(
                     template_components=template_components,
                     generated_id=generated_id,
                     owner_write=owner_write,
+                    change_check=change_check,
                 )
 
     return obj

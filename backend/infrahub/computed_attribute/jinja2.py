@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.template import Jinja2Template
 
-from infrahub.core.constants import PermissionAction, PermissionDecision
+from infrahub.core.constants import PermissionAction, PermissionAppliesTo, PermissionDecision
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -62,9 +62,20 @@ def _value_to_permission_action_name(value: str | Enum) -> str:
         raise ValueError(msg) from exc
 
 
+def _permission_applies_to_suffix(value: str | Enum) -> str:
+    """Return the label part for the nodes that a permission applies to, and nothing for all nodes.
+
+    Usage example: `{{ applies_to__value | permission_applies_to_suffix }}` will return `":owned_objects"` for value
+    `"owned_objects"`, and `""` for value `"all_objects"`.
+    """
+    raw_value = value.value if isinstance(value, Enum) else value
+    return "" if raw_value == PermissionAppliesTo.ALL_OBJECTS.value else f":{raw_value}"
+
+
 FILTERS: dict[str, Callable[..., str]] = {
     "value_to_permission_decision_name": _value_to_permission_decision_name,
     "value_to_permission_action_name": _value_to_permission_action_name,
+    "permission_applies_to_suffix": _permission_applies_to_suffix,
 }
 
 

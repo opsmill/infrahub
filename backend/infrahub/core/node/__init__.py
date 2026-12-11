@@ -1662,6 +1662,9 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if meta_field in {"ownership", "sources"}:
                 data[meta_field] = {"node_id": self.get_id()}
 
+            if meta_field == "permissions":
+                data[meta_field] = {"node_id": self.get_id(), "kind": self.get_kind()}
+
             if meta_field in {"target_ownership", "target_field_ownership"} and (
                 self.get_schema().is_profile_schema or self.get_schema().is_template_schema
             ):

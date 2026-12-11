@@ -18,6 +18,8 @@ from infrahub.exceptions import ValidationError
 from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.repositories.create_repository import RepositoryFinalizer
 
+from .main import check_create, check_delete
+
 if TYPE_CHECKING:
     from infrahub.core.attribute import BaseAttribute
     from infrahub.graphql.initialization import GraphqlContext
@@ -84,6 +86,14 @@ class ConvertObjectType(Mutation):
             if mapping_value.source_field_name is not None and field_name not in fields_mapping:
                 fields_mapping[field_name] = ConversionFieldInput(source_field=mapping_value.source_field_name)
 
+        # The fields that the auto-mapping adds are not in the change set, because the user did not send them.
+        before_delete = check_delete(
+            branch=graphql_context.branch, permissions=graphql_context.permissions, requested=node_to_convert
+        )
+        change_check = check_create(
+            branch=graphql_context.branch, permissions=graphql_context.permissions, fields=set(data.fields_mapping)
+        )
+
         if target_schema.kind in {REPOSITORY, READONLYREPOSITORY}:
             new_node = await convert_repository_type(
                 repository=node_to_convert,  # type: ignore[arg-type]
@@ -103,6 +113,8 @@ class ConvertObjectType(Mutation):
                     clock=partial(datetime.now, tz=UTC),
                 ),
                 user_id=graphql_context.assigned_user_id,
+                before_delete=before_delete,
+                change_check=change_check,
             )
         else:
             new_node = await convert_and_validate_object_type(
@@ -112,6 +124,8 @@ class ConvertObjectType(Mutation):
                 branch=graphql_context.branch,
                 db=graphql_context.db,
                 user_id=graphql_context.assigned_user_id,
+                before_delete=before_delete,
+                change_check=change_check,
             )
 
         dict_node = await new_node.to_graphql(db=graphql_context.db, fields={})
