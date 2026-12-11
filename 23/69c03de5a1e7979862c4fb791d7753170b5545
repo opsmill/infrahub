@@ -1,0 +1,19 @@
+backend/tests/component/core/diff/merge/test_ownership_diff.py
+  s_d31ef6bc5922e0::t_afe64cd1e998d7 218-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2369c03de5a1e7979862c4fb791d7753170b5545",
+  "prompts": {},
+  "sessions": {
+    "s_d31ef6bc5922e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fb0df5e9-7c06-4232-8181-9bd20d69a9dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
