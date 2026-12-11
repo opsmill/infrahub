@@ -18,6 +18,7 @@ Report at most five Nits. Put any further small points in one list at the end of
 
 - Name in the summary any change that `AGENTS.md` says needs agreement first: database schema or migrations, the GraphQL schema, new dependencies, CI workflows, and authentication or permissions.
 - Name in the summary a graph migration that this pull request adds and whose only step is to create an index that `backend/infrahub/core/graph/index.py` declares. The API server creates every declared index when it starts, so neither the migration nor its `GRAPH_VERSION` bump is needed. See [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
+- Name in the summary a pull request that adds or alters a database query, or changes per-request work (a loop of database calls, batching, caching, or cost that grows with stored data), without adding or changing a benchmark in `backend/tests/benchmark/`. Accept a benchmark in `backend/tests/query_benchmark/` when the description says why it cannot run in CI, and a change that only renames, moves or reformats a query needs no benchmark. See [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
 
 ## Product and user impact
 

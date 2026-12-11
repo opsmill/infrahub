@@ -61,6 +61,7 @@ Plan for query efficiency and data volume by considering:
 - **Memory footprint** - consider how much data will be held in memory during processing
 - **Pagination and streaming** - plan to process large result sets incrementally when appropriate
 - **Scalability testing** - consider how the feature behaves with 10, 100, 1000+ nodes
+- **Benchmarks** - when the feature adds or alters a query, or changes how much work a request does, plan a CodSpeed benchmark in the same change — see [Writing benchmarks](../../guides/backend/writing-benchmarks.md)
 - **Query optimization** - plan to use EXPLAIN in Neo4j to validate query performance
 - **Indexes** - when a new or modified query selects vertices or edges by a property, check that an index on that property exists for every label or edge type it reads, and declare the missing index in the same change; adding an index needs no migration — see [Database Indexes](../../knowledge/backend/database-indexes.md)
 

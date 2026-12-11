@@ -112,6 +112,11 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
 
+A change that adds or alters a database query, or changes how much work a request does, comes with
+a benchmark in the same change. A change that only renames, moves or reformats a query is excluded.
+[Writing benchmarks](../../guides/backend/writing-benchmarks.md) says when one is needed, where it
+goes and how to write it.
+
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an
 `if`, a fast path), add or update a benchmark whose input takes that path. A benchmark that takes a
