@@ -11,6 +11,7 @@ import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import type { RepositoryPushState } from "@/entities/repository/domain/model/repository-push-state";
 import { retryRepositoryPush } from "@/entities/repository/domain/use-cases/retry-repository-push";
+import { syncRepository } from "@/entities/repository/domain/use-cases/sync-repository";
 import { useGetRepositoryPushState } from "@/entities/repository/ui/queries/get-repository-push-state.query";
 import { useImportCurrentCommitMutation } from "@/entities/repository/ui/queries/import-current-commit.mutation";
 import { useReimportLastCommitMutation } from "@/entities/repository/ui/queries/reimport-last-commit.mutation";
@@ -26,6 +27,7 @@ vi.mock("@/entities/repository/ui/queries/reimport-last-commit.mutation");
 vi.mock("@/entities/repository/ui/queries/import-current-commit.mutation");
 vi.mock("@/entities/repository/ui/queries/get-repository-push-state.query");
 vi.mock("@/entities/repository/domain/use-cases/retry-repository-push");
+vi.mock("@/entities/repository/domain/use-cases/sync-repository");
 vi.mock("@/entities/branches/ui/queries/get-branches.query");
 vi.mock("@/entities/permission/ui/queries/has-global-permission.query");
 vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
@@ -108,6 +110,7 @@ describe("RepositoryMenuSection", () => {
     mockGlobalPermissions(ALL_GLOBAL_PERMISSIONS);
     vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission());
     vi.mocked(retryRepositoryPush).mockResolvedValue({ ok: true, taskId: "task-1" });
+    vi.mocked(syncRepository).mockResolvedValue({ ok: true, taskId: "sync-task-1" });
   });
 
   const renderRepositoryMenu = ({
@@ -496,6 +499,84 @@ describe("RepositoryMenuSection", () => {
 
     // THEN
     await expect.element(component.getByRole("tooltip", { name: tooltip })).toBeVisible();
+  });
+
+  test("shows Sync now for a read-write repository", async () => {
+    // WHEN
+    const component = await renderRepositoryMenu();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Sync now" }))
+      .not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("does not show Sync now for a read-only repository", async () => {
+    // WHEN
+    const component = await renderRepositoryMenu({ kind: "CoreReadOnlyRepository" });
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: /Import latest commit/i }))
+      .toBeVisible();
+    await expect.element(component.baseElement).not.toMatchTextContent("Sync now");
+  });
+
+  test("disables Sync now without update permission", async () => {
+    // WHEN
+    const component = await renderRepositoryMenu({
+      permission: generatePermission({ update: false }),
+    });
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Sync now" }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("starts the sync and links to its task", async () => {
+    // GIVEN
+    const component = await renderRepositoryMenu();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Sync now" }).click();
+
+    // THEN
+    await expect.element(component.getByText("Sync of the repository started.")).toBeVisible();
+    await expect
+      .element(component.getByRole("link", { name: "View task" }))
+      .toHaveAttribute("href", "/tasks/sync-task-1");
+    expect(syncRepository).toHaveBeenCalledWith(
+      expect.objectContaining({ repositoryId: "repo-1" })
+    );
+  });
+
+  test("disables Sync now while its request runs", async () => {
+    // GIVEN
+    vi.mocked(syncRepository).mockReturnValue(new Promise(() => {}));
+    const component = await renderRepositoryMenu();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Sync now" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: "Sync now" }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("shows the error of the backend when the sync is refused", async () => {
+    // GIVEN
+    vi.mocked(syncRepository).mockRejectedValue(new Error("Unable to find the node repo-1"));
+    const component = await renderRepositoryMenu();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: "Sync now" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByText("Error syncing the repository: Unable to find the node repo-1"))
+      .toBeVisible();
   });
 
   test("disables Reimport current commit without update permission", async () => {

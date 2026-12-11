@@ -255,6 +255,13 @@ class GitReadOnlyRepositoryCheckRefs(BaseModel):
     )
 
 
+class GitRepositorySync(BaseModel):
+    """Synchronize one read-write repository with its remote now, instead of at the next scheduled cycle."""
+
+    repository_id: str = Field(..., description="The unique ID of the Repository")
+    repository_name: str = Field(..., description="The name of the repository")
+
+
 class GitRepositoryWarmUp(BaseModel):
     """Create a repository's local copy on every worker, after a read found a worker without one."""
 
@@ -403,3 +410,9 @@ class RepositoryData(BaseModel):
             if info.internal_status == "staging":
                 return branch
         return None
+
+    def imports_on_sync(self, default_branch: str) -> bool:
+        """Whether a synchronization imports anything: the repository is active on the default branch, or staged."""
+        default_info = self.branch_info.get(default_branch)
+        is_active = default_info is not None and default_info.internal_status == "active"
+        return is_active or self.get_staging_branch() is not None

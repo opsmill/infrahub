@@ -21,6 +21,7 @@ from infrahub.git.models import (
     GitReadOnlyRepositoryImportCommit,
     GitRepositoryImportObjects,
     GitRepositoryPullReadOnly,
+    GitRepositorySync,
     TrackedRef,
 )
 from infrahub.graphql.mutations.repository import cleanup_payload
@@ -31,6 +32,7 @@ from infrahub.workflows.catalogue import (
     GIT_READ_ONLY_REPOSITORY_IMPORT_LAST_COMMIT,
     GIT_REPOSITORIES_IMPORT_OBJECTS,
     GIT_REPOSITORIES_PULL_READ_ONLY,
+    GIT_REPOSITORY_SYNC,
 )
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
@@ -468,6 +470,164 @@ async def test_check_refs_refuses_another_kind_without_naming_it(
         "Unable to find the node 18d39e83-1ef7-d650-5424-000000000000 / CoreReadOnlyRepository in the database."
     )
     assert recorder.submit_calls == []
+
+
+SYNC_MUTATION = """
+mutation InfrahubRepositorySync($id: String!) {
+    InfrahubRepositorySync(data: {id: $id}) {
+        ok
+        task { id }
+    }
+}
+"""
+
+
+async def test_sync_submits_the_sync_of_a_read_write_repository(
+    db: InfrahubDatabase,
+    register_core_models_schema: None,
+    default_branch: Branch,
+    create_test_admin: Node,
+    default_permission_backend: None,
+) -> None:
+    recorder = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=recorder)
+    account_session = AccountSession(
+        authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+    )
+
+    repository_model = registry.schema.get_node_schema(name=InfrahubKind.REPOSITORY, branch=default_branch)
+    repo = await Node.init(schema=repository_model, db=db, branch=default_branch)
+    await repo.new(
+        db=db,
+        name="test-sync-repo",
+        location="/tmp/sync-repo",
+        internal_status=RepositoryInternalStatus.ACTIVE.value,
+    )
+    await repo.save(db=db)
+
+    result = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        variables={"id": repo.id},
+        service=service,
+        account_session=account_session,
+    )
+
+    assert not result.errors
+    assert result.data
+    submissions = recorder.get_submit_calls_for(workflow=GIT_REPOSITORY_SYNC)
+    assert len(submissions) == 1
+    # A recorder accepts any parameter dict, so bind it against the flow as well: a renamed
+    # parameter would otherwise pass every test here and fail only when a run is dispatched.
+    GIT_REPOSITORY_SYNC.load_function().validate_parameters(parameters=submissions[0]["parameters"])
+    assert submissions[0]["parameters"] == {
+        "model": GitRepositorySync(repository_id=repo.id, repository_name="test-sync-repo")
+    }
+    assert result.data["InfrahubRepositorySync"]["task"]["id"]
+
+
+async def test_sync_refuses_a_read_only_repository(
+    db: InfrahubDatabase,
+    register_core_models_schema: None,
+    default_branch: Branch,
+    create_test_admin: Node,
+    default_permission_backend: None,
+) -> None:
+    recorder = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=recorder)
+    account_session = AccountSession(
+        authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+    )
+
+    repository_model = registry.schema.get_node_schema(name=InfrahubKind.READONLYREPOSITORY, branch=default_branch)
+    repo = await Node.init(schema=repository_model, db=db, branch=default_branch)
+    await repo.new(db=db, name="test-sync-read-only", location="/tmp/sync-read-only", ref="main")
+    await repo.save(db=db)
+
+    result = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        variables={"id": repo.id},
+        service=service,
+        account_session=account_session,
+    )
+
+    assert result.errors
+    assert result.errors[0].message == f"Unable to find the node {repo.id} / CoreRepository in the database."
+    assert recorder.submit_calls == []
+
+
+async def test_sync_refuses_an_inactive_repository(
+    db: InfrahubDatabase,
+    register_core_models_schema: None,
+    default_branch: Branch,
+    create_test_admin: Node,
+    default_permission_backend: None,
+) -> None:
+    recorder = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=recorder)
+    account_session = AccountSession(
+        authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+    )
+
+    repository_model = registry.schema.get_node_schema(name=InfrahubKind.REPOSITORY, branch=default_branch)
+    repo = await Node.init(schema=repository_model, db=db, branch=default_branch)
+    await repo.new(
+        db=db,
+        name="test-sync-inactive",
+        location="/tmp/sync-inactive",
+        internal_status=RepositoryInternalStatus.INACTIVE.value,
+    )
+    await repo.save(db=db)
+
+    result = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        variables={"id": repo.id},
+        service=service,
+        account_session=account_session,
+    )
+
+    assert result.errors
+    assert result.errors[0].message == f"Repository {repo.id} cannot be synced: it is inactive."
+    assert recorder.calls == []
+
+
+async def test_sync_accepts_a_repository_staged_on_a_branch_from_the_default_branch(
+    db: InfrahubDatabase,
+    register_core_models_schema: None,
+    default_branch: Branch,
+    create_test_admin: Node,
+    default_permission_backend: None,
+) -> None:
+    """The default branch reads a staged repository as inactive, while the synchronization imports into its branch."""
+    recorder = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=recorder)
+    account_session = AccountSession(
+        authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
+    )
+
+    staging_branch = await create_branch(branch_name="sync-staging-branch", db=db)
+    repository_model = registry.schema.get_node_schema(name=InfrahubKind.REPOSITORY, branch=staging_branch)
+    repo = await Node.init(schema=repository_model, db=db, branch=staging_branch)
+    await repo.new(db=db, name="test-sync-staged", location="/tmp/sync-staged")
+    await repo.save(db=db)
+    repo.internal_status.value = RepositoryInternalStatus.STAGING.value
+    await repo.save(db=db)
+    repo_on_default_branch = await NodeManager.get_one(db=db, id=repo.id, branch=default_branch, raise_on_error=True)
+    assert repo_on_default_branch.internal_status.value == RepositoryInternalStatus.INACTIVE.value
+
+    result = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        branch=default_branch,
+        variables={"id": repo.id},
+        service=service,
+        account_session=account_session,
+    )
+
+    assert not result.errors
+    assert len(recorder.get_submit_calls_for(workflow=GIT_REPOSITORY_SYNC)) == 1
 
 
 PINNED_COMMIT = "d85571671cf51f561fb0695d8657747f9ce84057"

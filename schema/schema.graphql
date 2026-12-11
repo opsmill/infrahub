@@ -10871,6 +10871,10 @@ type Mutation {
   InfrahubRepositoryDeliveryRetry(data: RepositoryDeliveryRetryInput!): RepositoryDeliveryRetry
   InfrahubRepositoryProcess(data: IdentifierInput!): ProcessRepository
   """
+  Fetch and import the new commits of a read-write repository now, instead of at the next scheduled synchronization.
+  """
+  InfrahubRepositorySync(data: IdentifierInput!): RepositorySync
+  """
   Write preferences for one writable scope, USER or GLOBAL.
   
   scope=USER   → the calling account's OWN Preference row (owner_id = account_session.account_id;
@@ -28764,6 +28768,11 @@ type RepositoryGitUnavailable {
 enum RepositoryGitUnavailableReason {
   NOT_CLONED
   NOT_IMPLEMENTED
+}
+
+type RepositorySync {
+  ok: Boolean
+  task: TaskInfo
 }
 
 type RequiredStringValueField {

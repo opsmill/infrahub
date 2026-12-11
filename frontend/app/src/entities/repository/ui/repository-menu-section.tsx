@@ -18,6 +18,7 @@ import { useGetRepositoryPushState } from "@/entities/repository/ui/queries/get-
 import { useImportCurrentCommitMutation } from "@/entities/repository/ui/queries/import-current-commit.mutation";
 import { useReimportLastCommitMutation } from "@/entities/repository/ui/queries/reimport-last-commit.mutation";
 import { useRetryRepositoryPushMutation } from "@/entities/repository/ui/queries/retry-repository-push.mutation";
+import { useSyncRepositoryMutation } from "@/entities/repository/ui/queries/sync-repository.mutation";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
@@ -69,12 +70,36 @@ export function RepositoryMenuSection({
     },
   });
 
+  const { mutate: syncRepository, isPending: isSyncing } = useSyncRepositoryMutation({
+    onSuccess: (result) => {
+      toastTaskStarted("Sync of the repository started.", result.taskId);
+    },
+    onError: (error) => {
+      toast(
+        <Alert
+          type={ALERT_TYPES.ERROR}
+          message={`Error syncing the repository: ${error.message}`}
+        />
+      );
+    },
+  });
+
   return (
     <MenuSection title="Repository">
       <MenuItem onAction={onCheckConnectivity}>
         <Icon icon="mdi:access-point" />
         Check connectivity
       </MenuItem>
+
+      {isOfKind(REPOSITORY_KIND, objectSchema) && (
+        <MenuItem
+          isDisabled={!isUpdateAllowed || isSyncing}
+          onAction={() => syncRepository({ repositoryId })}
+        >
+          <Icon icon="mdi:sync" />
+          Sync now
+        </MenuItem>
+      )}
 
       {isReadOnly && (
         <MenuItem

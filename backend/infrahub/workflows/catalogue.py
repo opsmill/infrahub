@@ -184,6 +184,13 @@ GIT_REPOSITORIES_SYNC = WorkflowDefinition(
     concurrency_limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEW,
 )
 
+GIT_REPOSITORY_SYNC = WorkflowDefinition(
+    name="git-repository-sync",
+    type=WorkflowType.USER,
+    module="infrahub.git.tasks",
+    function="sync_git_repository",
+)
+
 GIT_REPOSITORIES_CREATE_BRANCH = WorkflowDefinition(
     name="git-repositories-create-branch",
     type=WorkflowType.CORE,
@@ -785,6 +792,7 @@ WORKFLOWS = [
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
+    GIT_REPOSITORY_SYNC,
     GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
     GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     GIT_REPOSITORY_USER_CHECK_RUN,
