@@ -34,7 +34,8 @@ the application of a merge, its steps, its validation records and its copies.
    set back, and the branch still has an open edge for it.
 4. `MergeSchemaStepApplier.apply` runs the steps, the final check and the completion.
 5. The merge reads the IPAM details, releases the global graph lock, sets the branch to `MERGED` and
-   lifts the write protection.
+   lifts the write protection. A failed release of the lock, such as one whose time to live ended
+   during the merge, is logged and changes neither a committed merge nor a rolled-back one.
 
 Any error after the capture of step 2 goes to the rollback of the merge (see
 [When a merge fails](#when-a-merge-fails)).
