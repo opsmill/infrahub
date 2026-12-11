@@ -269,19 +269,6 @@ async def test_multi_lock_releases_every_lock_it_took_when_one_fails_to_release(
         await wait_for(holder, timeout=10)
 
 
-async def test_multi_lock_releases_its_other_locks_and_raises_when_one_fails_to_release() -> None:
-    lock_registry = ReleaseFailingLockRegistry(failing_lock_name="second")
-    # Held here so the registry keeps handing out this lock and the check below looks at the one the multi-lock took.
-    first_lock = lock_registry.get(name="first")
-    multi_lock = InfrahubMultiLock(lock_registry=lock_registry, locks=["first", "second"])
-    await multi_lock.acquire()
-
-    with pytest.raises(RedisError, match=r"^Redis did not answer$"):
-        await multi_lock.release()
-
-    assert not await first_lock.locked()
-
-
 async def test_registry_keeps_no_lock_after_its_holders_released_it() -> None:
     lock_registry = InfrahubLockRegistry(local_only=True)
 

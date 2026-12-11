@@ -1,1 +1,0 @@
-Fixed a merge or a rebase that left the global graph lock held when Redis failed to release its global schema lock, so that later merges and rebases waited for the graph lock; each lock of a set taken together is now released even when another one fails to release.

@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
     from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.database import InfrahubDatabase
-    from infrahub.lock import InfrahubMultiLock
     from infrahub.log import InfrahubLogger
 
     from .graph_merger import GraphMerger
@@ -231,7 +230,7 @@ class BranchMergeOrchestrator:
             self.log.info("Global graph lock acquired for merge")
             merged = await self._merge_under_graph_lock(context=context, user_id=user_id)
         finally:
-            await self._release_graph_lock(graph_lock=graph_lock)
+            await graph_lock.release()
 
         # Failing to update diffs must not fail the merge or trigger a rollback of correct data.
         try:
@@ -258,19 +257,6 @@ class BranchMergeOrchestrator:
             schema_diff=merged.schema_diff,
             schema_hash=merged.schema_hash,
         )
-
-    async def _release_graph_lock(self, graph_lock: InfrahubMultiLock) -> None:
-        """Release the global graph lock, and log a failure of the release instead of raising it.
-
-        By then the merge has committed, been rolled back or been left for a recovery, and a failed release changes none
-        of those. The schema lock and the graph lock are each released even when the release of the other fails. The
-        locks have no time to live: a release refused because another process deleted a key leaves nothing held, and
-        when Redis does not answer, the key may stay held whether the error is raised or not.
-        """
-        try:
-            await graph_lock.release()
-        except Exception:
-            self.log.exception("Could not release the global graph lock of the merge")
 
     async def _merge_under_graph_lock(self, *, context: InfrahubContext, user_id: str) -> _GraphMergeResult:
         """Merge the graph and apply the schema steps, and roll the merge back when it fails, while the caller holds the global graph lock.
