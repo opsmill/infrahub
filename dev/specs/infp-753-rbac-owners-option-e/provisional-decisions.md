@@ -224,6 +224,22 @@ The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02"
 - In an object file, the typed form of an owner or a source is `{kind, hfid}`, like a reference to a node in another relationship of an object file. This replaces the typed form `{kind, name}` of contracts/object-file.md. A plain name stays an account group.
   - Reason: the same as for `MetadataNodeInput`. The maintainer chose the same forms as the other references to a node.
 
+## Decisions of 2026-12-07: scope of pull request 3
+
+The maintainer made these decisions on 2026-12-07, before the work on pull request 3 ([IFC-3629](https://opsmill.atlassian.net/browse/IFC-3629)) started.
+
+- Pull request 3 holds the permission layer and the account group tree. The object files (T139 to T143) move to a separate pull request after it.
+  - Reason: the object files need the pull request on the SDK repository ([IFC-3628](https://opsmill.atlassian.net/browse/IFC-3628)), which does not exist yet. They also need the open tasks T163 and T164 of pull request 2, because the SDK sends the owners of a field through the inputs that these tasks change. Infrahub Enterprise needs only the change check to start its work.
+- The change check follows [contracts/change-check.md](contracts/change-check.md) as written. Pull request 3 adds none of the points that the Enterprise draft spec asks for and that are not decided:
+  - C-2: the owners that applied before the write.
+  - C-4: a declared way to rank a list of permissions.
+  - C-5: the rule for the check before the query.
+    - The code review of 2026-12-07 found a case of C-5 for reads: the permission resolver does not read `applies_to`, and the change check has no operation that filters reads. So a permission that allows `view` with `owned_objects`, if an edition keeps it in `counted_permissions`, gives view on every node of the kind. Infrahub Community drops such a permission, so it gives no right there.
+  - C-7: the kind and the display label of each node of a cascade.
+  - The field `given` on an owner change, which the local build of option B has.
+  - Reason: these points are not decided. The Enterprise work asks for them when it needs them.
+- Task T087 has no E2E test. The component tests of T083 and T084 test the same behavior through GraphQL with a real database, as the decision of 2026-11-27 sets for pull request 2.
+
 ## Decision of 2026-12-08: no node lock in updates and deletes
 
 The maintainer made this decision on 2026-12-08, in the review meeting of pull request 11620. It reverses a part of "Decision of 2026-11-20: the lock of two writes at the same time". Line numbers are at commit `d6afc9b17f`. The part "Kept" about the lock of the owner queries and of the attribute rename migration is reversed on 2026-12-09 ("Decision of 2026-12-09: no lock in the owner queries").

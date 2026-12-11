@@ -18,6 +18,8 @@ Decisions of the implementation (tasks T088 to T097):
 - `check` and `report` get the permissions of the request, not the account session alone. This object is the `PermissionManager` that the request already loaded. It holds the account session and the permissions of the account, so `report` reads nothing from the database.
 - A request without an account session has no permissions. Its mutations build no change set and call no change check. The permission checks of today also skip such a request.
 - `validate_permission` raises `EnterpriseRequiredError` with the feature name `ownership_permissions`.
+- A mutation whose change set is empty calls no change check. An example is an update that sends the stored values again.
+- The create of an object conversion gives the fields that the user sent in the mapping. The fields that the automatic mapping adds are not in the set.
 
 Decisions of the implementation (tasks T098 to T104):
 
@@ -25,6 +27,8 @@ Decisions of the implementation (tasks T098 to T104):
 - The node classes `CoreObjectPermission` and `CoreGlobalPermission` call `validate_permission` in `save`. A branch whose schema has no `applies_to` yet reads as `all_objects`.
 - `PermissionResolver` does not match a permission with the `any` action when the requested action is `hand_over`.
 - `node_metadata { permissions }` makes one `report` call for each page, for all fields. The `fields` argument filters the result of that call.
+- A name in the `fields` argument that the node does not have gives no entry, and no error, because the nodes of a list query on a generic can have different kinds.
+- A request without an account session gets `permissions: null` and calls no `report`, as the permission report of a kind gives null for such a request.
 - The display label uses the template filter `permission_applies_to_suffix`, because the value is an enum in a node and a text in a recompute.
 
 ## Change set
@@ -47,9 +51,11 @@ Rules for the content (FR-044, FR-046):
 - A change made from the peer side of a relationship gives both ends of the link and the field on each end.
 - Profile values applied to nodes, computed attributes, template components, pool allocations and merges are never in a set.
 - An owner change is in the set only when the user sent owners and the stored owners changed. The copy of the owners of an object template at a create is not in the set.
+- The deprecated `owner` of an attribute counts as owners that the user sent. A change of the owners of an attribute alone gives an `OwnerChange` and no `ItemChange`. This rule is a decision of the implementation (task T091).
 - A change of the sources of a node is an update of the node (D-10). It gives one `ItemChange` for the node with the update action and no field, only when the user sent sources and the stored sources changed. It is not an `OwnerChange`. A create already gives the `ItemChange` of the new node. This rule is a decision of the implementation (task T137). No source sets it.
 - A create gives one `ItemChange` for the node, and one for each field that the user sent.
 - A `MoveChange` is in the set when a link to the parent that passes owners down is added or removed, from the side of the child or from the side of the parent. The parent of a new node is not a move.
+- A node that already has a parent cannot get a new parent from the side of the parent. The create, the update and the upsert of the parent refuse the write, and so does `RelationshipAdd` on a `Parent` relationship. So a `MoveChange` that comes from the side of the parent has no old parent only when the node had none. The known limit at the end of this contract is the exception.
 - The kind of a link end comes from the changelog of the node. The relationship mutations give the kind of each peer that they read. For a peer that a write did not read, the changelog can hold the peer kind of the relationship, which can be a generic.
 
 ## Refusal
@@ -110,3 +116,7 @@ Call sites of the implementation that the table does not name:
 - `ChangeCheckCommunity.check` does no database read (FR-043, SC-008).
 - The check does not change data.
 - The identity of the user holds the account ID and gives the IDs of its groups through `get_group_ids`, which reads them at its first call. With the group tree setting on, it also gives the groups above them (FR-051).
+
+## Known limits
+
+- `RelationshipAdd` on the `children` of a hierarchy accepts a node that already has a parent. The node then has two parents, and its `MoveChange` has no old parent, because the write removes no link. The cause: `RelationshipAdd` checks the side of the peer only when the kind of the peer has one relationship with the identifier of the link, and a hierarchy has two, `parent` and `children`. The bug exists on `stable` before this feature, and this feature does not fix it. The test `test_node_that_has_a_parent_gets_no_second_parent_from_the_parent_side` in `backend/tests/component/permissions/change_check/test_change_check_calls.py` holds the correct behavior as an expected failure.

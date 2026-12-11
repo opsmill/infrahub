@@ -211,7 +211,7 @@ SC-001 and SC-002 are measured before any change (the "today" numbers) and again
 
 ## Pull requests
 
-The work is cut by layer, not by user story. Three pull requests hold the layers, and a reviewer reads one group of layers at a time. tasks.md ("Pull Request Split") lists the tasks of each pull request.
+The work is cut by layer, not by user story. Four pull requests hold the layers, and a reviewer reads one group of layers at a time. tasks.md ("Pull Request Split") lists the tasks of each pull request.
 
 The decisions, the API review and the spike produce no pull request. The spike branch is not merged.
 
@@ -219,12 +219,13 @@ The decisions, the API review and the spike produce no pull request. The spike b
 |---|---|---|---|---|
 | 1 | Storage, branch and upgrade | Graph structure, `core/ownership/` (storage, resolution of node owners, node sources; the owner filter moved to pull request 2 on 2026-11-19), the copy of template owners at the create, query benchmarks, `dev/knowledge/backend/database-schema.md`. Diff, merge, conflicts, rebase and changelog of owners and sources. Graph migrations, schema migrations, the kind change, the object conversion, the upgrade report, the refusal of repositories as owners. Since 2026-12-01: the storage, diff, merge, changelog and migrations of field sources | Database layer, branch layer, upgrade | The spike. The storage option is decided: option E |
 | 2 | GraphQL API | Types, resolvers, fields, inputs and filters, the deprecated `owner` and `is_protected`, owner labels in the activity log. No E2E tests (Constitution Check, principle IV). Since 2026-12-01: no `field_owners`, the relationship input as an object, the `sources` inputs and outputs of fields, the deprecated `source` | GraphQL layer | Pull request 1 |
-| 3 | Permissions and object files | The change check and its calls in the mutations, "applies to" and its graph migration, the permission report of each node, `dev/knowledge/backend/permissions.md` and `dev/knowledge/backend/mutations.md`. The account group tree: the setting, the permission queries, the report. Object files: the backend part and the submodule pointer | Permission layer, account group tree, object files | Pull request 2, and the pull request on the SDK repository |
+| 3 | Permissions | The change check and its calls in the mutations, "applies to" and its graph migration, the permission report of each node, `dev/knowledge/backend/permissions.md` and `dev/knowledge/backend/mutations.md`. The account group tree: the setting, the permission queries, the report | Permission layer, account group tree | Pull request 2 |
+| 4 | Object files | The backend part of the object files and the submodule pointer. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3") | Object files | Pull request 3, the tasks T163 and T164 of pull request 2, and the pull request on the SDK repository |
 
-Outside these 3 pull requests:
+Outside these 4 pull requests:
 
-- The user documentation: the pages in `docs/docs/`. It is one pull request after the 3 others.
-- The pull request on the SDK repository for the object files. It merges before pull request 3.
+- The user documentation: the pages in `docs/docs/`. It is one pull request after the 4 others.
+- The pull request on the SDK repository for the object files. It merges before pull request 4.
 
 Order of the pull requests:
 

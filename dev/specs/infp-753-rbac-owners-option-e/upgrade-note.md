@@ -22,3 +22,7 @@ Keep the output of the report from before the upgrade. The upgrade closes the ow
 repositories and the owner edges of links, so after the upgrade the first and the third sections of the report are
 empty. The command prints a warning about the first section. During the upgrade, `m085` prints the number of owner
 edges that it closed for each repository, and the number of link owner edges that it closed.
+
+The human-friendly ID of an object permission has a fifth value: `applies_to`. The upgrade sets `all_objects` on
+every object permission (graph migration `m086`). A script or an object file that refers to an object permission by
+the four values of before must add `all_objects`, for example `["*", "*", "view", "6", "all_objects"]`.

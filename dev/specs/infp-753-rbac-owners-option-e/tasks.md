@@ -199,36 +199,55 @@ description: "Task list for owner and source metadata, Community side, storage o
 
 ### Tests for User Story 6
 
-- [ ] T081 [P] [US6] Write unit tests for the change set collector (fields that the user sent and that changed, both ends of a link, a move, a create, a cascade) in backend/tests/unit/permissions/change_check/test_collector.py (FR-044)
-- [ ] T082 [P] [US6] Write a test implementation of the change check that records its calls and refuses chosen items, as a fixture in backend/tests/component/permissions/change_check/conftest.py
-- [ ] T083 [P] [US6] Write component tests for scenarios 1 to 8 of user story 6, with the test implementation, in backend/tests/component/permissions/change_check/test_change_check_calls.py (FR-042 to FR-046)
-- [ ] T084 [P] [US6] Write component tests for scenarios 9 to 11 of user story 6 (Community refuses to save an Enterprise value, gives no right to one in the database, and reports the decision for the kind) in backend/tests/component/permissions/test_applies_to.py (FR-047 to FR-049)
-- [ ] T085 [P] [US6] Write a test that counts the database queries of a mutation with the Community change check, and a benchmark for SC-008, in backend/tests/query_benchmark/ownership/test_change_check_overhead.py (FR-043)
-- [ ] T086 [P] [US6] Write a migration test for the `applies_to` migration on a fixture with object permissions on two branches: each permission gets `all_objects`, and its stored human-friendly ID is correct, in backend/tests/component/core/migrations/graph/test_object_permission_applies_to.py (FR-047)
-- [ ] T087 [P] [US6] Write an E2E test in which a user with update permission on devices updates a device that another group owns, and an administrator saves an object permission with `applies_to: owned_objects`, through the `infrahub_client` fixture, in tests/e2e/ownership/test_community_restricts_nothing.py. Infrahub stores the update and refuses the permission. The test opens no page
+- [X] T081 [P] [US6] Write unit tests for the change set collector (fields that the user sent and that changed, both ends of a link, a move, a create, a cascade) in backend/tests/unit/permissions/change_check/test_collector.py (FR-044)
+- [X] T082 [P] [US6] Write a test implementation of the change check that records its calls and refuses chosen items, as a fixture in backend/tests/component/permissions/change_check/conftest.py
+- [X] T083 [P] [US6] Write component tests for scenarios 1 to 8 of user story 6, with the test implementation, in backend/tests/component/permissions/change_check/test_change_check_calls.py (FR-042 to FR-046)
+  - Decision of the implementation: the test schema has no site with devices for scenario 8. The test renames a node whose computed attribute, display label and human-friendly ID come from its name. It also runs the update of a computed attribute, which the recompute of other nodes uses. The check gets the name only, and the update of the computed attribute calls no check.
+- [X] T084 [P] [US6] Write component tests for scenarios 9 to 11 of user story 6 (Community refuses to save an Enterprise value, gives no right to one in the database, and reports the decision for the kind) in backend/tests/component/permissions/test_applies_to.py (FR-047 to FR-049)
+  - Decision of the implementation: scenario 11 needs `node_metadata { permissions }`, which T104 adds. So the test of scenario 11 came with T104. It runs a list query of tags through GraphQL, and checks that each tag reports the decision for the kind, with one `report` call for the page. The tests of scenarios 9 and 10 are in the same file.
+  - Decision of the implementation: the test of the display label and the human-friendly ID of a permission that applies to owned nodes is in backend/tests/component/permissions/test_display_label.py, next to the tests of the other display labels.
+- [X] T085 [P] [US6] Write a test that counts the database queries of a mutation with the Community change check, and a benchmark for SC-008, in backend/tests/query_benchmark/ownership/test_change_check_overhead.py (FR-043)
+  - Decision of the implementation: the test that counts the database queries is dropped, because no test asserts a count of database queries (decision of 2026-11-18, commit `259305a5c8`). The unit test of `ChangeCheckCommunity.check` with a database that fails on any use covers FR-043. The benchmark counts the calls of the change check: the requests with a session call it once for each mutation, and the requests without a session do not call it.
+  - The benchmark passed once with 20 devices on 2026-12-07. No number of that run is compared. The numbers of SC-008 in [measurements.md](measurements.md) come from the prototype branch.
+- [X] T086 [P] [US6] Write a migration test for the `applies_to` migration on a fixture with object permissions on two branches: each permission gets `all_objects`, and its stored human-friendly ID is correct, in backend/tests/component/core/migrations/graph/test_object_permission_applies_to.py (FR-047)
+- [X] T087 [P] [US6] Write an E2E test in which a user with update permission on devices updates a device that another group owns, and an administrator saves an object permission with `applies_to: owned_objects`, through the `infrahub_client` fixture, in tests/e2e/ownership/test_community_restricts_nothing.py. Infrahub stores the update and refuses the permission. The test opens no page
   - Decision of 2026-11-27 ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-27: E2E tests come with the frontend"): tests/e2e/ holds browser tests only. Pull request 3 chooses the level of this test.
+  - Decision of 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3"): no E2E test. The component tests of T083 and T084 cover the same behavior.
+  - Done on 2026-12-07 with no E2E test. `test_community_stores_each_kind_of_change_on_a_node_of_another_team` of T083 updates a node that another group owns, and Infrahub stores the update. Its account can change every kind, not only devices. `test_community_refuses_to_save_a_permission_with_an_enterprise_value` of T084 saves an object permission with `applies_to: owned_objects`, and Infrahub refuses it.
 
 ### Implementation for User Story 6
 
-- [ ] T088 [P] [US6] Create `ItemChange`, `LinkChange`, `OwnerChange`, `MoveChange`, `ChangeSet`, `Refusal` and `ItemPermissions` as frozen dataclasses in backend/infrahub/permissions/change_check/models.py, with the fields of contracts/change-check.md
-- [ ] T089 [US6] Create the abstract class `ChangeCheck` with the operations `check`, `report`, `validate_permission` and `counted_permissions` in backend/infrahub/permissions/change_check/interface.py
-- [ ] T090 [US6] Create `ChangeCheckCommunity` in backend/infrahub/permissions/change_check/community.py. `check` returns no refusal and does no database read. `report` returns the decision for the kind. `validate_permission` refuses `applies_to` other than `all_objects`, the action for changing owners and the global permission to manage ownership, with a message that says that the value needs Infrahub Enterprise
-- [ ] T091 [US6] Create the collector that builds a `ChangeSet` from the user input and the node changelog in backend/infrahub/permissions/change_check/collector.py. It leaves out profile values, computed attributes, template components, pool allocations and merges (FR-046)
-- [ ] T092 [US6] Build one change check for the process with the `_singletons` pattern in backend/infrahub/workers/dependencies.py, next to `build_ldap_auth_service`
-- [ ] T093 [US6] Call the change check at the end of `InfrahubMutationMixin.mutate_update_object`, and in `_delete_obj` with every node that the cascade removes, in backend/infrahub/graphql/mutations/main.py
-- [ ] T094 [US6] Call the change check at the end of `_do_create_node`, after the template components, when the mutation passes it to `create_node`, in backend/infrahub/core/node/create.py
-- [ ] T095 [P] [US6] Call the change check after the write loop of `RelationshipAdd.mutate` and `RelationshipRemove.mutate`, with both ends of each link, in backend/infrahub/graphql/mutations/relationship.py
-- [ ] T096 [P] [US6] Call the change check in `InfrahubIPPrefixMutation.mutate_delete` in backend/infrahub/graphql/mutations/ipam.py, and in `ConvertObjectType.mutate` as a delete and a create in backend/infrahub/graphql/mutations/convert_object_type.py
+- [X] T088 [P] [US6] Create `ItemChange`, `LinkChange`, `OwnerChange`, `MoveChange`, `ChangeSet`, `Refusal` and `ItemPermissions` as frozen dataclasses in backend/infrahub/permissions/change_check/models.py, with the fields of contracts/change-check.md
+- [X] T089 [US6] Create the abstract class `ChangeCheck` with the operations `check`, `report`, `validate_permission` and `counted_permissions` in backend/infrahub/permissions/change_check/interface.py
+- [X] T090 [US6] Create `ChangeCheckCommunity` in backend/infrahub/permissions/change_check/community.py. `check` returns no refusal and does no database read. `report` returns the decision for the kind. `validate_permission` refuses `applies_to` other than `all_objects`, the action for changing owners and the global permission to manage ownership, with a message that says that the value needs Infrahub Enterprise
+  - Decision of the implementation: this task adds only the field `applies_to` (default `all_objects`) to the dataclass `ObjectPermission` of backend/infrahub/core/account.py, so that `validate_permission` and `counted_permissions` can read it. T101 reads the value from the database.
+- [X] T091 [US6] Create the collector that builds a `ChangeSet` from the user input and the node changelog in backend/infrahub/permissions/change_check/collector.py. It leaves out profile values, computed attributes, template components, pool allocations and merges (FR-046)
+  - Decision of the implementation: since pull request 1, the changelog records a change of the owners of an attribute between one owner and none under `owner`, and other changes under `owners`. The copy of the owners of an object template at a create also records `owner`. So the collector counts an owner change of an attribute only for a holder that the user sent, and `sent_owner_holders` adds the holder of each attribute that the input gives the deprecated `owner` to. A change of the owners of an attribute alone gives an `OwnerChange` and no `ItemChange`.
+  - Decision of the implementation: the sources of attributes and relationships have no API input yet (T163, T164). The collector applies only the rule for the sources of a node.
+- [X] T092 [US6] Build one change check for the process with the `_singletons` pattern in backend/infrahub/workers/dependencies.py, next to `build_ldap_auth_service`
+- [X] T093 [US6] Call the change check at the end of `InfrahubMutationMixin.mutate_update_object`, and in `_delete_obj` with every node that the cascade removes, in backend/infrahub/graphql/mutations/main.py
+  - Decision of the implementation: a mutation whose change set is empty calls no change check, for example an update that sends the stored values again.
+- [X] T094 [US6] Call the change check at the end of `_do_create_node`, after the template components, when the mutation passes it to `create_node`, in backend/infrahub/core/node/create.py
+- [X] T095 [P] [US6] Call the change check after the write loop of `RelationshipAdd.mutate` and `RelationshipRemove.mutate`, with both ends of each link, in backend/infrahub/graphql/mutations/relationship.py
+- [X] T096 [P] [US6] Call the change check in `InfrahubIPPrefixMutation.mutate_delete` in backend/infrahub/graphql/mutations/ipam.py, and in `ConvertObjectType.mutate` as a delete and a create in backend/infrahub/graphql/mutations/convert_object_type.py
   - Changed after the code review: the conversion calls the check for the delete before it deletes the old node, and calls it again for the create after the save of the new node.
-- [ ] T097 [US6] Raise one error that carries the list of refusals, and give one entry in `errors` for each refused item in `format_graphql_errors` of backend/infrahub/graphql/error_formatter.py, with the pattern of `MultiFieldValidationError` in backend/infrahub/errors/validation.py (FR-045)
-- [ ] T098 [US6] Add the enum `PermissionAppliesTo` (`all_objects`, `owned_objects`, `objects_without_owners`), the action for changing owners in `PermissionAction`, and the global permission to manage ownership in `GlobalPermissions`, in `backend/infrahub/core/constants/__init__.py`. The `any` action must not include the action for changing owners
-- [ ] T099 [US6] Add the attribute `applies_to` (Text, enum, default `all_objects`) to the object permission, and add it to the human-friendly ID, the uniqueness constraint and the display label (only when it is not `all_objects`), in backend/infrahub/core/schema/definitions/core/permission.py. Then run `uv run invoke backend.generate`
-- [ ] T100 [US6] Write the graph migration that sets `applies_to` to `all_objects` on every object permission on every branch and recomputes its stored human-friendly ID, with the next free number, in backend/infrahub/core/migrations/graph/, and update the lookup of the anonymous role permission in backend/infrahub/core/initialization.py
-- [ ] T101 [US6] Read `applies_to` in `AccountObjectPermissionQuery` and `AccountRoleObjectPermissionQuery`, with `all_objects` for a missing value, and add the field to `ObjectPermission`, in backend/infrahub/core/account.py
-- [ ] T102 [US6] Call `validate_permission` when an object permission or a global permission is created or updated in `CoreObjectPermission` and `CoreGlobalPermission` of backend/infrahub/core/node/permissions.py (FR-048)
-- [ ] T103 [US6] Drop the permissions that `counted_permissions` refuses when the permissions of an account load in `PermissionManager` of backend/infrahub/permissions/manager.py, so that a stored Enterprise value gives no right (FR-048)
+  - Decision of the implementation: the create of a conversion gives the fields that the user sent in the mapping. The fields that the automatic mapping adds are not in the set.
+- [X] T097 [US6] Raise one error that carries the list of refusals, and give one entry in `errors` for each refused item in `format_graphql_errors` of backend/infrahub/graphql/error_formatter.py, with the pattern of `MultiFieldValidationError` in backend/infrahub/errors/validation.py (FR-045)
+- [X] T098 [US6] Add the enum `PermissionAppliesTo` (`all_objects`, `owned_objects`, `objects_without_owners`), the action for changing owners in `PermissionAction`, and the global permission to manage ownership in `GlobalPermissions`, in `backend/infrahub/core/constants/__init__.py`. The `any` action must not include the action for changing owners
+  - Decision of the implementation: the change of `PermissionResolver` (the `any` action does not match `hand_over`) comes with this task, with its unit tests.
+- [X] T099 [US6] Add the attribute `applies_to` (Text, enum, default `all_objects`) to the object permission, and add it to the human-friendly ID, the uniqueness constraint and the display label (only when it is not `all_objects`), in backend/infrahub/core/schema/definitions/core/permission.py. Then run `uv run invoke backend.generate`
+  - Decision of the implementation: the regenerated SDK protocols (`python_sdk/infrahub_sdk/protocols.py`) get `applies_to`. This pull request does not change the `python_sdk` submodule, so the check of the generated files fails on that file until the SDK repository has the change.
+- [X] T100 [US6] Write the graph migration that sets `applies_to` to `all_objects` on every object permission on every branch and recomputes its stored human-friendly ID, with the next free number, in backend/infrahub/core/migrations/graph/, and update the lookup of the anonymous role permission in backend/infrahub/core/initialization.py
+  - Decision of the implementation: the migration is `m086`. It also runs on each other branch after its rebase. Migration `m062` renders the display label with `all_objects`, because it runs before `m086`. The lookups of an object permission by human-friendly ID in models/infrastructure_edge.py and tests/e2e/data/rbac.py give `all_objects`.
+  - Decision of the implementation: `UpdateAttributeValuesQuery` wrote a new value edge on a branch when the stored value was already correct. It now writes nothing in that case, so a second run of `m086` on a branch writes nothing.
+- [X] T101 [US6] Read `applies_to` in `AccountObjectPermissionQuery` and `AccountRoleObjectPermissionQuery`, with `all_objects` for a missing value, and add the field to `ObjectPermission`, in backend/infrahub/core/account.py
+- [X] T102 [US6] Call `validate_permission` when an object permission or a global permission is created or updated in `CoreObjectPermission` and `CoreGlobalPermission` of backend/infrahub/core/node/permissions.py (FR-048)
+- [X] T103 [US6] Drop the permissions that `counted_permissions` refuses when the permissions of an account load in `PermissionManager` of backend/infrahub/permissions/manager.py, so that a stored Enterprise value gives no right (FR-048)
   - Changed after the code review: a stored permission with an Enterprise value that denies stays and denies for every node of its kind and action. Only a permission that allows is dropped. The decision of 2026-11-16 confirms this rule ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16").
-- [ ] T104 [US6] Add `permissions` to `node_metadata` with the types `InfrahubNodePermissions` and `InfrahubFieldPermission` in backend/infrahub/graphql/types/ownership.py and backend/infrahub/graphql/manager.py, resolved with one `report` call for each page in backend/infrahub/graphql/resolvers/ownership.py (FR-049)
+- [X] T104 [US6] Add `permissions` to `node_metadata` with the types `InfrahubNodePermissions` and `InfrahubFieldPermission` in backend/infrahub/graphql/types/ownership.py and backend/infrahub/graphql/manager.py, resolved with one `report` call for each page in backend/infrahub/graphql/resolvers/ownership.py (FR-049)
+  - Decision of the implementation: a request without an account session gets `permissions: null`, as the permission report of a kind does. Such a request calls no `report`.
+  - Decision of the implementation: a name in the `fields` argument that the node does not have gives no entry, and no error. The nodes of a list query on a generic can have different kinds, so a name can exist on some nodes only.
+  - A query that does not ask for `permissions` calls no `report`. A component test checks it with a change check that records its calls.
 
 **Checkpoint**: Infrahub Enterprise can supply its own change check. Infrahub Community refuses nothing (delivery step 5).
 
@@ -295,17 +314,23 @@ description: "Task list for owner and source metadata, Community side, storage o
 
 ### Tests for User Story 7
 
-- [ ] T124 [P] [US7] Write component tests for scenarios 1 to 3 and 5 of user story 7 in backend/tests/component/permissions/test_account_group_tree.py, and run the existing permission tests with groups that have parents (FR-051)
-- [ ] T125 [P] [US7] Write a test of the report on a fixture with a parent group that has a role in backend/tests/component/cli/test_account_group_tree_report.py (FR-052)
+- [X] T124 [P] [US7] Write component tests for scenarios 1 to 3 and 5 of user story 7 in backend/tests/component/permissions/test_account_group_tree.py, and run the existing permission tests with groups that have parents (FR-051)
+  - Decision of the implementation: the existing permission tests create no group with a parent. They pass with the setting on (`INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE=true`) and with the setting off. The new tests also cover the depth limit and a parent removed on a branch.
+  - Decision of the implementation: no test counts the queries of `get_group_ids` (decision of 2026-11-18). A test adds a group after the load and after the first call: the first call returns it and the second call does not. A unit test shows that a session that is not authenticated reads nothing.
+- [X] T125 [P] [US7] Write a test of the report on a fixture with a parent group that has a role in backend/tests/component/cli/test_account_group_tree_report.py (FR-052)
 
 ### Implementation for User Story 7
 
-- [ ] T126 [US7] Add the group tree setting, off by default, to `SecuritySettings` in backend/infrahub/config.py
-- [ ] T127 [US7] With the setting on, start the permission queries from the direct groups of the account and add the groups above them, in `AccountGlobalPermissionQuery` and `AccountObjectPermissionQuery` of backend/infrahub/core/account.py. Membership counts downward only (FR-051)
-- [ ] T128 [US7] Give the account ID and the group IDs of the user, with the groups above them when the setting is on, to the change check in backend/infrahub/permissions/manager.py
+- [X] T126 [US7] Add the group tree setting, off by default, to `SecuritySettings` in backend/infrahub/config.py
+- [X] T127 [US7] With the setting on, start the permission queries from the direct groups of the account and add the groups above them, in `AccountGlobalPermissionQuery` and `AccountObjectPermissionQuery` of backend/infrahub/core/account.py. Membership counts downward only (FR-051)
+  - Decision of the implementation: `fetch_permissions` reads the setting and gives it to the two queries. The queries take `group_tree`, off by default. With the setting off, the text of the two queries is the same as before.
+  - Decision of the implementation: the walk follows the `hierarchy` edges from a group to its parent and stops after `database.max_depth_search_hierarchy` levels, as the read of the ancestors of a node does. A step of the walk does not count when a later deleted edge joins the same two vertices, so a parent removed on a branch does not count on that branch. A `NOT EXISTS` subquery makes this check: the form of the prototype (`OPTIONAL MATCH` and `count`) lost rows in Neo4j when the query kept the account after the walk.
+  - Changed after the code review: the walk accepts a path only when every group on it is an account group. The hierarchy covers every kind of group, so without this check a user who can create a standard group could put it between their account group and an account group with more roles, and get those roles.
+- [X] T128 [US7] Give the account ID and the group IDs of the user, with the groups above them when the setting is on, to the change check in backend/infrahub/permissions/manager.py
   - Changed after the code review: `PermissionManager.get_group_ids` reads the group IDs at its first call. A request that does not ask for them runs no query for them.
-- [ ] T129 [US7] Write the command `infrahub db account-group-tree-report` in backend/infrahub/cli/db.py. It lists the users who would gain roles, and the roles, and it works with the setting off (FR-052)
-- [ ] T130 [US7] Regenerate the reference docs with `uv run invoke docs.generate` for the new setting in docs/docs/reference/configuration.mdx
+- [X] T129 [US7] Write the command `infrahub db account-group-tree-report` in backend/infrahub/cli/db.py. It lists the users who would gain roles, and the roles, and it works with the setting off (FR-052)
+  - Decision of the implementation: the report reads the groups of all accounts with two queries, one with the group tree and one without it, not two queries for each account as the prototype did. It lists one row for each account, role and parent group that gives the role, and leaves out a role that a direct group of the account already gives.
+- [X] T130 [US7] Regenerate the reference docs with `uv run invoke docs.generate` for the new setting in docs/docs/reference/configuration.mdx
 
 **Checkpoint**: the group tree counts when an administrator turns the setting on (delivery step 6).
 
@@ -377,18 +402,22 @@ description: "Task list for owner and source metadata, Community side, storage o
 - [X] T145 [P] Measure SC-009 and SC-010 again, through the change check, with a test implementation that reads owners. Compare the numbers with the numbers of the spike in dev/specs/infp-753-rbac-owners-option-e/measurements.md
   - After the code review: for 10 nodes or fewer, the resolver reads the nodes, their parents and their profiles with one query (`LineageWalk`). With 100 devices and 4,800 interfaces, the read of the owners in the change check of one update at depth 6 takes 2.6 ms in place of 5.0 ms, and adds 19% to the update in place of 33%. SC-009 is still not met at this size. The numbers of the full size stay open.
 - [X] T146 [P] Describe the owner edges, the `LineageSet` and `NoOwner` vertices and the node sources in dev/knowledge/backend/database-schema.md
-- [ ] T147 [P] Describe the change check, "applies to" and the group tree setting in dev/knowledge/backend/permissions.md, and the call sites of the change check in dev/knowledge/backend/mutations.md
+- [X] T147 [P] Describe the change check, "applies to" and the group tree setting in dev/knowledge/backend/permissions.md, and the call sites of the change check in dev/knowledge/backend/mutations.md
 - [ ] T148 [P] Write the user documentation for owners, sources, the deprecations of `owner`, `is_protected`, `source` of attributes and `properties { owner }` of links, the `sources` of attributes and relationships, the relationship input as an object, the removal of link owners, the upgrade report and the group tree setting in docs/docs/, and run `uv run invoke docs.generate`
 - [ ] T149 [P] Add one Towncrier fragment for each user-visible change in changelog/ (owners and sources added, `owner` and `is_protected` deprecated, the new setting, and the changes of pull request 1 below), with the `creating-changelog-entries` skill
   - The save of an attribute refuses an owner that is not an account or an account group. A link takes no owner (D-9, decision of 2026-12-01).
   - The graph migration `m085` ends the ownership of attributes by repositories, on every branch. It deletes nothing.
   - The new command `infrahub db ownership-report`.
   - A rebase needs a resolution in favor of the branch for a conflict of an owner list or a source list, as for the value of an attribute. The rebase then writes the list of the branch again, so the branch keeps its own list (decision of 2026-12-11).
+  - Pull request 3: the human-friendly ID of an object permission has a fifth value, `applies_to`. A lookup or a reference by the four values of before (for example `hfid: ["*", "*", "view", "6"]` in an object file or a script) no longer finds the permission. Found by the code review of 2026-12-07.
+  - Pull request 3: the action `any` of an object permission no longer gives the action for changing owners (`hand_over`).
 - [X] T150 Regenerate schema/schema.graphql, schema/openapi.json, the backend generated files and the frontend GraphQL types, and run `uv run invoke docs.validate`
   - Pull request 2 changed only `schema/schema.graphql` and the frontend GraphQL types. The backend generated files, `schema/openapi.json` and the reference docs had no change, and `uv run invoke docs.validate` passed.
+  - Done again on 2026-12-07 for pull request 3. The feature commits of pull request 3 already held `schema/schema.graphql`, the frontend GraphQL types, the compose files and the reference docs of the new setting and the new command. The run changed only the gql.tada files of the frontend (`graphql-env.d.ts` and `graphql-cache.d.ts`), which did not have the types of `node_metadata { permissions }`. `schema/openapi.json`, the backend generated files, the REST types of the frontend and the reference docs had no change. `uv run invoke docs.validate` passed. `uv run invoke backend.validate-generated` fails on `python_sdk/infrahub_sdk/protocols.py`, which gets `applies_to`, because this pull request does not change the `python_sdk` submodule (see T099). The checks of that task that come after the SDK protocols had no change when run alone.
 - [X] T151 Run `uv run invoke format` and `uv run invoke lint`, then run the E2E tests of tests/e2e/ownership and the scenarios of dev/specs/infp-753-rbac-owners-option-e/quickstart.md on a local stack
   - Done on 2026-11-26 for pull request 2. Format and lint passed with no change. The E2E tests of tests/e2e/ownership gave `4 passed in 137.39s (0:02:17)`. The scenarios 1 to 6 of quickstart.md (user stories 1 to 5) passed, 6 of 6. A test file that is not committed ran the scenarios 1 to 5 on the E2E stack: `5 passed in 131.09s (0:02:11)`. The scenario 6 ran by hand: data with owners on release 1.12.3, then `infrahub db ownership-report` and `infrahub upgrade` with the image of pull request 2. The scenarios 7 and 8 (user stories 6 and 7) belong to pull request 3.
   - Decision of 2026-11-27 ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-27: E2E tests come with the frontend"): tests/e2e/ownership/ is removed. The integration Docker test of T110 and the quickstart scenarios are the runs on the full stack.
+  - Done on 2026-12-07 for pull request 3. `uv run invoke format` changed nothing, `uv run invoke lint` passed, and `pnpm biome` found nothing (the regenerated gql.tada files are outside its scope). No E2E test ran, because tests/e2e/ownership/ is removed. The scenarios 7 and 8 of quickstart.md passed, 9 of 9 checks, on a stack built from this branch (Compose project `infrahub-pr3`), through GraphQL with a script that is not committed. Scenario 7: a user with update permission on devices updated a device that `dc-emea` owns, Infrahub refused `applies_to: owned_objects` with "The value 'owned_objects' of applies_to needs Infrahub Enterprise" and stored no permission, and each device reported `update: ALLOW` and `delete: DENY`, the decision for the kind. Scenario 8: `infrahub db account-group-tree-report` listed `bob: role emea-device-deleters, from group dc-emea` with the setting off and on. With the setting off, the member of `dc-emea-fra` got `delete: DENY` and the delete of a device was refused. After a restart with `INFRAHUB_SECURITY_ACCOUNT_GROUP_TREE=true`, he got `delete: ALLOW` and deleted the device. Another account, which is not in the subgroup, kept `delete: DENY`. The refusal of `applies_to` has the error code `UNDEFINED_ERROR`, because `EnterpriseRequiredError` is not in the error catalogue.
 
 ---
 
@@ -448,11 +477,11 @@ The pull requests follow the layers, not the phases. Each pull request holds one
   - Branch layer: T028 to T030, T045 to T051, T072, T079, T109, T121, T132, T137, T156
   - Upgrade: T034, T054, T055, T057 to T059, T062 to T066, T080, T108, T122, T123, T138, T157 to T160
 - **2. GraphQL API**: T152 first, then T018, T019, T021, T026, T027, T031 to T033, T037 to T041, T043, T044, T052, T056, T060, T067, T068, T073, T076, T106, T107, T110, T111, T115 to T117, T119, T131, T133, T135, T136, T161 to T166, T168
-- **3. Permissions and object files**
+- **3. Permissions**
   - Permission layer: T081 to T104, T147
   - Account group tree: T124 to T130
-  - Object files: T139 to T143
-- **User documentation, one pull request after the 3 others**: T148
+- **4. Object files**: T139 to T143. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3"). It needs the pull request on the SDK repository and the tasks T163 and T164 of pull request 2.
+- **User documentation, one pull request after the 4 others**: T148
 - **Every pull request**: T149, T150, T151, T167
   - T149: the Towncrier fragments are consolidated. They come in one step when all pull requests are in the feature branch, not in each pull request (decided on 2026-11-17). For pull request 1, the fragments name the refusal of an owner that is not an account or an account group, the graph migration `m085`, the command `infrahub db ownership-report`, and the rule of a rebase on a conflict of owners or sources.
   - T150: the generated files that the pull request changes.
@@ -461,7 +490,7 @@ The pull requests follow the layers, not the phases. Each pull request holds one
 Order:
 
 - Each pull request needs the one before it.
-- The object file tasks that change `python_sdk/` are in the pull request on the SDK repository. It merges before pull request 3.
+- The object file tasks that change `python_sdk/` are in the pull request on the SDK repository. It merges before pull request 4.
 - Inside one pull request, do the tasks in the order of their numbers.
 
 The lock (T021) and its test (T031) are in pull request 2, because the mutation takes the lock.
@@ -483,7 +512,7 @@ Decision of 2026-11-20: T021 is closed, and no mutation takes `InfrahubMultiLock
 1. Complete the decision tasks and the API review of Phase 1, and the spike of Phase 2.
 2. Open the pull requests in the order of "Pull Request Split". Each one holds its layers for all user stories.
 3. After pull request 2 (GraphQL API), stop and validate: run the tests of user stories 1 to 5, the query benchmarks and the GraphQL scenarios of quickstart.md for these stories.
-4. After pull request 3 (permissions and object files), run the scenarios of quickstart.md for user stories 6 and 7.
+4. After pull request 3 (permissions), run the scenarios of quickstart.md for user stories 6 and 7.
 
 ### Order of the user stories
 

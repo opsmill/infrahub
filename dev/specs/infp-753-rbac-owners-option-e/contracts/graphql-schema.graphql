@@ -99,6 +99,10 @@ type InfrahubNodePermissions {
 }
 
 # In Infrahub Community, each value is the decision for the kind, as today.
+# Decisions of the implementation (task T104):
+#   `permissions` is null for a request without an account session, as the permission report of a kind.
+#   A name in `fields` that the node does not have gives no entry, and no error.
+#   A list query makes one `report` call for each page, and none when it does not ask for `permissions`.
 
 # ---------- Input types ----------
 
