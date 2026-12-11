@@ -468,6 +468,35 @@ def test_scoped_change_run_renders_requested_targets_that_changed() -> None:
     )
 
 
+def test_scoped_failed_retry_renders_only_the_target_that_the_requested_check_stores() -> None:
+    check_of_switch_a = failed_check(
+        check_id="failed-switch-a", target_id="switch-a", artifact_id=None, name="config: switch"
+    )
+    check_of_switch_b = failed_check(
+        check_id="failed-switch-b", target_id="switch-b", artifact_id=None, name="config: switch"
+    )
+    planner = make_planner(check_of_switch_a, check_of_switch_b)
+
+    assert planner.plan_failed_retry(requested_checks=[check_of_switch_b]) == ArtifactRunPlan(
+        target_ids=["switch-b"],
+        check_ids={"switch-b": "failed-switch-b"},
+        obsolete_check_ids=[],
+        keeps_failure=True,
+    )
+
+
+def test_requested_check_whose_stored_target_left_the_definition_is_rejected() -> None:
+    check = failed_check(check_id="failed-left", target_id="router-left", artifact_id=None, name="config: router-1")
+    planner = make_planner(check)
+
+    with pytest.raises(
+        ValidationError,
+        match=r"^The artifact check failed-left matches no current target of the artifact definition\. "
+        r"Refresh the checks view\.$",
+    ):
+        planner.plan_failed_retry(requested_checks=[check])
+
+
 @dataclass
 class RejectedRequestCase:
     name: str
