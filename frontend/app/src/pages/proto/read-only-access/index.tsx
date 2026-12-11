@@ -161,6 +161,7 @@ const VARIANTS: Array<{ id: Variant; name: string }> = [
   { id: "value", name: "Lock beside value" },
   { id: "explain", name: "Reason and owner" },
   { id: "where", name: "Where you can edit" },
+  { id: "reason-then-all", name: "Reason, then all permissions" },
 ];
 
 function ReadOnlyAccessProto() {

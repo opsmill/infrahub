@@ -1,5 +1,5 @@
 import { Button, Card, CardHeader, Popover, PopoverTrigger, Tooltip } from "@infrahub/ui";
-import { CheckIcon, EyeIcon, EyeOffIcon, LockIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, LockIcon, XIcon } from "lucide-react";
 import React from "react";
 import { Button as AriaButton, DialogTrigger } from "react-aria-components";
 import { toast } from "react-toastify";
@@ -19,7 +19,6 @@ import { Link } from "@/shared/components/ui/link";
 import { classNames, sortByOrderWeight } from "@/shared/utils/common";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
 import { ObjectAttributeValue } from "@/entities/nodes/getObjectItemDisplayValue";
 import type {
   NodeAttributeWithMetadata,
@@ -68,7 +67,7 @@ import {
   resolveAccess,
 } from "./access";
 
-export type Variant = "value" | "explain" | "where";
+export type Variant = "value" | "explain" | "where" | "reason-then-all";
 
 const DEFAULT_KIND = "InfraDevice";
 const DEFAULT_ID = "18eef3ff-7e7c-3e4d-394f-c519cc26db2d";
@@ -135,7 +134,7 @@ function accessLabel(access: Access) {
   if (access.canEdit) return "Can edit";
   switch (access.reason) {
     case "denied":
-      return "View only";
+      return "Read only";
     case "branch-only":
       return "Edit only in a branch";
     case "default-only":
@@ -163,21 +162,17 @@ function LockPopover({ field, children }: { field: FieldView; children: React.Re
   );
 }
 
-function ExplainContent({ field }: { field: FieldView }) {
+/** The reason the lock is shown, and what to do to edit the field. */
+function ReasonBlock({ field }: { field: FieldView }) {
   const { access } = field;
   if (access.canEdit) return null;
 
   switch (access.reason) {
     case "denied":
       return (
-        <div>
-          <div className="flex flex-col gap-1 p-3">
-            <div className="font-semibold">{accessLabel(access)}</div>
-            <p className="text-foreground-muted">{access.message}</p>
-          </div>
-          <div className="border-border-strong border-t">
-            <Table rows={[ownersRow(field.ownership, "field")]} />
-          </div>
+        <div className="flex flex-col gap-1 p-3">
+          <div className="font-semibold">{accessLabel(access)}</div>
+          <p className="text-foreground-muted">{access.message}</p>
         </div>
       );
     case "branch-only":
@@ -203,9 +198,19 @@ function ExplainContent({ field }: { field: FieldView }) {
   }
 }
 
-function useDefaultBranchName() {
-  const { data: branches } = useGetBranches();
-  return branches?.find((branch) => branch.is_default)?.name ?? "the default branch";
+function ExplainContent({ field }: { field: FieldView }) {
+  if (field.access.canEdit) return null;
+
+  return (
+    <div>
+      <ReasonBlock field={field} />
+      {field.access.reason === "denied" && (
+        <div className="border-border-strong border-t">
+          <Table rows={[ownersRow(field.ownership, "field")]} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function YesNo({ isAllowed }: { isAllowed: boolean }) {
@@ -222,32 +227,70 @@ function YesNo({ isAllowed }: { isAllowed: boolean }) {
   );
 }
 
-/** Where you can edit: what the user can do with the field, on each kind of branch. */
-function WhereContent({ field }: { field: FieldView }) {
+/** What the user can do with the field, on each kind of branch. */
+function PermissionsTable({ field }: { field: FieldView }) {
   const { currentBranch } = useCurrentBranch();
-  const defaultBranchName = useDefaultBranchName();
   const isDefaultBranch = !!currentBranch.is_default;
   const { decision } = field;
   const current = (isCurrent: boolean) => (isCurrent ? " (current)" : "");
 
   return (
+    <Table
+      rows={[
+        { name: "Read", value: <YesNo isAllowed /> },
+        {
+          name: `Edit in the default branch${current(isDefaultBranch)}`,
+          value: <YesNo isAllowed={decision === "ALLOW" || decision === "ALLOW_DEFAULT"} />,
+        },
+        {
+          name: `Edit in other branches${current(!isDefaultBranch)}`,
+          value: <YesNo isAllowed={decision === "ALLOW" || decision === "ALLOW_OTHER"} />,
+        },
+      ]}
+    />
+  );
+}
+
+function WhereContent({ field }: { field: FieldView }) {
+  return (
     <div>
       <div className="border-border-strong border-b p-2 pl-3 font-semibold">
         Your access to {field.label}
       </div>
-      <Table
-        rows={[
-          { name: "View", value: <YesNo isAllowed /> },
-          {
-            name: `Edit in ${defaultBranchName}${current(isDefaultBranch)}`,
-            value: <YesNo isAllowed={decision === "ALLOW" || decision === "ALLOW_DEFAULT"} />,
-          },
-          {
-            name: `Edit in other branches${current(!isDefaultBranch)}`,
-            value: <YesNo isAllowed={decision === "ALLOW" || decision === "ALLOW_OTHER"} />,
-          },
-        ]}
-      />
+      <PermissionsTable field={field} />
+    </div>
+  );
+}
+
+/** The reason first; the full permissions open under it on request. */
+function ReasonThenPermissionsContent({ field }: { field: FieldView }) {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const permissionsId = React.useId();
+
+  return (
+    <div>
+      <ReasonBlock field={field} />
+      <div className="border-border-strong border-t p-1">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={permissionsId}
+          onClick={() => setIsOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-foreground-muted transition-colors duration-150 ease-out hover:bg-border focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          All permissions
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={classNames(
+              "size-3.5 shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none",
+              isOpen && "rotate-180"
+            )}
+          />
+        </button>
+      </div>
+      <div id={permissionsId} hidden={!isOpen} className="border-border-strong border-t">
+        <PermissionsTable field={field} />
+      </div>
     </div>
   );
 }
@@ -269,6 +312,12 @@ function RowMarker({ field }: { field: FieldView }) {
       return (
         <LockPopover field={field}>
           <WhereContent field={field} />
+        </LockPopover>
+      );
+    case "reason-then-all":
+      return (
+        <LockPopover field={field}>
+          <ReasonThenPermissionsContent field={field} />
         </LockPopover>
       );
   }
