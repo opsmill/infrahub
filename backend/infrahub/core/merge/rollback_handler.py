@@ -47,9 +47,10 @@ class MergeRollbackHandler:
     registry with the schema stored after the revert, closes the application of the merge, restores
     the source branch, and lifts the write protection.
 
-    Returns True only when every sub-step succeeds and the branch is fully restored to OPEN. On any
-    sub-step failure it returns False and leaves the partially-recovered state for out-of-process
-    recovery (or an operator) to reconcile. Never raises.
+    Returns True when every sub-step up to the restore of the branch to OPEN succeeds; a failure to lift
+    the write protection after that is logged and left to the periodic scan. On a failure of an earlier
+    sub-step it returns False and leaves the partially-recovered state for out-of-process recovery (or
+    an operator) to reconcile. Never raises.
     """
 
     def __init__(
