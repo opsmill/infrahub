@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import typer
 from anyio.abc import TaskStatus
@@ -126,6 +126,7 @@ class InfrahubWorkerAsync(BaseWorker):
     service: InfrahubServices  # keep a reference to `service` so we can inject it within flows parameters.
     component_type = ComponentType.GIT_AGENT
     _submission_window: SubmissionWindow
+    _startup_completed: bool = False
 
     async def setup(
         self,
@@ -208,6 +209,21 @@ class InfrahubWorkerAsync(BaseWorker):
         build_component_registry()
         await self.service.scheduler.start_schedule()
         self._logger.info("Worker initialization completed .. ")
+
+    async def __aenter__(self) -> Self:
+        worker = await super().__aenter__()
+        self._startup_completed = True
+        return worker
+
+    def is_worker_still_polling(self, query_interval_seconds: float) -> bool:
+        """Report the worker unhealthy until its startup has completed.
+
+        Prefect 3.8.8 and later serve the health check of `prefect worker start --with-healthcheck` from the start of
+        the process, so a readiness check on it would otherwise pass for a worker that then fails its startup.
+        """
+        return self._startup_completed and super().is_worker_still_polling(
+            query_interval_seconds=query_interval_seconds
+        )
 
     async def run(
         self,
