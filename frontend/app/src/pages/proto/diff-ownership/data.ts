@@ -396,7 +396,7 @@ export const GROUPS: CaseGroup[] = [
         node: device("atl1-edge-10", [own(OWNERS, [], [NET_ENG], { previousHasDeleted: true })]),
       },
       {
-        title: "Same owners, but no longer copied from the template",
+        title: "Same owners, but no longer inherited from the template",
         node: device("atl1-edge-18", [
           own(OWNERS, [NET_ENG], [NET_ENG], {
             templateMark: true,
@@ -405,7 +405,7 @@ export const GROUPS: CaseGroup[] = [
         ]),
       },
       {
-        title: "Owners copied from the template replaced by other owners",
+        title: "Owners inherited from the template replaced by other owners",
         node: device("atl1-edge-19", [
           own(OWNERS, [NET_ENG], [PLATFORM], {
             previousLineage: lineage("TEMPLATE", TEMPLATE, [NET_ENG]),
@@ -475,7 +475,7 @@ export const GROUPS: CaseGroup[] = [
         ]),
       },
       {
-        title: "Same owners on an attribute, but no longer copied from the template",
+        title: "Same owners on an attribute, but no longer inherited from the template",
         node: device("atl1-edge-11", [
           own("type", [NET_ENG], [NET_ENG], {
             templateMark: true,

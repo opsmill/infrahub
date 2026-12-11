@@ -258,7 +258,7 @@ function LineagePhrase({ lineage }: { lineage: Lineage }) {
     case "TEMPLATE":
       return (
         <>
-          <span className="text-foreground-muted">Copied from</span>
+          <span className="text-foreground-muted">Inherited from</span>
           <TemplateBadge label={lineage.label} />
         </>
       );
