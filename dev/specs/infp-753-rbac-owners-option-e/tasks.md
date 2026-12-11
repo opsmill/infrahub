@@ -87,7 +87,7 @@ description: "Task list for owner and source metadata, Community side, storage o
 - [X] T029 [P] [US1] Write one merge scenario test for each case of FR-030 that needs node owners only (owners set, an owner added, an owner removed, "no owner" set, a node deleted on the branch, an owner group deleted on the branch, a parent changed on the branch) in backend/tests/component/core/diff/merge/test_ownership_merge.py. Each test reads on the branch, in the diff and on the default branch after the merge
 - [X] T030 [P] [US1] Write scenario tests for a rebase after both sides changed the same owners, and for two branches merged one after the other, in backend/tests/component/core/diff/merge/test_ownership_rebase.py (FR-030)
 - [X] T031 [P] [US1] Write a test that runs two first writes of owners on one node at the same time, and checks that the node has the complete state of one write, in backend/tests/component/core/ownership/test_concurrent_owner_writes.py (FR-032)
-  - Dropped on 2026-11-26 by the maintainer, with no new file. `test_two_first_writes_in_open_transactions_create_one_set` and `test_two_writes_of_one_owner_in_open_transactions_create_one_edge` in backend/tests/component/core/ownership/test_lineage_sets.py cover FR-032.
+  - Dropped on 2026-11-26 by the maintainer, with no new file. `test_two_first_writes_in_open_transactions_create_one_set` and `test_two_writes_of_one_owner_in_open_transactions_create_one_edge` in backend/tests/component/core/ownership/test_lineage_sets.py cover FR-032. Decision of 2026-12-09: the owner queries take no lock, and these two tests are removed (provisional-decisions.md, "Decision of 2026-12-09").
 - [X] T032 [P] [US1] Write a test that reads the activity log after a change of owners and again after a rename of the owner group, and compares the display labels of the owners, in backend/tests/component/graphql/queries/test_event_owner_changes.py (FR-031)
 - [X] T033 [P] [US1] Write an E2E test that sets owners on a device, reads the inherited owners of an interface, filters by owner and reads the deprecated `owner` field of an attribute, through the `infrahub_client` fixture on the full stack, in tests/e2e/ownership/test_node_owners.py. The test opens no page (user stories 1 and 5)
   - Decision of 2026-11-27 ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-27: E2E tests come with the frontend"): the test file in tests/e2e/ownership/ is removed, because it opened no page and tests/e2e/ is the browser suite. backend/tests/component/graphql/metadata/test_graphql_node_owners.py, test_graphql_owner_field.py and backend/tests/component/core/ownership/test_filter.py cover the same behavior.
@@ -468,13 +468,13 @@ The lock (T021) and its test (T031) are in pull request 2, because the mutation 
 
 Check of 2026-11-20: T021 is not needed for FR-032.
 
-- Each write of owners or sources, `Node._update` and `Node.delete` lock the node vertex in the database until the commit, on every branch. So two writes of owners on one node run one after the other, and the second write reuses the set of the first.
-- `test_two_first_writes_in_open_transactions_create_one_set` and `test_two_writes_of_one_owner_in_open_transactions_create_one_edge` in `backend/tests/component/core/ownership/test_lineage_sets.py` cover the case of T031.
+- Each write of owners or sources locks the node vertex in the database until the commit, on every branch. So two writes of owners on one node run one after the other, and the second write reuses the set of the first. Decision of 2026-12-08: `Node._update` and `Node.delete` no longer take this lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08"). Decision of 2026-12-09: the writes of owners and sources no longer take it either ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-09").
+- `test_two_first_writes_in_open_transactions_create_one_set` and `test_two_writes_of_one_owner_in_open_transactions_create_one_edge` in `backend/tests/component/core/ownership/test_lineage_sets.py` cover the case of T031. They are removed on 2026-12-09 with the lock.
 - An owner input replaces the whole list (D-5). So a mutation does not read the owners before the save.
 - Pull request 2 needs T021 only if a mutation reads the owners before the save and writes a list that it makes from them.
 - Decided: T021 on 2026-11-20 and T031 on 2026-11-26. Both are closed.
 
-Decision of 2026-11-20: T021 is closed, and no mutation takes `InfrahubMultiLock` for owners. The database lock on the node vertex stays (provisional-decisions.md, "Decision of 2026-11-20"). Decision of 2026-11-26: pull request 2 drops T031 (see T031).
+Decision of 2026-11-20: T021 is closed, and no mutation takes `InfrahubMultiLock` for owners. The database lock on the node vertex stays (provisional-decisions.md, "Decision of 2026-11-20"). Decision of 2026-12-09: the owner queries take no lock (provisional-decisions.md, "Decision of 2026-12-09"). Decision of 2026-11-26: pull request 2 drops T031 (see T031).
 
 ## Implementation Strategy
 

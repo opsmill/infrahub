@@ -26,6 +26,7 @@ from infrahub.core.constants import (
 )
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
+from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlanBuilder
 from infrahub.core.diff.model.path import (
     BranchTrackingId,
     ConflictLevel,
@@ -34,6 +35,7 @@ from infrahub.core.diff.model.path import (
     EnrichedDiffRoot,
 )
 from infrahub.core.diff.models import RequestDiffUpdate
+from infrahub.core.diff.query.filters import EnrichedDiffQueryFilters
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.merge.builder import (
@@ -59,6 +61,8 @@ from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.runner import MigrationRunner
+from infrahub.core.ownership.fields import is_owner_list_path
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
@@ -108,8 +112,10 @@ if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
 
     from infrahub.core.changelog.models import NodeChangelog
+    from infrahub.core.diff.merger.exclusion_plan import OwnerDiffResolution
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
+    from infrahub.core.ownership.models import HolderKey, StoredOwnerState
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
     from infrahub.database import InfrahubDatabase
@@ -300,9 +306,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
         # A rebase keeps the branch's edges, so it cannot apply a resolution in favor of the default branch.
         conflicts_to_resolve: list[str] = []
         conflicts_to_update: list[str] = []
+        has_owner_list_conflicts = False
         async for conflict_path, conflict_level, conflict in diff_repository.get_all_conflicts_with_level_for_diff(
             diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
         ):
+            has_owner_list_conflicts = has_owner_list_conflicts or is_owner_list_path(path=conflict_path)
             if not _rebase_keeps_branch_side(conflict_level=conflict_level, conflict=conflict):
                 conflicts_to_update.append(conflict_path)
             elif conflict.selected_branch is not ConflictSelection.DIFF_BRANCH:
@@ -314,6 +322,14 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                     conflicts_to_resolve=conflicts_to_resolve,
                     conflicts_to_update=conflicts_to_update,
                 )
+            )
+        owner_list_resolutions: list[OwnerDiffResolution] = []
+        if has_owner_list_conflicts:
+            owner_list_resolutions = await _get_owner_list_resolutions(
+                diff_repository=diff_repository,
+                diff_branch_name=enriched_diff_metadata.diff_branch_name,
+                diff_id=enriched_diff_metadata.uuid,
+                branch=user_branch,
             )
 
         # rebase to the end time of the diff in case conflicting changes happen on
@@ -373,8 +389,14 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                 pre_rebase_schema = registry.schema.get_schema_branch(name=user_branch.name).duplicate()
 
             async with db.start_transaction() as dbt:
+                branch_owner_lists = await _read_branch_owner_lists(
+                    db=dbt, branch=user_branch, resolutions=owner_list_resolutions, at=rebase_at
+                )
                 await user_branch.rebase(db=dbt, user_id=user_id, at=rebase_at)
                 log.info("Branch graph rebased")
+                await _write_branch_owner_lists(
+                    db=dbt, branch=user_branch, owner_lists=branch_owner_lists, at=rebase_at, user_id=user_id, log=log
+                )
                 await _retire_agnostic_fields_of_base_changes(
                     db=dbt,
                     node_uuids=node_uuids_to_check,
@@ -703,6 +725,65 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
             workflow=workflow,
         )
         await creator.create(model=model, context=context)
+
+
+async def _get_owner_list_resolutions(
+    diff_repository: DiffRepository, diff_branch_name: str, diff_id: str, branch: Branch
+) -> list[OwnerDiffResolution]:
+    """Return the holders whose conflict on an owner list or a source list is resolved for the branch."""
+    conflicted_diff = await diff_repository.get_one(
+        diff_branch_name=diff_branch_name, diff_id=diff_id, filters=EnrichedDiffQueryFilters(only_conflicted=True)
+    )
+    plan = MergeExclusionPlanBuilder().build(
+        diff=conflicted_diff, schema_branch=registry.schema.get_schema_branch(name=branch.name)
+    )
+    return plan.owner_diff_resolutions
+
+
+async def _read_branch_owner_lists(
+    db: InfrahubDatabase, branch: Branch, resolutions: list[OwnerDiffResolution], at: Timestamp
+) -> list[tuple[str, HolderKey, StoredOwnerState]]:
+    """Return the owner state that the branch stores for each holder, with the mark of a copy from a template."""
+    if not resolutions:
+        return []
+    stored = await OwnershipRepository(db=db, branch=branch, at=at).read(
+        node_ids=sorted({resolution.node_uuid for resolution in resolutions}), attributes=True
+    )
+    return [
+        (resolution.node_uuid, resolution.holder, stored[resolution.node_uuid].get(resolution.holder))
+        for resolution in resolutions
+        if resolution.node_uuid in stored
+    ]
+
+
+async def _write_branch_owner_lists(
+    db: InfrahubDatabase,
+    branch: Branch,
+    owner_lists: list[tuple[str, HolderKey, StoredOwnerState]],
+    at: Timestamp,
+    user_id: str,
+    log: Logger | LoggerAdapter[Logger],
+) -> None:
+    """Write the owner lists of the branch again after the rebase.
+
+    An owner list is a set of edges, so after the rebase the branch also reads the owners that the default branch
+    added. The write hides them on the branch.
+    """
+    if not owner_lists:
+        return
+    log.info(f"Writing again {len(owner_lists)} owner or source lists that the branch keeps")
+    repository = OwnershipRepository(db=db, branch=branch, at=None)
+    for node_id, holder, state in owner_lists:
+        await repository.write(
+            node_id=node_id,
+            holder=holder,
+            state=state,
+            write_branch=branch,
+            at=at,
+            user_id=user_id,
+            skip_inactive=True,
+            keep_deleted_owners=True,
+        )
 
 
 async def _retire_agnostic_fields_of_base_changes(

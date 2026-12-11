@@ -8,7 +8,7 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core import registry
-from infrahub.core.changelog.models import NodeChangelog
+from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
@@ -22,12 +22,20 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipKind,
 )
-from infrahub.core.constants.schema import SchemaElementPathType
+from infrahub.core.constants.schema import NodeProperty, SchemaElementPathType
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
+from infrahub.core.ownership.input import SOURCE_RULE, check_field_owner_kinds
+from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.protocols_base import CoreNode
-from infrahub.core.query.node import NodeCheckIDQuery, NodeCreateAllQuery, NodeDeleteQuery, NodeUpdateMetadataQuery
+from infrahub.core.query.node import (
+    NodeCheckIDQuery,
+    NodeCreateAllQuery,
+    NodeDeleteQuery,
+    NodeListGetAttributeQuery,
+    NodeUpdateMetadataQuery,
+)
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema import (
@@ -134,6 +142,11 @@ def _resets_a_tracked_number(attribute: BaseAttribute, value: dict[str, Any]) ->
         and "from_pool" not in value
         and attribute.id is not None
     )
+
+
+def _owner_path(field_name: str) -> str:
+    """Return the path that an error gives for the `owner` property of a field."""
+    return f"{field_name}.{NodeProperty.OWNER.value}"
 
 
 class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
@@ -1256,6 +1269,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             await self.add_human_friendly_id(db=db)
             await self.add_display_label(db=db)
 
+        await self._check_property_owner_kinds(db=db)
         query = await NodeCreateAllQuery.init(db=db, node=self, at=create_at, user_id=user_id)
         await query.execute(db=db)
 
@@ -1295,6 +1309,66 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         await self._set_changelog_labels(db=db, node_changelog=node_changelog)
         return node_changelog
 
+    async def _check_property_owner_kinds(self, db: InfrahubDatabase) -> None:
+        """Refuse the create when an attribute has an owner that is not an account or an account group.
+
+        Raises:
+            ValidationError: When an owner is not found, or is not an account or an account group.
+
+        """
+        owner_ids = {
+            _owner_path(name): [str(attr.owner_id)]
+            for name in self._attributes
+            if (attr := self.get_attribute(name=name)).owner_id
+        }
+        await check_field_owner_kinds(
+            lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
+        )
+
+    async def _check_changed_owners_and_sources(
+        self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None
+    ) -> None:
+        """Refuse the update before any write when it gives an attribute a refused owner or an inactive source.
+
+        An owner or a source that the database already holds is not checked again, so a node that was deleted later
+        does not stop the update.
+
+        Raises:
+            ValidationError: When a new owner or a new source is not found, or a new owner is not an account or an
+                account group.
+
+        """
+        owner_ids: dict[str, list[str]] = {}
+        source_ids: dict[str, list[str]] = {}
+        attributes = [
+            attr
+            for name in self._attributes
+            if (not fields or name in fields)
+            and (attr := self.get_attribute(name=name)).id
+            and (attr.owner_id or attr.source_id)
+        ]
+        if attributes:
+            query = await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=[self.get_id()],
+                fields={attr.name: True for attr in attributes},
+                branch=self._branch,
+                at=at,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            await query.execute(db=db)
+            for attr in attributes:
+                stored_attr, _ = query.get_result_by_id_and_name(self.get_id(), attr.name)
+                stored_owner = stored_attr.node_properties.get(NodeProperty.OWNER.value)
+                if attr.owner_id and (stored_owner is None or stored_owner.uuid != str(attr.owner_id)):
+                    owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
+                stored_source = stored_attr.node_properties.get(NodeProperty.SOURCE.value)
+                if attr.source_id and (stored_source is None or stored_source.uuid != str(attr.source_id)):
+                    source_ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+        lookup = OwnershipRepository(db=db, branch=self._branch, at=None)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=owner_ids)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE)
+
     async def _set_changelog_labels(self, db: InfrahubDatabase, node_changelog: NodeChangelog) -> None:
         """Fill the changelog with this node's display label and the HFID it holds.
 
@@ -1311,6 +1385,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         """Update the node in the database if needed."""
         update_at = Timestamp(at)
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
+        await self._check_changed_owners_and_sources(db=db, at=update_at, fields=fields)
 
         # Go over the list of Attribute and update them one by one
         for name in self._attributes:
@@ -1369,6 +1444,18 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         relationship_manager = self.get_relationship(name=parent_relationship)
         if parent := await relationship_manager.get_parent(db=db):
             node_changelog.add_parent_from_relationship(parent=parent)
+
+    async def add_changelog_attribute(self, db: InfrahubDatabase, attribute: AttributeChangelog) -> None:
+        """Add a change that the last save did not write to the changelog of that save.
+
+        Raises:
+            InitializationError: When the node has not been saved.
+
+        """
+        node_changelog = self.node_changelog
+        node_changelog.add_attribute(attribute=attribute)
+        if node_changelog.has_changes and not node_changelog.parent:
+            await self._add_parent_to_changelog(db=db, node_changelog=node_changelog, processed_relationships=[])
 
     async def save(
         self,
@@ -1437,6 +1524,10 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         deleted_relationships_changelogs = delete_query.get_deleted_relationships_changelog(self._schema)
         for relationship_changelog in deleted_relationships_changelogs:
             node_changelog.add_relationship(relationship_changelog=relationship_changelog)
+
+        await OwnershipRepository(db=db, branch=self._branch, at=None).close_node_owner_edges(
+            node_id=self.get_id(), write_branch=branch, at=delete_at, user_id=user_id
+        )
 
         query = await NodeDeleteQuery.init(db=db, node=self, at=delete_at, user_id=user_id)
         await query.execute(db=db)

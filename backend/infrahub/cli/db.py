@@ -41,6 +41,7 @@ from infrahub.core.graph.index import node_indexes, rel_indexes
 from infrahub.core.graph.schema import (
     GRAPH_SCHEMA,
     GraphAttributeProperties,
+    GraphLineageSetProperties,
     GraphNodeProperties,
     GraphRelationshipDefault,
     GraphRelationshipIsPartOf,
@@ -79,6 +80,7 @@ from infrahub.lock import initialize_lock
 from .constants import APPLIED_BADGE, ERROR_BADGE, FAILED_BADGE, SUCCESS_BADGE
 from .db_commands.check_inheritance import check_inheritance
 from .db_commands.clean_duplicate_schema_fields import clean_duplicate_schema_fields
+from .db_commands.ownership_report import ownership_report
 from .db_commands.reset import (
     get_configured_task_manager_database_url,
     get_task_manager_database_dialect,
@@ -692,6 +694,33 @@ async def check_duplicate_schema_fields_cmd(
     await dbdriver.close()
 
 
+@app.command(name="ownership-report")
+async def ownership_report_cmd(
+    ctx: typer.Context,
+    config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+) -> None:
+    """List the data that the upgrade to node owners changes.
+
+    The report lists the attributes that a repository owns, the attributes whose owner is not an account, an
+    account group or a repository, the relationships whose links have owners, and the attributes with values that
+    have `is_protected` set. It counts only open edges: an edge that the default branch closed after the start of
+    a branch is not in the report, but that branch can still read it. Run this command before the upgrade. It
+    changes no data.
+    """
+    logging.getLogger("infrahub").setLevel(logging.WARNING)
+    logging.getLogger("neo4j").setLevel(logging.ERROR)
+    logging.getLogger("prefect").setLevel(logging.ERROR)
+
+    config.load_and_exit(config_file_name=config_file)
+
+    context: CliContext = ctx.obj
+    dbdriver = await context.init_db(retry=1)
+
+    await ownership_report(db=dbdriver)
+
+    await dbdriver.close()
+
+
 @app.command(name="update-core-schema")
 async def update_core_schema_cmd(
     ctx: typer.Context,
@@ -1263,7 +1292,12 @@ RETURN vertices, edges
     edge_path = export_dir / Path("edges.csv")
     edge_path.touch(exist_ok=True)
 
-    graph_node_schemas = (GraphNodeProperties, GraphRelationshipProperties, GraphAttributeProperties)
+    graph_node_schemas = (
+        GraphNodeProperties,
+        GraphRelationshipProperties,
+        GraphAttributeProperties,
+        GraphLineageSetProperties,
+    )
     graph_vertex_properties = set()
     for graph_node_schema in graph_node_schemas:
         for field_name, field_info in graph_node_schema.model_fields.items():

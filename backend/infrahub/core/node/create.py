@@ -21,10 +21,14 @@ from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import get_lock_names_on_object_mutation, get_pool_lock_names, ip_pool_lock_name
+from infrahub.core.ownership.models import NODE_HOLDER, HolderVertex
+from infrahub.core.ownership.repository import OwnershipRepository
+from infrahub.core.ownership.writer import OwnershipWriter, store_owner_states
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.relationship.model import PeerWithRelationshipMetadata
 from infrahub.core.schema import GenericSchema
+from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.lock import InfrahubMultiLock
 from infrahub.pools.attribute_pool_applier_factory import build_attribute_pool_applier
@@ -40,13 +44,16 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.node import SchemaProtocol
+    from infrahub.core.ownership.models import HolderKey, StoredNodeOwnership
+    from infrahub.core.ownership.writer import OwnerStatesWrite
     from infrahub.core.protocols import CoreObjectTemplate
     from infrahub.core.relationship.model import Relationship, RelationshipManager
     from infrahub.core.schema import MainSchemaTypes, NonGenericSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.pools.attribute_pool_applier import AttributePoolApplier, AttributePoolApplierInterface
+
+    type TemplateOwners = dict[HolderKey, tuple[str, ...]]
 
 
 @dataclass
@@ -341,12 +348,16 @@ async def create_component(
     parent_obj: Node,
     parent_template: CoreObjectTemplate,
     component: TemplateComponent,
+    given_owners: TemplateOwners,
     pool_applier: AttributePoolApplierInterface,
     profiles_applier: NodeProfilesApplier,
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
 ) -> Node:
-    """Create the object a subtemplate describes, as a component of the object holding it."""
+    """Create the object a subtemplate describes, as a component of the object holding it.
+
+    `given_owners` holds the owners that the subtemplate gives to the new object and to its fields.
+    """
     obj_peer_data = await extract_peer_data(
         db=db,
         template_peer=component.subtemplate,
@@ -376,7 +387,17 @@ async def create_component(
     if template_profile_ids:
         await _apply_profiles_before_create(db=db, node=obj_peer, profiles_applier=profiles_applier)
 
-    await obj_peer.save(db=db, user_id=user_id)
+    await obj_peer.save(db=db, user_id=user_id, at=at)
+    writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=at))
+    for holder, owner_ids in given_owners.items():
+        await writer.copy_from_template(
+            node=obj_peer,
+            template_id=component.subtemplate.get_id(),
+            owner_ids=owner_ids,
+            at=Timestamp(at),
+            user_id=user_id,
+            holder=holder,
+        )
     NodeMutationContext.record_if_active(node=obj_peer, action=MutationAction.CREATED)
     return obj_peer
 
@@ -388,6 +409,7 @@ async def create_components(
     parent_obj: Node,
     parent_template: CoreObjectTemplate,
     components: list[TemplateComponent],
+    given_owners: dict[str, TemplateOwners],
     pool_applier: AttributePoolApplierInterface,
     profiles_applier: NodeProfilesApplier,
     at: Timestamp | None = None,
@@ -400,6 +422,7 @@ async def create_components(
     the tree in any other order would move the resources each component is given.
 
     The subtemplates were read before any of them is created, so this creates without reading.
+    `given_owners` holds the owners that each subtemplate gives, by subtemplate ID.
     """
     for component in components:
         obj_peer = await create_component(
@@ -409,6 +432,7 @@ async def create_components(
             parent_obj=parent_obj,
             parent_template=parent_template,
             component=component,
+            given_owners=given_owners[component.subtemplate.get_id()],
             pool_applier=pool_applier,
             profiles_applier=profiles_applier,
             at=at,
@@ -421,6 +445,7 @@ async def create_components(
             parent_obj=obj_peer,
             parent_template=component.subtemplate,
             components=component.components,
+            given_owners=given_owners,
             pool_applier=pool_applier,
             profiles_applier=profiles_applier,
             at=at,
@@ -594,6 +619,67 @@ async def get_template_pool_lock_names(
     return lock_names
 
 
+async def copy_template_owners(
+    db: InfrahubDatabase,
+    branch: Branch,
+    obj: Node,
+    template: CoreObjectTemplate,
+    components: list[TemplateComponent],
+    at: Timestamp | None = None,
+    user_id: str = SYSTEM_USER_ID,
+) -> dict[str, TemplateOwners]:
+    """Give the new node a copy of the owners that its template gives, and return what each subtemplate gives.
+
+    One read covers the node, the template and the whole tree of subtemplates. A node that the create
+    already gave an owner state to keeps it. The result maps the ID of each subtemplate to the owners that it
+    gives to the object it describes and to the fields of that object.
+    """
+    tree: list[TemplateComponent] = []
+    pending = list(components)
+    while pending:
+        component = pending.pop()
+        tree.append(component)
+        pending.extend(component.components)
+
+    repository = OwnershipRepository(db=db, branch=branch, at=at)
+    stored = await repository.read(
+        node_ids=[obj.get_id(), template.get_id(), *(component.subtemplate.get_id() for component in tree)],
+        attributes=True,
+    )
+    given_owners = {
+        component.subtemplate.get_id(): _given_owners(
+            template=stored[component.subtemplate.get_id()], schema=component.schema
+        )
+        for component in tree
+    }
+
+    writer = OwnershipWriter(repository=repository)
+    for holder, owner_ids in _given_owners(template=stored[template.get_id()], schema=obj.get_schema()).items():
+        if stored[obj.get_id()].get(holder).owner_ids is None:
+            await writer.copy_from_template(
+                node=obj,
+                template_id=template.get_id(),
+                owner_ids=owner_ids,
+                at=Timestamp(at),
+                user_id=user_id,
+                holder=holder,
+            )
+    return given_owners
+
+
+def _given_owners(template: StoredNodeOwnership, schema: MainSchemaTypes) -> TemplateOwners:
+    """Return the owners that a template gives to a node of the schema and to its fields, by holder of the node."""
+    given: TemplateOwners = {}
+    for given_key, state in template.holders.items():
+        if given_key.vertex != HolderVertex.TARGET_SET or state.owner_ids is None:
+            continue
+        holder = given_key.receiving()
+        # A schema change can remove a field that the template gives owners to.
+        if holder == NODE_HOLDER or holder.field_name(schema=schema) is not None:
+            given[holder] = state.owner_ids
+    return given
+
+
 async def get_profile_ids(db: InfrahubDatabase, obj: Node | CoreObjectTemplate) -> set[str]:
     if not hasattr(obj, "profiles"):
         return set()
@@ -682,6 +768,7 @@ async def _do_create_node(
     generated_id: str | None,
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
+    owner_write: OwnerStatesWrite | None = None,
 ) -> Node:
     with mutation_context:
         obj = await node_class.init(db=db, schema=schema, branch=branch)
@@ -700,8 +787,26 @@ async def _do_create_node(
         if _has_profiles_set(node=obj):
             await _apply_profiles_before_create(db=db, node=obj, profiles_applier=profiles_applier)
         await obj.save(db=db, at=at, user_id=user_id)
+        if owner_write:
+            await store_owner_states(
+                db=db,
+                branch=branch,
+                node=obj,
+                owner_states=owner_write.owner_states,
+                user_id=owner_write.user_id,
+                at=at,
+            )
 
         if object_template:
+            given_owners = await copy_template_owners(
+                db=db,
+                branch=branch,
+                obj=obj,
+                template=object_template,
+                components=template_components,
+                at=at,
+                user_id=user_id,
+            )
             await create_components(
                 db=db,
                 branch=branch,
@@ -709,6 +814,7 @@ async def _do_create_node(
                 parent_obj=obj,
                 parent_template=object_template,
                 components=template_components,
+                given_owners=given_owners,
                 pool_applier=pool_applier,
                 profiles_applier=profiles_applier,
                 at=at,
@@ -727,6 +833,7 @@ async def create_node(
     schema: type[SchemaProtocol],
     at: Timestamp | None = ...,
     user_id: str = ...,
+    owner_write: OwnerStatesWrite | None = ...,
 ) -> SchemaProtocol: ...
 
 
@@ -738,6 +845,7 @@ async def create_node(
     schema: MainSchemaTypes,
     at: Timestamp | None = ...,
     user_id: str = ...,
+    owner_write: OwnerStatesWrite | None = ...,
 ) -> Node: ...
 
 
@@ -748,11 +856,14 @@ async def create_node(
     schema: MainSchemaTypes | type[SchemaProtocol],
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
+    owner_write: OwnerStatesWrite | None = None,
 ) -> Node | SchemaProtocol:
     """Create a node in the database if constraint checks succeed.
 
     A schema protocol class may be passed instead of a schema object; the return type is then
-    narrowed to that protocol.
+    narrowed to that protocol. `owner_write` gives owner states that the create stores on the node right after
+    the save, in the transaction of the save.
+    `at` must not be earlier than the creation of the object template and of each of its subtemplates.
 
     Raises:
         ValueError: When the schema is a `GenericSchema` and cannot be instantiated, or when a
@@ -835,6 +946,7 @@ async def create_node(
                 object_template=object_template,
                 template_components=template_components,
                 generated_id=generated_id,
+                owner_write=owner_write,
             )
         else:
             async with db.start_transaction() as dbt:
@@ -862,6 +974,7 @@ async def create_node(
                     object_template=object_template,
                     template_components=template_components,
                     generated_id=generated_id,
+                    owner_write=owner_write,
                 )
 
     return obj

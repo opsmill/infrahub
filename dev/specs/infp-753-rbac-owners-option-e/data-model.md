@@ -141,8 +141,9 @@ A deleted owner stays in the list with `is_deleted: true` and does not count as 
 |---|---|---|
 | `OwnerState` | `core/ownership/models.py` | `INHERIT`, `OWNERS`, `NO_OWNER` |
 | `OwnerOrigin` | same | `SELF`, `PROFILE`, `TEMPLATE`, `PARENT`, `OBJECT` |
-| `HolderKind` | same | `NODE`, `ATTRIBUTE`, `FIELD_SET`, `TARGET_SET` |
-| `HolderKey` | same | `kind`, `attribute`, `identifier`, `direction` |
+| `HolderVertex` | same | `NODE`, `ATTRIBUTE`, `FIELD_SET`, `TARGET_SET` |
+| `HolderList` | same | `OWNERS`, `SOURCES` |
+| `HolderKey` | same | `vertex`, `holds`, `attribute`, `identifier`, `direction` |
 | `StoredOwnerState` | same | `owner_ids` (None is inherit, empty is no owner), `template_id` |
 | `StoredNodeOwnership` | same | `node_id`, `kind`, `holders`, `parent_id`, `profiles` with priority |
 | `ResolvedOwnership` | same | `state`, `owner_ids`, `origin`, `origin_node_id` |

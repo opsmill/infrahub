@@ -35,6 +35,7 @@ from infrahub.core.initialization import (
     create_default_branch,
     create_global_branch,
     create_ipam_namespace,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -215,6 +216,7 @@ async def empty_database_scope_class(db: InfrahubDatabase) -> None:
 async def do_empty_database(db: InfrahubDatabase) -> None:
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture

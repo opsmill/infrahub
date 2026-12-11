@@ -4,8 +4,19 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
+from infrahub.core.ownership.models import HolderList, HolderVertex
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.subquery import VERSIONED_VALUE_EDGE_TYPES
+
+from .ownership import (
+    ATTRIBUTE_PATTERN,
+    FIELD_SET_PATTERN,
+    NODE_PATTERN,
+    TARGET_SET_PATTERN,
+    holder_edge_patterns,
+    template_mark_patterns,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -14,6 +25,7 @@ if TYPE_CHECKING:
         CardinalityOneDiffResolution,
         CarryOverBaseRelProperty,
         CarryOverDiffRelProperty,
+        OwnerHolderPath,
         RelationshipPath,
         RelationshipPropertyPath,
     )
@@ -194,14 +206,36 @@ CALL (n, tgt_n, src) {
     SET rel1.to = $at, rel1.to_user_id = src.from_user_id
     SET rel2.to = $at, rel2.to_user_id = src.from_user_id
     // ------------------------------
-    // close HAS_OWNER and HAS_SOURCE edges pointing to this deleted node
+    // close the owner edges and the source edges that start at this deleted node and at its sets
     // ------------------------------
     WITH DISTINCT tgt_n, src
-    OPTIONAL MATCH (tgt_n)<-[owner_source_rel:HAS_OWNER|HAS_SOURCE]-()
-    WHERE owner_source_rel.branch = $target_branch
-    AND owner_source_rel.status = "active"
-    AND owner_source_rel.to IS NULL
-    SET owner_source_rel.to = $at, owner_source_rel.to_user_id = src.from_user_id
+    CALL (tgt_n, src) {
+        MATCH (tgt_n)-[own_rel:%(holder_list_edges)s|%(lineage_set_edges)s]->()
+        WHERE own_rel.branch = $target_branch
+        AND own_rel.status = "active"
+        AND own_rel.to IS NULL
+        SET own_rel.to = $at, own_rel.to_user_id = src.from_user_id
+    }
+    CALL (tgt_n, src) {
+        MATCH (tgt_n)-[:%(lineage_set_edges)s]->(:LineageSet)-[set_rel:%(holder_list_edges)s]->()
+        WHERE set_rel.branch = $target_branch
+        AND set_rel.status = "active"
+        AND set_rel.to IS NULL
+        SET set_rel.to = $at, set_rel.to_user_id = src.from_user_id
+    }
+    // ------------------------------
+    // close HAS_OWNER_SOURCE edges pointing to this deleted node, and the HAS_SOURCE edge of each link and of each
+    // attribute to it. the other edges stay, so that a list shows it deleted
+    // ------------------------------
+    OPTIONAL MATCH (tgt_n)<-[inbound_rel:HAS_SOURCE|HAS_OWNER_SOURCE]-(holder)
+    WHERE (
+        type(inbound_rel) = "HAS_OWNER_SOURCE"
+        OR holder:Relationship|Attribute
+    )
+    AND inbound_rel.branch = $target_branch
+    AND inbound_rel.status = "active"
+    AND inbound_rel.to IS NULL
+    SET inbound_rel.to = $at, inbound_rel.to_user_id = src.from_user_id
 }
 
 // ==============================
@@ -251,6 +285,24 @@ CALL (n, a, src) {
     SET tgt.to = $at, tgt.to_user_id = src.from_user_id
 }
 // -------------------------
+// close the owner edges of the deleted attribute on target branch: the source branch has no deleted edge
+// for an owner that the target branch added after the start of the source branch.
+// an attribute that another Node vertex holds on the source branch, after a kind migration, keeps its owners
+// -------------------------
+CALL (a, src) {
+    WITH a, src
+    WHERE src.status = "deleted"
+    AND NOT EXISTS {
+        MATCH ()-[kept:HAS_ATTRIBUTE {branch: $source_branch, status: "active"}]->(a)
+        WHERE kept.to IS NULL
+    }
+    MATCH (a)-[own_rel:%(holder_list_edges)s]->()
+    WHERE own_rel.branch = $target_branch
+    AND own_rel.status = "active"
+    AND own_rel.to IS NULL
+    SET own_rel.to = $at, own_rel.to_user_id = src.from_user_id
+}
+// -------------------------
 // only remaining case to handle is #2, so we only care about active source HAS_ATTRIBUTE edges
 // -------------------------
 WITH n, a, src
@@ -293,7 +345,7 @@ CALL (n, a, src) {
     }
     SET a.created_at = $at, a.created_by = COALESCE(earliest_by, src.from_user_id)
 }
-        """
+        """ % {"holder_list_edges": HOLDER_LIST_EDGES, "lineage_set_edges": LINEAGE_SET_EDGES}
         self.add_to_query(query=query)
 
 
@@ -701,7 +753,7 @@ SET ir1.to = $at, ir1.to_user_id = source_user_id, ir2.to = $at, ir2.to_user_id 
 WITH DISTINCT rel, source_user_id
 WHERE rel IS NOT NULL
 CALL (rel, source_user_id) {
-    OPTIONAL MATCH (rel)-[prop_e:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_SOURCE {branch: $target_branch, status: "active"}]->()
+    OPTIONAL MATCH (rel)-[prop_e:HAS_VALUE|IS_PROTECTED|HAS_SOURCE {branch: $target_branch, status: "active"}]->()
     WHERE prop_e.to IS NULL
     SET prop_e.to = $at, prop_e.to_user_id = source_user_id
 }
@@ -710,12 +762,12 @@ CALL (rel, source_user_id) {
 
 
 class BulkMergeAttributePropertyEdgesQuery(Query):
-    """Bulk merge HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE edges that hang off Attribute vertices.
+    """Bulk merge HAS_VALUE and IS_PROTECTED edges that hang off Attribute vertices.
 
     These are singleton property edges: at most one active per parent per branch.
     When merging an active edge, close any existing active target edge pointing to a different child
     and create the new one. For active creates, the parent Node must be alive on target (based on
-    the LATEST IS_PART_OF edge). For HAS_SOURCE / HAS_OWNER, the target child Node must also be alive.
+    the LATEST IS_PART_OF edge).
 
     `excluded_attribute_property_paths` skips specific (node_uuid, attr_name, edge_type) paths whose
     property conflict was resolved to BASE.
@@ -794,21 +846,8 @@ CALL (n) {
     ORDER BY ipo.from DESC
     LIMIT 1
 }
-WITH n, field, child, src, edge_type, prop_from_user_id, parent_is_alive
+WITH field, child, src, edge_type, prop_from_user_id, parent_is_alive
 WHERE parent_is_alive = TRUE
-// -------------------------
-// For HAS_SOURCE/HAS_OWNER active creates, the target child Node must also be alive on target
-// -------------------------
-CALL (child) {
-    OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
-    WHERE c_ipo.branch IN [$target_branch, $global_branch]
-    AND child:Node
-    RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
-    ORDER BY c_ipo.from DESC
-    LIMIT 1
-}
-WITH field, child, src, edge_type, prop_from_user_id, child_is_alive
-WHERE child_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
 // -------------------------
@@ -827,18 +866,20 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
 }
         """ % {
             "property_edges": _source_branch_property_edges(
-                field_label="Attribute", edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES)
+                field_label="Attribute",
+                # The sources of an attribute are a set of edges, which the merge of owner edges copies
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES),
             )
         }
         self.add_to_query(query=query)
 
 
 class BulkMergeRelationshipPropertyEdgesQuery(Query):
-    """Bulk merge HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE edges that hang off Relationship vertices.
+    """Bulk merge IS_PROTECTED and HAS_SOURCE edges that hang off Relationship vertices.
 
     For active creates: the owning Node `n` must be alive on target, AND some peer Node `p` connected
     to the same Relationship vertex must also be alive on target with an active IS_RELATED edge to
-    the Relationship on the source or target branch. For HAS_SOURCE / HAS_OWNER, the target child
+    the Relationship on the source or target branch. For HAS_SOURCE, the target child
     Node must be alive too.
 
     Exclusions:
@@ -972,7 +1013,7 @@ CALL (n, field) {
 WITH n, field, child, src, edge_type, prop_from_user_id, has_alive_peer
 WHERE has_alive_peer = TRUE
 // -------------------------
-// For HAS_SOURCE/HAS_OWNER active creates, the target child Node must also be alive on target
+// For HAS_SOURCE active creates, the target child Node must also be alive on target
 // -------------------------
 CALL (child) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
@@ -1003,7 +1044,227 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         """ % {
             "property_edges": _source_branch_property_edges(
                 field_label="Relationship",
-                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_VALUE.value}),
+                # A link holds one source, which a branch replaces with its own edge
+                edge_types=[DatabaseEdgeType.HAS_SOURCE.value, DatabaseEdgeType.IS_PROTECTED.value],
             )
+        }
+        self.add_to_query(query=query)
+
+
+# The Cypher list that identifies a set `{set}` of a node: its vertex `{vertex}`, its list `{holds}` and its key.
+LINEAGE_SET_KEY = (
+    '["{vertex}", "{holds}", coalesce({set}.attribute, ""), coalesce({set}.identifier, ""),'
+    ' coalesce({set}.direction, "")]'
+)
+# The Cypher list that identifies a holder with the vertex `{vertex}` and the list `{holds}`, for each path to it.
+OWNER_HOLDER_KEYS: dict[str, str] = {
+    NODE_PATTERN: '["{vertex}", "{holds}", "", "", ""]',
+    ATTRIBUTE_PATTERN: '["{vertex}", "{holds}", holder.name, "", ""]',
+    FIELD_SET_PATTERN: LINEAGE_SET_KEY,
+    TARGET_SET_PATTERN: LINEAGE_SET_KEY,
+}
+LINEAGE_SET_EDGE_TYPES: dict[HolderVertex, DatabaseEdgeType] = {
+    HolderVertex.FIELD_SET: DatabaseEdgeType.HAS_LINEAGE_SET,
+    HolderVertex.TARGET_SET: DatabaseEdgeType.HAS_TARGET_LINEAGE_SET,
+}
+
+
+class BulkMergeOwnershipEdgesQuery(Query):
+    """Bulk merge the owner edges and the source edges that start at a node, at its attributes and at its sets.
+
+    The edges of each holder are HAS_OWNER, to an owner or to NoOwner, and the HAS_OWNER_SOURCE mark of a copy from an object
+    template. The edges of a node are also the HAS_LINEAGE_SET and HAS_TARGET_LINEAGE_SET edges to its sets. The
+    node, each attribute and the set of each relationship also hold HAS_SOURCE edges to their sources.
+
+    The edges of each type form a set for each holder: a deleted source edge closes the active target edge of the
+    same type to the same child, and an active source edge is created on target when the Node is alive there. A
+    deleted owner or source stays in the list, so only the HAS_OWNER_SOURCE mark also needs a live template, and the
+    HAS_SOURCE edge of an attribute a live source.
+
+    `excluded_owner_holders` skips the holders whose owner conflict was resolved to BASE.
+    """
+
+    name = "bulk_merge_ownership_edges"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(
+        self,
+        at: Timestamp,
+        target_branch: Branch,
+        excluded_node_uuids: list[str],
+        excluded_owner_holders: list[OwnerHolderPath],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.at = at
+        self.target_branch = target_branch
+        self.source_branch_name = self.branch.name
+        self.excluded_node_uuids = excluded_node_uuids
+        self.excluded_owner_holders = excluded_owner_holders
+        self.params = {
+            "at": self.at.to_string(),
+            "branch_level": self.target_branch.hierarchy_level,
+            "target_branch": self.target_branch.name,
+            "source_branch": self.source_branch_name,
+            "global_branch": GLOBAL_BRANCH_NAME,
+            "excluded_node_uuids": self.excluded_node_uuids,
+            "template_mark_edge_type": DatabaseEdgeType.HAS_OWNER_SOURCE.value,
+            "excluded_owner_holders": [
+                [
+                    path.node_uuid,
+                    path.holder.vertex.value,
+                    path.holder.holds.value,
+                    path.holder.attribute or "",
+                    path.holder.identifier or "",
+                    path.holder.direction or "",
+                ]
+                for path in self.excluded_owner_holders
+            ],
+        }
+        # One pattern for each edge type, so that each one starts from the index on the branch of its edges.
+        patterns = [
+            f"""
+    MATCH {pattern}-[src:{edge_type.value}]->(child)
+    USING INDEX SEEK src:{edge_type.value}(branch)
+    WHERE src.branch = $source_branch
+    AND src.to IS NULL
+    RETURN DISTINCT n, {"holder" if "holder" in pattern else "n"} AS holder,
+        {OWNER_HOLDER_KEYS[pattern].format(vertex=vertex.value, holds=holds.value, set="holder")} AS holder_key,
+        src, child"""
+            for vertex, holds, pattern, edge_type in holder_edge_patterns()
+        ]
+        patterns += [
+            f"""
+    MATCH {pattern}-[src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}]->(child)
+    USING INDEX SEEK src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}(branch)
+    WHERE src.branch = $source_branch
+    AND src.to IS NULL
+    RETURN DISTINCT n, {"n" if vertex is HolderVertex.NODE else "holder"} AS holder,
+        {OWNER_HOLDER_KEYS[pattern].format(vertex=vertex.value, holds=holds.value, set="holder")} AS holder_key,
+        src, child"""
+            for vertex, holds, pattern in template_mark_patterns()
+        ]
+        patterns += [
+            f"""
+    MATCH (n:Node)-[src:{edge_type.value}]->(child:LineageSet)
+    USING INDEX SEEK src:{edge_type.value}(branch)
+    WHERE src.branch = $source_branch
+    AND src.to IS NULL
+    RETURN n, n AS holder,
+        {LINEAGE_SET_KEY.format(vertex=vertex.value, holds=HolderList.OWNERS.value, set="child")} AS holder_key,
+        src, child"""
+            for vertex, edge_type in LINEAGE_SET_EDGE_TYPES.items()
+        ]
+        query = """
+// ==============================
+// Owner edges: (holder)-[src]->(child), with the Node, one of its attributes or one of its sets of owners as the holder
+// ==============================
+CALL () {%(patterns)s
+}
+WITH n, holder, holder_key, src, child
+WHERE NOT n.uuid IN $excluded_node_uuids
+AND NOT ([n.uuid] + holder_key) IN $excluded_owner_holders
+AND (holder:Attribute OR n.branch_support = "aware")
+WITH n, holder, src, child, type(src) AS edge_type, src.from_user_id AS prop_from_user_id
+// -------------------------
+// A deleted source edge closes the active target edge of the same type to the same child.
+// A kind migration copies the edges of the Node to a new vertex, so an edge of the Node closes on each vertex of its UUID.
+// -------------------------
+CALL (n, holder, child, src, edge_type, prop_from_user_id) {
+    WITH n, holder, child, src, edge_type, prop_from_user_id
+    WHERE src.status = "deleted"
+    OPTIONAL MATCH (same_uuid:Node {uuid: n.uuid})
+    WHERE holder = n
+    WITH DISTINCT coalesce(same_uuid, holder) AS close_holder, child, edge_type, prop_from_user_id
+    MATCH (close_holder)-[tgt:$(edge_type)]->(child)
+    WHERE tgt.branch = $target_branch
+    AND tgt.status = "active"
+    AND tgt.to IS NULL
+    SET tgt.to = $at, tgt.to_user_id = prop_from_user_id
+}
+// -------------------------
+// A set of owners that the node no longer holds on target keeps no open edge there, as the properties of a closed link.
+// A set that another Node vertex holds on the source branch, after a kind migration, keeps its owners
+// -------------------------
+CALL (child, src, prop_from_user_id) {
+    WITH child, src, prop_from_user_id
+    WHERE src.status = "deleted" AND child:LineageSet
+    AND NOT EXISTS {
+        MATCH ()-[kept:%(lineage_set_edges)s {branch: $source_branch, status: "active"}]->(child)
+        WHERE kept.to IS NULL
+    }
+    MATCH (child)-[set_edge:%(holder_list_edges)s]->()
+    WHERE set_edge.branch = $target_branch
+    AND set_edge.status = "active"
+    AND set_edge.to IS NULL
+    SET set_edge.to = $at, set_edge.to_user_id = prop_from_user_id
+}
+// -------------------------
+// For deleted edges, the work is done and we can filter to just active src edges
+// -------------------------
+WITH n, holder, src, child, edge_type
+WHERE src.status = "active"
+// -------------------------
+// Resolve the Node vertex that is active on target, which a kind migration on target replaces
+// -------------------------
+CALL (n) {
+    OPTIONAL MATCH (tgt_candidate:Node {uuid: n.uuid})-[tgt_ipo:IS_PART_OF {branch: $target_branch, status: "active"}]->(:Root)
+    WHERE tgt_ipo.to IS NULL
+    WITH tgt_candidate, tgt_ipo
+    ORDER BY tgt_ipo.from DESC
+    LIMIT 1
+    RETURN tgt_candidate
+}
+WITH DISTINCT COALESCE(tgt_candidate, n) AS tgt_n, CASE WHEN holder = n THEN COALESCE(tgt_candidate, n) ELSE holder END AS holder,
+    src, child, edge_type
+// -------------------------
+// For active edges, the Node must be alive on target based on the latest IS_PART_OF
+// -------------------------
+CALL (tgt_n) {
+    MATCH (tgt_n)-[ipo:IS_PART_OF]->(:Root)
+    WHERE ipo.branch IN [$target_branch, $global_branch]
+    RETURN (ipo.status = "active" AND ipo.to IS NULL) AS parent_is_alive
+    ORDER BY ipo.from DESC
+    LIMIT 1
+}
+WITH holder, src, child, edge_type, parent_is_alive
+WHERE parent_is_alive = TRUE
+// -------------------------
+// A deleted owner or source stays in the list, so only the template of a copy must be alive on target.
+// The merge of a node delete closes each attribute source edge to that node, so that source must be alive too
+// -------------------------
+CALL (holder, child, edge_type) {
+    OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
+    WHERE c_ipo.branch IN [$target_branch, $global_branch]
+    AND child:Node
+    AND (edge_type = $template_mark_edge_type OR (edge_type = "HAS_SOURCE" AND holder:Attribute))
+    RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
+    ORDER BY c_ipo.from DESC
+    LIMIT 1
+}
+WITH holder, src, child, edge_type, child_is_alive
+WHERE child_is_alive = TRUE
+// -------------------------
+// Create the edge on target branch if not already present
+// -------------------------
+CALL (holder, src, child, edge_type) {
+    OPTIONAL MATCH (holder)-[existing:$(edge_type) {branch: $target_branch, status: "active"}]->(child)
+    WHERE existing.to IS NULL
+    WITH holder, src, child, edge_type, existing
+    WHERE existing IS NULL
+    CREATE (holder)-[new_e:$(edge_type)]->(child)
+    SET new_e = properties(src)
+    SET new_e.branch = $target_branch,
+        new_e.branch_level = $branch_level,
+        new_e.from = $at,
+        new_e.to = NULL,
+        new_e.to_user_id = NULL
+}
+        """ % {
+            "patterns": "\n    UNION ALL".join(patterns),
+            "holder_list_edges": HOLDER_LIST_EDGES,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
         self.add_to_query(query=query)
