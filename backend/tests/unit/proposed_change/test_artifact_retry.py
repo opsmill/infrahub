@@ -21,25 +21,39 @@ TARGETS = [
     ArtifactTarget(target_id="switch-b", label="switch", artifact_id="artifact-b"),
 ]
 FAILED_BY_ARTIFACT = ArtifactCheckState(
-    check_id="failed-1", artifact_id="artifact-1", name="config: router-1", conclusion=ValidatorConclusion.FAILURE.value
+    check_id="failed-1",
+    target_id=None,
+    artifact_id="artifact-1",
+    name="config: router-1",
+    conclusion=ValidatorConclusion.FAILURE.value,
 )
 UNFINISHED_BY_ARTIFACT = ArtifactCheckState(
     check_id="unfinished-2",
+    target_id=None,
     artifact_id="artifact-2",
     name="config: router-2",
     conclusion=ValidatorConclusion.UNKNOWN.value,
 )
 FAILED_BY_NAME = ArtifactCheckState(
-    check_id="failed-3", artifact_id=None, name="config: router-3", conclusion=ValidatorConclusion.FAILURE.value
+    check_id="failed-3",
+    target_id=None,
+    artifact_id=None,
+    name="config: router-3",
+    conclusion=ValidatorConclusion.FAILURE.value,
 )
 FAILED_OF_REMOVED_TARGET = ArtifactCheckState(
     check_id="failed-removed",
+    target_id=None,
     artifact_id="artifact-removed",
     name="config: router-1",
     conclusion=ValidatorConclusion.FAILURE.value,
 )
 PASSED_SWITCH = ArtifactCheckState(
-    check_id="passed-a", artifact_id="artifact-a", name="config: switch", conclusion=ValidatorConclusion.SUCCESS.value
+    check_id="passed-a",
+    target_id=None,
+    artifact_id="artifact-a",
+    name="config: switch",
+    conclusion=ValidatorConclusion.SUCCESS.value,
 )
 
 
@@ -72,6 +86,7 @@ UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
         targets=TARGETS,
         check=ArtifactCheckState(
             check_id="failed-renamed",
+            target_id=None,
             artifact_id=None,
             name="config: router-three",
             conclusion=ValidatorConclusion.FAILURE.value,
@@ -83,6 +98,7 @@ UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
         targets=TARGETS,
         check=ArtifactCheckState(
             check_id="failed-renamed",
+            target_id=None,
             artifact_id=None,
             name="startup-config: router-3",
             conclusion=ValidatorConclusion.FAILURE.value,
@@ -94,6 +110,7 @@ UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
         targets=[target for target in TARGETS if target.artifact_id],
         check=ArtifactCheckState(
             check_id="failed-renamed",
+            target_id=None,
             artifact_id=None,
             name="config: router-three",
             conclusion=ValidatorConclusion.FAILURE.value,
@@ -147,6 +164,7 @@ def test_a_target_without_a_label_matches_its_check_by_name(test_case: Unlabeled
         unresolved_checks=[
             ArtifactCheckState(
                 check_id="failed-9",
+                target_id=None,
                 artifact_id=None,
                 name=test_case.check_name,
                 conclusion=ValidatorConclusion.FAILURE.value,
@@ -206,6 +224,7 @@ def test_checks_matched_by_a_shared_name(test_case: SharedNameCase) -> None:
         *(
             ArtifactCheckState(
                 check_id=check_id,
+                target_id=None,
                 artifact_id=None,
                 name="config: switch",
                 conclusion=ValidatorConclusion.FAILURE.value,
@@ -219,12 +238,17 @@ def test_checks_matched_by_a_shared_name(test_case: SharedNameCase) -> None:
 
 FAILED_OF_SWITCH_A = ArtifactCheckState(
     check_id="failed-switch-a",
+    target_id=None,
     artifact_id="artifact-a",
     name="config: switch",
     conclusion=ValidatorConclusion.FAILURE.value,
 )
 FAILED_BY_SHARED_NAME = ArtifactCheckState(
-    check_id="failed-by-name", artifact_id=None, name="config: switch", conclusion=ValidatorConclusion.FAILURE.value
+    check_id="failed-by-name",
+    target_id=None,
+    artifact_id=None,
+    name="config: switch",
+    conclusion=ValidatorConclusion.FAILURE.value,
 )
 
 
@@ -268,6 +292,86 @@ def test_a_target_takes_the_check_of_its_artifact_before_a_check_matched_by_name
     )
 
 
+def failed_check(*, check_id: str, target_id: str, artifact_id: str | None, name: str) -> ArtifactCheckState:
+    return ArtifactCheckState(
+        check_id=check_id,
+        target_id=target_id,
+        artifact_id=artifact_id,
+        name=name,
+        conclusion=ValidatorConclusion.FAILURE.value,
+    )
+
+
+@dataclass
+class StoredTargetCase:
+    name: str
+    unresolved_checks: list[ArtifactCheckState]
+    expected: ArtifactRunPlan
+
+
+STORED_TARGET_CASES: list[StoredTargetCase] = [
+    StoredTargetCase(
+        name="renamed_target_with_an_artifact_and_a_check_without_one",
+        unresolved_checks=[
+            failed_check(check_id="failed-renamed", target_id="router-1", artifact_id=None, name="config: router-one")
+        ],
+        expected=ArtifactRunPlan(
+            target_ids=["router-1"],
+            check_ids={"router-1": "failed-renamed"},
+            obsolete_check_ids=[],
+            keeps_failure=False,
+        ),
+    ),
+    StoredTargetCase(
+        name="target_whose_artifact_was_deleted",
+        unresolved_checks=[
+            failed_check(
+                check_id="failed-deleted-artifact",
+                target_id="router-3",
+                artifact_id="artifact-deleted",
+                name="config: router-3",
+            )
+        ],
+        expected=ArtifactRunPlan(
+            target_ids=["router-3"],
+            check_ids={"router-3": "failed-deleted-artifact"},
+            obsolete_check_ids=[],
+            keeps_failure=False,
+        ),
+    ),
+    StoredTargetCase(
+        name="target_that_left_the_definition",
+        unresolved_checks=[
+            failed_check(check_id="failed-left", target_id="router-left", artifact_id=None, name="config: router-1")
+        ],
+        expected=ArtifactRunPlan(target_ids=[], check_ids={}, obsolete_check_ids=["failed-left"], keeps_failure=False),
+    ),
+    StoredTargetCase(
+        name="targets_with_the_same_label_and_a_target_that_left",
+        unresolved_checks=[
+            failed_check(check_id="failed-switch-b", target_id="switch-b", artifact_id=None, name="config: switch"),
+            failed_check(
+                check_id="failed-switch-left", target_id="switch-left", artifact_id=None, name="config: switch"
+            ),
+            failed_check(check_id="failed-switch-a", target_id="switch-a", artifact_id=None, name="config: switch"),
+        ],
+        expected=ArtifactRunPlan(
+            target_ids=["switch-a", "switch-b"],
+            check_ids={"switch-a": "failed-switch-a", "switch-b": "failed-switch-b"},
+            obsolete_check_ids=["failed-switch-left"],
+            keeps_failure=False,
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STORED_TARGET_CASES])
+def test_failed_retry_matches_a_check_to_the_target_it_stores(test_case: StoredTargetCase) -> None:
+    planner = make_planner(*test_case.unresolved_checks)
+
+    assert planner.plan_failed_retry(requested_checks=None) == test_case.expected
+
+
 @dataclass
 class ChangeRunCase:
     name: str
@@ -307,6 +411,28 @@ CHANGE_RUN_CASES: list[ChangeRunCase] = [
             target_ids=[], check_ids={}, obsolete_check_ids=["failed-removed"], keeps_failure=False
         ),
     ),
+    ChangeRunCase(
+        name="changed_target_leaves_the_check_of_another_target_with_the_same_label",
+        unresolved_checks=[
+            failed_check(check_id="failed-switch-a", target_id="switch-a", artifact_id=None, name="config: switch")
+        ],
+        changed_target_ids={"switch-b"},
+        expected=ArtifactRunPlan(target_ids=["switch-b"], check_ids={}, obsolete_check_ids=[], keeps_failure=True),
+    ),
+    ChangeRunCase(
+        name="changed_target_takes_the_check_that_stores_it_before_a_check_matched_by_name",
+        unresolved_checks=[
+            FAILED_BY_SHARED_NAME,
+            failed_check(check_id="failed-switch-b", target_id="switch-b", artifact_id=None, name="config: switch"),
+        ],
+        changed_target_ids={"switch-b"},
+        expected=ArtifactRunPlan(
+            target_ids=["switch-b"],
+            check_ids={"switch-b": "failed-switch-b"},
+            obsolete_check_ids=[],
+            keeps_failure=True,
+        ),
+    ),
 ]
 
 
@@ -340,6 +466,35 @@ def test_scoped_change_run_renders_requested_targets_that_changed() -> None:
     assert plan == ArtifactRunPlan(
         target_ids=["switch-a"], check_ids={"switch-a": "passed-a"}, obsolete_check_ids=[], keeps_failure=True
     )
+
+
+def test_scoped_failed_retry_renders_only_the_target_that_the_requested_check_stores() -> None:
+    check_of_switch_a = failed_check(
+        check_id="failed-switch-a", target_id="switch-a", artifact_id=None, name="config: switch"
+    )
+    check_of_switch_b = failed_check(
+        check_id="failed-switch-b", target_id="switch-b", artifact_id=None, name="config: switch"
+    )
+    planner = make_planner(check_of_switch_a, check_of_switch_b)
+
+    assert planner.plan_failed_retry(requested_checks=[check_of_switch_b]) == ArtifactRunPlan(
+        target_ids=["switch-b"],
+        check_ids={"switch-b": "failed-switch-b"},
+        obsolete_check_ids=[],
+        keeps_failure=True,
+    )
+
+
+def test_requested_check_whose_stored_target_left_the_definition_is_rejected() -> None:
+    check = failed_check(check_id="failed-left", target_id="router-left", artifact_id=None, name="config: router-1")
+    planner = make_planner(check)
+
+    with pytest.raises(
+        ValidationError,
+        match=r"^The artifact check failed-left matches no current target of the artifact definition\. "
+        r"Refresh the checks view\.$",
+    ):
+        planner.plan_failed_retry(requested_checks=[check])
 
 
 @dataclass

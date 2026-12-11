@@ -166,7 +166,10 @@ def test_unresolved_checks_of_a_validator(
 
 
 def test_plan_failed_retry_of_a_large_definition(benchmark: BenchmarkFixture) -> None:
-    """Match unresolved checks to the targets of a large definition, half of them by artifact and half by name."""
+    """Match unresolved checks to the targets of a large definition.
+
+    A third of the checks store their target, a third match by artifact and a third by name.
+    """
     targets = [
         ArtifactTarget(target_id=f"device-{index}", label=f"device-{index}", artifact_id=f"artifact-{index}")
         for index in range(PLANNED_TARGET_COUNT)
@@ -174,7 +177,8 @@ def test_plan_failed_retry_of_a_large_definition(benchmark: BenchmarkFixture) ->
     unresolved_checks = [
         ArtifactCheckState(
             check_id=f"check-{index}",
-            artifact_id=f"artifact-{index}" if index % 2 else None,
+            target_id=f"device-{index}" if index % 3 == 0 else None,
+            artifact_id=f"artifact-{index}" if index % 3 == 1 else None,
             name=f"config: device-{index}",
             conclusion=ValidatorConclusion.FAILURE.value,
         )

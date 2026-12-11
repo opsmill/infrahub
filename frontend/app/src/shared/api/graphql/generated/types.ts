@@ -2301,6 +2301,8 @@ export type CoreArtifactCheck = CoreCheck & CoreNode & {
   /** ID of the artifact in the object store */
   storage_id: Maybe<TextAttribute>;
   subscriber_of_groups: NestedPaginatedCoreGroup;
+  /** Unique identifier of the artifact target being checked */
+  target_id: Maybe<TextAttribute>;
   validator: NestedEdgedCoreValidator;
 };
 
@@ -2405,6 +2407,8 @@ export type CoreArtifactCheckCreateInput = {
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeCreate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Unique identifier of the artifact target being checked */
+  target_id?: InputMaybe<TextAttributeCreate>;
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
@@ -2450,6 +2454,8 @@ export type CoreArtifactCheckUpdateInput = {
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Unique identifier of the artifact target being checked */
+  target_id?: InputMaybe<TextAttributeUpdate>;
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
@@ -2489,6 +2495,8 @@ export type CoreArtifactCheckUpsertInput = {
   /** ID of the artifact in the object store */
   storage_id?: InputMaybe<TextAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Unique identifier of the artifact target being checked */
+  target_id?: InputMaybe<TextAttributeUpdate>;
   validator?: InputMaybe<RelatedNodeInput>;
 };
 
@@ -27945,6 +27953,12 @@ export type QueryCoreArtifactCheckArgs = {
   subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  target_id__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  target_id__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  target_id__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  target_id__source__id?: InputMaybe<Scalars['ID']['input']>;
+  target_id__value?: InputMaybe<Scalars['String']['input']>;
+  target_id__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   validator__completed_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   validator__completed_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
   validator__completed_at__source__id?: InputMaybe<Scalars['ID']['input']>;

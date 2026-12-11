@@ -26,6 +26,7 @@ async def save_artifact_check(
     *,
     validator_id: str,
     check_id: str | None,
+    target_id: str,
     artifact_id: str | None,
     name: str,
     origin: str,
@@ -52,6 +53,7 @@ async def save_artifact_check(
         check.message.value = message
         check.changed.value = None
         check.checksum.value = None
+        check.target_id.value = target_id
         check.artifact_id.value = artifact_id
         check.storage_id.value = None
         await check.save()
@@ -69,6 +71,7 @@ async def save_artifact_check(
             "message": message,
             "conclusion": conclusion.value,
             "severity": severity.value,
+            "target_id": target_id,
             "artifact_id": artifact_id,
         },
     )

@@ -1,0 +1,1 @@
+Added a `target_id` attribute to `CoreArtifactCheck` that contains the ID of the object an artifact is generated for; an artifact check created before the upgrade has no `target_id` until Infrahub runs the check for its target again.

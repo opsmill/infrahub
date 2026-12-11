@@ -212,6 +212,7 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         failed_check = await get_only_check(client=client, validator_id=check_model.validator_id)
         assert failed_check.conclusion.value == ValidatorConclusion.FAILURE.value
         assert failed_check.message.value == "Failed to render artifact: Repository setup failed"
+        assert failed_check.target_id.value == check_model.target_id
         assert failed_check.artifact_id.value is None
         assert await client.filters(kind=CoreArtifact, branch=SOURCE_BRANCH, object__ids=[check_model.target_id]) == []
 

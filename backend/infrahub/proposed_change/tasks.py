@@ -938,6 +938,7 @@ async def _record_artifact_target_failure(
             client=client,
             validator_id=validator_id,
             check_id=check_id,
+            target_id=target_id,
             artifact_id=artifact_id,
             name=artifact_check_name(artifact_name=artifact_name, target_name=target_name),
             origin=origin,
@@ -1094,6 +1095,7 @@ def _validator_passed(validator: CoreArtifactValidator) -> bool:
 def _check_state(check: CoreArtifactCheck) -> ArtifactCheckState:
     return ArtifactCheckState(
         check_id=check.id,
+        target_id=check.target_id.value,
         artifact_id=check.artifact_id.value,
         name=check.name.value,
         conclusion=check.conclusion.value,

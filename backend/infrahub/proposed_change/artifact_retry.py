@@ -17,6 +17,10 @@ UNRESOLVED_CHECK_CONCLUSIONS = (ValidatorConclusion.FAILURE.value, ValidatorConc
 @dataclass(frozen=True)
 class ArtifactCheckState:
     check_id: str
+
+    target_id: str | None
+    """Target that the check reports on, empty on a check written by a version that did not store it."""
+
     artifact_id: str | None
     name: str | None
     conclusion: str | None
@@ -51,13 +55,15 @@ class ArtifactRunPlan:
 class ArtifactRunPlanner:
     """Choose the targets of an artifact validation run from the unresolved checks of the previous run.
 
-    A check matches its target through the artifact it reports on, or by its name when it has no artifact.
+    A check matches the target whose ID it stores. A check that stores no target matches through the artifact it
+    reports on, or by its name when it has no artifact.
     """
 
     def __init__(
         self, *, artifact_name: str, targets: Sequence[ArtifactTarget], unresolved_checks: Sequence[ArtifactCheckState]
     ) -> None:
         self._target_ids = [target.target_id for target in targets]
+        self._current_target_ids = frozenset(self._target_ids)
         self._target_ids_without_artifact = [target.target_id for target in targets if not target.artifact_id]
         self._targets_by_artifact = {target.artifact_id: target.target_id for target in targets if target.artifact_id}
         self._targets_by_name: dict[str, list[str]] = defaultdict(list)
@@ -74,13 +80,17 @@ class ArtifactRunPlanner:
     def plan_failed_retry(self, requested_checks: Sequence[ArtifactCheckState] | None) -> ArtifactRunPlan:
         """Plan a run of the unresolved targets, limited to the targets of `requested_checks` when given.
 
-        Without `requested_checks`, an unresolved check that has no artifact and matches no target adds every target
-        without an artifact.
+        Without `requested_checks`, an unresolved check that stores neither a target nor an artifact and matches no
+        target adds every target without an artifact.
         """
         if requested_checks is None:
             candidates = set(self._check_ids_by_target(checks=self._unresolved_checks))
-            # An unmatched check without an artifact can belong to a target renamed before its first artifact existed.
-            if any(not check.artifact_id and not self._target_ids_of(check) for check in self._unresolved_checks):
+            # An unmatched check that stores neither a target nor an artifact can belong to a target renamed before
+            # its first artifact existed.
+            if any(
+                not check.target_id and not check.artifact_id and not self._target_ids_of(check)
+                for check in self._unresolved_checks
+            ):
                 candidates.update(self._target_ids_without_artifact)
             return self._plan(candidates=candidates, scoped=False, requested_checks=())
         self._ensure_requested_checks_match_targets(requested_checks=requested_checks)
@@ -108,6 +118,8 @@ class ArtifactRunPlanner:
         )
 
     def _target_ids_of(self, check: ArtifactCheckState) -> list[str]:
+        if check.target_id:
+            return [check.target_id] if check.target_id in self._current_target_ids else []
         if check.artifact_id:
             target_id = self._targets_by_artifact.get(check.artifact_id)
             return [target_id] if target_id else []
@@ -133,19 +145,17 @@ class ArtifactRunPlanner:
     ) -> ArtifactRunPlan:
         selected = [target_id for target_id in self._target_ids if target_id in candidates]
         checks = [*requested_checks, *self._unresolved_checks]
-        by_artifact = self._check_ids_by_target(checks=[check for check in checks if check.artifact_id])
-        by_name = self._check_ids_by_target(checks=[check for check in checks if not check.artifact_id])
+        by_target_id = [check for check in checks if check.target_id]
+        by_artifact = [check for check in checks if not check.target_id and check.artifact_id]
+        by_name = [check for check in checks if not check.target_id and not check.artifact_id]
+        check_ids_by_target = self._check_ids_by_target(checks=[*by_target_id, *by_artifact, *by_name])
         check_ids: dict[str, str] = {}
         assigned_check_ids: set[str] = set()
         for target_id in selected:
-            # Several targets can share a name, so a target takes the check of its artifact before a check matched by
-            # name, and never a check that another target took.
+            # Several targets can share a name, so a target takes the check that stores its ID, then the check of its
+            # artifact, then a check matched by name, and never a check that another target took.
             check_id = next(
-                (
-                    check_id
-                    for check_id in (*by_artifact.get(target_id, ()), *by_name.get(target_id, ()))
-                    if check_id not in assigned_check_ids
-                ),
+                (check_id for check_id in check_ids_by_target.get(target_id, ()) if check_id not in assigned_check_ids),
                 None,
             )
             if check_id:
