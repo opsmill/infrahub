@@ -43,7 +43,7 @@ BRANCH_NAME = "widget-finish"
 USER_ID = "merge-user"
 STEP_ENDED = "step ended"
 REBASE_HOLDS_THE_GRAPH_LOCK = "rebase holds the graph lock"
-EXPIRED_GRAPH_LOCK = "Cannot release a lock that's no longer owned"
+KEY_DELETED_BY_ANOTHER_PROCESS = "Cannot release a lock that's no longer owned"
 
 
 class ExecutorStartingARebase:
@@ -161,21 +161,21 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
     ]
 
 
-class ExpiredGraphLock(RecordingLock):
-    """A graph lock whose last release frees it, then raises the error of a lock that expired while it was held."""
+class GraphLockDeletedByAnotherProcess(RecordingLock):
+    """A graph lock whose last release frees it, then raises the error of a key that another process deleted."""
 
     async def release(self) -> None:
         last_release = self._recursion_var.get() == 1
         await super().release()
         if last_release:
-            raise LockNotOwnedError(EXPIRED_GRAPH_LOCK)
+            raise LockNotOwnedError(KEY_DELETED_BY_ANOTHER_PROCESS)
 
 
-class ExpiredGraphLockRegistry(RecordingLockRegistry):
+class GraphLockDeletedByAnotherProcessRegistry(RecordingLockRegistry):
     def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
         if name != GLOBAL_GRAPH_LOCK:
             return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
-        return ExpiredGraphLock(
+        return GraphLockDeletedByAnotherProcess(
             name=name,
             connection=self.connection,
             in_multi=in_multi,
@@ -186,18 +186,18 @@ class ExpiredGraphLockRegistry(RecordingLockRegistry):
         )
 
 
-async def test_merge_whose_graph_lock_expired_before_its_release_ends_merged(
+async def test_merge_whose_graph_lock_key_another_process_deleted_ends_merged(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
     dependency_provider: Provider,
     recording_lock_timeline: LockTimeline,
 ) -> None:
-    branch_name = "widget-finish-expired-lock"
+    branch_name = "widget-finish-deleted-lock"
     await build_branch_with_two_schema_changes(db=db, default_branch=default_branch, branch_name=branch_name)
     source_branch = await Branch.get_by_name(db=db, name=branch_name)
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
-    lock.registry = ExpiredGraphLockRegistry(timeline=recording_lock_timeline)
+    lock.registry = GraphLockDeletedByAnotherProcessRegistry(timeline=recording_lock_timeline)
 
     async with components_of_a_merge(db=db, dependency_provider=dependency_provider) as components:
         orchestrator = await build_branch_merge_orchestrator(

@@ -262,8 +262,9 @@ class BranchMergeOrchestrator:
     async def _release_graph_lock(self, graph_lock: InfrahubMultiLock) -> None:
         """Release the global graph lock, and log a failure of the release instead of raising it.
 
-        The merge has committed or been rolled back by then, and a lock that is not released expires at the end of its
-        time to live, so a failed release does not change the outcome of the merge.
+        The merge has committed or been rolled back by then, so a failed release does not change its outcome. The lock
+        has no time to live: a release refused because another process deleted the key leaves nothing held, and a key
+        that a failed Redis command leaves held stays held whether the error is raised or not.
         """
         try:
             await graph_lock.release()
