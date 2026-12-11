@@ -53,6 +53,11 @@ export const router = createBrowserRouter([
                 path: "/proto/relationship-tab-metadata",
                 lazy: () => import("@/pages/proto/relationship-tab-metadata"),
               },
+              // PROTO read-only-access: remove with src/pages/proto/read-only-access
+              {
+                path: "/proto/read-only-access",
+                lazy: () => import("@/pages/proto/read-only-access"),
+              },
               // PROTO metadata-popover: remove with src/pages/proto/metadata-popover
               {
                 path: "/proto/metadata-popover",

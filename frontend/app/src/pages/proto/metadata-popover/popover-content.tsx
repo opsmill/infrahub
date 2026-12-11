@@ -67,7 +67,7 @@ function TableRow({ row, isFirst }: { row: Row; isFirst: boolean }) {
   );
 }
 
-function Table({ rows }: { rows: Row[] }) {
+export function Table({ rows }: { rows: Row[] }) {
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] text-xs">
       {rows.map((row, index) => (
@@ -139,7 +139,7 @@ function OwnersHeading({ ownership, self }: { ownership: Ownership; self: "field
   }
 }
 
-function ownersRow(ownership: Ownership, self: "field" | "node"): Row {
+export function ownersRow(ownership: Ownership, self: "field" | "node"): Row {
   const { owners } = ownership;
   const name = owners.length > 1 ? "Owners" : "Owner";
 
@@ -176,7 +176,7 @@ function ownersRow(ownership: Ownership, self: "field" | "node"): Row {
   };
 }
 
-function sourceRow(source: Source | null): Row {
+export function sourceRow(source: Source | null): Row {
   return {
     name: "Source",
     value: !source ? (
@@ -189,7 +189,9 @@ function sourceRow(source: Source | null): Row {
   };
 }
 
-function useDateRows(rows: Array<{ verb: string; at: string | null; by?: string | null }>): Row[] {
+export function useDateRows(
+  rows: Array<{ verb: string; at: string | null; by?: string | null }>
+): Row[] {
   const { formatDate } = useFormatDate();
   return rows.map(({ verb, at, by }) => ({
     name: verb,
