@@ -1176,6 +1176,22 @@ def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
     assert _regex(candidate.schema, TestKind.SFP, "serial_number") == test_case.expected_regex
 
 
+def test_an_attribute_that_a_later_file_removes_gets_no_kept_value_warning(
+    clearable_values_schema: SchemaBranch,
+) -> None:
+    listed = node_file_payload(TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text"}])
+    removed = node_file_payload(
+        TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "state": "absent"}]
+    )
+
+    candidate = _candidate_from_files(clearable_values_schema, listed, removed)
+
+    assert (
+        candidate.schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute_or_none(name="manufacturer") is None
+    )
+    assert candidate.warnings == []
+
+
 def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_parameters_and_warns(
     clearable_values_schema: SchemaBranch,
 ) -> None:
