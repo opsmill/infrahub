@@ -1,0 +1,25 @@
+backend/infrahub/lock.py
+  s_e76953468a0a75::t_4f6a8a7c19c4b5 15
+  s_e76953468a0a75::t_d010d87c02af0b 172,179-193
+backend/tests/unit/test_lock.py
+  s_e76953468a0a75::t_db37dfd0e1f028 285-287,292-304,306-308,312-325,327-334
+  s_e76953468a0a75::t_75ef5b5eba4c24 288-291,305,309-311,326
+dev/knowledge/backend/schema-change-merge.md
+  s_e76953468a0a75::t_a7e521dedc2241 39-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e915f24b3bf48f2e6af8c3c26e052e28121b4ae",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
