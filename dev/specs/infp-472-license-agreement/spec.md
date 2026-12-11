@@ -300,7 +300,7 @@ database can already be migrated when the processes of the new release stop.
 - `INFRAHUB_LICENSE_AGREEMENT` is the final name of the variable (design doc Q6, closed); it is defined in
   one place.
 - The License page keeps texts of its own for stage 1 (design doc D6, decided on 10 Dec 2026): the
-  evaluation notes and the name "Evaluation expired", which it shows for the kinds `evaluation` and
+  note for an expired evaluation and the name "Evaluation expired", which it shows for the kinds `evaluation` and
   `evaluation_ended`, and the OpsMill contact address. The frontend and the backend ship in the same image,
   so moving the contact address would not let it change without a release. Moving the evaluation texts to
   the license service is a follow-up; until then, a new or renamed evaluation kind needs a Community change.

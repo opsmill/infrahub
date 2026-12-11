@@ -29,7 +29,7 @@ const ENTERPRISE_FEATURES: EnterpriseFeature[] = [
   {
     icon: GitPullRequestArrowIcon,
     title: "Change approvals",
-    description: "Require a number of approvals before a proposed change can be merged.",
+    description: "Require a set number of approvals before a change can be merged.",
   },
   {
     icon: ScrollTextIcon,
@@ -44,7 +44,7 @@ const ENTERPRISE_FEATURES: EnterpriseFeature[] = [
   {
     icon: ServerIcon,
     title: "Bare metal installation",
-    description: "Install Infrahub on physical servers where containers are not an option.",
+    description: "Install Infrahub directly on physical servers, without Docker or Kubernetes.",
   },
   {
     icon: LifeBuoyIcon,
@@ -61,7 +61,7 @@ export function EnterpriseFeatures({ note }: { note?: string }) {
       <Row className="flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="enterprise-features" className="font-semibold text-base">
-            What Infrahub Enterprise adds
+            Included in Infrahub Enterprise
           </h2>
           {note && <p className="text-foreground-muted text-sm">{note}</p>}
         </div>

@@ -79,13 +79,11 @@ describe("LicenseStatus", () => {
     await expect.element(status.getByText("2026-12-01", { exact: true })).toBeVisible();
     await expect.element(status.getByText("End date", { exact: true })).toBeVisible();
     await expect.element(status.getByText("2026-12-31", { exact: true })).toBeVisible();
-    await expect
-      .element(status.getByText(/you can run Infrahub Enterprise with all its features/))
-      .toBeVisible();
+    expect(status.getByText(/evaluation period/).query()).toBeNull();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
 
-  test("shows the days since the end and that production use needs a license once the evaluation has ended", async () => {
+  test("shows the days since the end and points to OpsMill once the evaluation has ended", async () => {
     // GIVEN
     setViewerClock("2027-01-04T09:30:00Z");
 
@@ -98,7 +96,7 @@ describe("LicenseStatus", () => {
       .element(evaluationMeter(status))
       .toHaveAttribute("aria-valuetext", "expired 4 days ago");
     await expect
-      .element(status.getByText(/using it in a production environment requires a license/))
+      .element(status.getByText(/To continue using Infrahub Enterprise, contact OpsMill\./))
       .toBeVisible();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
@@ -129,7 +127,7 @@ describe("LicenseStatus", () => {
   });
 
   test.each([
-    { status: "unknown", text: "Could not be determined" },
+    { status: "unknown", text: "Status unavailable" },
     { status: "invalid", text: "Not valid" },
   ])("shows $text for the status $status without a label", async ({ status, text }) => {
     // WHEN
@@ -159,7 +157,7 @@ describe("LicenseStatus", () => {
 
     // THEN
     await expect
-      .element(status.getByRole("heading", { name: "What Infrahub Enterprise adds" }))
+      .element(status.getByRole("heading", { name: "Included in Infrahub Enterprise" }))
       .toBeVisible();
     await expect
       .element(status.getByRole("link", { name: "Compare the editions" }))
@@ -172,7 +170,7 @@ describe("LicenseStatus", () => {
 
     // THEN
     await expect
-      .element(status.getByRole("link", { name: "license@opsmill.com" }))
+      .element(status.getByRole("link", { name: "Contact us" }))
       .toHaveAttribute("href", "mailto:license@opsmill.com");
   });
 });

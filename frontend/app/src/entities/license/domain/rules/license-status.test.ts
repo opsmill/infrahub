@@ -108,7 +108,7 @@ describe("licenseStateTag", () => {
     { license: generateLicenseInfo(), label: "Not required", tone: "neutral" },
     {
       license: generateLicenseInfo({ status: "unknown" }),
-      label: "Could not be determined",
+      label: "Status unavailable",
       tone: "neutral",
     },
   ])("names the situation $label with the tone $tone", ({ license, label, tone }) => {
@@ -118,7 +118,7 @@ describe("licenseStateTag", () => {
   test.each([
     { status: "valid", text: "Valid" },
     { status: "invalid", text: "Not valid" },
-    { status: "unknown", text: "Could not be determined" },
+    { status: "unknown", text: "Status unavailable" },
   ] as const)(
     "shows $text for the status $status when the API returns no label",
     ({ status, text }) => {
@@ -126,10 +126,8 @@ describe("licenseStateTag", () => {
     }
   );
 
-  test("says that an evaluation runs every feature", () => {
-    expect(licenseStateTag(generateEvaluation()).note).toBe(
-      "During the evaluation period, you can run Infrahub Enterprise with all its features."
-    );
+  test("adds no note while an evaluation is valid", () => {
+    expect(licenseStateTag(generateEvaluation()).note).toBeNull();
   });
 
   test.each([
@@ -138,15 +136,12 @@ describe("licenseStateTag", () => {
       case: "an evaluation the API names evaluation but reports not valid",
       license: generateEvaluation({ status: "invalid" }),
     },
-  ])(
-    "says that Infrahub keeps running after $case, but production use needs a license",
-    ({ license }) => {
-      expect(licenseStateTag(license)).toMatchObject({
-        label: "Evaluation expired",
-        note: "Infrahub continues to run after the evaluation expires, but using it in a production environment requires a license from OpsMill.",
-      });
-    }
-  );
+  ])("says that the deployment keeps running after $case and points to OpsMill", ({ license }) => {
+    expect(licenseStateTag(license)).toMatchObject({
+      label: "Evaluation expired",
+      note: "This deployment keeps running after the evaluation period has expired. To continue using Infrahub Enterprise, contact OpsMill.",
+    });
+  });
 
   test.each([
     { case: "a license", license: generateLicensed() },

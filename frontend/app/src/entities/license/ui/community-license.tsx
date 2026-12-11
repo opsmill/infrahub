@@ -17,15 +17,16 @@ export function CommunityLicense() {
         badge={<Badge variant="green">Open source</Badge>}
       >
         <p className="text-foreground-muted text-sm">
-          Infrahub Community is governed by the{" "}
+          Infrahub Community is available under the{" "}
           <Link to={APACHE_LICENSE_URL} target="_blank" rel="noopener noreferrer">
             Apache License 2.0
           </Link>
-          . This deployment needs no license from OpsMill.
+          . Its database, Neo4j Community Edition, is available under the GNU General Public License
+          v3.
         </p>
       </LicenseEditionCard>
 
-      <EnterpriseFeatures note="Both editions share the same data model and APIs, so moving to Infrahub Enterprise needs no data migration." />
+      <EnterpriseFeatures note="Keep existing data, integrations and automation when switching to Infrahub Enterprise." />
 
       <ContactOpsMill />
     </Col>

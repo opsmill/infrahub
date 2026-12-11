@@ -40,16 +40,20 @@ describe("LicensePage", () => {
       .element(component.getByRole("heading", { name: "License", exact: true }))
       .toBeVisible();
     expect(component.getByRole("link", { name: "License agreement" }).query()).toBeNull();
-    await expect.element(component.getByText(/governed by the/)).toBeVisible();
+    await expect.element(component.getByText(/available under the/)).toBeVisible();
+    await expect
+      .element(component.getByText(/Neo4j Community Edition, is available under the GNU General/))
+      .toBeVisible();
     await expect
       .element(component.getByRole("link", { name: "Apache License 2.0" }))
       .toHaveAttribute("href", "https://www.apache.org/licenses/LICENSE-2.0");
     await expect
-      .element(component.getByRole("heading", { name: "What Infrahub Enterprise adds" }))
+      .element(component.getByRole("heading", { name: "Included in Infrahub Enterprise" }))
       .toBeVisible();
     await expect
-      .element(component.getByRole("link", { name: "license@opsmill.com" }))
+      .element(component.getByRole("link", { name: "Contact us" }))
       .toHaveAttribute("href", "mailto:license@opsmill.com");
+    await expect.element(component.getByText(/at license@opsmill\.com\./)).toBeVisible();
     await expect
       .element(component.getByRole("link", { name: "Compare the editions" }))
       .toHaveAttribute("href", "https://docs.infrahub.app/overview/community-vs-enterprise");
@@ -67,7 +71,7 @@ describe("LicensePage", () => {
       .element(component.getByRole("link", { name: "License agreement" }))
       .toHaveAttribute("href", "https://opsmill.com/legal");
     await expect
-      .element(component.getByRole("heading", { name: "What Infrahub Enterprise adds" }))
+      .element(component.getByRole("heading", { name: "Included in Infrahub Enterprise" }))
       .toBeVisible();
   });
 });

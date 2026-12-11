@@ -21,7 +21,7 @@ const STATUS_TEXT: Record<LicenseInfo["status"], string> = {
   not_required: "Not required",
   valid: "Valid",
   invalid: "Not valid",
-  unknown: "Could not be determined",
+  unknown: "Status unavailable",
 };
 
 // shortcut: keyed on the evaluation kinds the Infrahub Enterprise license service names today, move the texts to the license service once it can send them.
@@ -29,10 +29,8 @@ const EVALUATION_KINDS = new Set(["evaluation", "evaluation_ended"]);
 
 const EVALUATION_TEXT = {
   expiredLabel: "Evaluation expired",
-  runningNote:
-    "During the evaluation period, you can run Infrahub Enterprise with all its features.",
   expiredNote:
-    "Infrahub continues to run after the evaluation expires, but using it in a production environment requires a license from OpsMill.",
+    "This deployment keeps running after the evaluation period has expired. To continue using Infrahub Enterprise, contact OpsMill.",
 } as const;
 
 type FormatDay = (date: string) => string;
@@ -144,10 +142,7 @@ function isExpiredEvaluation(license: LicenseInfo): boolean {
 }
 
 function evaluationNote(license: LicenseInfo): string | null {
-  if (!isEvaluation(license)) {
-    return null;
-  }
-  return license.status === "invalid" ? EVALUATION_TEXT.expiredNote : EVALUATION_TEXT.runningNote;
+  return isExpiredEvaluation(license) ? EVALUATION_TEXT.expiredNote : null;
 }
 
 function endTiming(endsAt: string, clock: ViewerClock, endedWord: "ended" | "expired"): string {
