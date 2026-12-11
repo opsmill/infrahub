@@ -153,6 +153,20 @@ def get_node(self, label: str) -> Node:
 If the correct type causes many errors in callers, keep the callers' annotation for now, retype it in
 a separate change, and say so in the PR.
 
+Arguments collected in a `dict[str, Any]` and splatted into a call are the same widening: the checker
+no longer checks any argument of the call. To vary one argument between two calls, call through a
+small typed helper or `functools.partial`.
+
+```python
+# ❌ Bad - nothing flags a renamed or removed parameter of init()
+query_args: dict[str, Any] = {"db": db, "ids": ids, "branch": branch}
+query = await NodeListGetAttributeQuery.init(**query_args, group_values=True)
+
+# ✅ Good - every argument is checked; only group_values varies
+async def build_query(group_values: bool = False) -> NodeListGetAttributeQuery:
+    return await NodeListGetAttributeQuery.init(db=db, ids=ids, branch=branch, group_values=group_values)
+```
+
 ## A change that makes a type real retires its suppressions
 
 CI runs mypy without `--warn-unused-ignores`, so a `# type: ignore` that no longer suppresses
