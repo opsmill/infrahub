@@ -53,7 +53,8 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
-from infrahub.database import InfrahubDatabase
+from infrahub.database import InfrahubDatabase, load_signal_registry
+from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.manager import registry as graphql_registry
 from infrahub.lock import initialize_lock
@@ -1410,6 +1411,14 @@ def exclusive_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 def short_exclusive_lock_wait(exclusive_lock_wait: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Refuse an exclusive lock request after one second of waiting for shared holders."""
     monkeypatch.setattr(config.SETTINGS.cache, "exclusive_lock_wait_secs", 1)
+
+
+@pytest.fixture
+def stress_tracker(monkeypatch: pytest.MonkeyPatch) -> ReferenceQueryLoadTracker:
+    # A clock that never advances keeps every sample inside the window.
+    tracker = ReferenceQueryLoadTracker(observers=[], clock=lambda: 0.0)
+    monkeypatch.setattr(load_signal_registry, "_reference_query_load_tracker", tracker)
+    return tracker
 
 
 @pytest.fixture

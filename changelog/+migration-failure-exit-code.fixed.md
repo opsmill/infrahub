@@ -1,0 +1,1 @@
+Fixed `infrahub upgrade` and `infrahub db migrate` exiting with code 0 when a database migration failed: they now exit with code 1, so a job that runs them, such as the upgrade hook job of the Helm chart, fails too.

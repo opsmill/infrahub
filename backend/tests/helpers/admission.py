@@ -73,6 +73,7 @@ def shed_everything_controller() -> AdmissionController:
         backstop_max_waiters=dict.fromkeys(Priority, 0),
         stress_signal=UNSTRESSED,
         stress_thresholds=THRESHOLDS,
+        stress_exempt_priorities=frozenset(),
         stress_min_samples=0,
         retry_policy=RetryAfterPolicy(observers=[]),
         observers=[AdmissionMetricsObserver()],
