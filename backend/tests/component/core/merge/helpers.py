@@ -211,6 +211,20 @@ async def merge_with_the_components_of_a_merge(
         ValueError: When the merge stored no application, as for a branch with no schema change.
 
     """
+    await merge_branch_without_schema_changes(
+        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=user_id
+    )
+    application = await latest_merge_application(db=db, branch_name=branch.name)
+    return CompletedMerge(merge_at=Timestamp(application.application.at), step_timestamps=application.step_timestamps)
+
+
+async def merge_branch_without_schema_changes(
+    *, db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider, user_id: str
+) -> None:
+    """Merge a branch into the default branch with the components that a merge is built with, and read no application.
+
+    The merge refuses every conflict. The workflows that it submits are held and none of them runs.
+    """
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
     source_branch = await Branch.get_by_name(db=db, name=branch.name)
     async with components_of_a_merge(db=db, dependency_provider=dependency_provider):
@@ -225,8 +239,6 @@ async def merge_with_the_components_of_a_merge(
                 branch=default_branch, account=AccountSession(account_id=user_id, auth_type=AuthType.NONE)
             )
         )
-    application = await latest_merge_application(db=db, branch_name=branch.name)
-    return CompletedMerge(merge_at=Timestamp(application.application.at), step_timestamps=application.step_timestamps)
 
 
 async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Branch, merge: CompletedMerge) -> None:

@@ -15,7 +15,12 @@ from tests.helpers.db_validation import assert_attribute_path_status, open_relat
 from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import MergeMigrationCount, merge_with_the_components_of_a_merge, read_merge_migration_counts
+from .helpers import (
+    MergeMigrationCount,
+    merge_branch_without_schema_changes,
+    merge_with_the_components_of_a_merge,
+    read_merge_migration_counts,
+)
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -35,6 +40,7 @@ RACK_TAGS_IDENTIFIER = "rack__tag"
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 CODE: dict[str, Any] = {"name": "code", "kind": "Text", "optional": True}
+COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 TAGS: dict[str, Any] = {
     "name": "tags",
     "peer": TAG,
@@ -211,3 +217,43 @@ class TestNodesThatTheMigrationsOfAMergeReach:
             branch_name=default_branch_scope_class.name,
             expected_status="deleted",
         )
+
+    async def test_attribute_added_on_a_branch_reaches_a_node_that_another_branch_merged_after_the_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: MigrationScopeDataset,
+        dependency_provider: Provider,
+    ) -> None:
+        branch = await create_branch(branch_name="tag-color-added", db=db)
+        await load_schema_file(
+            db=db,
+            branch=branch,
+            schema_file=schema_file(
+                kind_definition("Tag", attributes=[NAME, {**COLOR, "default_value": "grey"}]),
+            ),
+        )
+        other_branch = await create_branch(branch_name="tag-created", db=db)
+        await create_and_save(db=db, branch=other_branch, schema=TAG, name="t2")
+        await merge_branch_without_schema_changes(
+            db=db,
+            branch=other_branch,
+            default_branch=default_branch_scope_class,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+        await merge_with_the_components_of_a_merge(
+            db=db,
+            branch=branch,
+            default_branch=default_branch_scope_class,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+        assert await read_merge_migration_counts(db=db, branch_name=branch.name) == [
+            # The tag that the other branch merged after this branch was created.
+            MergeMigrationCount(
+                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "schema/TestingTag/color", 1
+            ),
+        ]
