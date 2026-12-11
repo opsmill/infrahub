@@ -49,6 +49,12 @@ type InfrahubFieldOwnership {
   ownership: InfrahubOwnership!
 }
 
+# The pull request of FR-054 (decision of 2026-12-11).
+type InfrahubFieldSources {
+  field: String!
+  sources: [InfrahubMetadataNode!]!
+}
+
 # Added to InfrahubNodeMetadata (`node_metadata` on the edges of list queries and on detail queries):
 #   ownership: InfrahubOwnership
 #   sources: [InfrahubMetadataNode!]!
@@ -59,6 +65,9 @@ type InfrahubFieldOwnership {
 #   target_field_ownership(fields: [String!]): [InfrahubFieldOwnership!]
 #   Without `fields`: all attributes and relationships of the nodes. A name in `fields` that is not an attribute
 #   or a relationship of the nodes refuses the query with an error that names the field (decision of 2026-11-26).
+#   target_sources: [InfrahubMetadataNode!]!                          pull request of FR-054 (decision of 2026-12-11)
+#   target_field_sources(fields: [String!]): [InfrahubFieldSources!]  pull request of FR-054 (decision of 2026-12-11)
+#   `fields` of `target_field_sources` follows the rule of `fields` of `target_field_ownership`.
 #
 # Added to every attribute type and every relationship field type:
 #   ownership: InfrahubOwnership
@@ -125,6 +134,15 @@ input FieldOwnersInput {
 # An entry that leaves out `owners` changes nothing (decision of 2026-11-26). Infrahub still refuses its field
 # name when the kind has no such attribute or relationship.
 
+# The pull request of FR-054 (decision of 2026-12-11).
+input FieldSourcesInput {
+  """Name of an attribute or a relationship that the profile or the object template can set (provisional PD-22)."""
+  field: String!
+  """Left out: no change. null or []: gives no source (provisional PD-21). List: the given sources."""
+  sources: [MetadataNodeInput!]
+}
+# An entry that leaves out `sources` changes nothing, as for `FieldOwnersInput`.
+
 input NodeMetadataInput {
   """Left out: no change. null: inherit. []: no owner. List: own owners."""
   owners: [MetadataNodeInput!]
@@ -132,6 +150,10 @@ input NodeMetadataInput {
   target_owners: [MetadataNodeInput!]
   """Profiles and object templates only: the owners given to one field of their nodes."""
   target_field_owners: [FieldOwnersInput!]
+  """Profiles and object templates only: the sources given to their nodes. null or []: gives no source. The pull request of FR-054."""
+  target_sources: [MetadataNodeInput!]
+  """Profiles and object templates only: the sources given to one attribute or relationship of their nodes. The pull request of FR-054."""
+  target_field_sources: [FieldSourcesInput!]
   """Left out: no change. null or []: no sources."""
   sources: [MetadataNodeInput!]
 }
@@ -195,6 +217,8 @@ input NodeMetadataInput {
 #   the reference has neither an id nor a kind with an hfid
 #   the hfid has the wrong length
 #   a name in `target_field_owners` is not an attribute or a relationship of the kind
+#   a name in `target_field_sources` is not an attribute or a relationship that the profile or the template can
+#   set (the pull request of FR-054, provisional PD-22)
 # A link owner (`_relation__owner`) in a peer input also refuses the whole mutation, with an error that points to
 # `owners` on the relationship input (D-9, decision of 2026-12-01).
 #
