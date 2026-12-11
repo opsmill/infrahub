@@ -8,6 +8,7 @@ from prefect.client.schemas.objects import Flow, FlowRun
 from prefect.client.schemas.objects import Log as PrefectLog
 from prefect.types import DateTime
 
+from infrahub.exceptions import ValidationError
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.models import (
     FlowHttpCaptures,
@@ -19,7 +20,7 @@ from infrahub.task_manager.flow_run.models import (
 )
 from infrahub.task_manager.flow_run.service import PrefectTaskService
 from infrahub.task_manager.flow_run.tags import WorkflowTagDecoder
-from infrahub.workflows.constants import WorkflowTag
+from infrahub.workflows.constants import WorkflowTag, WorkflowType
 
 
 class InMemoryFlowRunReader:
@@ -135,6 +136,38 @@ class TestPrefectTaskService:
         assert counter.count_calls[0]["flow_run_filter"] is not None
         assert reader.read_flow_runs_calls == []
 
+    async def test_reading_runs_above_the_prefect_maximum_raises_before_any_request(self) -> None:
+        reader = InMemoryFlowRunReader(flow_runs=[make_flow_run()])
+        counter = InMemoryFlowRunCounter(count=7)
+        service = build_service(reader=reader, counter=counter)
+
+        with pytest.raises(ValidationError, match=r"^limit cannot be greater than 200$"):
+            await service.query(
+                criteria=FlowRunQueryCriteria(limit=201),
+                options=FlowRunFetchOptions(include_count=True, include_runs=True),
+            )
+
+        assert counter.count_calls == []
+        assert reader.read_flow_runs_calls == []
+
+    async def test_reading_runs_at_the_prefect_maximum_is_accepted(self) -> None:
+        reader = InMemoryFlowRunReader(flow_runs=[make_flow_run()])
+        service = build_service(reader=reader)
+
+        await service.query(criteria=FlowRunQueryCriteria(limit=200), options=FlowRunFetchOptions(include_runs=True))
+
+        assert reader.read_flow_runs_calls[0]["limit"] == 200
+
+    async def test_count_only_accepts_a_limit_above_the_prefect_maximum(self) -> None:
+        counter = InMemoryFlowRunCounter(count=7)
+        service = build_service(counter=counter)
+
+        result = await service.query(
+            criteria=FlowRunQueryCriteria(limit=201), options=FlowRunFetchOptions(include_count=True)
+        )
+
+        assert result.count == 7
+
     async def test_runs_without_extra_fields_skips_optional_fetches(self) -> None:
         flow_run = make_flow_run(name="my-run", branch="main")
         reader = InMemoryFlowRunReader(flow_runs=[flow_run])
@@ -162,6 +195,19 @@ class TestPrefectTaskService:
         assert reader.read_http_calls == []
         assert reader.read_flows_calls == []
         assert enricher.enrich_calls == []
+
+    async def test_workflow_type_is_decoded_from_the_run_tags(self) -> None:
+        internal_run = FlowRun(
+            flow_id=uuid4(),
+            name="internal",
+            tags=[WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.INTERNAL.value)],
+        )
+        untagged_run = make_flow_run(name="untagged")
+        service = build_service(reader=InMemoryFlowRunReader(flow_runs=[internal_run, untagged_run]))
+
+        result = await service.query(criteria=FlowRunQueryCriteria(), options=FlowRunFetchOptions(include_runs=True))
+
+        assert [run.workflow_type for run in result.runs] == [WorkflowType.INTERNAL, None]
 
     async def test_logs_are_attached_when_requested(self) -> None:
         flow_run = make_flow_run()

@@ -16,6 +16,7 @@ import { Collection } from "react-aria-components";
 import { Col, Row } from "@/shared/components/container";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import ErrorScreen from "@/shared/components/errors/error-screen";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
@@ -23,7 +24,6 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 import type { IpPoolResource } from "@/entities/resource-manager/domain/model/ip-pool";
 import { IP_ADDRESS_POOL, type IpPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import { KindLabel } from "@/entities/resource-manager/ui/pool/kind-label";
-import { PoolAllocationsError } from "@/entities/resource-manager/ui/pool/pool-allocations-error";
 import { useGetIpPoolAllocations } from "@/entities/resource-manager/ui/queries/get-ip-pool-allocations.query";
 
 export interface IpPoolAllocationsTableProps {
@@ -120,14 +120,14 @@ export function IpPoolAllocationsTable({
         </TableBody>
       </Table>
       {isFetchNextPageError && (
-        <PoolAllocationsError
+        <RetryNotice
           message={`More ${noun} could not be loaded.`}
           isRetrying={isFetchingNextPage}
           onRetry={loadNextPage}
         />
       )}
       {isRefetchError && (
-        <PoolAllocationsError
+        <RetryNotice
           message={`The ${noun} could not be refreshed.`}
           isRetrying={isRefetching}
           onRetry={() => refetch()}

@@ -47,9 +47,13 @@ These workflows are visible to end users in the Infrahub UI.
 
 Internal workflows handle system maintenance tasks that users should not interact with directly:
 
-- Not visible to end users in the Infrahub UI
+- Hidden from the default task list, which requires the `infrahub.app` namespace tag that internal deployments do not carry
+- Listed by `InfrahubTask(workflow_type: [INTERNAL])`, which filters on the `workflow-type` tag instead of the namespace tag, and shown in the UI through the task list's workflow type filter
+- Summarized, when they have a `cron`, by `InfrahubTaskScheduledWorkflows` (`infrahub/task_manager/flow_run/scheduled.py`): one item per scheduled internal workflow with the schedule read from its Prefect deployment, the latest due run, and its failed and cancelled counts over the last 24 hours
 - Used for background operations (telemetry, cleanup, scheduled sync)
 - Have full access to internal services
+
+The summary reads the schedule from the deployment, not from the catalogue, because some catalogue crons pick a random minute at import time, so each process computes a different value than the one registered. It selects runs by expected start time, not start time, because a run that a `CANCEL_NEW` concurrency limit cancels never starts, and those cancelled runs are the sign of a stalled flow.
 
 ## Core Components
 
@@ -200,6 +204,8 @@ Workflows receive metadata tags for organization and filtering:
 | Database Change | `infrahub.app/database-change` | Flag database-modifying workflows |
 
 Tags come from two moments, and the difference matters: tags present at run creation (the deployment's static tags plus any `tags=` passed to `submit_workflow`) survive for the run's lifetime, while tags added mid-run via `add_tags` are rebuilt from the tags known at flow start, so a later in-flow tag update drops anything another in-flow update added before it. A tag that filtering depends on (the branch tag for branch-filtered task queries, for example) must therefore be passed at submission, not added from inside the flow.
+
+`add_tags` adds the namespace tag by default (`namespace=True`). An internal flow that calls it while it runs therefore appears in the default task list from that point on: the proposed-change, generator and diff-refresh flows do. No scheduled flow calls it itself, but a child flow of one can: `git_repositories_sync` starts `sync-git-repo-with-origin` for each repository, and that flow calls `add_tags` when its sync fails. A child flow started from inside another flow has no deployment, so it has no `workflow-type` tag of its own: `add_tags` copies the one of the closest parent run that has one, and the workflow type filter returns the child under its parent's type. When a parent run cannot be read, `add_tags` logs a warning and tags the child without a workflow type, so the read never replaces the error of a failing flow. Its failure is not counted in the scheduled-flow summary either, because `git_repositories_sync` catches the error of each repository and completes.
 
 The branch tag has two readers. The task queries filtered by branch (`InfrahubTask(branch: ...)` and `InfrahubTaskBranchStatus`) return the runs that carry it, and the purge that follows a branch deletion deletes them (see below). The node tag is read by `InfrahubTask(related_node__ids: ...)`.
 

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from graphene import Field, Int, List, NonNull, ObjectType, String
+from graphene import DateTime, Field, Int, List, NonNull, ObjectType, String
 from prefect.client.orchestration import get_client
 from prefect.client.schemas.objects import StateType
 
 from infrahub.core.constants import TaskConclusion
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.queries.task_actions import TaskActionGenerator
-from infrahub.graphql.types.task import TaskNodes, TaskState
+from infrahub.graphql.types.task import ScheduledWorkflows, TaskNodes, TaskState, TaskWorkflowType
 from infrahub.task_manager.flow_run.constants import CONCLUSION_STATE_MAPPING, LOG_LEVEL_MAPPING
 from infrahub.task_manager.flow_run.models import (
     EnrichedFlowRun,
@@ -17,9 +18,11 @@ from infrahub.task_manager.flow_run.models import (
     FlowRunQueryCriteria,
     FlowRunQueryResult,
 )
+from infrahub.task_manager.flow_run.scheduled import build_scheduled_workflow_summary_service
 from infrahub.task_manager.flow_run.service import build_prefect_task_service
 from infrahub.utils import get_nested_dict
-from infrahub.workflows.constants import WorkflowTag
+from infrahub.workflows.catalogue import get_workflows
+from infrahub.workflows.constants import WorkflowTag, WorkflowType
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -62,6 +65,7 @@ class FlowRunConnectionSerializer:
             "branch": run.branch,
             "tags": flow.tags,
             "workflow": run.workflow_name,
+            "workflow_type": run.workflow_type,
             "available_actions": self._action_generator.generate(run.workflow_name, flow.state_type),
             "related_node": related_node.id if related_node else None,
             "related_node_kind": related_node.kind if related_node else None,
@@ -110,6 +114,9 @@ class Tasks(ObjectType):
         branch: str | None = None,
         state: list | None = None,
         workflow: list[str] | None = None,
+        workflow_type: list[WorkflowType] | None = None,
+        expected_start_after: datetime | None = None,
+        expected_start_before: datetime | None = None,
         related_node__ids: list | None = None,
         q: str | None = None,
         log_limit: int | None = None,
@@ -126,6 +133,9 @@ class Tasks(ObjectType):
             ids=ids,
             statuses=state,
             workflows=workflow,
+            workflow_types=workflow_type,
+            expected_start_after=expected_start_after,
+            expected_start_before=expected_start_before,
             related_nodes=related_nodes,
             log_limit=log_limit,
             log_offset=log_offset,
@@ -151,6 +161,9 @@ class Tasks(ObjectType):
         ids: list[str] | None = None,
         statuses: list[StateType] | None = None,
         workflows: list[str] | None = None,
+        workflow_types: list[WorkflowType] | None = None,
+        expected_start_after: datetime | None = None,
+        expected_start_before: datetime | None = None,
         tags: list[str] | None = None,
         branch: str | None = None,
         limit: int | None = None,
@@ -167,6 +180,9 @@ class Tasks(ObjectType):
             related_nodes=related_nodes,
             statuses=statuses,
             workflows=workflows,
+            workflow_types=workflow_types,
+            expected_start_after=expected_start_after,
+            expected_start_before=expected_start_before,
             tags=tags,
             branch=branch,
             limit=limit,
@@ -188,11 +204,35 @@ Task = Field(
     branch=String(required=False),
     state=List(TaskState),
     workflow=List(String),
+    workflow_type=List(TaskWorkflowType),
+    expected_start_after=DateTime(
+        required=False,
+        description="Return only the runs expected to start at or after this time. The value must include a timezone.",
+    ),
+    expected_start_before=DateTime(
+        required=False,
+        description="Return only the runs expected to start at or before this time. The value must include a timezone.",
+    ),
     ids=List(String),
     q=String(required=False),
     log_limit=Int(required=False),
     log_offset=Int(required=False),
     resolver=Tasks.resolve,
+    required=True,
+)
+
+
+async def resolve_scheduled_workflows(root: dict, info: GraphQLResolveInfo) -> dict[str, Any]:  # noqa: ARG001
+    async with get_client(sync_client=False) as client:
+        service = await build_scheduled_workflow_summary_service(client=client)
+        summaries = await service.summarize(workflows=get_workflows(), now=datetime.now(tz=UTC))
+    return {"count": len(summaries), "edges": [summary.model_dump() for summary in summaries]}
+
+
+TaskScheduledWorkflows = Field(
+    ScheduledWorkflows,
+    description="Return one summary for each scheduled workflow, covering the last 24 hours.",
+    resolver=resolve_scheduled_workflows,
     required=True,
 )
 

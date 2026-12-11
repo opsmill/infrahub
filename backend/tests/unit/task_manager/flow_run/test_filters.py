@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
@@ -6,7 +7,7 @@ from prefect.client.schemas.objects import StateType
 from infrahub.exceptions import ValidationError
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.models import FlowRunQueryCriteria
-from infrahub.workflows.constants import TAG_NAMESPACE
+from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowType
 
 
 class TestBuildFlowFilter:
@@ -63,6 +64,25 @@ class TestBuildFlowRunFilter:
         assert flow_run_filter.id is not None
         assert flow_run_filter.id.any_ == [UUID(id_a), UUID(id_b)]
 
+    def test_ids_do_not_require_the_namespace_tag(self) -> None:
+        run_id = "00000000-0000-0000-0000-000000000001"
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(ids=[run_id]))
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ is None
+        assert flow_run_filter.tags.any_ is None
+
+    def test_ids_keep_the_branch_tag_required(self) -> None:
+        run_id = "00000000-0000-0000-0000-000000000001"
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(ids=[run_id], branch="main")
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["infrahub.app/branch/main"]
+
     def test_invalid_id_raises_validation_error(self) -> None:
         with pytest.raises(ValidationError, match=r"^'not-a-uuid' is not a valid task id$"):
             FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(ids=["not-a-uuid"]))
@@ -82,6 +102,83 @@ class TestBuildFlowRunFilter:
         assert flow_run_filter.name is not None
         assert flow_run_filter.name.like_ == "deploy"
 
+    def test_workflow_type_replaces_namespace_with_any_type_tag(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.INTERNAL])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/internal"]
+        assert flow_run_filter.tags.all_ is None
+
+    def test_several_workflow_types_match_any_of_them(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.CORE, WorkflowType.USER])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/core", "infrahub.app/workflow-type/user"]
+        assert flow_run_filter.tags.all_ is None
+
+    def test_every_workflow_type_requires_no_tag(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.CORE, WorkflowType.USER, WorkflowType.INTERNAL])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ is None
+        assert flow_run_filter.tags.any_ is None
+
+    def test_every_workflow_type_keeps_other_tags_required(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(
+                workflow_types=[WorkflowType.INTERNAL, WorkflowType.CORE, WorkflowType.USER], branch="main"
+            )
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["infrahub.app/branch/main"]
+        assert flow_run_filter.tags.any_ is None
+
+    def test_workflow_type_keeps_other_tags_required(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.INTERNAL], branch="main", tags=["custom"])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["custom", "infrahub.app/branch/main"]
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/internal"]
+
+    def test_empty_workflow_types_keep_the_namespace_filter(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(workflow_types=[]))
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == [TAG_NAMESPACE]
+        assert flow_run_filter.tags.any_ is None
+
+    def test_expected_start_after_sets_expected_start_time(self) -> None:
+        since = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(expected_start_after=since)
+        )
+
+        assert flow_run_filter.expected_start_time is not None
+        assert flow_run_filter.expected_start_time.after_ == since
+        assert flow_run_filter.expected_start_time.before_ is None
+
+    def test_expected_start_before_sets_the_end_of_the_period(self) -> None:
+        since = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+        until = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(expected_start_after=since, expected_start_before=until)
+        )
+
+        assert flow_run_filter.expected_start_time is not None
+        assert flow_run_filter.expected_start_time.after_ == since
+        assert flow_run_filter.expected_start_time.before_ == until
+
     def test_all_criteria_combine(self) -> None:
         node_id = "00000000-0000-0000-0000-000000000003"
         flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
@@ -97,7 +194,6 @@ class TestBuildFlowRunFilter:
 
         assert flow_run_filter.tags is not None
         assert flow_run_filter.tags.all_ == [
-            TAG_NAMESPACE,
             "custom",
             "infrahub.app/branch/main",
             "infrahub.app/node/rel-1",

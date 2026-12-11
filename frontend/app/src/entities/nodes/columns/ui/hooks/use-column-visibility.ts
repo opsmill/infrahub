@@ -22,7 +22,7 @@ import type { FieldSchema, ModelSchema } from "@/entities/schema/domain/model/sc
 // A column change replaces the current history entry, so Back does not undo it.
 const columnNamesParser = parseAsArrayOf(parseAsString).withOptions({ history: "replace" });
 
-interface ColumnVisibility {
+export interface ColumnVisibility {
   /** Every column this surface may offer, in display order — what the picker lists. */
   columnCandidates: ColumnCandidate[];
   /** TanStack's override map, holding only the departures from the surface's defaults. */
@@ -58,6 +58,13 @@ export function useColumnVisibility(
   schema: ModelSchema,
   surface: ColumnSurface = OBJECT_COLUMN_SURFACE
 ): ColumnVisibility {
+  return useCandidateColumnVisibility(getColumnCandidates(schema, surface));
+}
+
+/** The same URL-backed state for a table whose columns do not come from a node schema. */
+export function useCandidateColumnVisibility(
+  columnCandidates: ColumnCandidate[]
+): ColumnVisibility {
   const [columnsInQsp, setColumnsInQsp] = useQueryStates({
     [QSP.HIDE_COLUMNS]: columnNamesParser,
     [QSP.SHOW_COLUMNS]: columnNamesParser,
@@ -66,7 +73,6 @@ export function useColumnVisibility(
   const hiddenNamesInQsp = columnsInQsp[QSP.HIDE_COLUMNS] ?? [];
   const shownNamesInQsp = columnsInQsp[QSP.SHOW_COLUMNS] ?? [];
 
-  const columnCandidates = getColumnCandidates(schema, surface);
   // Annotated with the table library's own type so `domain/` never has to import it.
   const columnVisibility: VisibilityState = getColumnVisibilityState(
     hiddenNamesInQsp,

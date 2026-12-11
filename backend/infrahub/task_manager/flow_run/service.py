@@ -1,9 +1,11 @@
 from prefect.client.orchestration import PrefectClient
 
 from infrahub.database import InfrahubDatabase
+from infrahub.exceptions import ValidationError
 from infrahub.workers.dependencies import get_cache
 
 from .cache_key import FlowRunCountCacheKeyBuilder
+from .constants import PREFECT_MAX_FLOW_RUNS_PER_CALL
 from .count import FlowRunCounter, FlowRunCounterProtocol
 from .enrichment import RelatedNodeEnricher, RelatedNodeEnricherProtocol
 from .filters import FlowRunFilterBuilder
@@ -40,6 +42,17 @@ class PrefectTaskService:
         self.tag_decoder = tag_decoder
 
     async def query(self, criteria: FlowRunQueryCriteria, options: FlowRunFetchOptions) -> FlowRunQueryResult:
+        """Count and read the flow runs that match the criteria, as the options select.
+
+        Raises:
+            ValidationError: When runs are read with a limit greater than the number of flow runs Prefect
+                returns in one call.
+
+        """
+        # Only a read of the runs sends the limit to Prefect, so a count alone accepts any limit.
+        if options.include_runs and criteria.limit is not None and criteria.limit > PREFECT_MAX_FLOW_RUNS_PER_CALL:
+            raise ValidationError(input_value=f"limit cannot be greater than {PREFECT_MAX_FLOW_RUNS_PER_CALL}")
+
         result = FlowRunQueryResult()
 
         flow_filter = self.filter_builder.build_flow_filter(workflows=criteria.workflows)
@@ -88,6 +101,7 @@ class PrefectTaskService:
                 branch=self.tag_decoder.branch_name(flow),
                 related_nodes=related_nodes.get_related_nodes(flow_id=flow.id),
                 workflow_name=workflow_names.get(flow.flow_id),
+                workflow_type=self.tag_decoder.workflow_type(flow),
                 progress=progress.data.get(flow.id),
                 logs=list(logs.logs.get(flow.id, [])),
                 http=http_captures.data.get(flow.id),

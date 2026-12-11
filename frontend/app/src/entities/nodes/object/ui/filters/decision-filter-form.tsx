@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
@@ -26,13 +27,13 @@ export function DecisionFilterForm({
   onSuccess,
 }: DecisionFilterFormProps) {
   const [filters, setFilters] = useFilters();
-  const currentFilter = filters.find((f) => f.name.startsWith(attributeSchema.name));
+  const currentFilter = filters.find((f) => isFieldFiltered(f, attributeSchema.name));
   const [condition, setCondition] = useState<FilterCondition>(
     getCurrentFilterCondition(currentFilter) ?? FILTER_CONDITION.CONTAINS
   );
 
   const handleSubmit = (formData: Record<string, unknown>) => {
-    const cleanedFilters = filters.filter((f) => !f.name.startsWith(attributeSchema.name));
+    const cleanedFilters = filters.filter((f) => !isFieldFiltered(f, attributeSchema.name));
 
     if (condition === FILTER_CONDITION.CONTAINS) {
       const raw = formData.decision;

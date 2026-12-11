@@ -26600,6 +26600,8 @@ export type Query = {
   InfrahubTask: Tasks;
   /** Return the list of all pending or running tasks that can modify the data, for a given branch */
   InfrahubTaskBranchStatus: Tasks;
+  /** Return one summary for each scheduled workflow, covering the last 24 hours. */
+  InfrahubTaskScheduledWorkflows: ScheduledWorkflows;
   InfrahubUserPreferences: RawPreferencesType;
   IpamNamespace: PaginatedIpamNamespace;
   LineageOwner: PaginatedLineageOwner;
@@ -39239,6 +39241,8 @@ export type QueryInfrahubSearchAnywhereArgs = {
 
 export type QueryInfrahubTaskArgs = {
   branch?: InputMaybe<Scalars['String']['input']>;
+  expected_start_after?: InputMaybe<Scalars['DateTime']['input']>;
+  expected_start_before?: InputMaybe<Scalars['DateTime']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   log_limit?: InputMaybe<Scalars['Int']['input']>;
@@ -39248,6 +39252,7 @@ export type QueryInfrahubTaskArgs = {
   related_node__ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   state?: InputMaybe<Array<InputMaybe<StateType>>>;
   workflow?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  workflow_type?: InputMaybe<Array<InputMaybe<WorkflowType>>>;
 };
 
 
@@ -40415,6 +40420,39 @@ export type ResolveDiffConflictInput = {
   selected_branch?: InputMaybe<ConflictSelection>;
 };
 
+export type ScheduledWorkflow = {
+  __typename: 'ScheduledWorkflow';
+  /** Cancelled runs expected to start in the window */
+  cancelled_count: Scalars['Int']['output'];
+  /** Failed or crashed runs expected to start in the window */
+  failed_count: Scalars['Int']['output'];
+  latest_run: Maybe<ScheduledWorkflowRun>;
+  name: Scalars['String']['output'];
+  paused: Scalars['Boolean']['output'];
+  /** Cron expressions of the active schedules */
+  schedules: Array<Scalars['String']['output']>;
+  /** End of the period the counts cover */
+  window_end: Scalars['DateTime']['output'];
+  /** Start of the period the counts cover */
+  window_start: Scalars['DateTime']['output'];
+  workflow_type: WorkflowType;
+};
+
+export type ScheduledWorkflowRun = {
+  __typename: 'ScheduledWorkflowRun';
+  expected_start_time: Maybe<Scalars['DateTime']['output']>;
+  id: Scalars['String']['output'];
+  start_time: Maybe<Scalars['DateTime']['output']>;
+  /** Null when the task manager returns the run without a state */
+  state: Maybe<StateType>;
+};
+
+export type ScheduledWorkflows = {
+  __typename: 'ScheduledWorkflows';
+  count: Scalars['Int']['output'];
+  edges: Array<ScheduledWorkflow>;
+};
+
 /** Status of one application of a schema change to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
@@ -40695,6 +40733,7 @@ export type TaskNode = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 /** Fields shared by every task run; concrete types are discriminated by the run's workflow name. */
@@ -40720,6 +40759,7 @@ export type TaskNodeInterface = {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 export type TaskNodes = {
@@ -40821,4 +40861,14 @@ export type WebhookDeliveryTask = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
+
+/** An enumeration. */
+export const WorkflowType = {
+  CORE: 'CORE',
+  INTERNAL: 'INTERNAL',
+  USER: 'USER'
+} as const;
+
+export type WorkflowType = typeof WorkflowType[keyof typeof WorkflowType];
