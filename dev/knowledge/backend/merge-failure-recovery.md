@@ -61,8 +61,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    everything at/after the merge start" correct: within that window, every default-branch write
    belongs to this merge. The recurring scan reconciles the volatile key against the durable branch
    status, which is reloaded at startup — so protection survives a restart or cache flush. A schema
-   load or a dropdown or enum change checks the branch again once it holds the global schema lock,
-   so a write that passed the first check before the key was set is still refused.
+   load through the API and a dropdown or enum change check the branch again once they hold the
+   global schema lock: a write that passed the first check, then waited for the lock while the
+   merge set the key, is refused. A write that already held the lock commits before the capture.
 
 3. **Every merge-window write is timestamp-uniform, and lands on the target branch or the global
    branch.** The bulk graph-merge queries write only to `branch = $target_branch` and stamp every
@@ -126,6 +127,8 @@ hash must always describe the stored schema.
 
 ## Re-evaluate recovery if any of these change
 
+- A schema writer stops checking the branch again once it holds the global schema lock, or a new
+  one writes without that check — a write that waited for the lock lands inside the window.
 - The merge lock stops being held for the whole window, or its token stops identifying the worker —
   detection's liveness signal breaks.
 - A merge-window writer starts writing to the default branch at a timestamp other than the merge

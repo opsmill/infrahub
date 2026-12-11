@@ -154,17 +154,19 @@ If the correct type causes many errors in callers, keep the callers' annotation 
 a separate change, and say so in the PR.
 
 Arguments collected in a `dict[str, Any]` and splatted into a call are the same widening: the checker
-no longer checks any argument of the call. To vary one argument between two calls, call through a
-small typed helper or `functools.partial`.
+does not check the keys or values of the dictionary against the parameters of the callee. To vary
+one argument between two calls, call through a small typed helper or `functools.partial`.
 
 ```python
-# ❌ Bad - nothing flags a renamed or removed parameter of init()
-query_args: dict[str, Any] = {"db": db, "ids": ids, "branch": branch}
-query = await NodeListGetAttributeQuery.init(**query_args, group_values=True)
+async def load_nodes(db: InfrahubDatabase, ids: list[str], branch: Branch, group_values: bool) -> list[Node]: ...
+
+# ❌ Bad - nothing flags a renamed or removed parameter of load_nodes()
+load_args: dict[str, Any] = {"db": db, "ids": ids, "branch": branch}
+nodes = await load_nodes(**load_args, group_values=True)
 
 # ✅ Good - every argument is checked; only group_values varies
-async def build_query(group_values: bool = False) -> NodeListGetAttributeQuery:
-    return await NodeListGetAttributeQuery.init(db=db, ids=ids, branch=branch, group_values=group_values)
+load = functools.partial(load_nodes, db=db, ids=ids, branch=branch)
+nodes = await load(group_values=True)
 ```
 
 ## A change that makes a type real retires its suppressions

@@ -372,7 +372,7 @@ conventions and result dataclasses are in [Query Pattern](../../knowledge/backen
 When the same query has to run for several inputs, choose in this order:
 
 1. **One query for all inputs.** Pass the inputs as one list parameter and let Cypher iterate over it (`UNWIND $ids`, `WHERE n.uuid IN $ids`, or one `CALL` subquery per input). Every query awaited on its own is a round trip to the database. Page the list when it has no upper bound.
-2. **Parallel, when independent queries cannot be merged and `db.is_transaction` is false.** Give each query its own session, because a session cannot serve two coroutines at once. Bound concurrent database work: sessions borrow connections from the pool as needed, rather than when created. The chunks of a merged query, split to stay under `query_size_limit`, are independent queries too: run them this way, not one after another.
+2. **Parallel, when independent queries cannot be merged and `db.is_transaction` is false.** Give each query its own session, because a session cannot serve two coroutines at once. Bound concurrent database work: sessions borrow connections from the pool as needed, rather than when created. The read chunks of a merged query, split to stay under `query_size_limit`, are independent queries too: run them this way, not one after another. Write chunks that lock the same node stay in order.
 3. **A query awaited inside a `for` loop, as the last resort.** It is right when a query needs the result of the one before it, or when the queries belong to one transaction: a transaction has one connection, and a new session does not read what the transaction has not committed.
 
 ```python

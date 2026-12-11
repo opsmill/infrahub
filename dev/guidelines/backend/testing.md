@@ -273,7 +273,7 @@ def test_simple_function(input_value: str, expected: bool) -> None:
 
 ## Caution against mocking
 
-Avoid using `unittest.mock`, `pytest-mock` or `monkeypatch.setattr` to patch functions, methods, or modules. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
+Avoid using `unittest.mock` or `pytest-mock` to patch functions, methods, or modules, and do not replace a production function or method with `monkeypatch.setattr`. Mocking creates a false sense of security: tests pass while the actual integration may be broken. When the real implementation changes, mocked tests continue to pass, hiding regression bugs.
 
 ### Prefer adapters and protocols
 
@@ -293,7 +293,7 @@ Two doubles are worth writing for any injected collaborator. A **recording** dou
 If you find yourself wanting to mock:
 
 1. **Refactor for testability** - Extract the dependency behind an interface
-2. **Move up the test pyramid** - A test that fakes a database read to prove what the read returns (every branch past a page size, for example) is a component test that creates the rows; a component test that mocks an end-to-end flow is an integration or functional test
+2. **Move up the test pyramid** - To test what a database read returns (for example, that it returns every row past its page size), write a component test that creates the rows; a component test that mocks an end-to-end flow is an integration or functional test
 3. **Question the test scope** - If testing requires mocking half the system, the unit under test may be too large
 
 ### Don't shape production code to serve its own test
