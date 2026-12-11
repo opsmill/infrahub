@@ -248,10 +248,10 @@ What this split costs:
 - All owner types arrive together. Node owners cannot be released before field owners or node sources.
 - Pull request 1 is the largest pull request, because it holds three layers.
 - Pull request 1 has changes that users notice before the API exists:
-  - The save of an attribute refuses an owner that is not an account or an account group, and the save of a link writes no owner. The graph migration `m086` ends the ownership of attributes by repositories on every branch, and deletes nothing. Since 2026-12-01, a second graph migration ends the owners of links in the same way (D-9).
+  - The save of an attribute refuses an owner that is not an account or an account group, and the save of a link writes no owner. The graph migration `m085` ends the ownership of attributes by repositories on every branch, and deletes nothing. Since 2026-12-01, it also ends the owners of links in the same way (D-9).
   - Since 2026-12-01: in pull request 1 the save of a link writes no owner, and the refusal of a link owner in the API comes with pull request 2 (T161). Between the two, the API accepts a link owner and stores nothing. Only the feature branch has this state.
   - The diff gives the owner of an attribute as a JSON list of the sorted owner IDs, for example `["<id>"]`. Before, the diff gave the owner ID alone.
-  - A rebase stops on a conflict of an owner list or a source list until both branches hold the same list.
+  - A rebase needs a resolution in favor of the branch for a conflict of an owner list or a source list, as for the value of an attribute. The rebase then writes the list of the branch again, so the branch keeps its own list (decision of 2026-12-11).
   - The new command `infrahub db ownership-report`.
   - The diff gives the source of an attribute as a JSON list of the sorted source IDs, as it gives the owner (R-23).
 

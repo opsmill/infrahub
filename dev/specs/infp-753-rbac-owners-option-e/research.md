@@ -141,6 +141,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 ## R-10: Upgrade
 
 - Decision: three graph migrations (`m085` to `m087`), and `GRAPH_VERSION = 87` in `core/graph/__init__.py`, in the build of pull request 1. Since 2026-12-01, a fourth migration (`m088`, step 3) closes the owners of links, and `GRAPH_VERSION` becomes 88. Steps 1 and 2 below are `m086` and `m085`: the hide step runs first. `m087` creates the `NoOwner` vertex. The first start of a new database creates it too.
+  - Since 2026-12-03, pull request 1 has one graph migration for this work: these migrations are not released and serve one upgrade, so `m085` runs them as 4 steps: hide, close the repository owners, create the `NoOwner` vertex, close the link owners. `GRAPH_VERSION` is 85. The names `m086` to `m088` in this section are the names before this change.
   1. Close the `HAS_OWNER` edges from attributes to repositories. Delete nothing, so a query at an earlier time still returns them (FR-036). Owners on links stay in this step: step 3 closes them.
   2. Hide the attribute owner of the default branch that a branch replaced before the upgrade (FR-037). The prototype has this step (`m084_hide_replaced_branch_attribute_owners`).
   3. Decision of 2026-12-01 (D-9): close the `HAS_OWNER` edges from `Relationship` vertices on every branch. Delete nothing, and print the counts, as `m086` does. This is `m088`.

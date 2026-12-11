@@ -128,7 +128,7 @@ The maintainer decided the answers below on 2026-12-01.
 - Q: Does this vertex keep the name `OwnerSet`? → A: No. It holds owners and sources, so it becomes `LineageSet`, and its edges become `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The backend team decided the rename, and the maintainer chose the name. The rename goes into pull request 1, which adds the vertex. Pull request 1 is not released, so the rename needs no migration.
 - Q: Do the links keep their owners? → A: No. The upgrade removes the owner of each link. The `source` of each link stays. This replaces D-9 of 2026-10-22.
 - Q: What does `properties { owner }` on a link give after the upgrade? → A: It is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
-- Q: How does the upgrade remove the owners of links? → A: As `m086` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts.
+- Q: How does the upgrade remove the owners of links? → A: As `m085` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts.
 
 ### Session 2026-12-02
 
