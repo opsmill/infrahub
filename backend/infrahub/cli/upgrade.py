@@ -22,12 +22,15 @@ from infrahub.core.protocols import CoreAccount, CoreObjectPermission
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import DatabaseError
+from infrahub.license.reporting import license_report_lines
+from infrahub.license.service import LicenseStatusReader, license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.menu.menu import default_menu
 from infrahub.menu.models import MenuDict
 from infrahub.menu.repository import MenuRepository
 from infrahub.menu.utils import create_default_menu
 from infrahub.trigger.tasks import trigger_configure_all
+from infrahub.workers.dependencies import get_license_service
 from infrahub.workflows.initialization import (
     setup_blocks,
     setup_deployments,
@@ -52,6 +55,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch.models import Branch
     from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
     from infrahub.database import InfrahubDatabase
+    from infrahub.license.service import LicenseService
 
 app = AsyncTyper()
 console = get_migration_console()
@@ -138,12 +142,14 @@ async def upgrade_cmd(
         raise typer.Exit(1)
 
     root_node = await get_root_node(db=dbdriver)
+    license_service = get_license_service()
 
     if check:
         await _upgrade_check(
             db=dbdriver,
             root_node_graph_version=root_node.graph_version,
             candidate_builder=build_schema_candidate_builder(),
+            license_service=license_service,
         )
         await dbdriver.close()
         return
@@ -151,6 +157,7 @@ async def upgrade_cmd(
     await _upgrade_execute(
         db=dbdriver,
         root_node_graph_version=root_node.graph_version,
+        license_service=license_service,
         rebase_branches=rebase_branches,
         interactive=interactive,
         verbose=verbose,
@@ -162,6 +169,7 @@ async def upgrade_cmd(
 async def _upgrade_execute(
     db: InfrahubDatabase,
     root_node_graph_version: int,
+    license_service: LicenseService,
     rebase_branches: bool = False,
     interactive: bool = False,
     verbose: bool = False,
@@ -226,10 +234,14 @@ async def _upgrade_execute(
                 await trigger_rebase_branches(db=db, branches=branches_to_rebase)
 
     console.log(f"[bold]Upgrade complete[/bold] {SUCCESS_BADGE}")
+    await _print_license_section(service=license_service, db=db)
 
 
 async def _upgrade_check(
-    db: InfrahubDatabase, root_node_graph_version: int, candidate_builder: SchemaCandidateBuilder
+    db: InfrahubDatabase,
+    root_node_graph_version: int,
+    candidate_builder: SchemaCandidateBuilder,
+    license_service: LicenseService,
 ) -> None:
     """Display comprehensive upgrade status without executing any changes."""
     console.log("[bold]Infrahub Upgrade Check[/bold]")
@@ -268,7 +280,18 @@ async def _upgrade_check(
     else:
         console.log("  No branches need rebase")
 
+    await _print_license_section(service=license_service, db=db)
     console.log("\nRun 'infrahub upgrade' to apply all changes.")
+
+
+async def _print_license_section(service: LicenseService, db: InfrahubDatabase) -> None:
+    """Print whether the license agreement is accepted and the license state; never prompts or raises."""
+    may_start = license_allows_start(service=service)
+    status = await LicenseStatusReader(service=service).read(db=db) if may_start else None
+    lines = license_report_lines(may_start=may_start, status=status)
+    if lines:
+        # The lines are plain text, and a square bracket in them must not be read as Rich markup.
+        console.log("\n" + "\n".join(lines), markup=False)
 
 
 async def upgrade_menu(db: InfrahubDatabase) -> None:

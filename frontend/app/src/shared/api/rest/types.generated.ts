@@ -812,6 +812,39 @@ export interface components {
         AttributeParametersRead: Record<string, never>;
         /** AttributeParametersWrite */
         AttributeParametersWrite: Record<string, never>;
+        /**
+         * BannerAPI
+         * @description The license banner the UI shows, if any.
+         */
+        BannerAPI: {
+            /** @description Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner */
+            audience: components["schemas"]["BannerAudience"];
+            /**
+             * Message
+             * @description Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone
+             */
+            message: string | null;
+            /** @description Link the banner shows, if any */
+            link: components["schemas"]["BannerLinkAPI"] | null;
+        };
+        /**
+         * BannerAudience
+         * @enum {string}
+         */
+        BannerAudience: "none" | "all_users";
+        /** BannerLinkAPI */
+        BannerLinkAPI: {
+            /**
+             * Label
+             * @description Text of the link
+             */
+            label: string;
+            /**
+             * Href
+             * @description Address the link opens
+             */
+            href: string;
+        };
         /** Body_upload_file_api_storage_upload_file_post */
         Body_upload_file_api_storage_upload_file_post: {
             /** File */
@@ -1804,6 +1837,8 @@ export interface components {
              * @default false
              */
             storage_encryption_enabled: boolean;
+            /** @description License state of this deployment, returned to every caller of this endpoint */
+            license: components["schemas"]["LicenseInfoAPI"];
         };
         /**
          * InstanceColor
@@ -1922,6 +1957,42 @@ export interface components {
              */
             icon: string;
         };
+        /**
+         * LicenseInfoAPI
+         * @description The license of this deployment, as the license service reports it, and the banner the UI shows for it.
+         */
+        LicenseInfoAPI: {
+            /** @description `not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined */
+            status: components["schemas"]["LicenseValidity"];
+            /**
+             * Kind
+             * @description Machine-readable name of the situation, such as an evaluation, set by the edition; null when none
+             */
+            kind: string | null;
+            /**
+             * Label
+             * @description Name of the situation to show, set by the edition; null when none
+             */
+            label: string | null;
+            /**
+             * Starts At
+             * @description First instant of the current evaluation or license, in UTC; null when none
+             */
+            starts_at: string | null;
+            /**
+             * Ends At
+             * @description First instant after it, in UTC; null when none
+             */
+            ends_at: string | null;
+            /** @description Banner the UI shows for the license */
+            banner: components["schemas"]["BannerAPI"];
+        };
+        /**
+         * LicenseValidity
+         * @description Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`.
+         * @enum {string}
+         */
+        LicenseValidity: "not_required" | "valid" | "invalid" | "unknown";
         /** ListAttributeParametersRead */
         ListAttributeParametersRead: {
             /**

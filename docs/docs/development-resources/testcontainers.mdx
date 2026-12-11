@@ -160,6 +160,7 @@ The following environment variables control the test stack:
 | `INFRAHUB_TESTING_IMAGE_VER` | Package version | Docker image tag to pull and run |
 | `INFRAHUB_TESTING_DOCKER_IMAGE` | `registry.opsmill.io/opsmill/infrahub` | Docker image to use |
 | `INFRAHUB_TESTING_ENTERPRISE` | — | Set to any value to switch to the enterprise image |
+| `INFRAHUB_TESTING_LICENSE_AGREEMENT` | — | Required when `INFRAHUB_TESTING_ENTERPRISE` is set. Passed to the API server and task worker containers as `INFRAHUB_LICENSE_AGREEMENT`. When `INFRAHUB_TESTING_ENTERPRISE` is set and this variable is unset or blank, `InfrahubDockerCompose.init` raises a `ValueError` before any file is written |
 | `INFRAHUB_TESTING_DOCKER_PULL` | `true` | Set to `false` to skip image pulls (useful with locally built images) |
 | `INFRAHUB_TESTING_SCHEMA_STRICT_MODE` | `true` | Reject schemas that contain unknown or invalid fields |
 | `INFRAHUB_TESTING_WEB_CONCURRENCY` | `4` | Number of Gunicorn worker processes for the API server |
@@ -178,7 +179,7 @@ By default, the stack starts a single-node Infrahub instance. To test against a 
 pytest tests/ --deployment-type cluster
 ```
 
-Cluster mode requires Neo4j Enterprise edition. Set `INFRAHUB_TESTING_ENTERPRISE=1` before running.
+Cluster mode requires Neo4j Enterprise edition. Set `INFRAHUB_TESTING_ENTERPRISE=1` and `INFRAHUB_TESTING_LICENSE_AGREEMENT` before running.
 
 ## Pausing a test to inspect the running instance
 

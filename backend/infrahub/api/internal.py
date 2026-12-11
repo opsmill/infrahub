@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from datetime import datetime  # noqa: TC003
+from typing import TYPE_CHECKING, Self
 
 import ujson
 from fastapi import APIRouter, Depends, Request
@@ -22,6 +23,8 @@ from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.instance_identity import InstanceColor  # noqa: TC001
+from infrahub.license.models import BannerAudience, LicenseValidity  # noqa: TC001
+from infrahub.license.service import LicenseStatusReader  # noqa: TC001
 from infrahub.log import get_logger
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.permissions.globals import SUPER_ADMIN_PERMISSION
@@ -29,6 +32,7 @@ from infrahub.workers.dependencies import get_installation_type
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
+    from infrahub.license.models import LicenseStatus
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
 
@@ -64,11 +68,73 @@ class ConfigAPI(BaseModel):
     )
 
 
+class BannerLinkAPI(BaseModel):
+    label: str = Field(description="Text of the link")
+    href: str = Field(description="Address the link opens")
+
+
+class BannerAPI(BaseModel):
+    """The license banner the UI shows, if any."""
+
+    audience: BannerAudience = Field(
+        description=(
+            "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on;"
+            " `none` means no banner"
+        )
+    )
+    message: str | None = Field(
+        description=(
+            "Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI"
+            " shows as a date in the viewer's time zone"
+        )
+    )
+    link: BannerLinkAPI | None = Field(description="Link the banner shows, if any")
+
+
+class LicenseInfoAPI(BaseModel):
+    """The license of this deployment, as the license service reports it, and the banner the UI shows for it."""
+
+    status: LicenseValidity = Field(
+        description=(
+            "`not_required` when no license is required, `valid` or `invalid` as an edition that requires a license"
+            " reports it, `unknown` when the status could not be determined"
+        )
+    )
+    kind: str | None = Field(
+        description="Machine-readable name of the situation, such as an evaluation, set by the edition; null when none"
+    )
+    label: str | None = Field(description="Name of the situation to show, set by the edition; null when none")
+    starts_at: datetime | None = Field(
+        description="First instant of the current evaluation or license, in UTC; null when none"
+    )
+    ends_at: datetime | None = Field(description="First instant after it, in UTC; null when none")
+    banner: BannerAPI = Field(description="Banner the UI shows for the license")
+
+    @classmethod
+    def from_status(cls, status: LicenseStatus) -> Self:
+        link = status.banner.link
+        return cls(
+            status=status.status,
+            kind=status.kind,
+            label=status.label,
+            starts_at=status.starts_at,
+            ends_at=status.ends_at,
+            banner=BannerAPI(
+                audience=status.banner.audience,
+                message=status.banner.message,
+                link=BannerLinkAPI(label=link.label, href=link.href) if link is not None else None,
+            ),
+        )
+
+
 class InfoAPI(BaseModel):
     deployment_id: str
     version: str
     storage_encryption_enabled: bool = Field(
         default=False, description="Whether new artifacts and files are stored encrypted"
+    )
+    license: LicenseInfoAPI = Field(
+        description="License state of this deployment, returned to every caller of this endpoint"
     )
 
 
@@ -126,12 +192,23 @@ async def get_config(
     )
 
 
+def get_license_status_reader(request: Request) -> LicenseStatusReader:
+    return request.app.state.license_status_reader
+
+
 @router.get("/info")
-async def get_info(request: Request, _: AccountSession = Depends(get_current_user)) -> InfoAPI:
+async def get_info(
+    request: Request,
+    _: AccountSession = Depends(get_current_user),
+    db: InfrahubDatabase = Depends(get_db),
+    license_status_reader: LicenseStatusReader = Depends(get_license_status_reader),
+) -> InfoAPI:
+    status = await license_status_reader.read(db=db)
     return InfoAPI(
         deployment_id=str(registry.id),
         version=request.app.version,
         storage_encryption_enabled=config.SETTINGS.storage.encryption_enabled,
+        license=LicenseInfoAPI.from_status(status),
     )
 
 

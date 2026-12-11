@@ -27,6 +27,11 @@ Single vertex anchoring the graph.
 | `graph_version` | integer | Current graph version |
 | `default_branch` | string | Name of default branch |
 
+A save of the Root node adds and updates the properties of the Root model and leaves every other property
+in place (`SET n += $node_prop`), so an edition that replaces a service can keep its own properties on the
+Root node with its own queries; loading the Root node skips them. Because Root updates never remove a
+property, a field dropped from the Root model needs a migration that removes it.
+
 ### Branch
 
 Represents a branch. Linked to Root via `IS_PART_OF` edge.

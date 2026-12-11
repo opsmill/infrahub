@@ -30,6 +30,8 @@ from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
+from infrahub.license.service import run_license_startup
+from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
@@ -41,6 +43,7 @@ from infrahub.workers.dependencies import (
     get_component,
     get_database,
     get_http,
+    get_license_service,
     get_log_forwarding_service,
     get_message_bus,
     get_tls_registry,
@@ -149,6 +152,8 @@ class InfrahubWorkerAsync(BaseWorker):
             config.load_and_exit(config_file_name=config_file)
 
         self._init_logger()
+        license_service = get_license_service()
+        ensure_license_allows_start(service=license_service)
 
         # Initialize trace
         if config.SETTINGS.trace.enable:
@@ -203,6 +208,7 @@ class InfrahubWorkerAsync(BaseWorker):
 
         async with self.service.database.start_session() as dbs:
             await validate_graph_version(db=dbs)
+            await run_license_startup(service=license_service, db=dbs)
 
         initialize_repositories_directory()
         build_component_registry()

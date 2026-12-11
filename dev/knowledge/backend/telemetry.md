@@ -1,6 +1,6 @@
 # Telemetry
 
-> Part of: `dev/knowledge/backend/` | Related: [Events System](events.md), [Asynchronous Tasks](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [Events System](events.md), [Asynchronous Tasks](async-tasks.md), [Licensing](licensing.md)
 
 Infrahub gathers an anonymous usage snapshot once a day. The snapshot is always stored locally
 (so air-gapped and opted-out deployments still retain their own history) and, unless the
@@ -41,6 +41,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | Database | database type, node/relationship counts, objects that have an artifact or a generator instance, server versions, the CPU and memory Neo4j can use |
 | Prefect | event tally, automation counts, work-pool state, task manager database type and version |
 | Activity (24h) | logins, checks, started validators per kind, artifacts, branch actions, webhook deliveries, runs of the workflows that execute generators, artifact generations, checks, Transformations and the proposed change pipeline |
+| License | license status, the kind of situation the edition names, and the start and end of the current evaluation or license; the key is absent when no license is required |
 
 ### Activity (24h) field semantics
 
@@ -84,6 +85,36 @@ cost about 131 database hits for each artifact and about 69 for each instance. T
 costs about a third fewer on a test graph with 6,400 artifacts and was not measured on the large
 graph. The count of artifact targets can read one edge of every node in the graph
 ([measurement](../../specs/infp-749-telemetry-usage-counts/research.md), R10).
+
+## License block
+
+`license` holds the license status of the deployment. It appears whenever the license service reports
+a status other than `not_required`, which only a service that an edition puts in place of the Community
+default does, whatever licensing input that edition reads. The daily flow runs on a task worker, so
+`AnonymousTelemetryGatherer` reads the status from the task worker's license service, which
+`build_anonymous_telemetry_gatherer` passes in, through a `LicenseStatusReader`, and
+`license/reporting.py::license_block` builds the block:
+
+| Field | Value |
+|-------|-------|
+| `status` | `valid`, `invalid` or `unknown` (see [Licensing](licensing.md)) |
+| `kind` | The machine-readable name of the situation the edition sets, such as `evaluation`, or `null` |
+| `starts_at` | First instant of the current evaluation or license as ISO 8601 text, or `null` |
+| `ends_at` | First instant after it as ISO 8601 text, or `null` |
+
+- Infrahub Community reports `not_required`, and the snapshot then has no `license` key at all, not
+  `license: null`. The field is excluded when it is empty (`exclude_if` on `TelemetryData.license`),
+  so a Community snapshot has the same keys as before the block existed.
+- Every value is text or `null`, never a number, so the block cannot break the checksum (see
+  [CPU and memory figures](#cpu-and-memory-figures)).
+- A license service that raises gives `status: unknown` with every other field `null`;
+  the reader logs the error. A block that cannot be built is reported through
+  `safe_metric` and left out of the snapshot.
+- It is part of the stored snapshot, so it is kept when sending is turned off, and the air-gapped
+  export carries it.
+
+The `license` key is an addition, so the snapshot's `payload_format` (`TELEMETRY_VERSION` in
+`telemetry/constants.py`) does not change.
 
 ## CPU and memory figures
 
@@ -179,7 +210,7 @@ container, which overstates its total. Why it is built this way:
 Not every number means the same thing over time. There are three kinds:
 
 1. **Point-in-time snapshot** — most metrics (node/relationship counts, accounts, branches,
-   schema, features, workers, database info) are the *current* value at gather time. Re-running
+   schema, features, workers, database info, license) are the *current* value at gather time. Re-running
    the flow reflects the graph as it is now.
 
 2. **Cumulative over Prefect retention (~7 days)** — the `prefect.events` tally is a raw count
@@ -316,9 +347,11 @@ and answers without waiting for it, so status 200 does not show that the file wa
 | `backend/infrahub/services/heartbeat.py` | The heartbeat thread whose "alive" keys decide which workers' readings the report uses |
 | `backend/infrahub/services/component.py` | Stores each process's CPU and memory reading for 2 hours, and reads back the live workers' readings |
 | `backend/infrahub/telemetry/models.py` | Payload schema |
+| `backend/infrahub/license/reporting.py` | License block (`license_block`) |
 | `backend/infrahub/workflows/catalogue.py` | Registers the `anonymous_telemetry_send` deployment |
 
 ## See Also
 
 - [Events System](events.md) — the Prefect events the activity metrics count
 - [Asynchronous Tasks](async-tasks.md) — how the daily flow is scheduled and run
+- [Licensing](licensing.md) — the license service the license block reads

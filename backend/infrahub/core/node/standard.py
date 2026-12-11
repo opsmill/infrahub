@@ -55,6 +55,7 @@ class StandardNode(BaseModel):
     updated_at: str | None = Field(default=None, validate_default=True)
 
     _query: type[StandardNodeQuery] = StandardNodeCreateQuery
+    _update_query: type[StandardNodeQuery] = StandardNodeUpdateQuery
     _exclude_attrs: list[str] = ["id", "uuid", "_query"]
 
     @classmethod
@@ -218,7 +219,7 @@ class StandardNode(BaseModel):
         """
         self.updated_by = user_id
         self.updated_at = current_timestamp()
-        query: Query = await StandardNodeUpdateQuery.init(db=db, node=self)
+        query: Query = await self._update_query.init(db=db, node=self)
         await query.execute(db=db)
         result = query.get_result()
 

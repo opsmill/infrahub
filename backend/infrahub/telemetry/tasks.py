@@ -16,8 +16,10 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import AccountStatus, InfrahubKind
 from infrahub.core.manager import NodeManager
 from infrahub.database import InfrahubDatabase
+from infrahub.license.reporting import license_block
+from infrahub.license.service import LicenseStatusReader
 from infrahub.services.component import COMPONENT_API_SERVER, COMPONENT_GIT_AGENT, InfrahubComponent, WorkerInfo
-from infrahub.workers.dependencies import get_component, get_database, get_http
+from infrahub.workers.dependencies import get_component, get_database, get_http, get_license_service
 
 from .constants import (
     TELEMETRY_KIND,
@@ -32,6 +34,7 @@ from .models import (
     TelemetryComponentData,
     TelemetryContainerData,
     TelemetryData,
+    TelemetryLicenseData,
     TelemetrySchemaData,
     TelemetryTaskManagerDatabaseData,
     TelemetryWorkerData,
@@ -198,6 +201,7 @@ class AnonymousTelemetryGatherer:
         activity_gatherer: GathererInterface[TelemetryActivity24hData],
         active_branch_counter: GathererInterface[int],
         task_manager_database_gatherer: GathererInterface[TelemetryTaskManagerDatabaseData],
+        license_status_reader: LicenseStatusReader,
     ) -> None:
         self.database = database
         self.component = component
@@ -205,6 +209,10 @@ class AnonymousTelemetryGatherer:
         self.activity_gatherer = activity_gatherer
         self.active_branch_counter = active_branch_counter
         self.task_manager_database_gatherer = task_manager_database_gatherer
+        self.license_status_reader = license_status_reader
+
+    async def _gather_license(self) -> TelemetryLicenseData | None:
+        return license_block(status=await self.license_status_reader.read(db=self.database))
 
     async def gather(self) -> TelemetryData:
         start_time = time.time()
@@ -229,6 +237,7 @@ class AnonymousTelemetryGatherer:
         task_manager_database = await safe_metric(
             self.task_manager_database_gatherer.gather(), metric="prefect.database"
         )
+        license_data = await safe_metric(self._gather_license(), metric="license")
 
         data = TelemetryData(
             deployment_id=registry.id,
@@ -253,6 +262,7 @@ class AnonymousTelemetryGatherer:
             schema_info=await gather_schema_information(branch=default_branch),
             database=await gather_database_information(db=self.database),
             prefect=await gather_prefect_information(),
+            license=license_data,
         )
 
         data.prefect.database = task_manager_database
@@ -272,6 +282,7 @@ async def build_anonymous_telemetry_gatherer() -> AnonymousTelemetryGatherer:
         activity_gatherer=DefaultActivityGatherer(read_validator_kinds=partial(list_validator_kinds, db=database)),
         active_branch_counter=DefaultActiveBranchCounter(db=database),
         task_manager_database_gatherer=DefaultTaskManagerDatabaseGatherer(),
+        license_status_reader=LicenseStatusReader(service=get_license_service()),
     )
 
 

@@ -3268,6 +3268,73 @@
                 "type": "object",
                 "title": "AttributeParametersWrite"
             },
+            "BannerAPI": {
+                "properties": {
+                    "audience": {
+                        "$ref": "#/components/schemas/BannerAudience",
+                        "description": "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner"
+                    },
+                    "message": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Message",
+                        "description": "Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone"
+                    },
+                    "link": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BannerLinkAPI"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Link the banner shows, if any"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "audience",
+                    "message",
+                    "link"
+                ],
+                "title": "BannerAPI",
+                "description": "The license banner the UI shows, if any."
+            },
+            "BannerAudience": {
+                "type": "string",
+                "enum": [
+                    "none",
+                    "all_users"
+                ],
+                "title": "BannerAudience"
+            },
+            "BannerLinkAPI": {
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "title": "Label",
+                        "description": "Text of the link"
+                    },
+                    "href": {
+                        "type": "string",
+                        "title": "Href",
+                        "description": "Address the link opens"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "label",
+                    "href"
+                ],
+                "title": "BannerLinkAPI"
+            },
             "Body_upload_file_api_storage_upload_file_post": {
                 "properties": {
                     "file": {
@@ -5666,12 +5733,17 @@
                         "title": "Storage Encryption Enabled",
                         "description": "Whether new artifacts and files are stored encrypted",
                         "default": false
+                    },
+                    "license": {
+                        "$ref": "#/components/schemas/LicenseInfoAPI",
+                        "description": "License state of this deployment, returned to every caller of this endpoint"
                     }
                 },
                 "type": "object",
                 "required": [
                     "deployment_id",
-                    "version"
+                    "version",
+                    "license"
                 ],
                 "title": "InfoAPI"
             },
@@ -5934,6 +6006,90 @@
                 },
                 "type": "object",
                 "title": "LDAPInfo"
+            },
+            "LicenseInfoAPI": {
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/LicenseValidity",
+                        "description": "`not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined"
+                    },
+                    "kind": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Kind",
+                        "description": "Machine-readable name of the situation, such as an evaluation, set by the edition; null when none"
+                    },
+                    "label": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Label",
+                        "description": "Name of the situation to show, set by the edition; null when none"
+                    },
+                    "starts_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Starts At",
+                        "description": "First instant of the current evaluation or license, in UTC; null when none"
+                    },
+                    "ends_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Ends At",
+                        "description": "First instant after it, in UTC; null when none"
+                    },
+                    "banner": {
+                        "$ref": "#/components/schemas/BannerAPI",
+                        "description": "Banner the UI shows for the license"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "status",
+                    "kind",
+                    "label",
+                    "starts_at",
+                    "ends_at",
+                    "banner"
+                ],
+                "title": "LicenseInfoAPI",
+                "description": "The license of this deployment, as the license service reports it, and the banner the UI shows for it."
+            },
+            "LicenseValidity": {
+                "type": "string",
+                "enum": [
+                    "not_required",
+                    "valid",
+                    "invalid",
+                    "unknown"
+                ],
+                "title": "LicenseValidity",
+                "description": "Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`."
             },
             "ListAttributeParametersRead": {
                 "properties": {
