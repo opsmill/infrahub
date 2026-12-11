@@ -1,0 +1,19 @@
+backend/tests/component/graphql/mutations/test_branch.py
+  s_e4be6c60570a18::t_bd05c17f6594a4 27,457
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05e15ea67e4ba48837332d6322ec9845f4079c2",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

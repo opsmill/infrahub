@@ -1,0 +1,37 @@
+backend/tests/component/core/diff/merge/_migrations.py
+  s_e4be6c60570a18::t_c29cf1fa56bdb2 1,3-4,31,51
+backend/tests/component/core/merge/helpers.py
+  s_e4be6c60570a18::t_747555a60d6341 6-12,16,18-19,22-30,33-34,109-186
+backend/tests/component/core/diff/merge/_main_data.py
+  s_e4be6c60570a18::t_7c95855954498c 1-129
+backend/tests/component/core/diff/merge/conftest.py
+  s_e4be6c60570a18::t_7c95855954498c 17-25,29,68,81,89,100,115,127-128,147-148,165
+  s_e4be6c60570a18::t_8ce06e1dcab8ea 16
+backend/tests/component/core/diff/merge/test_target_branch_migration.py
+  s_e4be6c60570a18::t_c29cf1fa56bdb2 57
+backend/tests/component/core/merge/test_multi_migration.py
+  s_e4be6c60570a18::t_4a3544614dabff 1,3-5,34-50,73,123,169-175,280-284
+  s_e4be6c60570a18::t_5fa5c2b6dab136 2,6-33,51-72,74-122,124-168,176-209,211,213-279,285-364
+  s_e4be6c60570a18::t_64501633d3cdcf 210,365-366
+  s_e4be6c60570a18::t_e1c64032820f5e 212
+backend/tests/component/core/merge/test_source_branch_migration.py
+  s_e4be6c60570a18::t_c1c250989ce568 15,20,141-146
+  s_e4be6c60570a18::t_c29cf1fa56bdb2 3-4
+  s_e4be6c60570a18::t_cdb7c4f361351a 1-2,5-14,16-19,21-140,147-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37e9062d5abd8374bf8b41ba9b4b2a06565e1244",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

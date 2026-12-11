@@ -1,0 +1,22 @@
+backend/tests/component/core/schema/test_schema_update_migrations.py
+  s_a52b20b1117238::t_579f8b6fb65d6d 8-9,29,95-100
+  s_a52b20b1117238::t_7b910d45b0de7b 101-102
+backend/tests/component/core/merge/test_orchestrator.py
+  s_a52b20b1117238::t_579f8b6fb65d6d 1010-1011
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "187df2c5fe25996c5a32e1edc06d35fae8777652",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

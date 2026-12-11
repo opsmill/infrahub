@@ -1,0 +1,23 @@
+backend/infrahub/lock.py
+  s_e76953468a0a75::t_5dc7c2d9ef2346 168-174,177-187
+backend/tests/unit/test_lock.py
+  s_e76953468a0a75::t_40f4d613d74238 272-284
+changelog/+multi-lock-release-after-a-failed-release.fixed.md
+  s_e76953468a0a75::t_2f57c4689058de 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2543a1d99038b12461114203ecbf5399acd3e21e",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

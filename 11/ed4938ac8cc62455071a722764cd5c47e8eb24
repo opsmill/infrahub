@@ -1,0 +1,21 @@
+dev/knowledge/backend/branch-status.md
+  s_0863e57f4ba47c::t_e179da9ca3497b 63
+backend/infrahub/branch/status_checker.py
+  s_0863e57f4ba47c::t_e179da9ca3497b 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11ed4938ac8cc62455071a722764cd5c47e8eb24",
+  "prompts": {},
+  "sessions": {
+    "s_0863e57f4ba47c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76e5bdf7-d3b9-48ce-ac56-29c48d5624d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

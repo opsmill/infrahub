@@ -1,0 +1,25 @@
+dev/knowledge/backend/schema-change-merge.md
+  s_e76953468a0a75::t_92e1e42b65c4ab 37
+backend/tests/component/core/merge/test_merge_holds_the_graph_lock.py
+  s_e76953468a0a75::t_92e1e42b65c4ab 20
+backend/infrahub/lock.py
+  s_e76953468a0a75::t_92e1e42b65c4ab 170-174
+backend/infrahub/core/merge/orchestrator.py
+  s_e76953468a0a75::t_92e1e42b65c4ab 233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f321e36fc2c783bc6d4c20b3f99eee5b6726483f",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

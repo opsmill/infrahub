@@ -1,0 +1,42 @@
+backend/tests/functional/schemas/test_load_on_branch_and_main.py
+  s_6eb09acdd0bdbf::t_4174980e2cca87 163-166
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_6eb09acdd0bdbf::t_81c3a134792052 201-203
+backend/tests/functional/schema_change/test_merge_ordered_schema_changes.py
+  s_6eb09acdd0bdbf::t_60d294cd5451b4 513-514,516-517
+  s_6eb09acdd0bdbf::t_4174980e2cca87 551,553,612,694-697,797-800,875-878,961-964,1028-1031,1129,1132,1206,1209,1278-1279,1281-1282
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_6eb09acdd0bdbf::t_60d294cd5451b4 255-256,344-345
+  s_6eb09acdd0bdbf::t_4174980e2cca87 223,254,312-313,343
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_6eb09acdd0bdbf::t_4174980e2cca87 117,175,221-224,254,347,373
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_6eb09acdd0bdbf::t_b61c7fec06b9f4 352-353,359-360
+  s_6eb09acdd0bdbf::t_9a190fd7169da2 179,183,188,295,356,363,373,386-387,390-391,394-395,398-399,802,810,817,821-822,1170-1171,1187-1188,1221-1222,1239-1240,1303-1304,1311-1312,1319-1320,1548-1549,1614-1615,1619-1620,2017
+  s_6eb09acdd0bdbf::t_f9a555900a58d3 366-367,803,806-807,1065-1066,1220,1238,1307-1308,1315-1316,1323-1324,1564-1567
+backend/infrahub/core/schema_change/replay/name_lineage.py
+  s_6eb09acdd0bdbf::t_7f6ef1e4a1b1a3 39,42,44,46
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_6eb09acdd0bdbf::t_60d294cd5451b4 92-93,95-96
+  s_6eb09acdd0bdbf::t_4174980e2cca87 99
+backend/tests/functional/schema_change/test_merge_schema_change_bugs.py
+  s_6eb09acdd0bdbf::t_4174980e2cca87 165
+backend/infrahub/core/schema_change/replay/planner.py
+  s_6eb09acdd0bdbf::t_429ace9bd8a94d 83-86,785,798,838-841,921,926,957-958,1028,1075-1077,1085-1087,1147,1150-1151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "188316e518bc18e2fa0b7dcedab4db72a5ded181",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

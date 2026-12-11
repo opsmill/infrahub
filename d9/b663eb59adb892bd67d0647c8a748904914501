@@ -1,0 +1,24 @@
+dev/knowledge/backend/schema-change-merge.md
+  s_6eb09acdd0bdbf::t_c0225d52b5ecab 188
+backend/infrahub/core/merge/orchestrator.py
+  s_6eb09acdd0bdbf::t_145c3c6efa78df 15-16,81,273-274
+  s_6eb09acdd0bdbf::t_c70702607856c5 313
+backend/tests/component/core/merge/test_orchestrator.py
+  s_6eb09acdd0bdbf::t_6acd94823dc027 978-996
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9b663eb59adb892bd67d0647c8a748904914501",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

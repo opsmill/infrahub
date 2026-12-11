@@ -1,0 +1,23 @@
+backend/tests/functional/schema_change/test_merge_ordered_schema_changes.py
+  s_a52b20b1117238::t_499976f1a4ac22 399,402,413,419,437,439,449,455,461,498,509,515,535,541,547,581,583,593,599,622,628,634,681,683,693,699,755,758,769,775,832,835,846,852
+backend/tests/component/core/merge/test_merge_of_fields_that_both_branches_change.py
+  s_a52b20b1117238::t_9c6eabf4325af2 53-59,81-83,136-137,204-206,224-226,232-236,269-271,430-434
+  s_a52b20b1117238::t_41e70b20ac323e 262
+  s_a52b20b1117238::t_e4a78b29139978 1-52,60-80,84-135,138-203,207-223,227-231,237-261,263-268,272-429,435-452
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71d065e2130ef970a805ded34d60ba2bb04e0476",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

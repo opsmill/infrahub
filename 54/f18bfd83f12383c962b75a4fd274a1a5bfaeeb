@@ -1,0 +1,56 @@
+backend/infrahub/core/schema_change/operations.py
+  s_6eb09acdd0bdbf::t_54572a53da9c19 8
+  s_6eb09acdd0bdbf::t_37d4f2d2998d5b 86-93
+backend/infrahub/core/schema_change/replay/side_reader.py
+  s_6eb09acdd0bdbf::t_ee719c81677b81 1-227
+backend/infrahub/core/schema_change/replay/deciders/rename.py
+  s_6eb09acdd0bdbf::t_b250e6bb3ff06a 29
+  s_6eb09acdd0bdbf::t_b6ded9e2abf508 1-28,30-62
+backend/infrahub/core/schema_change/replay/deciders/taken_name.py
+  s_6eb09acdd0bdbf::t_8f3dbd80e5b970 1-62
+backend/infrahub/core/schema_change/replay/deciders/conflict.py
+  s_6eb09acdd0bdbf::t_569339c266e88d 1-63
+backend/infrahub/core/schema_change/replay/side_replay.py
+  s_6eb09acdd0bdbf::t_b70d5b751dd31d 1-131
+backend/infrahub/core/schema_change/replay/schema_reader.py
+  s_6eb09acdd0bdbf::t_5af7fa6b73f497 1-17,19-69
+  s_6eb09acdd0bdbf::t_5724c301e36733 18
+backend/infrahub/core/schema_change/replay/deciders/addition.py
+  s_6eb09acdd0bdbf::t_44138ddb41ec54 1-225
+backend/infrahub/core/schema_change/replay/planner.py
+  s_6eb09acdd0bdbf::t_265462ad0af2f7 3-4,6-7,10,14-20,113-117,121-123,125-127,199,207-210
+backend/infrahub/core/schema_change/replay/target_namer.py
+  s_6eb09acdd0bdbf::t_784b2362ced4d4 1-51
+backend/infrahub/core/schema_change/replay/deciders/kind_reference.py
+  s_6eb09acdd0bdbf::t_9f367c9b69c1e3 1-149
+backend/infrahub/core/schema_change/replay/deciders/decider.py
+  s_6eb09acdd0bdbf::t_a9519e1d98ad3c 1-15
+backend/infrahub/core/schema_change/replay/deciders/renamed_kind_field.py
+  s_6eb09acdd0bdbf::t_6aa2a085a1f62c 1-58
+backend/infrahub/core/schema_change/replay/deciders/number_pool.py
+  s_6eb09acdd0bdbf::t_4062c71ea28078 1-57
+backend/infrahub/core/schema_change/replay/deciders/removal.py
+  s_6eb09acdd0bdbf::t_96a385a9544e47 1-65
+backend/infrahub/core/schema_change/replay/step_builder.py
+  s_6eb09acdd0bdbf::t_13bf26164bea7a 1-184
+backend/infrahub/core/schema_change/factory.py
+  s_6eb09acdd0bdbf::t_7040a08711e7bf 21-28,32,34-36,38,62-65,67-86
+backend/infrahub/core/schema_change/replay/refusals.py
+  s_6eb09acdd0bdbf::t_aeb4986d64733a 1-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54f18bfd83f12383c962b75a4fd274a1a5bfaeeb",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

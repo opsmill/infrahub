@@ -1,0 +1,31 @@
+backend/tests/component/core/merge/conftest.py
+  s_e4be6c60570a18::t_935e0ff9517134 77
+backend/infrahub/core/merge/failure_identifier.py
+  s_e4be6c60570a18::t_5e6ce08ed91dd9 21,29-30,38-39,50,58
+  s_e4be6c60570a18::t_b475628e2c3db1 9,11-12,17,121,126-144,193
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_e4be6c60570a18::t_05d0b55ae363e5 21,50,74,76-77,546-548,559,568-578,690-705,713,724
+backend/tests/component/core/merge/test_failure_detection.py
+  s_e4be6c60570a18::t_708e3a0d29b200 189-190,193-194
+  s_e4be6c60570a18::t_935e0ff9517134 3,7,15,21-27,37,70,159-188,191-192,195-308
+backend/infrahub/cli/recover.py
+  s_e4be6c60570a18::t_a06e4b22aa894b 105,126,138
+backend/tests/unit/core/merge/test_failure_identifier.py
+  s_e4be6c60570a18::t_866beaca1b616e 19,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe03cf60104ee9821f0d520df72357d7fc9df62a",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

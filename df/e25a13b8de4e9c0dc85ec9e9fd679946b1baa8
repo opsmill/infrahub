@@ -1,0 +1,25 @@
+tests/prototype_stack/test_ordered_merge.py
+  s_804886ab4e6fd6::t_547e3a10cd200b 1-244
+tests/prototype_stack/conftest.py
+  s_804886ab4e6fd6::t_7a2554b40c56b8 1-46
+tests/prototype_stack/helpers.py
+  s_804886ab4e6fd6::t_2a400cce08a81b 1-156
+tests/prototype_stack/pytest.ini
+  s_804886ab4e6fd6::t_354898e9c17acd 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfe25a13b8de4e9c0dc85ec9e9fd679946b1baa8",
+  "prompts": {},
+  "sessions": {
+    "s_804886ab4e6fd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b209cbc8-5521-4574-9b2a-4b5218bb8411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

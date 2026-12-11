@@ -1,0 +1,21 @@
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_e4be6c60570a18::t_d768dd23179931 311,342
+  s_e4be6c60570a18::t_6be175a0b8ec96 127,130-131
+  s_e4be6c60570a18::t_d31c1aa173232c 11-12,14-16,20-21,27,35,37-38,43,50,52-53,58-125,154-156,158-161,198-310,312-341,343-356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "117d971a3cc6448c96bdc170e227b7561f709455",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

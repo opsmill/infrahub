@@ -1,0 +1,23 @@
+changelog/+merge-ordered-schema-changes.changed.md
+  s_6eb09acdd0bdbf::t_65a380a4b483cf 1
+backend/tests/component/core/merge/test_merge_of_renames_that_reuse_a_name.py
+  s_6eb09acdd0bdbf::t_89eb52d3f6b6a7 134-138
+  s_6eb09acdd0bdbf::t_ce72b9dd8e39d0 73-76
+  s_6eb09acdd0bdbf::t_ef9f868f06fb61 1-72,77-133,139-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97ff29cc4bf155cf87467b0a41058a845ec20714",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

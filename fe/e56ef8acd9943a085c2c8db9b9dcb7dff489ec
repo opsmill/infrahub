@@ -1,0 +1,24 @@
+backend/tests/helpers/schema_change.py
+  s_e4be6c60570a18::t_c3004b13ebfc8e 4,34-36,311-315,317-333
+  s_e4be6c60570a18::t_9bc297be6fd03f 316
+  s_e4be6c60570a18::t_5084e1a2288a81 334-335
+backend/infrahub/core/schema_change/constants.py
+  s_e4be6c60570a18::t_ca9fc5df13d2bc 14-36,38-40
+  s_e4be6c60570a18::t_7e4f20dec79dfb 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fee56ef8acd9943a085c2c8db9b9dcb7dff489ec",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
