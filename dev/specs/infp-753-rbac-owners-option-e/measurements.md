@@ -553,6 +553,7 @@ Measured on the first data set of option E (interface → device → location).
 ### Method
 
 - The test is `backend/tests/query_benchmark/ownership/test_change_check_overhead.py` (a later pull request adds this file). It uses the common data set of [conftest.py](../../../backend/tests/query_benchmark/ownership/conftest.py).
+- Pull request 3 adds this file without the test that counts the queries, because no test asserts a count of database queries (decision of 2026-11-18). The query counts of this section come from the branch `rbac-owners-option-e-impl-infp-753`.
 - The mutations run in the test process, through the GraphQL schema and without the HTTP layer. A mutation through the API takes longer, so the share of the change check through the API is smaller than in the table below.
 - "Without a session" is a request without an account session. Such a request builds no change set and calls no change check.
 - "With a session" is a request with the session of the administrator account. It builds the change set and calls the change check of Infrahub Community.
