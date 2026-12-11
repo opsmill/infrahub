@@ -1330,6 +1330,36 @@ class TestSingleRepositorySynchronisation(TestInfrahubApp):
         )
         assert recorded.commit.value == pushed
 
+    async def test_a_repository_renamed_after_the_request_is_still_synchronized(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        initialize_registry: None,
+        dependency_provider: Provider,
+        tmp_path: Path,
+        git_repos_dir: Path,
+    ) -> None:
+        remote = LocalRemote.create(directory=tmp_path / "renamed-sync-repo", trunk="main", branches=[])
+        node = await create_repository_node(
+            db=db,
+            name="renamed-sync-repo",
+            location=str(remote.directory),
+            default_branch="main",
+            operational_status=RepositoryOperationalStatus.ONLINE.value,
+        )
+        pushed = remote.commit(branch_name="main", files={"README.md": "pushed"})
+        bus = BusRecorder()
+
+        with override_dependency(build_message_bus, lambda: bus, dependency_provider=dependency_provider):
+            await sync_git_repository(
+                model=GitRepositorySync(repository_id=node.id, repository_name="name-at-the-request")
+            )
+
+        recorded = await NodeManager.get_one(
+            db=db, id=node.id, kind=CoreRepositoryNode, branch=registry.default_branch, raise_on_error=True
+        )
+        assert recorded.commit.value == pushed
+
     async def test_a_repository_that_no_longer_exists_fails_the_run(
         self,
         db: InfrahubDatabase,

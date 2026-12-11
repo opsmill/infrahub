@@ -323,7 +323,7 @@ After you push a commit to a Git branch of a read-write repository, Infrahub imp
 
 **Sync now** starts a task that runs the same synchronization as the scheduled one, for this repository only. A notification links to the task. The task imports new commits into every Infrahub branch that the scheduled synchronization imports into, not only the branch you are viewing. A branch that fails to import is reported the same way as in a scheduled synchronization, as described in [failures on other branches and repositories](#failures-on-other-branches-and-repositories).
 
-**Sync now** is disabled when you lack the permission to update the repository. Read-only repositories do not show it. To import a new commit of a read-only repository, select **Import latest commit**.
+**Sync now** is disabled when you lack the permission to update the repository. When the [admin status](#admin-status-lifecycle-management) of the repository is **Inactive** on the default branch and the repository is not **Staging** on any branch, Infrahub refuses the sync and the notification gives the reason, because a synchronization imports nothing from that repository. Read-only repositories do not show **Sync now**. To import a new commit of a read-only repository, select **Import latest commit**.
 
 ```graphql
 mutation SyncRepository($id: String!) {

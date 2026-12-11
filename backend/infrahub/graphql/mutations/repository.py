@@ -37,6 +37,7 @@ from infrahub.git.models import (
     GitRepositorySync,
     TrackedRef,
 )
+from infrahub.git.utils import get_repositories_commit_per_branch
 from infrahub.git.writeback.runs import delivery_run_tags
 from infrahub.git.writeback.store import build_intent_store
 from infrahub.graphql.types.common import IdentifierInput
@@ -471,6 +472,7 @@ class RepositorySync(Mutation):
 
         Raises:
             NodeNotFoundError: When no read-write repository has this id.
+            ValidationError: When a synchronization would import nothing, because the repository is inactive.
 
         """
         graphql_context: GraphqlContext = info.context
@@ -493,6 +495,14 @@ class RepositorySync(Mutation):
         # that exists nowhere, so neither can be told from the other.
         if repo.get_kind() != InfrahubKind.REPOSITORY:
             raise NodeNotFoundError(branch_name=branch.name, node_type=InfrahubKind.REPOSITORY, identifier=str(data.id))
+
+        # The status is read the way the synchronization reads it, since the request branch can show another value.
+        repositories = await get_repositories_commit_per_branch(
+            db=graphql_context.db, kind=InfrahubKind.REPOSITORY, repository_ids=[repo.get_id()]
+        )
+        repository_data = next(iter(repositories.values()), None)
+        if repository_data is None or not repository_data.imports_on_sync(default_branch=registry.default_branch):
+            raise ValidationError(f"Repository {repo.get_id()} cannot be synced: it is inactive.")
 
         model = GitRepositorySync(repository_id=repo.get_id(), repository_name=str(repo.name.value))
         workflow = await graphql_context.active_service.workflow.submit_workflow(

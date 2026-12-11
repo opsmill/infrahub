@@ -961,14 +961,15 @@ async def sync_git_repository(model: GitRepositorySync) -> None:
         repositories = await get_repositories_commit_per_branch(
             db=dbs, kind=InfrahubKind.REPOSITORY, repository_ids=[model.repository_id]
         )
-        repository_data = repositories.get(model.repository_name)
+        # The repository can be renamed between the request and the run, so only its ID identifies it.
+        repository_data = next(iter(repositories.values()), None)
         if repository_data is None:
             raise RepositoryError(identifier=model.repository_name, message="Repository not found")
         state = await build_intent_store(db=dbs, lock_registry=lock.registry)
 
         await _check_lost_delivery(db=db, repository_data=repository_data)
         await sync_remote_repository(
-            repo_name=model.repository_name,
+            repo_name=repository_data.repository_name,
             repository_data=repository_data,
             branches=branches,
             client=client,

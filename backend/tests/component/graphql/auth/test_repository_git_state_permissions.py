@@ -80,6 +80,20 @@ async def repository(db: InfrahubDatabase, default_branch: Branch, register_core
 
 
 @pytest.fixture
+async def active_repository(db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: None) -> Node:
+    repo = await Node.init(db=db, schema=InfrahubKind.REPOSITORY, branch=default_branch)
+    # Active because the sync mutation refuses a repository that a synchronization would import nothing from.
+    await repo.new(
+        db=db,
+        name="permissioned-active-repo",
+        location="/tmp/permissioned-active-repo",
+        internal_status=RepositoryInternalStatus.ACTIVE.value,
+    )
+    await repo.save(db=db)
+    return repo
+
+
+@pytest.fixture
 async def read_only_repository(db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: None) -> Node:
     repo = await Node.init(db=db, schema=InfrahubKind.READONLYREPOSITORY, branch=default_branch)
     # Active because the check-refs mutation refuses any other internal status, which would
@@ -644,7 +658,7 @@ async def test_sync_mutation_accepts_update_permission(
     default_branch: Branch,
     default_permission_backend: None,
     service: InfrahubServices,
-    repository: Node,
+    active_repository: Node,
 ) -> None:
     session = await _account_session(
         db=db,
@@ -664,7 +678,7 @@ async def test_sync_mutation_accepts_update_permission(
         db=db,
         branch=default_branch,
         service=service,
-        variables={"id": repository.id},
+        variables={"id": active_repository.id},
         account_session=session,
     )
 

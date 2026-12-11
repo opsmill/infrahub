@@ -410,3 +410,9 @@ class RepositoryData(BaseModel):
             if info.internal_status == "staging":
                 return branch
         return None
+
+    def imports_on_sync(self, default_branch: str) -> bool:
+        """Whether a synchronization imports anything: the repository is active on the default branch, or staged."""
+        default_info = self.branch_info.get(default_branch)
+        is_active = default_info is not None and default_info.internal_status == "active"
+        return is_active or self.get_staging_branch() is not None
