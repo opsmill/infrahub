@@ -2,26 +2,44 @@
 # yamllint disable rule:truthy rule:line-length
 name: Sync Folders
 
+# release.yml calls this workflow when a published release has the GitHub "Latest" mark. It then
+# copies the documentation of the release tag.
+# A manual run (workflow_dispatch) copies all the documentation of the selected branch. On
+# stable, this includes the documentation of changes that are not released yet.
 on:
-  push:
-    branches:
-      - stable
-    paths:
-      - 'docs/docs/**'
-      - 'docs/sidebars.ts'
-      - 'docs/sidebar-releases.ts'
-      - 'docs/plugins/**'
-      - 'docs/src/components/ReleaseFeed/**'
+  workflow_call:
   workflow_dispatch:
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # Two syncs never push to infrahub-docs at the same time.
+    concurrency:
+      group: sync-docs-infrahub
+      cancel-in-progress: false
     steps:
       - name: Checkout source repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source-repo
+
+      - name: Check that this release still has the Latest mark
+        # A release with a higher version can be published while this release runs. Its
+        # documentation must not be replaced with the documentation of this release.
+        id: recheck
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          LATEST_TAG=$(gh api "repos/$REPOSITORY/releases/latest" --jq '.tag_name')
+          if [ "$LATEST_TAG" = "$RELEASE_TAG" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$LATEST_TAG now has the Latest mark, not $RELEASE_TAG. The documentation is not copied."
+          fi
 
       - name: Checkout target repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +49,7 @@ jobs:
           path: target-repo
 
       - name: Sync folders
+        if: steps.recheck.outputs.publish != 'false'
         run: |
           # Remove existing files in target repo
           rm -rf target-repo/docs/docs/*
@@ -54,4 +73,22 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add .
-          if ! (git diff --quiet && git diff --staged --quiet); then git commit -m "Sync docs from infrahub repo" && git push; fi
+          if git diff --quiet && git diff --staged --quiet; then
+            echo "No documentation change to push."
+            exit 0
+          fi
+          git commit -m "Sync docs from infrahub repo"
+          # The sync workflows of other repositories also push to infrahub-docs, so a push can be rejected.
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              break
+            fi
+            echo "::warning::The push to infrahub-docs was rejected (attempt $attempt of 3). Rebasing on the remote branch and trying again."
+            sleep $((attempt * 5))
+            git pull --rebase
+          done
+          echo "::error::The push to infrahub-docs failed 3 times."
+          exit 1

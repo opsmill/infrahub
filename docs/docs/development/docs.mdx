@@ -245,6 +245,15 @@ Incorporating these blocks into your documentation makes it more interactive and
 
 Infrahub documentation is synced and ultimately published via the [`infrahub-docs`](https://github.com/opsmill/infrahub-docs) repository. This is done via the GitHub action `.github/workflows/sync-docs.yml`.
 
+The release workflow (`.github/workflows/release.yml`) starts the sync when you publish a release. It starts the sync only for a release that has the GitHub **Latest** mark. GitHub gives this mark to the release that is not a pre-release and that has the highest version, so a pre-release or a patch release for an older minor version does not start the sync. The sync copies the documentation of the release tag. A documentation change that you merge to `stable` reaches `infrahub-docs` with the next release that starts the sync. If someone publishes a release with a higher version before the sync checks the **Latest** mark again, the sync stops before it copies the documentation. If someone publishes it later, its own sync runs after this one and copies its documentation.
+
+To publish a documentation fix before the next release, run the `Sync Folders` workflow manually from the `stable` branch. A manual run copies all the documentation on `stable`, not only your fix. Before you run it, check that `stable` has no documentation for a change that is not released yet. To list the documentation files that changed on `stable` since the latest release, run these commands. Replace `<version>` with the version of the latest release, for example `1.12.5`.
+
+```bash
+git fetch origin --tags
+git diff --stat infrahub-v<version>..origin/stable -- docs/
+```
+
 Please note the following important points:
 
 - Today, spelling (the `.vale` directory) is authoritative in the `infrahub` repository, not the `infrahub-docs` repository. If you need to add a spelling exception in another repository (i.e. `infrahub-demo-dc`), you have to add the exception to the `infrahub` repository.

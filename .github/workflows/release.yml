@@ -57,12 +57,17 @@ jobs:
           echo base_version=$(uv run python -c "from packaging.version import Version; print(Version('$VERSION').base_version)") >> "$GITHUB_OUTPUT"
           echo fallback_base=$(uv run python -c "import tomllib; from packaging.version import Version; print(Version(tomllib.load(open('pyproject.toml', 'rb'))['tool']['hatch']['version']['fallback-version']).base_version)") >> "$GITHUB_OUTPUT"
           echo major_minor_version=$(uv run python -c "from packaging.version import Version; print(f\"{Version('$VERSION').major}.{Version('$VERSION').minor}\")") >> "$GITHUB_OUTPUT"
-          echo latest_tag=$(curl -L \
+          LATEST_TAG=$(curl --fail --silent --show-error -L \
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer ${{ github.token }}" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
               https://api.github.com/repos/${{ github.repository }}/releases/latest \
-              | jq -r '.tag_name') >> "$GITHUB_OUTPUT"
+              | jq -r '.tag_name // empty') || LATEST_TAG=""
+          # An empty tag skips the Docker latest tag and the documentation sync, so the skip must be visible in the run summary.
+          if [ -z "$LATEST_TAG" ]; then
+            echo "::warning::The GitHub API returned no latest release. The Docker latest tag and the documentation sync are skipped."
+          fi
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
       - name: "Publish guard: resolved version must match the release tag"
         if: github.event.release.tag_name != format('infrahub-v{0}', steps.release.outputs.version)
@@ -167,4 +172,11 @@ jobs:
     needs: check_release
     if: github.event.release.prerelease == false
     uses: ./.github/workflows/update-sdk-compatibility-docs.yml
+    secrets: inherit
+
+  sync-docs:
+    needs: check_release
+    # GitHub gives the Latest mark to the final release with the highest version, so a pre-release or a patch release for an older minor version does not replace the newer documentation.
+    if: needs.check_release.outputs.latest_tag == github.event.release.tag_name
+    uses: ./.github/workflows/sync-docs.yml
     secrets: inherit
