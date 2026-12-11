@@ -64,9 +64,11 @@ later field inside `parameters` drops an earlier `parameters: null`), and the la
 
 ## The clearer
 
-`SchemaOperationBuilder` takes a `SchemaFieldClearer` and calls it once, after laying the merged file
-over its copy of the branch schema and before it reads the unprocessed copy of each kind.
-`SchemaFieldClearer.apply` changes only that copy, never the branch schema:
+`SchemaCandidateBuilder.from_schema_root` takes a `SchemaFieldClearer` and calls it once, after laying
+the merged file over a copy of the branch schema and before `SchemaOperationBuilder.build` reads the
+unprocessed copy of each kind and processes the copy. The clear runs before processing because
+processing copies attribute values to the generated profile and template kinds and to the kinds that
+inherit a generic. `SchemaFieldClearer.apply` changes only that copy, never the branch schema:
 
 - It sets each cleared field to the value of a field that was never set: `parameters` becomes the
   default parameters object of the attribute kind and also sets the deprecated top-level fields to
@@ -81,15 +83,18 @@ over its copy of the branch schema and before it reads the unprocessed copy of e
 - It returns the warnings and the set of cleared paths, which holds each parameter and deprecated field
   of a cleared `parameters`.
 
-The builder counts a cleared path as stated, so it builds an operation that sets the field to `None`.
+The candidate builder passes the cleared paths to `SchemaOperationBuilder.build`, which counts a
+cleared path as stated, so it builds an operation that sets the field to `None`.
 Without that operation the applied schema keeps the old value, the comparison with the direct-load
 schema fails, and the load fails with `SchemaOperationsRebuildError` (see *Every load checks its
 operations* in [schema-changes.md](schema-changes.md)). A cleared path carries the kind and element
 names of the file and no ID.
 
 The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
-per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). `SchemaCandidate.warnings`
-returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
+per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). An attribute that a later file of
+the same load removes with `state: absent` gives no `kept_value` warning, because laying that file over
+the copy removes the element. The candidate builder keeps the warnings of the clearer, and
+`SchemaCandidate.warnings` returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
 changes nothing and takes the early return. A Git repository sync
 (`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the
 read-only field warnings that its own validation already logged.
@@ -145,7 +150,7 @@ cleared value. The hash comparison needs no query and skips the diff query when 
 A branch that changed no schema does not load the common-ancestor schema, even when the destination's
 schema changed since the branch was created.
 
-When the source branch's schema changes or the common-ancestor schema cannot be read,
+When the source branch's schema changes and the common-ancestor schema cannot be read,
 `get_candidate_schema` raises the error, so a merge or a rebase stops before it checks or writes
 anything. It does not continue without the
 resolver after a transient error, which would drop the branch's clear. The proposed-change check

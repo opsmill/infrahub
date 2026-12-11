@@ -140,16 +140,17 @@ through `api/schema.py::build_candidate_from_schemas`:
    (`SchemaManager.update_schema_to_db`, which saves added kinds before changed kinds) both find a
    kind without an ID by its name. Depending on the order of the two kinds in the file, the new kind
    is merged into the renamed kind and lost, or it overwrites the stored row of the renamed kind.
-3. `SchemaOperationBuilder` lays the merged file over a copy of the branch schema, processes it,
+3. The candidate builder lays the merged file over a copy of the branch schema and runs
+   `SchemaFieldClearer` on it, which clears each allow-listed field that the file sets to `null`,
+   except `parameters` on a `NumberPool` attribute, which it ignores with an `ignored_value` warning,
+   and sets `optional` from the file or, for an existing attribute, from the stored value; the
+   candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
+   [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then processes the copy,
    diffs it against the branch schema, and keeps each path of that diff that the file states as an
    operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
-   a field that no file states stays unset and gives no operation.
-   After laying the file over the copy, the builder runs `SchemaFieldClearer` on it, which clears
-   each allow-listed field that the file sets to `null`, except `parameters` on a `NumberPool`
-   attribute, which it ignores with an `ignored_value` warning, and sets `optional` from the file or the
-   stored value; the builder counts each cleared path as stated, so it gives an operation (see
-   [schema-load.md](schema-load.md)).
+   a field that no file states stays unset and gives no operation. The operation builder counts
+   each path that the clearer cleared as stated, so it gives an operation.
    That processed copy is the direct-load schema. When its diff is empty, the file gives no operation,
    and `from_schema_root` returns the direct-load schema as the candidate without steps 4 to 6:
    applying no operation would rebuild the branch schema, which the direct-load schema equals. A
@@ -213,7 +214,7 @@ schema that processing refuses), or a kind differs, the builder raises
 `SchemaOperationsRebuildError` (HTTP 422), whose message says that the error is in Infrahub, not in
 the file, and names the kinds. It is not a 5XX, because the SDK retries those and the same file always
 gives the same result. For a `ValueError` it names every kind that the operations name. The
-operation builder already processed the same file without an error, so such a `ValueError` comes
+same file laid over the branch schema was already processed without an error, so such a `ValueError` comes
 from the operations, and it does not reach the API as `SchemaNotValidError` (HTTP 422). The load saves nothing, and the check returns the same error. A load
 that changes the schema therefore processes it twice. A file that gives a new kind, or a new attribute or
 relationship of an existing kind, an ID loads as if it gave none.
