@@ -84,15 +84,15 @@ A write on a branch hides each owner edge that the branch inherits with a `delet
 
 ### Graph migrations
 
-The numbers are the next free numbers when the work starts.
+The numbers are the next free numbers when the work starts. Since 2026-12-03, one graph migration, `m085`, runs the 4 steps of the owners and the sources in the same order, because these steps are not released and serve one upgrade.
 
 | Migration | Requirement |
 |---|---|
-| `m085`: hide the attribute owner of the default branch that a branch replaced, and the global owner of a branch-local attribute of a branch-agnostic node that the default branch replaced. It runs before `m086`, so a branch that replaced an account group with a repository reads as inherit | FR-037 |
-| `m086`: close the `HAS_OWNER` edges from attributes to repositories, on every branch, and add a `deleted` edge on each branch that still reads a closed edge of the default branch, and on the global branch for a closed global edge that a branch still reads | FR-036 |
-| `m087`: create the `NoOwner` vertex, so that two first "no owner" writes at the same time cannot each create one | none |
-| `m088`: close the `HAS_OWNER` edges from `Relationship` vertices on every branch, delete nothing and print the number of closed edges (decision of 2026-12-01, T158) | FR-036, D-9 |
-| `m089`: set `applies_to = all_objects` on every object permission and recompute its human-friendly ID. It runs on the default branch at the upgrade, and on each other branch after the rebase of that branch | FR-047 |
+| `m085` step 1: hide the attribute owner of the default branch that a branch replaced, and the global owner of a branch-local attribute of a branch-agnostic node that the default branch replaced. It runs before step 2, so a branch that replaced an account group with a repository reads as inherit | FR-037 |
+| `m085` step 2: close the `HAS_OWNER` edges from attributes to repositories, on every branch, and add a `deleted` edge on each branch that still reads a closed edge of the default branch, and on the global branch for a closed global edge that a branch still reads | FR-036 |
+| `m085` step 3: create the `NoOwner` vertex, so that two first "no owner" writes at the same time cannot each create one | none |
+| `m085` step 4: close the `HAS_OWNER` edges from `Relationship` vertices on every branch, delete nothing and print the number of closed edges (decision of 2026-12-01, T158) | FR-036, D-9 |
+| `m086`: set `applies_to = all_objects` on every object permission and recompute its human-friendly ID. It runs on the default branch at the upgrade, and on each other branch after the rebase of that branch | FR-047 |
 
 The kind migration is not a graph migration, but it must change: it must keep one edge for each edge type between the node and each other vertex, and copy the owner and source edges that start at the node ([research.md](research.md), R-11).
 

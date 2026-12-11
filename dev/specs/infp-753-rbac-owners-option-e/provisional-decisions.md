@@ -212,7 +212,7 @@ The maintainer made these decisions on 2026-12-01, after the backend team meetin
 - Links have no owners. The upgrade removes the owner of each link, and the `source` of each link stays. This replaces D-9 of 2026-10-22, which kept them as data.
 - `properties { owner }` on links is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
   - Reason: links have no owner, so the API gives none, and no write is lost without an error.
-- The upgrade removes the link owners as `m086` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts. A read at an earlier time still shows them.
+- The upgrade removes the link owners as `m085` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts. A read at an earlier time still shows them.
 
 ## Decisions of 2026-12-02: no `name` for owners and sources
 
@@ -279,3 +279,11 @@ Changes that the code needs, from the same code:
 - The read of the sources of an attribute or a relationship falls back to the sources of its node when the field inherits. The stored state of a node already holds the sources of the node and of each field (`core/ownership/repository.py:89`), so this needs no new query.
 - The read of the stored sources (`core/ownership/sources.py:18`) and the diff (`core/diff/query/ownership.py:45`) must tell the "no source" mark apart from a source. The diff must show the source state, as it shows the owner state.
 - GraphQL must give the state and the origin of the sources of a field. This changes the GraphQL schema, and the shape is not decided.
+
+## Decision of 2026-12-11: a rebase keeps the owner lists of the branch
+
+The maintainer decided this on 2026-12-11, after a review of pull request 1. It replaces the rule of pull request 1 that a rebase stops on a conflict of an owner list or a source list until both branches hold the same list.
+
+- A conflict on an owner list or a source list follows the rule of a conflict on the value of an attribute: the rebase needs a resolution in favor of the branch.
+- In the transaction that moves the branch, the rebase reads the list that the branch stores, with the mark of a copy from an object template. After the move, it writes the list again on the branch. This hides the owners and the sources that the default branch added, so the branch keeps its own list.
+- The reason: the upgrade makes each open branch rebase before a merge. With the old rule, a branch where both sides changed the same owners or sources could not be merged until one side changed its data.
