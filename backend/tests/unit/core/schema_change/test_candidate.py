@@ -97,6 +97,7 @@ def _candidate_builder(
     *, operation_builder: SchemaOperationBuilder, applier: SchemaChangeApplier
 ) -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
+        clearer=SchemaFieldClearer(),
         operation_builder=operation_builder,
         applier=applier,
         comparer=SchemaCandidateComparer(),
@@ -257,9 +258,7 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_schema_root(
         branch_schema=equivalence_base_schema,
@@ -276,9 +275,7 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_schema_root(
         branch_schema=equivalence_base_schema,
@@ -412,12 +409,12 @@ class BrokenRecordCase:
 BROKEN_RECORD_CASES: list[BrokenRecordCase] = [
     BrokenRecordCase(
         name="record_broken_while_the_schema_file_is_processed",
-        operation_builder=BrokenRecordOperationBuilder(clearer=SchemaFieldClearer()),
+        operation_builder=BrokenRecordOperationBuilder(),
         applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
     ),
     BrokenRecordCase(
         name="record_broken_while_the_operations_are_applied",
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        operation_builder=SchemaOperationBuilder(),
         applier=SchemaChangeApplier(processor=BrokenRecordProcessor()),
     ),
 ]
@@ -622,9 +619,7 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
     equivalence_base_schema: SchemaBranch, test_case: ReusedNameCase
 ) -> None:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
         builder.from_schema_root(
@@ -641,9 +636,7 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
 
@@ -665,9 +658,7 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_operations(
         branch_schema=equivalence_base_schema,
@@ -886,9 +877,7 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
 
 def _builder_with_recording_applier() -> tuple[SchemaCandidateBuilder, RecordingSchemaChangeApplier]:
     applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
-    builder = _candidate_builder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
-    )
+    builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
     return builder, applier
 
 
@@ -935,6 +924,17 @@ def test_a_candidate_built_from_operations_has_no_warnings(equivalence_base_sche
     )
 
     assert candidate.warnings == []
+
+
+def test_a_candidate_without_nulls_has_no_warnings(equivalence_base_schema: SchemaBranch) -> None:
+    result = build_schema_candidate_builder().from_schema_root(
+        branch_schema=equivalence_base_schema,
+        schema_root=build_base_schema_root(),
+        default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
+    )
+
+    assert result.warnings == []
 
 
 @dataclass(frozen=True)

@@ -37,9 +37,7 @@ if TYPE_CHECKING:
         NodeExtensionSchema,
         RelationshipSchema,
         SchemaRoot,
-        SchemaWarning,
     )
-    from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 ORDER_WEIGHT_KEY = "order_weight"
@@ -60,9 +58,6 @@ class SchemaOperationBuildResult:
 
     diff: SchemaDiff
     """The diff from the branch schema to `direct_load_schema`, which the operations are built from."""
-
-    warnings: list[SchemaWarning]
-    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
 
 
 @dataclass
@@ -107,26 +102,22 @@ class _StatedKind:
 class SchemaOperationBuilder:
     """Builds the operations of a schema load: the paths of the processed diff that the schema file states."""
 
-    def __init__(self, clearer: SchemaFieldClearer) -> None:
-        self.clearer = clearer
-
     def build(
         self,
         *,
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
+        loaded_schema: SchemaBranch,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears,
+        cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
-        """Lay the schema file over a copy of the branch schema, clear the fields it sets to null, and return the operations it makes.
+        """Process `loaded_schema`, the schema file laid over a copy of the branch schema, and return the operations of the file.
 
-        A field that the file sets to null counts as stated, so its operation sets it to its unset value. Raises the errors
-        that laying a schema file over a schema and processing it raise, and never changes `branch_schema`.
+        Each path in `cleared` counts as stated, so its operation sets the field to its unset value. Processing changes
+        `loaded_schema` in place, and the result returns it as `direct_load_schema`; `branch_schema` is unchanged. Raises
+        the errors that processing a schema raises.
         """
-        direct_load_schema = branch_schema.duplicate()
-        direct_load_schema.load_schema(schema=schema_root)
-        clear_result = self.clearer.apply(before=branch_schema, candidate=direct_load_schema, clears=clears)
-        cleared, warnings = clear_result.cleared, clear_result.warnings
+        direct_load_schema = loaded_schema
         stated_kinds = self._stated_kinds(schema_root=schema_root)
         unprocessed = {
             kind: direct_load_schema.get(name=kind) for kind in stated_kinds if direct_load_schema.has(name=kind)
@@ -169,9 +160,7 @@ class SchemaOperationBuilder:
             for kind in sorted(added_kinds, key=lambda kind: (not isinstance(unprocessed[kind], GenericSchema), kind))
         )
 
-        return SchemaOperationBuildResult(
-            operations=operations, direct_load_schema=direct_load_schema, diff=diff, warnings=warnings
-        )
+        return SchemaOperationBuildResult(operations=operations, direct_load_schema=direct_load_schema, diff=diff)
 
     def _stated_kinds(self, schema_root: SchemaRoot) -> dict[str, _StatedKind]:
         stated_kinds: dict[str, _StatedKind] = {}

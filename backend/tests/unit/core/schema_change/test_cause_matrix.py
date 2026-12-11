@@ -224,7 +224,8 @@ def cause_matrix_base_schemas(cause_matrix_base_schema_build: CauseMatrixBaseSch
 
 def _build_candidate_builder(processor: SchemaProcessor) -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        clearer=SchemaFieldClearer(),
+        operation_builder=SchemaOperationBuilder(),
         applier=SchemaChangeApplier(processor=processor),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),

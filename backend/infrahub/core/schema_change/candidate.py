@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.models import SchemaUpdateValidationResult
     from infrahub.core.schema import SchemaRoot, SchemaWarning
-    from infrahub.core.schema.cleared_fields import SchemaFieldClears
+    from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
     from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -55,11 +55,13 @@ class SchemaCandidateBuilder:
 
     def __init__(
         self,
+        clearer: SchemaFieldClearer,
         operation_builder: SchemaOperationBuilder,
         applier: SchemaChangeApplier,
         comparer: SchemaCandidateComparer,
         linker: SchemaCauseLinker,
     ) -> None:
+        self.clearer = clearer
         self.operation_builder = operation_builder
         self.applier = applier
         self.comparer = comparer
@@ -80,7 +82,8 @@ class SchemaCandidateBuilder:
         over the branch schema, kind by kind. A schema file that changes nothing gives no operation, so its candidate
         is the schema file laid over the branch schema, with nothing applied or compared. With `enforce_update_support`
         off, a change to a property that has no migration is not an error, and it gets no migration and no constraint
-        check. `clears` holds the fields that the schema file sets to null, which the candidate holds as never set.
+        check. `clears` holds the fields that the schema file sets to null: the builder clears them in the schema file laid
+        over the branch schema before processing it, and returns the warnings of the clear with the candidate.
 
         Raises:
             ValueError: When the schema file cannot be laid over the branch schema, or when the candidate removes a
@@ -98,11 +101,17 @@ class SchemaCandidateBuilder:
         """
         self._refuse_an_unknown_id_for_an_existing_kind(branch_schema=branch_schema, schema_root=schema_root)
         self._refuse_a_new_kind_under_a_renamed_kind(branch_schema=branch_schema, schema_root=schema_root)
+        loaded_schema = branch_schema.duplicate()
+        loaded_schema.load_schema(schema=schema_root)
+        # Processing copies attribute values to the generated kinds and to the kinds that inherit a generic, so the
+        # clear runs before it.
+        clear_result = self.clearer.apply(before=branch_schema, candidate=loaded_schema, clears=clears)
         build_result = self.operation_builder.build(
             branch_schema=branch_schema,
             schema_root=schema_root,
+            loaded_schema=loaded_schema,
             default_branch_schema=default_branch_schema,
-            clears=clears,
+            cleared=clear_result.cleared,
         )
         if not build_result.diff.all and not build_result.operations:
             # Applying no operation rebuilds the branch schema, which the direct load equals when the diff is empty.
@@ -112,7 +121,7 @@ class SchemaCandidateBuilder:
                 schema=build_result.direct_load_schema,
                 derivations=[],
                 enforce_update_support=enforce_update_support,
-                warnings=build_result.warnings,
+                warnings=clear_result.warnings,
             )
         self._refuse_a_reused_name(branch_schema=branch_schema, operations=build_result.operations)
         try:
@@ -124,7 +133,7 @@ class SchemaCandidateBuilder:
         except (SchemaOperationTargetNotFoundError, SchemaOperationTargetExistsError) as exc:
             raise SchemaOperationsRebuildError(kinds=[exc.kind]) from exc
         except ValueError as exc:
-            # The operation builder already laid the same file over the branch schema and processed it without an error.
+            # The same file laid over the branch schema was already processed without an error.
             raise SchemaOperationsRebuildError(
                 kinds=sorted({operation.kind for operation in build_result.operations})
             ) from exc
@@ -140,7 +149,7 @@ class SchemaCandidateBuilder:
             schema=applied.schema,
             derivations=applied.derivations,
             enforce_update_support=enforce_update_support,
-            warnings=build_result.warnings,
+            warnings=clear_result.warnings,
         )
 
     def from_operations(

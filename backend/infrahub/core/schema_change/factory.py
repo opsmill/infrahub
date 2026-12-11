@@ -25,7 +25,8 @@ if TYPE_CHECKING:
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        clearer=SchemaFieldClearer(),
+        operation_builder=SchemaOperationBuilder(),
         applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),
