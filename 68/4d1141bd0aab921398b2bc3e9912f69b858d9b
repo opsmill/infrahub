@@ -1,0 +1,19 @@
+backend/infrahub/core/merge/rollback_handler.py
+  s_e76953468a0a75::t_be2cb3dfe66c5c 50-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "684d1141bd0aab921398b2bc3e9912f69b858d9b",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
