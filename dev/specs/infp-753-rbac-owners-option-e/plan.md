@@ -226,6 +226,8 @@ Outside these 4 pull requests:
 
 - The user documentation: the pages in `docs/docs/`. It is one pull request after the 4 others.
 - The pull request on the SDK repository for the object files. It merges before pull request 4.
+- The pull request of FR-054: the sources that profiles and object templates give (tasks.md, Phases 13 and 14). It ships in release 1.13. Its number and its order with the pull request for object files are not decided.
+- The work of FR-055: the sources that attributes and relationships inherit from their node (tasks.md, Phase 15). Its pull request and its release are not decided.
 
 Order of the pull requests:
 
