@@ -54,8 +54,9 @@ their own warning. It records:
 - `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing. The value
   is converted to a bool as the load converts it, so `"false"`, `"no"` and `0` are recorded as `False`
 
-It skips an attribute or relationship with `state: absent`, because the load removes it and no stored
-value is left to keep or clear.
+It skips a node or generic with `state: absent`, with its attributes and relationships, and an
+attribute or relationship with `state: absent`, because the load removes it and no stored value is
+left to keep or clear.
 
 `SchemaFieldClearsReader.read` combines the records of the files in request order into one
 `SchemaFieldClears`: a value in a later file drops an earlier file's `null` on the same path (a
@@ -64,7 +65,7 @@ later field inside `parameters` drops an earlier `parameters: null`), and the la
 
 ## The clearer
 
-`SchemaCandidateBuilder.from_schema_root` takes a `SchemaFieldClearer` and calls it once, after laying
+`SchemaCandidateBuilder` takes a `SchemaFieldClearer`, and `from_schema_root` calls it once, after laying
 the merged file over a copy of the branch schema and before `SchemaOperationBuilder.build` reads the
 unprocessed copy of each kind and processes the copy. The clear runs before processing because
 processing copies attribute values to the generated profile and template kinds and to the kinds that
@@ -150,7 +151,8 @@ cleared value. The hash comparison needs no query and skips the diff query when 
 A branch that changed no schema does not load the common-ancestor schema, even when the destination's
 schema changed since the branch was created.
 
-When the source branch's schema changes and the common-ancestor schema cannot be read,
+When the schemas differ and the source branch's schema changes cannot be read, or the source branch
+changed its schema and the common-ancestor schema cannot be read,
 `get_candidate_schema` raises the error, so a merge or a rebase stops before it checks or writes
 anything. It does not continue without the
 resolver after a transient error, which would drop the branch's clear. The proposed-change check

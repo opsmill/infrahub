@@ -54,9 +54,9 @@ Details and the alternatives considered are in [research.md](research.md).
 
 Governance gates from the spec: API behavior change (accepted, response shape unchanged, two new warning types that need the matching SDK release), GraphQL schema change only through `enum: null` with the `graphql_enums` experimental feature (accepted). No new database migration, and no dependency, CI or authorization change.
 
-Post-design re-check: Pass. The design adds two components that take no collaborators. `MergeSchemaAnalyzer` takes `ClearedValueResolver` as a new required constructor parameter, passed by `build_branch_merge_orchestrator`, `rebase_branch`, the proposed-change check and the existing tests that build an analyzer. `SchemaOperationBuilder` takes `SchemaFieldClearer` as a new required constructor parameter, passed by `build_schema_candidate_builder`.
+Post-design re-check: Pass. The design adds two components that take no collaborators. `MergeSchemaAnalyzer` takes `ClearedValueResolver` as a new required constructor parameter, passed by `build_branch_merge_orchestrator`, `rebase_branch`, the proposed-change check and the existing tests that build an analyzer. `SchemaOperationBuilder` takes `SchemaFieldClearer` as a new required constructor parameter, passed by `build_schema_candidate_builder`. IFC-3734 later moved the clearer to `SchemaCandidateBuilder` (research Decision 3).
 
-Re-check after the rebase on `develop` (2026-11-25, research Decisions 3 and 7): Pass. The clearer moves from the removed `evaluate_candidate_schemas` into `SchemaOperationBuilder.build`. Every load that changes the schema still compares the schema built from its operations with the directly loaded schema. A clear of a stored value always changes the schema, so a clear that the builder misses fails the load instead of passing unseen. A load that changes nothing skips the comparison, so the clearer's warnings must also reach the candidate on that path (re-checked on 2026-11-30 after the rebase on `develop` that added it).
+Re-check after the rebase on `develop` (2026-11-25, research Decisions 3 and 7): Pass. The clearer moves from the removed `evaluate_candidate_schemas` into `SchemaOperationBuilder.build`, and IFC-3734 later moved it to `SchemaCandidateBuilder.from_schema_root`. Every load that changes the schema still compares the schema built from its operations with the directly loaded schema. A clear of a stored value always changes the schema, so a clear that the builder misses fails the load instead of passing unseen. A load that changes nothing skips the comparison, so the clearer's warnings must also reach the candidate on that path (re-checked on 2026-11-30 after the rebase on `develop` that added it).
 
 ## Project Structure
 
@@ -85,9 +85,9 @@ backend/infrahub/
 │   ├── __init__.py                            # SchemaWarningType gets ignored_value and kept_value
 │   └── cleared_fields.py                      # NEW: allow-list, SchemaFieldClears, SchemaFieldClearer (clears and the ignored_value and kept_value warnings), SchemaFieldClearResult
 ├── core/schema_change/
-│   ├── operation_builder.py                   # SchemaOperationBuilder takes SchemaFieldClearer; build runs it and counts cleared paths as stated
-│   ├── candidate.py                           # from_schema_root passes the clears; SchemaCandidate gets warnings
-│   └── factory.py                             # build_schema_candidate_builder passes SchemaFieldClearer
+│   ├── operation_builder.py                   # build takes the laid-over copy and the cleared paths, and counts cleared paths as stated
+│   ├── candidate.py                           # SchemaCandidateBuilder takes SchemaFieldClearer; from_schema_root runs it; SchemaCandidate gets warnings
+│   └── factory.py                             # build_schema_candidate_builder passes SchemaFieldClearer to SchemaCandidateBuilder
 ├── core/merge/
 │   ├── builder.py                             # build_branch_merge_orchestrator passes ClearedValueResolver to MergeSchemaAnalyzer
 │   ├── cleared_value_resolver.py              # NEW: ClearedValueResolver
@@ -142,7 +142,7 @@ If the Git repository sync reuses `read_only_field_warnings` to recognize the re
 0. The SDK pull request on `infrahub-develop` (the `ignored_value` and `kept_value` warning types, and `optional: false` kept by the schema formatter, FR-011), the two warning types in the backend, the submodule pointer update, and the regenerated `schema/openapi.json` and frontend REST types.
 1. Allow-list constant and the payload walk (`SchemaFieldClearsReader.read`), with unit tests.
 2. `SchemaFieldClearer`, with unit tests for each field, FR-003, FR-004, FR-005, FR-006 and FR-012.
-3. `SchemaOperationBuilder` (runs the clearer, counts cleared paths as stated), `SchemaCandidate.warnings`, the factory, and the applier test for `None` on each allow-listed field, with unit tests.
+3. `SchemaCandidateBuilder` runs the clearer and `SchemaOperationBuilder` counts cleared paths as stated, `SchemaCandidate.warnings`, the factory, and the applier test for `None` on each allow-listed field, with unit tests.
 4. `SchemaLoadAPI`, `build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` wiring, with component tests on the load and check endpoints (FR-001, FR-002, FR-006, FR-008, User Story 2, profiles and templates, attributes inherited from a generic, the stored operation with a `null` value).
 5. `ClearedValueResolver` and the `MergeSchemaAnalyzer` change, `build_branch_merge_orchestrator`, then the merge (`GraphMerger`), rebase and proposed-change callers and the existing tests that build an analyzer, with component and functional tests (FR-007, User Story 1), including the merge-view check of the source branch's own schema changes.
 6. Git repository sync logging (FR-010).
