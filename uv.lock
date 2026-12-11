@@ -1167,11 +1167,11 @@ wheels = [
 
 [[package]]
 name = "graphql-core"
-version = "3.2.13"
+version = "3.2.14"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4e/5e/aa0d4e701b50db0bab71b125dd19ddb0f98c638d008d6f7e3d8ce9cbc92e/graphql_core-3.2.13.tar.gz", hash = "sha256:bb81dd266d4ab7b591bd976f1b23639d97776cb9ac1a896b4a93c271e11ed618", size = 577471, upload-time = "2026-09-27T12:22:57.136Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/55/3f86cc857125e0a9d4ddf7a85a54c69d8c6436cd3c4e360ab6c4686140b8/graphql_core-3.2.14.tar.gz", hash = "sha256:efec124d951f2997e8f28bb9f056d0a3b4b11dce720e2225723ec20fac570af5", size = 610310, upload-time = "2026-11-06T21:41:59.878Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/b4/b52a324b0b297ddc49b8ea31a51d39fae63132f694a267b9381d94e2e0af/graphql_core-3.2.13-py3-none-any.whl", hash = "sha256:b0eb04f2c31556b2310a77c8fb53c74e8b56570f8fea594d89c6ef7827dbb497", size = 268191, upload-time = "2026-09-27T12:22:55.661Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/b8/c45a999940326178a32cc3ba7c88f7c661d0cff9399e78cb3898f9e96387/graphql_core-3.2.14-py3-none-any.whl", hash = "sha256:fb0eaaad81c558325f037a79dab7c6dd568cd17196030fb5c46fc4996948cc42", size = 279946, upload-time = "2026-11-06T21:41:58.085Z" },
 ]
 
 [[package]]
@@ -1488,6 +1488,117 @@ wheels = [
 ]
 
 [[package]]
+name = "infrahub-sdk"
+source = { virtual = "python_sdk" }
+dependencies = [
+    { name = "anyio" },
+    { name = "dulwich" },
+    { name = "graphql-core" },
+    { name = "httpx" },
+    { name = "jinja2" },
+    { name = "netutils" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "typing-extensions" },
+    { name = "ujson" },
+    { name = "whenever" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=3.3.0" },
+    { name = "ariadne-codegen", marker = "extra == 'all'", specifier = "==0.18.0" },
+    { name = "ariadne-codegen", marker = "extra == 'ctl'", specifier = "==0.18.0" },
+    { name = "click", marker = "extra == 'all'", specifier = ">=8.3,<9" },
+    { name = "click", marker = "extra == 'ctl'", specifier = ">=8.3,<9" },
+    { name = "dulwich", specifier = ">=0.24.7" },
+    { name = "graphql-core", specifier = ">=3.2.14,<3.3" },
+    { name = "httpx", specifier = ">=0.20" },
+    { name = "infrahub-testcontainers", marker = "extra == 'all'", specifier = ">=1.7.3" },
+    { name = "infrahub-testcontainers", marker = "extra == 'testcontainers'", specifier = ">=1.7.3" },
+    { name = "jinja2", specifier = ">=3.1.5" },
+    { name = "netutils", specifier = ">=1.0.0" },
+    { name = "opentelemetry-api", marker = "extra == 'all'", specifier = ">=1.33" },
+    { name = "opentelemetry-api", marker = "extra == 'tracing'", specifier = ">=1.33" },
+    { name = "packaging", marker = "extra == 'all'", specifier = ">=21.0" },
+    { name = "packaging", marker = "extra == 'testcontainers'", specifier = ">=21.0" },
+    { name = "pyarrow", marker = "extra == 'all'", specifier = ">=14" },
+    { name = "pyarrow", marker = "extra == 'ctl'", specifier = ">=14" },
+    { name = "pydantic", specifier = ">=2.0.3,!=2.1.0,<3.0.0" },
+    { name = "pydantic-settings", specifier = ">=2.0" },
+    { name = "pytest", marker = "extra == 'all'", specifier = ">=7.0" },
+    { name = "pytest", marker = "extra == 'testcontainers'", specifier = ">=7.0" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=7.0" },
+    { name = "pyyaml", specifier = ">=6" },
+    { name = "rich", specifier = ">=12.6" },
+    { name = "ruamel-yaml", marker = "extra == 'all'", specifier = ">=0.18" },
+    { name = "ruamel-yaml", marker = "extra == 'ctl'", specifier = ">=0.18" },
+    { name = "tomli", marker = "python_full_version < '3.11'", specifier = ">=1.1.0" },
+    { name = "typer", marker = "extra == 'all'", specifier = ">=0.16.0" },
+    { name = "typer", marker = "extra == 'ctl'", specifier = ">=0.16.0" },
+    { name = "typing-extensions", specifier = ">=4.4.0" },
+    { name = "ujson", specifier = ">=5" },
+    { name = "whenever", specifier = ">=0.9.3,<0.10.0" },
+]
+provides-extras = ["all", "ctl", "testcontainers", "testing", "tracing"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "astroid", specifier = ">=3.1,<4.0" },
+    { name = "codecov", specifier = ">=2.1" },
+    { name = "infrahub-testcontainers", specifier = ">=1.7.3" },
+    { name = "invoke", specifier = ">=2.2.1" },
+    { name = "ipython", specifier = ">=8.18" },
+    { name = "jsonschema", specifier = ">=4.25.1" },
+    { name = "mdxify", specifier = ">=0.2.23" },
+    { name = "mypy", specifier = "==2.3.1" },
+    { name = "opentelemetry-api", specifier = ">=1.33" },
+    { name = "prek", specifier = ">=0.3.0" },
+    { name = "pytest", specifier = ">=9.0,<9.1" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<1.4" },
+    { name = "pytest-clarity", specifier = ">=1.0.1" },
+    { name = "pytest-cov", specifier = ">=4.0.0" },
+    { name = "pytest-httpx", specifier = ">=0.30" },
+    { name = "pytest-xdist", specifier = ">=3.3.1" },
+    { name = "requests", specifier = ">=2.33.0" },
+    { name = "ruff", specifier = "==0.15.12" },
+    { name = "rumdl", specifier = "==0.2.28" },
+    { name = "towncrier", specifier = ">=24.8.0" },
+    { name = "ty", specifier = "==0.0.74" },
+    { name = "types-python-slugify", specifier = ">=8.0.0.3" },
+    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "types-ujson", specifier = ">=5.10" },
+    { name = "yamllint", specifier = ">=1.35" },
+]
+docs = [{ name = "mdxify", specifier = ">=0.2.23" }]
+lint = [
+    { name = "astroid", specifier = ">=3.1,<4.0" },
+    { name = "mypy", specifier = "==2.3.1" },
+    { name = "ruff", specifier = "==0.15.12" },
+    { name = "rumdl", specifier = "==0.2.28" },
+    { name = "ty", specifier = "==0.0.74" },
+    { name = "yamllint", specifier = ">=1.35" },
+]
+tests = [
+    { name = "infrahub-testcontainers", specifier = ">=1.7.3" },
+    { name = "jsonschema", specifier = ">=4.25.1" },
+    { name = "opentelemetry-api", specifier = ">=1.33" },
+    { name = "pytest", specifier = ">=9.0,<9.1" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<1.4" },
+    { name = "pytest-clarity", specifier = ">=1.0.1" },
+    { name = "pytest-cov", specifier = ">=4.0.0" },
+    { name = "pytest-httpx", specifier = ">=0.30" },
+    { name = "pytest-xdist", specifier = ">=3.3.1" },
+]
+types = [
+    { name = "types-python-slugify", specifier = ">=8.0.0.3" },
+    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "types-ujson", specifier = ">=5.10" },
+]
+
+[[package]]
 name = "infrahub-server"
 source = { editable = "." }
 dependencies = [
@@ -1585,6 +1696,9 @@ dev = [
     { name = "yamllint" },
     { name = "zizmor" },
 ]
+sdk-requirements = [
+    { name = "infrahub-sdk" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1678,6 +1792,7 @@ dev = [
     { name = "yamllint" },
     { name = "zizmor", specifier = ">=1.30.0" },
 ]
+sdk-requirements = [{ name = "infrahub-sdk", virtual = "python_sdk" }]
 
 [[package]]
 name = "iniconfig"

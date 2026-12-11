@@ -83,10 +83,12 @@ Documentation = "https://docs.infrahub.app/"
 
 [tool.uv.sources]
 infrahub-server = { workspace = true }
-infrahub-sdk = { path = "python_sdk", editable = true }
+infrahub-sdk = { path = "python_sdk", package = false }
 infrahub-testcontainers = { path = "python_testcontainers", editable = true }
 
 [dependency-groups]
+# The wheel contains the SDK's code, so this group makes uv lock resolve the SDK's requirements together with Infrahub's.
+sdk-requirements = ["infrahub-sdk"]
 dev = [
     "yamllint",
     "mypy>=2.3,<2.4",

@@ -135,6 +135,11 @@ merged (or the commit is otherwise available upstream) should the submodule
 pointer bump land here — a pointer to an unpushed commit breaks every other
 checkout.
 
+After moving the `python_sdk` pointer, run `uv lock`: it resolves the SDK's
+requirements together with Infrahub's pins and fails when they contradict each
+other. See
+[Update Submodule to New Version](dev/guidelines/git-workflow.md#update-submodule-to-new-version).
+
 ## Coding Standards
 
 - Constants and literals: `dev/guidelines/constants.md` — avoid magic numbers; load before writing or reviewing code that introduces or uses domain limits, defaults, thresholds, other policy values, or a pattern for an identifier format; create named constants and reuse existing owners
