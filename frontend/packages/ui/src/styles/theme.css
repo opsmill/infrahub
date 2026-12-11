@@ -370,11 +370,15 @@
   --detail-label-width: 200px;
   --grid-template-columns-detail-row: var(--detail-label-width) auto;
 
-  /* Chrome stacked above a full-height page body: app header, breadcrumb, page title row. Page
-     bodies and their loading placeholders subtract it from the viewport. The -tabs variant is for
-     shells that add their own tab row. */
-  --height-page-body: calc(100vh - 10.5rem);
-  --height-page-body-tabs: calc(100vh - 14rem);
+  /* Chrome stacked above a full-height page body: license banner when shown, app header,
+     breadcrumb, page title row. Page bodies and their loading placeholders subtract it from the
+     viewport. The -tabs variant is for shells that add their own tab row. */
+  --height-page-body: calc(100vh - 10.5rem - var(--license-banner-height, 0px));
+  --height-page-body-tabs: calc(
+    100vh -
+    14rem -
+    var(--license-banner-height, 0px)
+  );
 
   /* Vertical offset of the labelled tab sitting flush above a filter popover; equals that tab's
      own rendered height. Used negated, as -top-filter-tab. */

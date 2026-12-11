@@ -203,7 +203,7 @@ database can already be migrated when the processes of the new release stop.
     evaluation ends early, or has already ended once the clock is fixed. The status at a given moment uses
     the clock of the API server that answers, so API servers with different clocks can disagree around
     day 30.
-  - The operator views: the start and end dates in the License dialog, and the banner on the wrong day.
+  - The operator views: the start and end dates on the License page, and the banner on the wrong day.
   - Recovery: Infrahub has no command that changes or clears the recorded start; a change needs a direct
     edit of the Root node in the database, which this specification does not define.
   - Test: none for a wrong clock; the evaluation arithmetic is tested in the replacing edition.
@@ -229,8 +229,8 @@ database can already be migrated when the processes of the new release stop.
   - Test: none; no test runs an earlier release. `backend/tests/component/core/test_root.py` covers the
     merge save of this release.
 - The clock of the viewer's browser is wrong.
-  - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days in the License
-    dialog are wrong. The banner is right, because it follows `banner.audience` from the API server.
+  - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days on the License
+    page and in the account menu entry are wrong. The banner is right, because it follows `banner.audience` from the API server.
   - The operator views: a days-left count that does not match the dates.
   - Recovery: fix the clock of the viewer's computer.
   - Test: none in this change.
@@ -299,5 +299,12 @@ database can already be migrated when the processes of the new release stop.
 - The texts of the startup error and the upgrade lines are working texts; their legal review is INFP-750.
 - `INFRAHUB_LICENSE_AGREEMENT` is the final name of the variable (design doc Q6, closed); it is defined in
   one place.
+- The License page keeps texts of its own for stage 1 (design doc D6, decided on 10 Dec 2026): the
+  evaluation notes and the name "Evaluation expired", which it shows for the kinds `evaluation` and
+  `evaluation_ended`, and the OpsMill contact address. The frontend and the backend ship in the same image,
+  so moving the contact address would not let it change without a release. Moving the evaluation texts to
+  the license service is a follow-up; until then, a new or renamed evaluation kind needs a Community change.
+  The page names an evaluation "Evaluation expired" whenever its status is `invalid`, also before its start
+  date, which is accepted. The page does not repeat the banner's notice, because the banner shows above it.
 - The `/api/info` field and the setting are agreed; no database migration, no GraphQL schema change, no
   new dependency, no CI workflow change.
