@@ -66,6 +66,11 @@ class UnavailableArtifactRepositories(ArtifactRepositories):
         raise RuntimeError("Repository setup failed")
 
 
+class QuotedErrorArtifactRepositories(ArtifactRepositories):
+    async def open(self, client: InfrahubClient, model: CheckArtifactCreate) -> ArtifactRenderer:
+        raise RuntimeError("'NoneType' object has no attribute 'name'")
+
+
 class CancelledArtifactRepositories(ArtifactRepositories):
     async def open(self, client: InfrahubClient, model: CheckArtifactCreate) -> ArtifactRenderer:
         raise asyncio.CancelledError
@@ -227,6 +232,21 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         artifacts = await client.filters(kind=CoreArtifact, branch=SOURCE_BRANCH, object__ids=[check_model.target_id])
         assert len(artifacts) == 1
         assert check.artifact_id.value == artifacts[0].id
+
+    async def test_check_that_fails_again_with_the_same_error_keeps_the_error(
+        self, check_model: CheckArtifactCreate, client: InfrahubClient, dependency_provider: Provider
+    ) -> None:
+        with use_repositories(QuotedErrorArtifactRepositories(), dependency_provider):
+            first = await create(model=check_model)
+            failed_check = await get_only_check(client=client, validator_id=check_model.validator_id)
+            second = await create(model=check_model.model_copy(update={"check_id": failed_check.id}))
+
+        assert [first, second] == [ValidatorConclusion.FAILURE, ValidatorConclusion.FAILURE]
+        check = await get_only_check(client=client, validator_id=check_model.validator_id)
+        assert check.id == failed_check.id
+        assert check.conclusion.value == ValidatorConclusion.FAILURE.value
+        assert check.severity.value == "critical"
+        assert check.message.value == "Failed to render artifact: 'NoneType' object has no attribute 'name'"
 
     async def test_cancelled_check_reuses_its_reserved_identity_on_retry(
         self, check_model: CheckArtifactCreate, client: InfrahubClient, dependency_provider: Provider

@@ -64,6 +64,7 @@ async def create(model: CheckArtifactCreate) -> ValidatorConclusion:
                 log.exception("Unable to record the artifact error status")
 
     check.conclusion.value = conclusion.value
-    await check.save()
+    # The SDK omits a value equal to the one it first read, which would keep the interim message of a repeated failure.
+    await check.update(do_full_update=True)
 
     return conclusion
