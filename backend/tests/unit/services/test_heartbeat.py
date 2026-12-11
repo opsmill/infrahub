@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Callable
@@ -29,6 +30,7 @@ class RecordingCache(MemoryCache):
     def __init__(self, failures_before_success: int = 0, fail_after_sets: int | None = None) -> None:
         super().__init__()
         self.beat_times: list[float] = []
+        self.beat_changed = threading.Condition()
         self.closed = False
         self.failures_before_success = failures_before_success
         self.fail_after_sets = fail_after_sets
@@ -44,7 +46,9 @@ class RecordingCache(MemoryCache):
             raise ConnectionError("connection dropped")
         self.set_count += 1
         if key == ACTIVE_KEY:
-            self.beat_times.append(time.monotonic())
+            with self.beat_changed:
+                self.beat_times.append(time.monotonic())
+                self.beat_changed.notify_all()
         return await super().set(key=key, value=value, expires=expires, not_exists=not_exists)
 
     async def close_connection(self) -> None:
@@ -52,14 +56,16 @@ class RecordingCache(MemoryCache):
 
 
 class SlowClosingCache(RecordingCache):
-    """A cache whose close takes long enough for a short stop timeout to expire first."""
+    """A cache whose close waits until the test releases it."""
 
-    def __init__(self, close_delay_seconds: float) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.close_delay_seconds = close_delay_seconds
+        self.close_started = threading.Event()
+        self.allow_close = threading.Event()
 
     async def close_connection(self) -> None:
-        await asyncio.sleep(self.close_delay_seconds)
+        self.close_started.set()
+        assert await asyncio.to_thread(self.allow_close.wait, 2)
         self.closed = True
 
 
@@ -119,12 +125,12 @@ async def test_heartbeat_keeps_beating_while_the_main_loop_is_blocked() -> None:
 
     async with running(heartbeat):
         await wait_until(lambda: len(cache.beat_times) >= 1)
-        beats_before = len(cache.beat_times)
-        # Block this test's event loop the way a CPU-bound flow step blocks the worker's loop.
-        time.sleep(BEAT_INTERVAL * 10)  # noqa: ASYNC251
-        beats_during_block = len(cache.beat_times) - beats_before
+        with cache.beat_changed:
+            beats_before = len(cache.beat_times)
+            # Blocking this thread models a CPU-bound flow step on the worker's event loop.
+            enough_beats = cache.beat_changed.wait_for(lambda: len(cache.beat_times) >= beats_before + 3, timeout=2)
 
-    assert beats_during_block >= 3
+    assert enough_beats
 
 
 async def test_heartbeat_logs_and_retries_a_failed_refresh() -> None:
@@ -189,20 +195,24 @@ async def test_heartbeat_reconnects_after_a_failed_refresh() -> None:
 
 async def test_stop_keeps_the_thread_while_it_is_still_finishing() -> None:
     """A stop whose wait times out must not let a later start spawn a second, unstoppable thread."""
-    cache = SlowClosingCache(close_delay_seconds=0.5)
+    cache = SlowClosingCache()
     heartbeat = build_heartbeat(cache=cache)
     heartbeat.start()
     await wait_until(lambda: ACTIVE_KEY in cache.storage)
     first_thread = heartbeat._thread
 
-    await asyncio.to_thread(heartbeat.stop, timeout_seconds=0.05)
+    try:
+        await asyncio.to_thread(heartbeat.stop, timeout_seconds=0.05)
 
-    assert heartbeat.running, "the thread is still closing its connection"
-    heartbeat.start()
-    assert heartbeat._thread is first_thread
-    await wait_until(lambda: not heartbeat.running)
+        assert await asyncio.to_thread(cache.close_started.wait, 2)
+        assert heartbeat.running, "the thread is still closing its connection"
+        heartbeat.start()
+        assert heartbeat._thread is first_thread
+    finally:
+        cache.allow_close.set()
+        await asyncio.to_thread(heartbeat.stop)
+
     assert cache.closed
-    await asyncio.to_thread(heartbeat.stop)
     assert heartbeat._thread is None
 
 

@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 from infrahub_sdk.schema.main import NodeSchemaAPI
-from infrahub_sdk.task.models import TaskFilter, TaskState
 from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 
 from tests.helpers.schema import COLOR
+from tests.helpers.task_wait import wait_for_all_tasks_to_be_completed
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -31,17 +31,6 @@ query {
     }
 }
 """
-
-
-async def wait_for_all_tasks_to_be_completed(client: InfrahubClient) -> None:
-    async with timeout(120):
-        while (  # noqa: ASYNC110
-            await client.task.count(
-                filters=TaskFilter(state=[TaskState.PENDING, TaskState.RUNNING, TaskState.SCHEDULED])
-            )
-            > 0
-        ):
-            await sleep(1)
 
 
 class TestFileObjectAndDisplayLabelBackfill(TestInfrahubDockerClient):

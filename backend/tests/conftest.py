@@ -148,6 +148,14 @@ def dependency_provider() -> Provider:
     return provider
 
 
+@pytest.fixture
+def import_every_remote_branch() -> Generator[None]:
+    original = config.SETTINGS.git.import_sync_branch_names
+    config.SETTINGS.git.import_sync_branch_names = []
+    yield
+    config.SETTINGS.git.import_sync_branch_names = original
+
+
 @pytest.fixture(autouse=True)
 def _dependency_overrides_are_restored() -> Generator[None]:
     """Fail the test that leaves a dependency override behind, and put the provider back."""
