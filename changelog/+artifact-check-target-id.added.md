@@ -1,0 +1,1 @@
+Added a `target_id` attribute to `CoreArtifactCheck` that holds the ID of the artifact target of an artifact check in a proposed change, empty for a check written by an earlier version until that check runs again.

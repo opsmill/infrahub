@@ -1084,6 +1084,8 @@ type CoreArtifactCheck implements CoreCheck & CoreNode {
   """ID of the artifact in the object store"""
   storage_id: TextAttribute
   subscriber_of_groups(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], group_type__is_protected: Boolean, group_type__owner__id: ID, group_type__source__id: ID, group_type__value: String, group_type__values: [String], ids: [ID], isnull: Boolean, label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput): NestedPaginatedCoreGroup!
+  """Unique identifier of the artifact target being checked"""
+  target_id: TextAttribute
   validator: NestedEdgedCoreValidator!
 }
 
@@ -1121,6 +1123,8 @@ input CoreArtifactCheckCreateInput {
   """ID of the artifact in the object store"""
   storage_id: TextAttributeCreate
   subscriber_of_groups: [RelatedNodeInput]
+  """Unique identifier of the artifact target being checked"""
+  target_id: TextAttributeCreate
   validator: RelatedNodeInput
 }
 
@@ -1164,6 +1168,8 @@ input CoreArtifactCheckUpdateInput {
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
   subscriber_of_groups: [RelatedNodeInput]
+  """Unique identifier of the artifact target being checked"""
+  target_id: TextAttributeUpdate
   validator: RelatedNodeInput
 }
 
@@ -1202,6 +1208,8 @@ input CoreArtifactCheckUpsertInput {
   """ID of the artifact in the object store"""
   storage_id: TextAttributeUpdate
   subscriber_of_groups: [RelatedNodeInput]
+  """Unique identifier of the artifact target being checked"""
+  target_id: TextAttributeUpdate
   validator: RelatedNodeInput
 }
 
@@ -15687,6 +15695,12 @@ type Query {
     subscriber_of_groups__label__values: [String]
     subscriber_of_groups__name__value: String
     subscriber_of_groups__name__values: [String]
+    target_id__is_protected: Boolean
+    target_id__isnull: Boolean
+    target_id__owner__id: ID
+    target_id__source__id: ID
+    target_id__value: String
+    target_id__values: [String]
     validator__completed_at__is_protected: Boolean
     validator__completed_at__owner__id: ID
     validator__completed_at__source__id: ID
