@@ -111,8 +111,18 @@ The reservation must outlive a claim. With unbounded claiming a claim took longe
 expiry under load, the reservation lapsed while the first worker was still claiming, and the second
 worker claimed the same run.
 
+## Health check
+
+Probe a worker's readiness on `GET /health`, which `prefect worker start --with-healthcheck` serves on
+port 8080: the port opens when the process starts, and the worker answers 503 until its startup has
+finished, so only a worker that can run flows passes. Once started, the worker answers 503 when it has
+not polled for 30 polling intervals.
+
 ## Known gaps
 
+- Before the worker exists, while `prefect worker start` checks the work pool, Prefect answers 200 on
+  `/health` for up to 30 polling intervals, so a readiness check passes while the Prefect API does not
+  answer those checks.
 - A worker that dies between claiming a run and starting its flow leaves the run `Pending` for good.
   Zombie detection only watches the heartbeats of running flows (see
   [Liveness and zombie detection](async-tasks.md#liveness-and-zombie-detection)), and nothing returns
