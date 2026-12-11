@@ -176,5 +176,36 @@ async def test_nodes_that_the_default_branch_changed_of_a_kind_inheriting_from_a
         )
     ]
     assert [request.kinds for request in reader.requests] == [
-        ("ProfileTestingInterfaceHolder", "TemplateTestingInterfaceHolder", DEVICE, INTERFACE_HOLDER)
+        (
+            "ProfileTestingDevice",
+            "ProfileTestingInterfaceHolder",
+            "TemplateTestingDevice",
+            "TemplateTestingInterfaceHolder",
+            DEVICE,
+            INTERFACE_HOLDER,
+        )
+    ]
+
+
+async def test_profile_that_the_default_branch_changed_of_a_kind_inheriting_from_a_generic_that_the_branch_renamed_is_refused(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    """The migration of the generic's rename also moves the profiles and templates of the kinds that inherit from it."""
+    plan = build_plan(base_schema=equivalence_base_schema, branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS])
+    reader = FakeRenamedKindNodeChangeReader(
+        default_branch_changes=[KindNodeChanges(kind="ProfileTestingDevice", node_ids=(ATLANTA_ID,), total=1)]
+    )
+
+    refusals = await detect(plan, reader, equivalence_base_schema)
+
+    assert [(refusal.kind, refusal.node_ids) for refusal in refusals] == [(INTERFACE_HOLDER, (ATLANTA_ID,))]
+    assert [request.kinds for request in reader.requests] == [
+        (
+            "ProfileTestingDevice",
+            "ProfileTestingInterfaceHolder",
+            "TemplateTestingDevice",
+            "TemplateTestingInterfaceHolder",
+            DEVICE,
+            INTERFACE_HOLDER,
+        )
     ]

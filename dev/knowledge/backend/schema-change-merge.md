@@ -119,9 +119,9 @@ The refusals each end with what the user does. Examples from the deciders:
    with the refusals of both: when one side renamed a kind, it reads with one query
    (`KindNodeChangesQuery`) the nodes of that kind that were on the default branch at `branched_from`
    and whose node vertex has an edge that the other side wrote. The nodes of a renamed kind are those
-   of the kind, of the kinds that inherit from it and of its profile and template kinds, as the schema
-   of the default branch at `branched_from` names them, because the migration of the rename moves all
-   of them; one refusal per renamed kind counts them together. When the branch renamed the kind,
+   of the kind, of the kinds that inherit from it and of the profile and template kinds of each of
+   them (`SchemaBranch.get_dependent_kinds`), as the schema of the default branch at `branched_from`
+   names them, because the migration of the rename moves all of them; one refusal per renamed kind counts them together. When the branch renamed the kind,
    every `IS_PART_OF` and `IS_RELATED` edge and every active `HAS_ATTRIBUTE` edge that the default
    branch wrote after `branched_from` counts: the graph merge moves the node to a new vertex and
    leaves those edges on the old one. A deleted `HAS_ATTRIBUTE` edge does not count, because only a

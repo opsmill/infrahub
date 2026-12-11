@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.refusals import AFTER_THE_RENAME_ADVICE, WITHOUT_THE_RENAME_ADVICE
@@ -96,21 +95,22 @@ class RenamedKindNodeChangeDetector:
     def _node_kinds(self, *, renames: dict[str, str], ancestor_schema: SchemaBranch | None) -> dict[str, list[str]]:
         """Return, for each renamed kind, the kinds of the nodes that the migration of its rename moves.
 
-        Those are the kind, the kinds that inherit from it, and its profile and template kinds, as the schema of the
-        default branch at `branched_from` names them.
+        Those are the kind, the kinds that inherit from it, and the profile and template kinds of each of them, as the
+        schema of the default branch at `branched_from` names them.
         """
-        node_kinds: dict[str, list[str]] = {}
-        for kind in renames:
-            kinds = [kind]
-            if ancestor_schema is not None:
-                kinds.extend(ancestor_schema.get_kinds_inheriting(name=kind))
-                kinds.extend(
-                    derived
-                    for derived in (get_profile_kind(node_kind=kind), get_object_template_kind(node_kind=kind))
-                    if ancestor_schema.has(name=derived)
-                )
-            node_kinds[kind] = kinds
-        return node_kinds
+        if ancestor_schema is None:
+            return {kind: [kind] for kind in renames}
+        return {
+            kind: sorted(
+                {kind}
+                | {
+                    dependent
+                    for dependent in ancestor_schema.get_dependent_kinds(name=kind)
+                    if ancestor_schema.has(name=dependent)
+                }
+            )
+            for kind in renames
+        }
 
     def _refusals(
         self,
