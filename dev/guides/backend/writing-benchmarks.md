@@ -23,17 +23,26 @@ runs it with an input that takes your path, keep it. If it runs a neighbouring p
 
 ## Write the benchmark
 
-1. Reuse the fixtures in `backend/tests/benchmark/conftest.py` before creating data. The `fleet` fixture creates cars and their owners once per module, `run_graphql` checks, warms up and measures a GraphQL operation, and `create_changed_branch` builds a branch with changes. Build any other dataset in a fixture with `scope="module"`, so CodSpeed measures the operation and not the setup.
-2. Run the operation once before measuring and assert on its result. A benchmark whose input misses the changed path reports "no change" without measuring anything.
-3. Run a few warm-up calls so Neo4j plans the query text once. Use `NBR_WARMUP` from the neighbouring benchmarks.
+1. Reuse the fixtures in `backend/tests/benchmark/conftest.py` (`exec_async`, `aio_benchmark`) and the dataset fixture of a neighbouring benchmark module before creating data. Build any other dataset in a fixture with `scope="module"`, so CodSpeed measures the operation and not the setup.
+2. Run the operation once before measuring and assert on its result. A benchmark whose input misses the changed path measures a different path and can report "no change", so check that the input reaches the changed code.
+3. Run a few warm-up calls so Neo4j plans the query text once. Use `NBR_WARMUP`, as the neighbouring benchmarks do.
 4. Pass the coroutine function and its arguments to `aio_benchmark`.
 
 ```python
-def test_query_filtered_on_relationship_attribute(
-    exec_async: Callable[..., Any], aio_benchmark: Callable[..., Any], db: InfrahubDatabase, fleet: Fleet
+def test_lookup_by_owner_with_few_cars(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    filtered_lookup_data: FilteredLookupData,
 ) -> None:
-    kwargs = {"db": db, "schema": "TestCar", "filters": {"owner__name__value": fleet.owner_names[0]}, "branch": fleet.branch}
-    assert len(exec_async(NodeManager.query, **kwargs)) == CARS_PER_OWNER
+    kwargs = {
+        "db": db,
+        "schema": "TestCar",
+        "filters": {"owner__ids": [filtered_lookup_data.john_id]},
+        "branch": default_branch,
+    }
+    assert len(exec_async(NodeManager.query, **kwargs)) == CARS_OF_JOHN
 
     for _ in range(NBR_WARMUP):
         exec_async(NodeManager.query, **kwargs)
@@ -41,8 +50,9 @@ def test_query_filtered_on_relationship_attribute(
     aio_benchmark(NodeManager.query, **kwargs)
 ```
 
-`backend/tests/benchmark/test_nodemanager_reads.py` has complete examples for node reads,
-`test_writes.py` for writes and mutations, and `test_graphql_reads.py` for GraphQL reads.
+`backend/tests/benchmark/test_nodemanager_filtered_lookups.py` has this example with its dataset
+fixture. `backend/tests/benchmark/test_graphql_query.py` has GraphQL reads, and
+`backend/tests/benchmark/intensive/test_batch_create.py` has an intensive benchmark.
 
 ## Verify
 
