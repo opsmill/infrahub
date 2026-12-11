@@ -973,12 +973,14 @@ WITH n, r1, a
 WHERE r1.status = "active"
 WITH n, r1, a
 // The profile source is read per attribute, so the cost does not grow with the relationships of the node
+// An attribute can have edges to several profiles, so only the newest edge of each profile tells if it is a source
 CALL (a) {
-    OPTIONAL MATCH (a)-[r:HAS_SOURCE]->(:CoreProfile)
+    OPTIONAL MATCH (a)-[r:HAS_SOURCE]->(profile:CoreProfile)
     WHERE %(branch_filter)s
-    RETURN r.status = "active" AS has_active_profile
+    WITH profile, r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    LIMIT 1
+    WITH profile, head(collect(r)) AS latest
+    RETURN any(edge IN collect(latest) WHERE edge.status = "active") AS has_active_profile
 }
 WITH *, has_active_profile = TRUE AS is_from_profile
 CALL (a) {

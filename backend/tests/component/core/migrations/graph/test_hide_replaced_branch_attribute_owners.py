@@ -409,3 +409,29 @@ async def test_default_branch_owner_and_source_of_a_branch_local_attribute_hide_
         db=db, id=repository.id, include_metadata=MetadataOptions.LINKED_NODES, raise_on_error=True
     )
     assert (read.commit.owner_id, read.commit.source_id) == (second.id, second.id)
+
+
+async def test_branch_attribute_stays_from_its_profile_when_the_default_branch_profile_is_newer(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    main_profile = await add_node(db=db, kind="ProfileTestCar", profile_name="main-profile")
+    branch_profile = await add_node(db=db, kind="ProfileTestCar", profile_name="branch-profile")
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    car = await create_car(db=db, name="volt", person=person)
+    branch = await create_branch(db=db, branch_name="branch1")
+    await _add_owner_edge(db=db, branch=branch, node_id=car.id, owner_id=branch_profile.id, edge_type=SOURCE_EDGE_TYPE)
+    await _add_owner_edge(
+        db=db, branch=default_branch, node_id=car.id, owner_id=main_profile.id, edge_type=SOURCE_EDGE_TYPE
+    )
+
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
+
+    assert result.errors == []
+    branch_car = await NodeManager.get_one(
+        db=db, id=car.id, branch=branch, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    assert branch_car.color.source_id == branch_profile.id
+    assert branch_car.color.is_from_profile is True
