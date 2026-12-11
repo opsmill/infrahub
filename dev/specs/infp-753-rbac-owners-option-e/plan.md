@@ -211,7 +211,7 @@ SC-001 and SC-002 are measured before any change (the "today" numbers) and again
 
 ## Pull requests
 
-The work is cut by layer, not by user story. Four pull requests hold the layers, and a reviewer reads one group of layers at a time. tasks.md ("Pull Request Split") lists the tasks of each pull request.
+The work is cut by layer, not by user story. Five pull requests hold the layers, and a reviewer reads one group of layers at a time. tasks.md ("Pull Request Split") lists the tasks of each pull request.
 
 The decisions, the API review and the spike produce no pull request. The spike branch is not merged.
 
@@ -220,13 +220,13 @@ The decisions, the API review and the spike produce no pull request. The spike b
 | 1 | Storage, branch and upgrade | Graph structure, `core/ownership/` (storage, resolution of node owners, node sources; the owner filter moved to pull request 2 on 2026-11-19), the copy of template owners at the create, query benchmarks, `dev/knowledge/backend/database-schema.md`. Diff, merge, conflicts, rebase and changelog of owners and sources. Graph migrations, schema migrations, the kind change, the object conversion, the upgrade report, the refusal of repositories as owners. Since 2026-12-01: the storage, diff, merge, changelog and migrations of field sources | Database layer, branch layer, upgrade | The spike. The storage option is decided: option E |
 | 2 | GraphQL API | Types, resolvers, fields, inputs and filters, the deprecated `owner` and `is_protected`, owner labels in the activity log. No E2E tests (Constitution Check, principle IV). Since 2026-12-01: no `field_owners`, the relationship input as an object, the `sources` inputs and outputs of fields, the deprecated `source` | GraphQL layer | Pull request 1 |
 | 3 | Permissions | The change check and its calls in the mutations, "applies to" and its graph migration, the permission report of each node, `dev/knowledge/backend/permissions.md` and `dev/knowledge/backend/mutations.md`. The account group tree: the setting, the permission queries, the report | Permission layer, account group tree | Pull request 2 |
-| 4 | Object files | The backend part of the object files and the submodule pointer. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3") | Object files | Pull request 3, the tasks T163 and T164 of pull request 2, and the pull request on the SDK repository |
+| 4 | Sources from profiles and object templates | The sources that profiles and object templates give (FR-054, release 1.13): the storage on the target set, the profile and template appliers, the refresh of the nodes of a profile, the diff and the merge, and the inputs and outputs `target_sources` and `target_field_sources`. Decided on 2026-12-11 ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-11: pull request 4 holds the sources from profiles and object templates") | Database layer, branch layer, GraphQL layer | Pull request 3 |
+| 5 | Object files | The backend part of the object files and the submodule pointer. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3") | Object files | Pull request 3, the tasks T163 and T164 of pull request 2, and the pull request on the SDK repository |
 
-Outside these 4 pull requests:
+Outside these 5 pull requests:
 
-- The user documentation: the pages in `docs/docs/`. It is one pull request after the 4 others.
-- The pull request on the SDK repository for the object files. It merges before pull request 4.
-- The pull request of FR-054: the sources that profiles and object templates give (tasks.md, Phases 13 and 14). It ships in release 1.13. Its number and its order with the pull request for object files are not decided.
+- The user documentation: the pages in `docs/docs/`. It is one pull request after the 5 others.
+- The pull request on the SDK repository for the object files. It merges before pull request 5.
 - The work of FR-055: the sources that attributes and relationships inherit from their node (tasks.md, Phase 15). Its pull request and its release are not decided.
 
 Order of the pull requests:
@@ -313,7 +313,7 @@ Order and dependencies:
 - The backend team chose the vertex for the sources of a relationship on 2026-12-01 (R-23), so the tasks for these sources can start.
 - Field sources (R-23): it is not verified how the kind migration and the schema migrations keep several `HAS_SOURCE` edges of one attribute and the `HAS_SOURCE` edges of a `LineageSet`. Each gets a test.
 - The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`) wait for their separate review. A change there adds tasks.
-  - Since 2026-12-11, the inputs for the sources that profiles and object templates give are `target_sources` and `target_field_sources`, in the pull request of FR-054 (tasks T169 to T171).
+  - Since 2026-12-11, the inputs for the sources that profiles and object templates give are `target_sources` and `target_field_sources`, in pull request 4 (tasks T169 to T171).
 - The `python_sdk` submodule is not checked out in this worktree. The file names of the SDK come from the earlier draft (R-18).
 
 ## Complexity Tracking
