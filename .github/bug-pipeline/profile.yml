@@ -1,0 +1,60 @@
+---
+# Composed by `.github/bug-pipeline/compose.py` of opsmill/opsmill-cicd-workflows
+# from the fragments `.github/bug-pipeline/{base,overlay-*}.yml` of that repository.
+# Overlays: base python-uv node-pnpm (re-compose with
+# `compose.py base python-uv node-pnpm`).
+version: 1
+profile:
+  base_branch: stable
+  test_layout:
+    backend: pytest suites backend/tests/unit and backend/tests/component (the reviewer reads
+      the backend-tests-unit and backend-tests-component checks; the functional and
+      integration_docker suites run in other jobs it does not read); mirror
+      backend/infrahub/core/foo.py -> backend/tests/unit/core/test_foo.py; see
+      dev/knowledge/backend/testing.md for the level to pick
+    frontend: vitest unit tests as *.test.ts and component tests as *.test.tsx, colocated with
+      source under frontend/app; the workspace package frontend/packages/graph holds its own
+      colocated vitest tests;
+      BDD GIVEN/WHEN/THEN structure, factories in frontend/app/tests/fake/
+  setup:
+    - git submodule update --init --recursive
+    - uv sync --all-groups
+    - cd frontend/app && pnpm install --frozen-lockfile
+    - cd frontend/app && pnpm exec playwright install chromium
+    - >-
+      mkdir -p "$HOME/.local/bin" &&
+      curl -sSL https://github.com/errata-ai/vale/releases/download/v3.12.0/vale_3.12.0_Linux_64-bit.tar.gz
+      | tar -xz -C "$HOME/.local/bin" vale
+  runners:
+    - suite: backend-unit
+      framework: pytest
+      command_hint: uv run pytest <path>::<test_name> -x -v (prefix ::<TestClass> for a method)
+    - suite: frontend-unit
+      framework: vitest
+      command_hint: cd frontend/app && pnpm run test <path>
+    - suite: frontend-package
+      framework: vitest
+      command_hint: cd frontend/packages/graph && pnpm test <path>
+  format:
+    - uv run invoke format
+    - cd frontend && pnpm exec biome check --write .
+  lint:
+    - uv run invoke lint
+    - uv run invoke backend.validate-component-shards
+    - uv run invoke backend.validate-generated
+    - '"$HOME/.local/bin/vale" --config=.vale.ini changelog'
+    - cd frontend && pnpm exec biome ci .
+    - cd frontend/app && pnpm knip
+    - cd frontend/app && pnpm exec betterer ci
+  authoritative_checks:
+    - backend-tests-unit
+    - backend-tests-component
+    - frontend-tests
+  docs_pointers:
+    - AGENTS.md
+    - dev/knowledge/backend/testing.md
+    - dev/guidelines/backend/testing.md
+    - frontend/app/AGENTS.md
+    - dev/guides/frontend/writing-unit-tests.md
+    - dev/guides/frontend/writing-component-tests.md
+  changelog: uv run towncrier create -c "<description>" <issue_number>.fixed.md
