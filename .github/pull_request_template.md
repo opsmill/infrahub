@@ -57,6 +57,7 @@ Not verified: <!-- what you did not check -->
 
 ## Checklist
 
+- [ ] [Benchmark](../dev/guides/backend/writing-benchmarks.md) added or updated for any new or changed database query or added per-request work, or explained why none applies
 - [ ] Changelog fragment added, or the change is not visible to users
 - [ ] External docs updated, or not needed
 - [ ] Internal docs (`dev/`, `AGENTS.md`, `.agents/`) updated, or not needed
