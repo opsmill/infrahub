@@ -1,5 +1,5 @@
 {
-  "version": "1.2.5",
+  "version": "1.4.4",
   "integration_state_schema": 1,
   "installed_integrations": [
     "claude"
