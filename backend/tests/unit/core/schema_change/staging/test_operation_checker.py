@@ -1,0 +1,494 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.enums import (
+    SchemaChangeInvalidOperationReason,
+    SchemaOperationNodeType,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
+from infrahub.core.schema_change.models import StagedOperationProblem
+from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck, StagedOperationChecker
+from tests.constants import TestKind
+from tests.unit.core.schema_change.helpers import schema_content_hashes
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pydantic import JsonValue
+
+    from infrahub.core.schema.schema_branch import SchemaBranch
+
+ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
+RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
+MISSING_KIND = "TestingMissing"
+NO_PROBLEM = StagedOperationCheck(problems=(), schema_error=None)
+
+ADD_SERIAL = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_ADD,
+    kind=TestKind.DEVICE,
+    section=ATTRIBUTES,
+    element_name="serial",
+    value={"name": "serial", "kind": "Text", "optional": True, "label": "Serial"},
+)
+RELABEL_SERIAL = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=TestKind.DEVICE,
+    section=ATTRIBUTES,
+    element_name="serial",
+    property_name="label",
+    value="Serial number",
+    previous_value="Serial",
+)
+RELABEL_TAG = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_PROPERTY,
+    kind=TestKind.TAG,
+    property_name="label",
+    value="Label",
+    previous_value="Tag",
+)
+DESCRIBE_SFP = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_PROPERTY,
+    kind=TestKind.SFP,
+    property_name="description",
+    value="A pluggable transceiver",
+    previous_value=None,
+)
+
+
+def device_element_property(
+    *, section: SchemaOperationSection, name: str, property_name: str, value: JsonValue, previous: JsonValue
+) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+        kind=TestKind.DEVICE,
+        section=section,
+        element_name=name,
+        property_name=property_name,
+        value=value,
+        previous_value=previous,
+    )
+
+
+def rename_kind(*, kind: str, name: str, previous_name: str) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.NODE_RENAME,
+        kind=kind,
+        value={"name": name, "namespace": "Testing"},
+        previous_value={"name": previous_name, "namespace": "Testing"},
+    )
+
+
+def build_checker() -> StagedOperationChecker:
+    return StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
+
+
+def schema_with(schema: SchemaBranch, *operations: SchemaOperation) -> SchemaBranch:
+    """Return the schema that a branch holds after these operations were applied to it."""
+    applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
+    return applier.apply(target_schema=schema, operations=operations, default_branch_schema=schema).schema
+
+
+def check(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> StagedOperationCheck:
+    return build_checker().check(branch_schema=schema, default_branch_schema=schema, operations=operations)
+
+
+def removed(position: int) -> StagedOperationProblem:
+    return StagedOperationProblem(
+        position=position, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+    )
+
+
+def changed(position: int, current_value: JsonValue) -> StagedOperationProblem:
+    return StagedOperationProblem(
+        position=position, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value=current_value
+    )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def shared_schema_hashes_before_the_module(equivalence_base_schema: SchemaBranch) -> dict[str, str]:
+    return schema_content_hashes(equivalence_base_schema)
+
+
+@dataclass(frozen=True)
+class RemovedTargetCase:
+    name: str
+    operation: SchemaOperation
+
+
+REMOVED_TARGET_CASES: list[RemovedTargetCase] = [
+    RemovedTargetCase(
+        name="property_of_a_kind",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=MISSING_KIND,
+            property_name="label",
+            value="Missing",
+            previous_value="Gone",
+        ),
+    ),
+    RemovedTargetCase(
+        name="removal_of_a_kind",
+        operation=SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=MISSING_KIND),
+    ),
+    RemovedTargetCase(
+        name="rename_of_a_kind", operation=rename_kind(kind=MISSING_KIND, name="Found", previous_name="Missing")
+    ),
+    RemovedTargetCase(
+        name="removal_of_an_attribute",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind=TestKind.DEVICE,
+            section=ATTRIBUTES,
+            element_name="asset_tag",
+        ),
+    ),
+    RemovedTargetCase(
+        name="property_of_an_attribute",
+        operation=device_element_property(
+            section=ATTRIBUTES,
+            name="asset_tag",
+            property_name="label",
+            value="Asset tag",
+            previous="Tag",
+        ),
+    ),
+    RemovedTargetCase(
+        name="property_of_a_relationship",
+        operation=device_element_property(
+            section=RELATIONSHIPS,
+            name="rack",
+            property_name="label",
+            value="Rack",
+            previous=None,
+        ),
+    ),
+    RemovedTargetCase(
+        name="removal_of_a_relationship",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind=TestKind.DEVICE,
+            section=RELATIONSHIPS,
+            element_name="rack",
+        ),
+    ),
+    RemovedTargetCase(
+        name="attribute_added_to_a_kind",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind=MISSING_KIND,
+            section=ATTRIBUTES,
+            element_name="serial",
+            value={"name": "serial", "kind": "Text", "optional": True},
+        ),
+    ),
+    RemovedTargetCase(
+        name="relationship_added_to_a_kind",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind=MISSING_KIND,
+            section=RELATIONSHIPS,
+            element_name="tags",
+            value={"name": "tags", "peer": TestKind.TAG, "cardinality": "many", "optional": True},
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", REMOVED_TARGET_CASES, ids=lambda case: case.name)
+def test_operation_on_what_the_schema_no_longer_has_is_reported_as_removed(
+    equivalence_base_schema: SchemaBranch, case: RemovedTargetCase
+) -> None:
+    result = check(equivalence_base_schema, [DESCRIBE_SFP, case.operation])
+
+    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
+
+
+def test_attribute_property_that_the_branch_changed_is_reported_with_the_value_of_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_schema = schema_with(
+        equivalence_base_schema,
+        ADD_SERIAL,
+        device_element_property(section=ATTRIBUTES, name="serial", property_name="label", value="S/N", previous=None),
+    )
+
+    result = check(branch_schema, [DESCRIBE_SFP, RELABEL_SERIAL])
+
+    assert result == StagedOperationCheck(problems=(changed(position=1, current_value="S/N"),), schema_error=None)
+
+
+def test_kind_property_that_the_branch_changed_is_reported_with_the_value_of_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_schema = schema_with(
+        equivalence_base_schema,
+        SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=TestKind.TAG,
+            property_name="label",
+            value="Marker",
+            previous_value="Tag",
+        ),
+    )
+
+    result = check(branch_schema, [RELABEL_TAG])
+
+    assert result == StagedOperationCheck(problems=(changed(position=0, current_value="Marker"),), schema_error=None)
+
+
+def test_kind_rename_from_another_name_than_the_kind_has_is_reported_with_the_name_of_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(equivalence_base_schema, [rename_kind(kind=TestKind.TAG, name="Label", previous_name="Marker")])
+
+    assert result == StagedOperationCheck(
+        problems=(changed(position=0, current_value={"name": "Tag", "namespace": "Testing"}),), schema_error=None
+    )
+
+
+def test_every_operation_that_no_longer_fits_is_reported_at_its_position(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=MISSING_KIND),
+            DESCRIBE_SFP,
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_PROPERTY,
+                kind=TestKind.TAG,
+                property_name="label",
+                value="Label",
+                previous_value="Marker",
+            ),
+        ],
+    )
+
+    assert result == StagedOperationCheck(
+        problems=(removed(position=0), changed(position=2, current_value="Tag")), schema_error=None
+    )
+
+
+def test_added_kind_that_the_schema_has_is_reported_with_the_definition_of_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_ADD,
+                kind=TestKind.TAG,
+                node_type=SchemaOperationNodeType.NODE,
+                value={"name": "Tag", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
+            )
+        ],
+    )
+
+    assert result.schema_error is None
+    assert [(problem.position, problem.reason) for problem in result.problems] == [
+        (0, SchemaChangeInvalidOperationReason.ELEMENT_EXISTS)
+    ]
+    definition = result.problems[0].current_value
+    assert isinstance(definition, dict)
+    assert (definition["namespace"], definition["name"], definition["label"]) == ("Testing", "Tag", "Tag")
+    attributes = definition["attributes"]
+    assert isinstance(attributes, list)
+    assert [attribute["name"] for attribute in attributes if isinstance(attribute, dict)] == [
+        "name",
+        "description",
+        "status",
+    ]
+
+
+def test_kind_renamed_to_a_name_that_the_schema_has_is_reported_with_the_definition_of_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(equivalence_base_schema, [rename_kind(kind=TestKind.TAG, name="Sfp", previous_name="Tag")])
+
+    assert result.schema_error is None
+    assert [(problem.position, problem.reason) for problem in result.problems] == [
+        (0, SchemaChangeInvalidOperationReason.ELEMENT_EXISTS)
+    ]
+    definition = result.problems[0].current_value
+    assert isinstance(definition, dict)
+    assert (definition["namespace"], definition["name"], definition["label"]) == ("Testing", "Sfp", "SFP")
+
+
+@dataclass(frozen=True)
+class ExistingElementCase:
+    name: str
+    operation: SchemaOperation
+    definition: dict[str, JsonValue]
+    """The properties that the definition of the branch holds, among others."""
+
+
+EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
+    ExistingElementCase(
+        name="added_attribute",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind=TestKind.DEVICE,
+            section=ATTRIBUTES,
+            element_name="part_number",
+            value={"name": "part_number", "kind": "Number"},
+        ),
+        definition={"name": "part_number", "kind": "Text", "optional": True},
+    ),
+    ExistingElementCase(
+        name="added_relationship",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_ADD,
+            kind=TestKind.DEVICE,
+            section=RELATIONSHIPS,
+            element_name="spare_sfps",
+            value={"name": "spare_sfps", "peer": TestKind.TAG, "cardinality": "one"},
+        ),
+        definition={"name": "spare_sfps", "peer": TestKind.SFP, "cardinality": "many"},
+    ),
+    ExistingElementCase(
+        name="attribute_renamed_to_the_name_of_another",
+        operation=device_element_property(
+            section=ATTRIBUTES,
+            name="manufacturer",
+            property_name="name",
+            value="part_number",
+            previous="manufacturer",
+        ),
+        definition={"name": "part_number", "kind": "Text", "optional": True},
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EXISTING_ELEMENT_CASES, ids=lambda case: case.name)
+def test_element_that_the_kind_has_is_reported_with_the_definition_of_the_branch(
+    equivalence_base_schema: SchemaBranch, case: ExistingElementCase
+) -> None:
+    result = check(equivalence_base_schema, [DESCRIBE_SFP, case.operation])
+
+    assert result.schema_error is None
+    assert [(problem.position, problem.reason) for problem in result.problems] == [
+        (1, SchemaChangeInvalidOperationReason.ELEMENT_EXISTS)
+    ]
+    definition = result.problems[0].current_value
+    assert isinstance(definition, dict)
+    assert {name: definition[name] for name in case.definition} == case.definition
+
+
+def test_operation_that_an_earlier_operation_of_the_change_makes_valid_is_not_reported(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            ADD_SERIAL,
+            RELABEL_SERIAL,
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_ADD,
+                kind="TestingRack",
+                node_type=SchemaOperationNodeType.NODE,
+                value={"name": "Rack", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
+            ),
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind="TestingRack",
+                section=ATTRIBUTES,
+                element_name="height",
+                value={"name": "height", "kind": "Number", "optional": True},
+            ),
+            rename_kind(kind=TestKind.TAG, name="Label", previous_name="Tag"),
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_PROPERTY,
+                kind="TestingLabel",
+                property_name="label",
+                value="Label",
+                previous_value="Tag",
+            ),
+        ],
+    )
+
+    assert result == NO_PROBLEM
+
+
+def test_relationship_added_before_the_kind_it_points_to_is_not_reported(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.TAG,
+                section=RELATIONSHIPS,
+                element_name="rack",
+                value={"name": "rack", "peer": "TestingRack", "cardinality": "one", "optional": True},
+            ),
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_ADD,
+                kind="TestingRack",
+                node_type=SchemaOperationNodeType.NODE,
+                value={"name": "Rack", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
+            ),
+        ],
+    )
+
+    assert result == NO_PROBLEM
+
+
+def test_operations_that_fit_a_schema_with_a_relationship_to_a_missing_kind_return_the_error_of_the_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.TAG,
+                section=RELATIONSHIPS,
+                element_name="rack",
+                value={"name": "rack", "peer": "TestingRack", "cardinality": "one", "optional": True},
+            )
+        ],
+    )
+
+    assert result == StagedOperationCheck(
+        problems=(), schema_error="Unable to find the schema 'TestingRack' in the registry"
+    )
+
+
+def test_operations_that_fit_a_schema_with_an_order_on_a_missing_attribute_return_the_error_of_the_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_PROPERTY,
+                kind=TestKind.TAG,
+                property_name="order_by",
+                value=["color__value"],
+                previous_value=["name__value"],
+            )
+        ],
+    )
+
+    assert result == StagedOperationCheck(
+        problems=(),
+        schema_error="TestingTag.order_by: attribute 'color' not defined on this schema (entry: 'color__value').",
+    )
+
+
+def test_check_leaves_the_schema_of_the_branch_unchanged(
+    equivalence_base_schema: SchemaBranch, shared_schema_hashes_before_the_module: dict[str, str]
+) -> None:
+    result = check(equivalence_base_schema, [ADD_SERIAL, RELABEL_TAG])
+
+    assert result == NO_PROBLEM
+    assert schema_content_hashes(equivalence_base_schema) == shared_schema_hashes_before_the_module
