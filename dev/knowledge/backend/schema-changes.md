@@ -197,8 +197,24 @@ A staged schema change is a `SchemaChange` with the status `staged`: its operati
 nothing is applied to the branch. Its impact is a `SchemaChangeImpact` of type `staged`, linked to it
 by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. The repositories below write and read both. The flow
 `schema-change-staged-impact-calculate` calculates the impact
-([How the impact of a staged schema change is calculated](#how-the-impact-of-a-staged-schema-change-is-calculated));
-no API or command submits it yet.
+([How the impact of a staged schema change is calculated](#how-the-impact-of-a-staged-schema-change-is-calculated)).
+`POST /api/schema/stage` (`api/schema.py::stage_schema`) and the mutation
+`SchemaChangeStagedImpactCalculate` submit it through
+`staging/calculation_submitter.py::StagedImpactCalculationSubmitter`:
+
+- `stage_schema` stores the staged schema change under the global schema lock, then sends
+  `SchemaChangeStagedEvent`, then submits the calculation. The event tells that the schema change is
+  stored, so it is sent before the submission and also when the submission raises. Files that
+  change nothing, or whose changes give no operation, store nothing and send no event.
+- When the submission raises, the submitter sets the impact to `failed` with
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises the error of the submission. When
+  `fail_impact` raises too, that error is logged, the caller still receives the error of the
+  submission, and the impact stays `running`; a recalculation replaces it.
+- A cancellation of the request does not stop the submission
+  (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
+  cancellation is raised.
+- `SchemaChangeStagedDiscard` sends `SchemaChangeDiscardedEvent` with the ID that
+  `discard_staged_schema_change` returns, which is the schema change that the statement deleted.
 
 `SchemaChangeRepository` (`StagedSchemaChangeReader` is the protocol of the read):
 
@@ -213,8 +229,8 @@ no API or command submits it yet.
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
 - `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
-  staged schema change of the branch with what a new staging deletes, and returns whether it deleted
-  one. It deletes nothing when the branch holds no staged schema change, or when a `running` `apply`
+  staged schema change of the branch with what a new staging deletes, and returns the ID of the
+  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema change, or when a `running` `apply`
   application holds a step of it.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
@@ -646,17 +662,23 @@ other schema change, and the resolvers read nothing for them.
 
 - `impact` comes from one loader for all the schema changes of the page
   (`SchemaChangeImpactRepository.get_schema_change_impacts`). It returns the stored fields, and
-  `steps` by position (default 10, maximum 50), whose migrations, validations and failing nodes
+  `steps` by position (default 10, maximum 50), whose migrations, validations, and failing nodes
   resolve as those of a step of an application.
 - `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
-  read with no lock.
+  read with no lock. The branch is read from the database, because the version of a branch with no
+  applied schema change depends on its `branched_from`, which a rebase on another worker changes.
 - `out_of_date` reads the branch from the database, not from the registry of the worker, and is
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
-  stores (`resolvers/schema_change.py::is_impact_out_of_date`). It is null for a `running` or
+  stores (`models.py::SchemaChangeImpact.is_out_of_date`). It is null for a `running` or
   `failed` impact.
-- `data_changes` reads the kinds of `list_impact_record_kinds`, then counts with
-  `StagedDataChangeCounter` the nodes of each kind that the impact's branch or the global branch
-  changed after `calculated_at`. Every kind has an entry, with 0 when none of its nodes changed.
+- `data_changes` comes from
+  `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`. It reads the kinds of
+  `list_impact_record_kinds`, then counts with `StagedDataChangeCounter` the nodes of each kind that
+  the impact's branch or the global branch changed after `calculated_at`. A record names a kind as
+  the staged schema change leaves it, and the nodes of the branch keep their current label until
+  the apply. So a kind that a `node_rename` operation of the staged schema change renames is counted
+  under the name before the operation, and its entry shows the new name, as the record does. Every
+  kind has an entry, with 0 when none of its nodes changed.
   When the count reached `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT`, `more` is true on every
   entry. A `running` or `failed` impact has no record, so the list is empty and nothing is read.
   These two fields run their queries for one impact: a branch holds one staged schema change, and
