@@ -6,16 +6,16 @@ entities  async uvloop   keep  on   off  1000         30   1240.7    841.3 [1237
 entities  async uvloop   none  on   off  1000         30   1342.2    763.0 [1339.2, 1407.2, 1347.3]   1588.7  721.5 11000 22083 156 0 18067099
 entities  async uvloop   keep  on   on   1000         30   1161.4    601.1 [1244.4, 1165.4, 1183.2]   1428.7  745.8 11000 22078 120 0 18067099
 entities  async asyncio  keep  off  off  1000         30   3447.0   2499.4 [3608.6, 3577.6, 3426.1]   3750.7  773.1 11000 22087 90 22098 18067099
-entities  sync  none     keep  on   off  1000         30   1040.9    645.4 [1247.4, 930.2, 1093.0]   1250.0  519.7 11000    
-entities  sync  none     keep  off  off  1000         30   2997.8   2192.0 [3334.8, 3152.8, 2795.6]   3464.6  561.3 11000    
+entities  sync  none     keep  on   off  1000         30   1040.9    645.4 [1247.4, 930.2, 1093.0]   1250.0  519.7 11000
+entities  sync  none     keep  off  off  1000         30   2997.8   2192.0 [3334.8, 3152.8, 2795.6]   3464.6  561.3 11000
 scalars   async asyncio  keep  on   off  1000         30    478.9    308.3  [478.7, 492.4, 469.7]    672.7  290.5 11000 22029 44 22040 4063780
 grouped   async asyncio  keep  on   off  1000         30    140.7     91.4  [154.9, 119.5, 142.3]    255.7  211.4 1000 2024 23 2025 5209492
 scalars   async uvloop   keep  on   off  1000         30    408.6    317.9  [409.4, 407.9, 453.3]    543.2  192.4 11000 22026 47 0 4063780
 grouped   async uvloop   keep  on   off  1000         30    107.2     82.4  [123.2, 148.1, 103.6]    226.2  127.6 1000 2023 46 0 5209492
 scalars   async asyncio  keep  on   on   1000         30    223.9    167.9  [251.9, 257.0, 201.2]    328.8  176.4 11000 22025 58 69 4063780
 grouped   async asyncio  keep  on   on   1000         30    105.2     70.8   [120.6, 84.9, 111.9]    226.8  128.0 1000 2020 105 106 5209492
-scalars   sync  none     keep  on   off  1000         30    265.4    182.7  [284.1, 290.8, 220.3]    413.3  207.4 11000    
-grouped   sync  none     keep  on   off  1000         30     95.7     71.2   [103.9, 117.1, 83.8]    197.5  138.3 1000    
+scalars   sync  none     keep  on   off  1000         30    265.4    182.7  [284.1, 290.8, 220.3]    413.3  207.4 11000
+grouped   sync  none     keep  on   off  1000         30     95.7     71.2   [103.9, 117.1, 83.8]    197.5  138.3 1000
 entities  async asyncio  keep  on   off  100          30   1324.8    893.4 [1342.1, 1420.4, 1284.3]   1686.1  491.4 11000 22235 375 22345 18068782
 entities  async asyncio  keep  on   off  10000        30   1221.6    799.0 [1160.5, 1354.3, 1245.8]   1310.8  436.8 11000 22073 77 22075 18066946
 entities  async asyncio  keep  on   off  -1           30   1377.9    921.8 [1255.2, 1489.0, 1477.0]   1483.8  700.0 11000 22070 136 22071 18066929
