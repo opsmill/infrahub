@@ -909,6 +909,87 @@ class SchemaChangeStagedQuery(Query):
         )
 
 
+class SchemaChangeStagedDiscardQuery(Query):
+    """Delete the staged schema change of a branch with its operations, its impact and the applies of it.
+
+    The impact is deleted with its steps and their migration and validation records, and so is each application of an
+    apply that holds a step of the schema change. A staged schema change that has a running application of an apply
+    is not matched, and then nothing is deleted.
+    """
+
+    name = "schema-change-staged-discard"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+        # Each lock is taken before the records behind it are matched, because a statement that links a step to the
+        # schema change or to the impact holds that lock until it commits, and only a match after the wait reads it.
+        query = (
+            """
+        MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        SET schema_change._write_lock = true
+        REMOVE schema_change._write_lock
+        WITH schema_change
+        WHERE NOT EXISTS {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
+            SET impact._write_lock = true
+            REMOVE impact._write_lock
+            WITH impact
+            CALL (impact) {
+                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
+                CALL (impact_step) {
+                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
+                    DETACH DELETE impact_record
+                }
+                DETACH DELETE impact_step
+            }
+            DETACH DELETE impact
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(apply:%(application_label)s)
+            WHERE apply.application_type = $apply_type
+            WITH DISTINCT apply
+            CALL (apply) {
+                MATCH (apply)-[:%(application_has_step)s]->(apply_step:%(step_label)s)
+                CALL (apply_step) {
+                    MATCH (apply_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(apply_record)
+                    DETACH DELETE apply_record
+                }
+                DETACH DELETE apply_step
+            }
+            DETACH DELETE apply
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            DETACH DELETE operation
+        }
+        DETACH DELETE schema_change
+        RETURN count(*) AS nbr_discarded
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["nbr_discarded"]
+
+    def get_data(self) -> bool:
+        """Return whether a staged schema change was deleted."""
+        result = self.get_result()
+        return result is not None and result.get_as_type(label="nbr_discarded", return_type=int) > 0
+
+
 @dataclass(frozen=True)
 class CreatedSchemaChange:
     schema_change_id: str
@@ -962,7 +1043,7 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 
 
 class SchemaChangeRepository:
-    """The writes of a load, a rebase and a staging, the reads of the applied and staged schema changes, and the deletion of a branch's records.
+    """The writes of a load, a rebase, a staging and a discard, the reads of the applied and staged schema changes, and the deletion by branch.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -1127,6 +1208,20 @@ class SchemaChangeRepository:
             if stored.running_apply_at is not None
             else None,
         )
+
+    async def discard_staged_schema_change(self, *, branch: str) -> bool:
+        """Delete the staged schema change of a branch with its operations and its impact, in one statement.
+
+        The applications of an apply of the staged schema change are deleted too, with their steps and records.
+
+        Returns:
+            Whether a staged schema change was deleted; False when the branch holds none, or when an apply of it is
+            running, and then nothing is deleted.
+
+        """
+        query = SchemaChangeStagedDiscardQuery(branch_name=branch)
+        await self._write(query=query)
+        return query.get_data()
 
     async def mark_applied(
         self,

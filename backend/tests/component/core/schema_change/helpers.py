@@ -662,7 +662,15 @@ async def stage_with_completed_impact(
     staged = await build_schema_change_repository(db=db).stage_schema_change(
         branch=branch, operations=operations, at=Timestamp(), user_id=SYSTEM_USER_ID
     )
-    assert await build_schema_change_impact_repository(db=db).complete_impact(
+    assert await complete_staged_impact(db=db, staged=staged, operations=operations)
+    return staged
+
+
+async def complete_staged_impact(
+    *, db: InfrahubDatabase, staged: StagedSchemaChange, operations: Sequence[SchemaOperation]
+) -> bool:
+    """Complete the impact of a staged schema change with one step, two migration and two validation records."""
+    return await build_schema_change_impact_repository(db=db).complete_impact(
         impact_id=staged.impact_id,
         built=build_built_impact(
             schema_change_id=staged.schema_change_id, operations=operations, failing_node_ids=[SEEDED_FAILING_NODE_ID]
@@ -673,7 +681,6 @@ async def stage_with_completed_impact(
         invalid_operations=(),
         schema_error=None,
     )
-    return staged
 
 
 def staged_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], staged: StagedSchemaChange) -> list[str]:
@@ -695,13 +702,15 @@ NBR_RECORDS_OF_A_SEEDED_APPLY = 4
 """The application, its step, one migration record and one validation record."""
 
 
-async def seed_apply_of_staged_schema_change(*, db: InfrahubDatabase, branch: str, schema_change_id: str) -> list[str]:
-    """Create a refused apply of a staged schema change, and return the IDs of the application, its step and the two records of the step."""
+async def seed_apply_of_staged_schema_change(
+    *, db: InfrahubDatabase, branch: str, schema_change_id: str, status: str = "refused"
+) -> list[str]:
+    """Create an apply of a staged schema change, and return the IDs of the application, its step and the two records of the step."""
     seeded = await seed_application_with_steps(
         db=db,
         branch=branch,
         application_type="apply",
-        status="refused",
+        status=status,
         at=Timestamp(),
         steps=[
             StepSeed(
@@ -712,7 +721,7 @@ async def seed_apply_of_staged_schema_change(*, db: InfrahubDatabase, branch: st
                 validations=[ValidationRecordSeed(field_name="color", result="failed", causes=((0, "stated"),))],
             )
         ],
-        error="The staged schema change holds an operation that is not valid",
+        error="The staged schema change holds an operation that is not valid" if status == "refused" else None,
     )
     return sorted(seeded.record_ids)
 
