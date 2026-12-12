@@ -1,0 +1,786 @@
+{
+  "gc_by_generation": {
+    "samples": {
+      "graphql list attributes only": {
+        "default settings": [
+          {
+            "request_cpu_ms": 1529.1,
+            "gc_cpu_ms_by_generation": [
+              24.9,
+              38.7,
+              701.1
+            ],
+            "collections_by_generation": [
+              66,
+              6,
+              1
+            ],
+            "objects_collected": 143099
+          },
+          {
+            "request_cpu_ms": 596.1,
+            "gc_cpu_ms_by_generation": [
+              16.4,
+              27.3,
+              0.0
+            ],
+            "collections_by_generation": [
+              68,
+              6,
+              0
+            ],
+            "objects_collected": 10266
+          },
+          {
+            "request_cpu_ms": 877.1,
+            "gc_cpu_ms_by_generation": [
+              24.5,
+              34.8,
+              0.0
+            ],
+            "collections_by_generation": [
+              69,
+              6,
+              0
+            ],
+            "objects_collected": 10266
+          },
+          {
+            "request_cpu_ms": 945.5,
+            "gc_cpu_ms_by_generation": [
+              24.9,
+              36.2,
+              0.0
+            ],
+            "collections_by_generation": [
+              69,
+              6,
+              0
+            ],
+            "objects_collected": 10266
+          },
+          {
+            "request_cpu_ms": 799.2,
+            "gc_cpu_ms_by_generation": [
+              22.7,
+              33.1,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 8298
+          },
+          {
+            "request_cpu_ms": 736.7,
+            "gc_cpu_ms_by_generation": [
+              21.4,
+              29.5,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 6330
+          }
+        ],
+        "full collection before the request": [
+          {
+            "request_cpu_ms": 891.2,
+            "gc_cpu_ms_by_generation": [
+              23.6,
+              35.9,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 732.2,
+            "gc_cpu_ms_by_generation": [
+              21.3,
+              30.0,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 925.0,
+            "gc_cpu_ms_by_generation": [
+              28.4,
+              37.0,
+              0.0
+            ],
+            "collections_by_generation": [
+              71,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 883.1,
+            "gc_cpu_ms_by_generation": [
+              25.2,
+              36.2,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 729.7,
+            "gc_cpu_ms_by_generation": [
+              21.2,
+              27.3,
+              0.0
+            ],
+            "collections_by_generation": [
+              71,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 617.2,
+            "gc_cpu_ms_by_generation": [
+              15.4,
+              26.8,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          }
+        ],
+        "full collection and gc.freeze before the request": [
+          {
+            "request_cpu_ms": 796.2,
+            "gc_cpu_ms_by_generation": [
+              19.6,
+              31.2,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 590.8,
+            "gc_cpu_ms_by_generation": [
+              14.7,
+              24.5,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 1133.3,
+            "gc_cpu_ms_by_generation": [
+              32.2,
+              41.7,
+              0.0
+            ],
+            "collections_by_generation": [
+              71,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 899.3,
+            "gc_cpu_ms_by_generation": [
+              24.8,
+              37.4,
+              0.0
+            ],
+            "collections_by_generation": [
+              71,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 824.6,
+            "gc_cpu_ms_by_generation": [
+              22.1,
+              43.3,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          },
+          {
+            "request_cpu_ms": 706.2,
+            "gc_cpu_ms_by_generation": [
+              21.8,
+              30.5,
+              0.0
+            ],
+            "collections_by_generation": [
+              70,
+              6,
+              0
+            ],
+            "objects_collected": 508
+          }
+        ]
+      },
+      "graphql list with relationships": {
+        "default settings": [
+          {
+            "request_cpu_ms": 1842.5,
+            "gc_cpu_ms_by_generation": [
+              38.0,
+              49.4,
+              567.3
+            ],
+            "collections_by_generation": [
+              150,
+              13,
+              1
+            ],
+            "objects_collected": 132179
+          },
+          {
+            "request_cpu_ms": 1792.6,
+            "gc_cpu_ms_by_generation": [
+              39.5,
+              52.0,
+              551.7
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 132179
+          },
+          {
+            "request_cpu_ms": 1831.6,
+            "gc_cpu_ms_by_generation": [
+              39.4,
+              51.5,
+              637.9
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 132119
+          },
+          {
+            "request_cpu_ms": 1959.8,
+            "gc_cpu_ms_by_generation": [
+              44.6,
+              53.2,
+              516.7
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 132119
+          },
+          {
+            "request_cpu_ms": 1682.8,
+            "gc_cpu_ms_by_generation": [
+              40.3,
+              50.2,
+              532.9
+            ],
+            "collections_by_generation": [
+              148,
+              13,
+              1
+            ],
+            "objects_collected": 132179
+          },
+          {
+            "request_cpu_ms": 1946.0,
+            "gc_cpu_ms_by_generation": [
+              46.3,
+              59.1,
+              600.5
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 132179
+          }
+        ],
+        "full collection before the request": [
+          {
+            "request_cpu_ms": 1700.9,
+            "gc_cpu_ms_by_generation": [
+              32.6,
+              44.8,
+              627.3
+            ],
+            "collections_by_generation": [
+              152,
+              13,
+              1
+            ],
+            "objects_collected": 130383
+          },
+          {
+            "request_cpu_ms": 1509.7,
+            "gc_cpu_ms_by_generation": [
+              32.7,
+              45.7,
+              522.6
+            ],
+            "collections_by_generation": [
+              151,
+              13,
+              1
+            ],
+            "objects_collected": 130429
+          },
+          {
+            "request_cpu_ms": 1827.0,
+            "gc_cpu_ms_by_generation": [
+              43.9,
+              56.9,
+              528.2
+            ],
+            "collections_by_generation": [
+              151,
+              13,
+              1
+            ],
+            "objects_collected": 130429
+          },
+          {
+            "request_cpu_ms": 1830.1,
+            "gc_cpu_ms_by_generation": [
+              41.4,
+              53.5,
+              620.9
+            ],
+            "collections_by_generation": [
+              151,
+              13,
+              1
+            ],
+            "objects_collected": 130429
+          },
+          {
+            "request_cpu_ms": 1782.1,
+            "gc_cpu_ms_by_generation": [
+              39.0,
+              50.5,
+              588.5
+            ],
+            "collections_by_generation": [
+              152,
+              13,
+              1
+            ],
+            "objects_collected": 130383
+          },
+          {
+            "request_cpu_ms": 1732.4,
+            "gc_cpu_ms_by_generation": [
+              36.4,
+              45.7,
+              594.2
+            ],
+            "collections_by_generation": [
+              152,
+              13,
+              1
+            ],
+            "objects_collected": 130383
+          }
+        ],
+        "full collection and gc.freeze before the request": [
+          {
+            "request_cpu_ms": 1193.1,
+            "gc_cpu_ms_by_generation": [
+              34.7,
+              49.0,
+              113.0
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 130389
+          },
+          {
+            "request_cpu_ms": 1165.6,
+            "gc_cpu_ms_by_generation": [
+              35.3,
+              49.0,
+              102.8
+            ],
+            "collections_by_generation": [
+              152,
+              13,
+              1
+            ],
+            "objects_collected": 130383
+          },
+          {
+            "request_cpu_ms": 1314.7,
+            "gc_cpu_ms_by_generation": [
+              40.1,
+              51.7,
+              109.6
+            ],
+            "collections_by_generation": [
+              151,
+              13,
+              1
+            ],
+            "objects_collected": 130429
+          },
+          {
+            "request_cpu_ms": 1108.4,
+            "gc_cpu_ms_by_generation": [
+              31.7,
+              44.2,
+              95.0
+            ],
+            "collections_by_generation": [
+              152,
+              13,
+              1
+            ],
+            "objects_collected": 130383
+          },
+          {
+            "request_cpu_ms": 1187.6,
+            "gc_cpu_ms_by_generation": [
+              37.1,
+              51.2,
+              104.1
+            ],
+            "collections_by_generation": [
+              149,
+              13,
+              1
+            ],
+            "objects_collected": 130389
+          },
+          {
+            "request_cpu_ms": 1290.0,
+            "gc_cpu_ms_by_generation": [
+              42.1,
+              54.0,
+              116.3
+            ],
+            "collections_by_generation": [
+              151,
+              13,
+              1
+            ],
+            "objects_collected": 130429
+          }
+        ]
+      },
+      "NodeManager.query all attributes": {
+        "default settings": [
+          {
+            "request_cpu_ms": 1928.6,
+            "gc_cpu_ms_by_generation": [
+              33.4,
+              52.4,
+              456.6
+            ],
+            "collections_by_generation": [
+              143,
+              13,
+              1
+            ],
+            "objects_collected": 286
+          },
+          {
+            "request_cpu_ms": 2238.3,
+            "gc_cpu_ms_by_generation": [
+              39.4,
+              57.1,
+              533.0
+            ],
+            "collections_by_generation": [
+              143,
+              13,
+              1
+            ],
+            "objects_collected": 378
+          },
+          {
+            "request_cpu_ms": 2015.9,
+            "gc_cpu_ms_by_generation": [
+              35.2,
+              52.2,
+              462.5
+            ],
+            "collections_by_generation": [
+              145,
+              13,
+              1
+            ],
+            "objects_collected": 332
+          },
+          {
+            "request_cpu_ms": 2050.5,
+            "gc_cpu_ms_by_generation": [
+              38.0,
+              57.1,
+              465.0
+            ],
+            "collections_by_generation": [
+              142,
+              13,
+              1
+            ],
+            "objects_collected": 378
+          },
+          {
+            "request_cpu_ms": 2142.4,
+            "gc_cpu_ms_by_generation": [
+              37.6,
+              53.9,
+              565.7
+            ],
+            "collections_by_generation": [
+              144,
+              13,
+              1
+            ],
+            "objects_collected": 285
+          },
+          {
+            "request_cpu_ms": 2197.3,
+            "gc_cpu_ms_by_generation": [
+              40.7,
+              58.2,
+              541.0
+            ],
+            "collections_by_generation": [
+              144,
+              13,
+              1
+            ],
+            "objects_collected": 332
+          }
+        ],
+        "full collection before the request": [
+          {
+            "request_cpu_ms": 1993.1,
+            "gc_cpu_ms_by_generation": [
+              31.0,
+              49.4,
+              504.2
+            ],
+            "collections_by_generation": [
+              145,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2584.4,
+            "gc_cpu_ms_by_generation": [
+              46.7,
+              68.8,
+              627.8
+            ],
+            "collections_by_generation": [
+              146,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2676.0,
+            "gc_cpu_ms_by_generation": [
+              48.4,
+              70.8,
+              633.0
+            ],
+            "collections_by_generation": [
+              146,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2294.6,
+            "gc_cpu_ms_by_generation": [
+              42.5,
+              61.1,
+              550.8
+            ],
+            "collections_by_generation": [
+              148,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2244.6,
+            "gc_cpu_ms_by_generation": [
+              39.5,
+              62.0,
+              597.6
+            ],
+            "collections_by_generation": [
+              146,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2350.3,
+            "gc_cpu_ms_by_generation": [
+              42.7,
+              62.1,
+              605.9
+            ],
+            "collections_by_generation": [
+              146,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          }
+        ],
+        "full collection and gc.freeze before the request": [
+          {
+            "request_cpu_ms": 1602.2,
+            "gc_cpu_ms_by_generation": [
+              45.9,
+              51.4,
+              103.8
+            ],
+            "collections_by_generation": [
+              147,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 1773.7,
+            "gc_cpu_ms_by_generation": [
+              39.3,
+              55.4,
+              146.5
+            ],
+            "collections_by_generation": [
+              147,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2252.9,
+            "gc_cpu_ms_by_generation": [
+              49.3,
+              70.7,
+              123.2
+            ],
+            "collections_by_generation": [
+              147,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 1706.4,
+            "gc_cpu_ms_by_generation": [
+              37.1,
+              55.7,
+              124.7
+            ],
+            "collections_by_generation": [
+              146,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 1463.4,
+            "gc_cpu_ms_by_generation": [
+              29.9,
+              49.0,
+              98.8
+            ],
+            "collections_by_generation": [
+              145,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          },
+          {
+            "request_cpu_ms": 2073.7,
+            "gc_cpu_ms_by_generation": [
+              45.2,
+              67.4,
+              112.6
+            ],
+            "collections_by_generation": [
+              148,
+              13,
+              1
+            ],
+            "objects_collected": 82
+          }
+        ]
+      }
+    }
+  }
+}

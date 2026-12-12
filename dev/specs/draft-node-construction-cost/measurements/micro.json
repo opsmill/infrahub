@@ -1,0 +1,157 @@
+{
+  "micro_steps": {
+    "node_list_get_info rows to NodeToProcess": {
+      "median_cpu_ms": 38.25,
+      "min_cpu_ms": 20.9
+    },
+    "all attributes": {
+      "rows": 11000,
+      "driver_objects_per_row_by_type": {
+        "frozenset": 1.09,
+        "Node": 1.09,
+        "Record": 1.0,
+        "IS_PROTECTED": 1.0,
+        "HAS_VALUE": 1.0,
+        "HAS_ATTRIBUTE": 1.0
+      },
+      "return_labels": [
+        "n",
+        "a",
+        "av",
+        "r1",
+        "r2",
+        "is_from_profile",
+        "isp",
+        "rel_isp"
+      ],
+      "wrap rows in QueryResult": {
+        "median_cpu_ms": 110.8,
+        "min_cpu_ms": 104.21
+      },
+      "wrap rows in QueryResult, scored in one pass": {
+        "median_cpu_ms": 51.64,
+        "min_cpu_ms": 43.6
+      },
+      "group rows and extract AttributeFromDB": {
+        "median_cpu_ms": 241.75,
+        "min_cpu_ms": 190.43
+      },
+      "extraction_objects_per_row_by_type": {
+        "list": 1.0,
+        "AttributeFromDB": 1.0
+      },
+      "construct nodes": {
+        "median_cpu_ms": 311.84,
+        "min_cpu_ms": 293.18
+      },
+      "construct nodes, property mixin without setattr and union isinstance": {
+        "median_cpu_ms": 273.53,
+        "min_cpu_ms": 268.49
+      },
+      "construct nodes, no validation of values read from the database": {
+        "median_cpu_ms": 310.15,
+        "min_cpu_ms": 180.6
+      },
+      "construct nodes, only requested attributes and no relationship manager": {
+        "median_cpu_ms": 255.27,
+        "min_cpu_ms": 182.6
+      },
+      "construct nodes, all three changes": {
+        "median_cpu_ms": 154.24,
+        "min_cpu_ms": 123.21
+      },
+      "Node.to_graphql": {
+        "median_cpu_ms": 53.95,
+        "min_cpu_ms": 36.74
+      }
+    },
+    "two attributes and display_label": {
+      "rows": 3000,
+      "driver_objects_per_row_by_type": {
+        "frozenset": 1.34,
+        "Node": 1.33,
+        "Record": 1.0,
+        "IS_PROTECTED": 1.0,
+        "HAS_VALUE": 1.0,
+        "HAS_ATTRIBUTE": 1.0
+      },
+      "return_labels": [
+        "n",
+        "a",
+        "av",
+        "r1",
+        "r2",
+        "is_from_profile",
+        "isp",
+        "rel_isp"
+      ],
+      "wrap rows in QueryResult": {
+        "median_cpu_ms": 54.22,
+        "min_cpu_ms": 52.85
+      },
+      "wrap rows in QueryResult, scored in one pass": {
+        "median_cpu_ms": 23.28,
+        "min_cpu_ms": 18.8
+      },
+      "group rows and extract AttributeFromDB": {
+        "median_cpu_ms": 82.11,
+        "min_cpu_ms": 47.58
+      },
+      "extraction_objects_per_row_by_type": {
+        "list": 1.0,
+        "AttributeFromDB": 1.0
+      },
+      "construct nodes": {
+        "median_cpu_ms": 152.34,
+        "min_cpu_ms": 138.87
+      },
+      "construct nodes, property mixin without setattr and union isinstance": {
+        "median_cpu_ms": 125.15,
+        "min_cpu_ms": 121.34
+      },
+      "construct nodes, no validation of values read from the database": {
+        "median_cpu_ms": 224.86,
+        "min_cpu_ms": 138.83
+      },
+      "construct nodes, only requested attributes and no relationship manager": {
+        "median_cpu_ms": 66.62,
+        "min_cpu_ms": 65.26
+      },
+      "construct nodes, all three changes": {
+        "median_cpu_ms": 68.08,
+        "min_cpu_ms": 51.58
+      },
+      "Node.to_graphql": {
+        "median_cpu_ms": 21.45,
+        "min_cpu_ms": 13.43
+      },
+      "dictionaries built directly from AttributeFromDB, hand-written for these fields": {
+        "median_cpu_ms": 2.59,
+        "min_cpu_ms": 2.33
+      }
+    }
+  },
+  "deepcopy_calls_per_run": {
+    "graphql list attributes only": {
+      "top_level_deepcopy_calls": 1000,
+      "per_node": 1.0,
+      "by_caller": {
+        "pydantic/_internal/_utils.py:smart_deepcopy < pydantic/fields.py:ModelPrivateAttr.get_default < pydantic/_internal/_model_construction.py:init_private_attributes < pydantic/_internal/_model_construction.py:ModelMetaclass.__new__.<locals>.wrapped_model_post_init < pydantic/main.py:BaseModel.__init__": 1000
+      }
+    },
+    "graphql list with relationships": {
+      "top_level_deepcopy_calls": 1000,
+      "per_node": 1.0,
+      "by_caller": {
+        "pydantic/_internal/_utils.py:smart_deepcopy < pydantic/fields.py:ModelPrivateAttr.get_default < pydantic/_internal/_model_construction.py:init_private_attributes < pydantic/_internal/_model_construction.py:ModelMetaclass.__new__.<locals>.wrapped_model_post_init < pydantic/main.py:BaseModel.__init__": 1000
+      }
+    },
+    "NodeManager.query all attributes": {
+      "top_level_deepcopy_calls": 2000,
+      "per_node": 2.0,
+      "by_caller": {
+        "pydantic/_internal/_utils.py:smart_deepcopy < pydantic/fields.py:ModelPrivateAttr.get_default < pydantic/_internal/_model_construction.py:init_private_attributes < pydantic/_internal/_model_construction.py:ModelMetaclass.__new__.<locals>.wrapped_model_post_init < pydantic/main.py:BaseModel.__init__": 2000
+      }
+    }
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "response_identical_to_baseline": {
+    "baseline": true,
+    "garbage collector disabled during the request": true,
+    "property mixin + query result scored in one pass": true,
+    "only requested attributes, no relationship manager": true,
+    "grouped read also used when display_label is requested": true,
+    "grouped read + requested only + property mixin + one pass": true,
+    "requested only + property mixin + one pass": true
+  },
+  "whole_request_process_cpu": {
+    "graphql list attributes only": {
+      "baseline": {
+        "median_cpu_ms": 971.6,
+        "min_cpu_ms": 926.3,
+        "max_cpu_ms": 1087.8,
+        "median_change_percent": 0.0,
+        "min_change_percent": 0.0,
+        "median_wall_ms": 1453.1,
+        "samples": 7
+      },
+      "garbage collector disabled during the request": {
+        "median_cpu_ms": 615.0,
+        "min_cpu_ms": 529.1,
+        "max_cpu_ms": 675.9,
+        "median_change_percent": -36.7,
+        "min_change_percent": -42.9,
+        "median_wall_ms": 1042.8,
+        "samples": 7
+      },
+      "property mixin + query result scored in one pass": {
+        "median_cpu_ms": 927.3,
+        "min_cpu_ms": 803.5,
+        "max_cpu_ms": 1135.3,
+        "median_change_percent": -4.6,
+        "min_change_percent": -13.3,
+        "median_wall_ms": 1294.6,
+        "samples": 7
+      },
+      "only requested attributes, no relationship manager": {
+        "median_cpu_ms": 549.8,
+        "min_cpu_ms": 501.5,
+        "max_cpu_ms": 614.3,
+        "median_change_percent": -43.4,
+        "min_change_percent": -45.9,
+        "median_wall_ms": 990.8,
+        "samples": 7
+      },
+      "grouped read also used when display_label is requested": {
+        "median_cpu_ms": 459.3,
+        "min_cpu_ms": 355.7,
+        "max_cpu_ms": 604.0,
+        "median_change_percent": -52.7,
+        "min_change_percent": -61.6,
+        "median_wall_ms": 988.9,
+        "samples": 7
+      },
+      "grouped read + requested only + property mixin + one pass": {
+        "median_cpu_ms": 279.5,
+        "min_cpu_ms": 250.8,
+        "max_cpu_ms": 365.0,
+        "median_change_percent": -71.2,
+        "min_change_percent": -72.9,
+        "median_wall_ms": 722.0,
+        "samples": 7
+      },
+      "requested only + property mixin + one pass": {
+        "median_cpu_ms": 539.6,
+        "min_cpu_ms": 472.8,
+        "max_cpu_ms": 669.6,
+        "median_change_percent": -44.5,
+        "min_change_percent": -49.0,
+        "median_wall_ms": 971.4,
+        "samples": 7
+      }
+    },
+    "graphql list with relationships": {
+      "baseline": {
+        "median_cpu_ms": 1848.7,
+        "min_cpu_ms": 1584.2,
+        "max_cpu_ms": 2163.6,
+        "median_change_percent": 0.0,
+        "min_change_percent": 0.0,
+        "median_wall_ms": 2335.7,
+        "samples": 7
+      },
+      "garbage collector disabled during the request": {
+        "median_cpu_ms": 975.2,
+        "min_cpu_ms": 890.5,
+        "max_cpu_ms": 1412.6,
+        "median_change_percent": -47.3,
+        "min_change_percent": -43.8,
+        "median_wall_ms": 1421.7,
+        "samples": 7
+      },
+      "property mixin + query result scored in one pass": {
+        "median_cpu_ms": 1598.6,
+        "min_cpu_ms": 1468.9,
+        "max_cpu_ms": 2243.8,
+        "median_change_percent": -13.5,
+        "min_change_percent": -7.3,
+        "median_wall_ms": 2186.3,
+        "samples": 7
+      }
+    },
+    "NodeManager.query all attributes": {
+      "baseline": {
+        "median_cpu_ms": 1822.5,
+        "min_cpu_ms": 1721.8,
+        "max_cpu_ms": 2286.8,
+        "median_change_percent": 0.0,
+        "min_change_percent": 0.0,
+        "median_wall_ms": 2420.1,
+        "samples": 7
+      },
+      "garbage collector disabled during the request": {
+        "median_cpu_ms": 1578.7,
+        "min_cpu_ms": 1335.6,
+        "max_cpu_ms": 2030.3,
+        "median_change_percent": -13.4,
+        "min_change_percent": -22.4,
+        "median_wall_ms": 2154.4,
+        "samples": 7
+      },
+      "property mixin + query result scored in one pass": {
+        "median_cpu_ms": 1908.1,
+        "min_cpu_ms": 1682.6,
+        "max_cpu_ms": 2044.6,
+        "median_change_percent": 4.7,
+        "min_change_percent": -2.3,
+        "median_wall_ms": 2494.1,
+        "samples": 7
+      },
+      "only requested attributes, no relationship manager": {
+        "median_cpu_ms": 1991.3,
+        "min_cpu_ms": 1873.1,
+        "max_cpu_ms": 2340.2,
+        "median_change_percent": 9.3,
+        "min_change_percent": 8.8,
+        "median_wall_ms": 2912.8,
+        "samples": 7
+      },
+      "requested only + property mixin + one pass": {
+        "median_cpu_ms": 1830.4,
+        "min_cpu_ms": 1526.9,
+        "max_cpu_ms": 2134.5,
+        "median_change_percent": 0.4,
+        "min_change_percent": -11.3,
+        "median_wall_ms": 2464.1,
+        "samples": 7
+      }
+    }
+  }
+}

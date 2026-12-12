@@ -1,0 +1,115 @@
+{
+  "gc_diagnostics": {
+    "python_version": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+    "gc_threshold": [
+      2000,
+      10,
+      10
+    ],
+    "gc_tracked_objects_in_process_before_requests": 742511,
+    "per_request": {
+      "graphql list attributes only": {
+        "default garbage collector settings": {
+          "request_cpu_ms": 788.4,
+          "gc_cpu_ms": 164.7,
+          "collections_generation_0": 67,
+          "collections_generation_1": 6,
+          "collections_generation_2": 0,
+          "min_request_cpu_ms": 688.0,
+          "gc_share_of_request_cpu_percent": 20.9,
+          "samples": 7
+        },
+        "long-lived objects frozen before the request (gc.freeze)": {
+          "request_cpu_ms": 660.2,
+          "gc_cpu_ms": 47.0,
+          "collections_generation_0": 70,
+          "collections_generation_1": 6,
+          "collections_generation_2": 0,
+          "min_request_cpu_ms": 592.6,
+          "gc_share_of_request_cpu_percent": 7.1,
+          "samples": 7
+        },
+        "first threshold raised from 2,000 to 100,000 allocations": {
+          "request_cpu_ms": 624.8,
+          "gc_cpu_ms": 37.7,
+          "collections_generation_0": 2,
+          "collections_generation_1": 0,
+          "collections_generation_2": 0,
+          "min_request_cpu_ms": 584.0,
+          "gc_share_of_request_cpu_percent": 6.0,
+          "samples": 7
+        }
+      },
+      "graphql list with relationships": {
+        "default garbage collector settings": {
+          "request_cpu_ms": 1670.3,
+          "gc_cpu_ms": 702.8,
+          "collections_generation_0": 148,
+          "collections_generation_1": 14,
+          "collections_generation_2": 1,
+          "min_request_cpu_ms": 1533.4,
+          "gc_share_of_request_cpu_percent": 42.1,
+          "samples": 7
+        },
+        "long-lived objects frozen before the request (gc.freeze)": {
+          "request_cpu_ms": 1190.2,
+          "gc_cpu_ms": 202.4,
+          "collections_generation_0": 151,
+          "collections_generation_1": 13,
+          "collections_generation_2": 1,
+          "min_request_cpu_ms": 1145.5,
+          "gc_share_of_request_cpu_percent": 17.0,
+          "samples": 7
+        },
+        "first threshold raised from 2,000 to 100,000 allocations": {
+          "request_cpu_ms": 1068.7,
+          "gc_cpu_ms": 60.8,
+          "collections_generation_0": 2,
+          "collections_generation_1": 0,
+          "collections_generation_2": 0,
+          "min_request_cpu_ms": 993.3,
+          "gc_share_of_request_cpu_percent": 5.7,
+          "samples": 7
+        }
+      },
+      "NodeManager.query all attributes": {
+        "default garbage collector settings": {
+          "request_cpu_ms": 2239.8,
+          "gc_cpu_ms": 666.8,
+          "collections_generation_0": 143,
+          "collections_generation_1": 13,
+          "collections_generation_2": 1,
+          "min_request_cpu_ms": 1996.8,
+          "gc_share_of_request_cpu_percent": 29.8,
+          "samples": 7
+        },
+        "long-lived objects frozen before the request (gc.freeze)": {
+          "request_cpu_ms": 1748.4,
+          "gc_cpu_ms": 221.9,
+          "collections_generation_0": 145,
+          "collections_generation_1": 13,
+          "collections_generation_2": 1,
+          "min_request_cpu_ms": 1541.2,
+          "gc_share_of_request_cpu_percent": 12.7,
+          "samples": 7
+        },
+        "first threshold raised from 2,000 to 100,000 allocations": {
+          "request_cpu_ms": 1577.0,
+          "gc_cpu_ms": 49.1,
+          "collections_generation_0": 2,
+          "collections_generation_1": 0,
+          "collections_generation_2": 0,
+          "min_request_cpu_ms": 1406.0,
+          "gc_share_of_request_cpu_percent": 3.1,
+          "samples": 7
+        }
+      }
+    },
+    "node_instances_alive": {
+      "before_the_read": 39,
+      "while_the_caller_holds_the_result": 1039,
+      "after_the_caller_releases_the_result_without_a_collection": 1039,
+      "after_a_collection": 39
+    }
+  }
+}

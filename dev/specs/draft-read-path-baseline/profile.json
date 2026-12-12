@@ -1,0 +1,350 @@
+{
+  "graphql list, 1000 nodes, attributes only": {
+    "runs": 10,
+    "wall_ms_per_run": 1148.897456599991,
+    "process_cpu_ms_per_run": 931.7329262000002,
+    "db_call_wall_ms_per_run": 559.8428701999978,
+    "neo4j_server_ms_per_run": 236.3,
+    "queries_per_run": 4.0,
+    "rows_per_run": 5001.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 345.10614419998547,
+        "server_ms_per_run": 156.4
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 117.67331250000552,
+        "server_ms_per_run": 19.0
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 86.4694942000142,
+        "server_ms_per_run": 53.9
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 10.593919299992649,
+        "server_ms_per_run": 7.0
+      }
+    },
+    "profile_share_percent": {
+      "infrahub/core": 29.5,
+      "neo4j driver": 23.6,
+      "other": 19.7,
+      "python standard library (asyncio and others)": 17.8,
+      "graphql-core and graphene": 6.9,
+      "pydantic": 1.2,
+      "infrahub/(top level)": 0.4,
+      "infrahub/database": 0.4,
+      "infrahub/graphql": 0.3,
+      "other libraries: opentelemetry": 0.0,
+      "other libraries: prometheus_client": 0.0,
+      "idle, waiting for the database": 0.0
+    },
+    "profile_top_functions_percent": {
+      "infrahub/core/property.py:_set_node_property": 6.7,
+      "<built-in>:epoll.poll": 4.2,
+      "infrahub/core/property.py:_init_node_property_mixin": 4.1,
+      "<built-in>:isinstance": 3.8,
+      "graphene/types/resolver.py:dict_resolver": 3.6,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:wait_for": 3.0,
+      "neo4j/_codec/packstream/v1/__init__.py:unpack": 2.7,
+      "/usr/local/lib/python3.13/copy.py:deepcopy": 2.5,
+      "<built-in>:dict.get": 1.9,
+      "infrahub/core/query/__init__.py:get_rels": 1.9,
+      "infrahub/core/attribute.py:__init__": 1.5,
+      "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 1.4,
+      "neo4j/_async_compat/network/_bolt_socket.py:recv_into": 1.3,
+      "infrahub/core/node/__init__.py:_process_fields_attributes": 1.3,
+      "neo4j/_data.py:__iter__": 1.2,
+      "/usr/local/lib/python3.13/enum.py:__and__": 1.2,
+      "neo4j/graph/__init__.py:__init__": 1.1,
+      "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_io": 1.1,
+      "<built-in>:setattr": 1.1,
+      "neo4j/_async/io/_bolt/_base.py:fetch_message": 1.1,
+      "/usr/local/lib/python3.13/asyncio/events.py:__init__": 1.1,
+      "neo4j/_codec/hydration/bolt/_common.py:_hydrate_structure": 1.0,
+      "<frozen abc>:__instancecheck__": 1.0,
+      "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_node": 1.0,
+      "/usr/local/lib/python3.13/asyncio/base_events.py:call_at": 0.9
+    }
+  },
+  "graphql list, one page of 50 nodes, attributes only": {
+    "runs": 10,
+    "wall_ms_per_run": 138.65508839999166,
+    "process_cpu_ms_per_run": 45.31245599999991,
+    "db_call_wall_ms_per_run": 109.52898849999428,
+    "neo4j_server_ms_per_run": 80.7,
+    "queries_per_run": 4.0,
+    "rows_per_run": 251.0,
+    "by_query": {
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 61.380408099989836,
+        "server_ms_per_run": 55.9
+      },
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 31.419703899996417,
+        "server_ms_per_run": 16.4
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 8.76740130000826,
+        "server_ms_per_run": 4.2
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 7.961475199999768,
+        "server_ms_per_run": 4.2
+      }
+    },
+    "profile_share_percent": {
+      "other": 42.7,
+      "neo4j driver": 19.7,
+      "infrahub/core": 16.6,
+      "python standard library (asyncio and others)": 13.4,
+      "graphql-core and graphene": 4.9,
+      "pydantic": 0.7,
+      "infrahub/database": 0.7,
+      "infrahub/(top level)": 0.6,
+      "infrahub/graphql": 0.3,
+      "other libraries: opentelemetry": 0.2,
+      "idle, waiting for the database": 0.1,
+      "other libraries: prometheus_client": 0.1
+    },
+    "profile_top_functions_percent": {
+      "<built-in>:epoll.poll": 29.0,
+      "<built-in>:isinstance": 2.8,
+      "neo4j/_codec/packstream/v1/__init__.py:unpack": 2.1,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:wait_for": 2.1,
+      "/usr/local/lib/python3.13/asyncio/events.py:__init__": 1.8,
+      "<built-in>:dict.get": 1.6,
+      "infrahub/core/attribute.py:__init__": 1.4,
+      "infrahub/core/query/__init__.py:get_rels": 1.3,
+      "infrahub/core/property.py:_init_node_property_mixin": 1.2,
+      "neo4j/_data.py:index": 1.2,
+      "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 1.1,
+      "infrahub/core/node/__init__.py:_process_fields_attributes": 1.0,
+      "<built-in>:setattr": 0.9,
+      "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_node": 0.9,
+      "<built-in>:getattr": 0.9,
+      "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_io": 0.9,
+      "neo4j/_codec/hydration/bolt/_common.py:_hydrate_structure": 0.9,
+      "neo4j/_async/io/_bolt/_common.py:pop": 0.9,
+      "/usr/local/lib/python3.13/enum.py:__and__": 0.9,
+      "neo4j/_data.py:__iter__": 0.8,
+      "/usr/local/lib/python3.13/asyncio/base_events.py:call_at": 0.8,
+      "/usr/local/lib/python3.13/asyncio/streams.py:read": 0.8,
+      "neo4j/_async/io/_bolt/_base.py:fetch_message": 0.8,
+      "neo4j/_async_compat/network/_bolt_socket.py:recv_into": 0.8,
+      "infrahub/core/query/node.py:_extract_attribute_data": 0.8
+    }
+  },
+  "graphql list, 1000 nodes, with one-peer and many-peer relationships": {
+    "runs": 10,
+    "wall_ms_per_run": 1913.5057315999916,
+    "process_cpu_ms_per_run": 1645.0689741999995,
+    "db_call_wall_ms_per_run": 452.18834979999656,
+    "neo4j_server_ms_per_run": 178.4,
+    "queries_per_run": 5.0,
+    "rows_per_run": 5001.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 266.6432072999896,
+        "server_ms_per_run": 79.6
+      },
+      "node_list_get_relationship": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 84.72559740000634,
+        "server_ms_per_run": 54.5
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 59.275814099987656,
+        "server_ms_per_run": 30.0
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 35.14735940000264,
+        "server_ms_per_run": 10.7
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 6.396371600010298,
+        "server_ms_per_run": 3.6
+      }
+    },
+    "profile_share_percent": {
+      "python standard library (asyncio and others)": 19.3,
+      "neo4j driver": 18.9,
+      "other": 18.1,
+      "graphql-core and graphene": 17.9,
+      "infrahub/core": 16.9,
+      "infrahub/graphql": 4.6,
+      "other libraries: opentelemetry": 1.5,
+      "infrahub/database": 1.2,
+      "pydantic": 1.1,
+      "infrahub/(top level)": 0.5,
+      "other libraries: aiodataloader": 0.1,
+      "idle, waiting for the database": 0.0,
+      "other libraries: prometheus_client": 0.0
+    },
+    "profile_top_functions_percent": {
+      "<built-in>:isinstance": 3.5,
+      "graphql/execution/execute.py:execute_fields": 3.3,
+      "graphql/execution/execute.py:complete_object_value": 3.1,
+      "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_read": 3.0,
+      "graphql/execution/execute.py:execute_field": 2.9,
+      "/usr/local/lib/python3.13/copy.py:deepcopy": 2.7,
+      "<built-in>:epoll.poll": 2.7,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:gather": 1.8,
+      "graphql/execution/execute.py:<genexpr>": 1.7,
+      "neo4j/_data.py:_super_getitem_single": 1.7,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:wait_for": 1.7,
+      "/usr/local/lib/python3.13/asyncio/base_events.py:_check_closed": 1.7,
+      "<built-in>:dict.get": 1.6,
+      "graphql/execution/execute.py:complete_value": 1.5,
+      "infrahub/core/attribute.py:__init__": 1.3,
+      "neo4j/_codec/packstream/v1/__init__.py:unpack": 1.2,
+      "infrahub/core/property.py:_init_node_property_mixin": 1.1,
+      "infrahub/core/node/__init__.py:to_graphql": 1.1,
+      "infrahub/core/query/__init__.py:get_rels": 1.0,
+      "infrahub/graphql/resolvers/many_relationship.py:resolve": 1.0,
+      "<built-in>:setattr": 0.9,
+      "/usr/local/lib/python3.13/asyncio/events.py:__init__": 0.8,
+      "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 0.8,
+      "infrahub/core/node/__init__.py:_process_fields_attributes": 0.7,
+      "graphql/pyutils/is_awaitable.py:is_awaitable": 0.7
+    }
+  },
+  "NodeManager.query, 1000 nodes, no GraphQL": {
+    "runs": 10,
+    "wall_ms_per_run": 2466.284655800007,
+    "process_cpu_ms_per_run": 2177.2081910999987,
+    "db_call_wall_ms_per_run": 1809.8310583999933,
+    "neo4j_server_ms_per_run": 462.3,
+    "queries_per_run": 3.0,
+    "rows_per_run": 13000.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 1709.490644099992,
+        "server_ms_per_run": 421.1
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 60.17602679999072,
+        "server_ms_per_run": 30.7
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 40.164387500010434,
+        "server_ms_per_run": 10.5
+      }
+    },
+    "profile_share_percent": {
+      "neo4j driver": 33.4,
+      "python standard library (asyncio and others)": 31.2,
+      "infrahub/core": 17.4,
+      "other": 16.5,
+      "pydantic": 0.9,
+      "infrahub/database": 0.3,
+      "infrahub/(top level)": 0.2,
+      "idle, waiting for the database": 0.0,
+      "other libraries: opentelemetry": 0.0,
+      "other libraries: prometheus_client": 0.0
+    },
+    "profile_top_functions_percent": {
+      "/usr/local/lib/python3.13/asyncio/base_events.py:call_at": 6.0,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:wait_for": 5.4,
+      "neo4j/_codec/packstream/v1/__init__.py:unpack": 4.6,
+      "/usr/local/lib/python3.13/asyncio/events.py:__init__": 4.2,
+      "<built-in>:isinstance": 4.0,
+      "/usr/local/lib/python3.13/asyncio/timeouts.py:timeout": 2.6,
+      "infrahub/core/query/__init__.py:get_rels": 2.5,
+      "/usr/local/lib/python3.13/asyncio/timeouts.py:__aenter__": 2.3,
+      "<built-in>:dict.get": 1.9,
+      "neo4j/graph/__init__.py:__init__": 1.9,
+      "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 1.8,
+      "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_node": 1.7,
+      "neo4j/_data.py:__iter__": 1.7,
+      "/usr/local/lib/python3.13/enum.py:__and__": 1.7,
+      "neo4j/_codec/hydration/bolt/_common.py:_hydrate_structure": 1.6,
+      "neo4j/_async_compat/network/_bolt_socket.py:recv_into": 1.6,
+      "infrahub/core/relationship/model.py:__init__": 1.6,
+      "infrahub/core/query/node.py:_extract_attribute_data": 1.4,
+      "neo4j/_async/io/_bolt/_base.py:fetch_message": 1.4,
+      "<built-in>:epoll.poll": 1.3,
+      "<frozen abc>:__instancecheck__": 1.3,
+      "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_unbound_relationship": 1.3,
+      "neo4j/graph/__init__.py:get": 1.3,
+      "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_io": 1.3,
+      "neo4j/_data.py:__getitem__": 1.2
+    }
+  },
+  "create 20 tag nodes (Node.new and save)": {
+    "runs": 5,
+    "wall_ms_per_run": 223.69751999999608,
+    "process_cpu_ms_per_run": 47.817645399999265,
+    "db_call_wall_ms_per_run": 201.03997759999856,
+    "neo4j_server_ms_per_run": 37.8,
+    "queries_per_run": 20.0,
+    "rows_per_run": 80.0,
+    "by_query": {
+      "node_create_all": {
+        "count_per_run": 20.0,
+        "wall_ms_per_run": 201.03997759999856,
+        "server_ms_per_run": 37.8
+      }
+    },
+    "profile_share_percent": {
+      "other": 69.8,
+      "neo4j driver": 11.1,
+      "infrahub/core": 9.0,
+      "python standard library (asyncio and others)": 5.8,
+      "pydantic": 1.8,
+      "infrahub/database": 1.1,
+      "other libraries: opentelemetry": 0.7,
+      "other libraries: prometheus_client": 0.5,
+      "idle, waiting for the database": 0.1,
+      "infrahub/pools": 0.1,
+      "infrahub/(top level)": 0.1
+    },
+    "profile_top_functions_percent": {
+      "<built-in>:epoll.poll": 60.7,
+      "infrahub/core/query/node.py:query_init": 1.0,
+      "pydantic/main.py:__init__": 1.0,
+      "<built-in>:dict.get": 0.8,
+      "<built-in>:isinstance": 0.8,
+      "infrahub/core/attribute.py:__init__": 0.8,
+      "<built-in>:getattr": 0.6,
+      "infrahub/core/node/__init__.py:_create": 0.6,
+      "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 0.6,
+      "neo4j/_async/io/_bolt/_base.py:fetch_message": 0.6,
+      "neo4j/_async/io/_bolt/_common.py:_buffer_one_chunk": 0.6,
+      "neo4j/_codec/packstream/v1/__init__.py:_pack": 0.5,
+      "infrahub/core/node/__init__.py:_process_fields": 0.5,
+      "/usr/local/lib/python3.13/asyncio/tasks.py:wait_for": 0.5,
+      "neo4j/_async/io/_bolt/_bolt6.py:run": 0.5,
+      "/usr/local/lib/python3.13/inspect.py:iscoroutinefunction": 0.5,
+      "<built-in>:SchemaValidator.validate_python": 0.5,
+      "neo4j/_codec/packstream/v1/__init__.py:unpack": 0.5,
+      "neo4j/_async/work/result.py:__aiter__": 0.5,
+      "/usr/local/lib/python3.13/asyncio/base_events.py:call_at": 0.5,
+      "neo4j/_async/io/_bolt/_common.py:pop": 0.4,
+      "/usr/local/lib/python3.13/asyncio/streams.py:read": 0.4,
+      "/home/user/infrahub/python_sdk/infrahub_sdk/utils.py:base16encode": 0.4,
+      "opentelemetry/util/_decorator.py:async_wrapper": 0.4,
+      "neo4j/_async_compat/util.py:callback": 0.4
+    }
+  },
+  "process the core schema (no database)": {
+    "runs": 5,
+    "wall_ms_per_run": 366.381986600004,
+    "process_cpu_ms_per_run": 338.4472207999977
+  }
+}
