@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
@@ -82,7 +82,8 @@ class MigrationCountCall:
 class RecordingMigrationCounter(MigrationCounter):
     """Returns the counts it was built with for each migration, by migration name, and keeps each call.
 
-    A migration whose name it does not hold changes no node. With an error, it raises it instead.
+    A migration whose name it does not hold changes no node. With an error, it raises it instead. When it leaves the
+    counts out, it returns none for any migration.
     """
 
     def __init__(
@@ -90,9 +91,11 @@ class RecordingMigrationCounter(MigrationCounter):
         *,
         kind_counts: Mapping[str, tuple[MigrationKindCount, ...]] | None = None,
         error: Exception | None = None,
+        leaves_counts_out: bool = False,
     ) -> None:
         self.kind_counts = dict(kind_counts or {})
         self.error = error
+        self.leaves_counts_out = leaves_counts_out
         self.calls: list[MigrationCountCall] = []
 
     async def count(
@@ -115,6 +118,8 @@ class RecordingMigrationCounter(MigrationCounter):
         )
         if self.error is not None:
             raise self.error
+        if self.leaves_counts_out:
+            return []
         return [self.kind_counts.get(migration.migration_name, ()) for migration in migrations]
 
 
@@ -138,11 +143,21 @@ READ_BRANCH = "read_branch"
 READ_SCHEMA = "read_schema"
 
 
+@dataclass(frozen=True)
+class ImpactStoreErrors:
+    """The error that each call of an impact store raises; none for a call that raises nothing."""
+
+    read: Exception | None = None
+    task: Exception | None = None
+    completion: Exception | None = None
+    failure: Exception | None = None
+
+
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
-    A write to an impact that it does not hold, or that is not running, writes nothing. With an error, a completion
-    raises it instead.
+    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a read, a
+    task, a completion or a failure, that call raises it instead.
     """
 
     def __init__(
@@ -150,11 +165,11 @@ class RecordingImpactStore(StagedImpactStore):
         *,
         impact: SchemaChangeImpact | None,
         journal: list[str],
-        completion_error: Exception | None = None,
+        errors: ImpactStoreErrors | None = None,
     ) -> None:
         self.impact = impact
         self.journal = journal
-        self.completion_error = completion_error
+        self.errors = ImpactStoreErrors() if errors is None else errors
         self.task_ids: list[str] = []
         self.completions: list[ImpactCompletion] = []
         self.failures: list[ImpactFailure] = []
@@ -174,11 +189,15 @@ class RecordingImpactStore(StagedImpactStore):
         raise NotImplementedError
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
+        if self.errors.read is not None:
+            raise self.errors.read
         if self.impact is None or self.impact.uuid != impact_id:
             return None
         return self.impact
 
     async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        if self.errors.task is not None:
+            raise self.errors.task
         if not self._is_running(impact_id=impact_id):
             return False
         self.journal.append(STORE_TASK_ID)
@@ -197,8 +216,8 @@ class RecordingImpactStore(StagedImpactStore):
         invalid_operations: Sequence[StagedOperationProblem],
         schema_error: str | None,
     ) -> bool:
-        if self.completion_error is not None:
-            raise self.completion_error
+        if self.errors.completion is not None:
+            raise self.errors.completion
         if not self._is_running(impact_id=impact_id):
             return False
         self.completions.append(
@@ -213,6 +232,8 @@ class RecordingImpactStore(StagedImpactStore):
         return True
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
+        if self.errors.failure is not None:
+            raise self.errors.failure
         if not self._is_running(impact_id=impact_id):
             return False
         self.failures.append(ImpactFailure(impact_id=impact_id, error=error))
@@ -220,12 +241,18 @@ class RecordingImpactStore(StagedImpactStore):
 
 
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
-    """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold."""
+    """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold.
 
-    def __init__(self, *, staged: Mapping[str, StagedSchemaChangeState]) -> None:
+    With an error, it raises it instead.
+    """
+
+    def __init__(self, *, staged: Mapping[str, StagedSchemaChangeState], error: Exception | None = None) -> None:
         self.staged = dict(staged)
+        self.error = error
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        if self.error is not None:
+            raise self.error
         return self.staged.get(branch)
 
 
@@ -290,3 +317,32 @@ class RaisingStepPlanner(SchemaChangeStepPlanner):
         resolutions: SchemaConflictResolutions,
     ) -> tuple[PlannedStep, ...]:
         raise self.error
+
+
+class CandidateDroppingStepPlanner(SchemaChangeStepPlanner):
+    """Returns the steps of the planner it was built with, each without its candidate."""
+
+    def __init__(self, *, planner: SchemaChangeStepPlanner) -> None:
+        self.planner = planner
+
+    def plan_direction(  # noqa: PLR0913  the signature of the protocol
+        self,
+        *,
+        direction: SchemaChangeStepDirection,
+        saves_schema: bool,
+        base_schema: SchemaBranch,
+        target_schema: SchemaBranch,
+        target_changes: Sequence[StoredSchemaChange],
+        changes: Sequence[StoredSchemaChange],
+        resolutions: SchemaConflictResolutions,
+    ) -> tuple[PlannedStep, ...]:
+        steps = self.planner.plan_direction(
+            direction=direction,
+            saves_schema=saves_schema,
+            base_schema=base_schema,
+            target_schema=target_schema,
+            target_changes=target_changes,
+            changes=changes,
+            resolutions=resolutions,
+        )
+        return tuple(replace(step, candidate=None, origin_schema=None, checked=False) for step in steps)

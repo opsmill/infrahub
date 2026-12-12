@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import logging
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -13,15 +14,7 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
-    SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR,
-    SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR,
-)
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeInvalidOperationReason,
@@ -53,10 +46,12 @@ from tests.unit.core.schema_change.staging.helpers import (
     READ_BRANCH,
     READ_SCHEMA,
     STORE_TASK_ID,
+    CandidateDroppingStepPlanner,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedStagedSchemaChangeReader,
     ImpactFailure,
+    ImpactStoreErrors,
     RaisingOperationChecker,
     RaisingStepPlanner,
     RecordingImpactStore,
@@ -87,6 +82,12 @@ NBR_EVENT_LOOP_TURNS = 10
 ATTRIBUTE_ADD = "node.attribute.add"
 OPTIONAL_UPDATE = "attribute.optional.update"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+READ_ERROR = "The calculation failed while reading the branch and its schema. The log of its task holds the details."
+OPERATION_CHECK_ERROR = "The calculation failed while checking the operations. The log of its task holds the details."
+PLANNING_ERROR = "The calculation failed while planning the schema change. The log of its task holds the details."
+VALIDATION_ERROR = "The calculation failed while running the validations. The log of its task holds the details."
+MIGRATION_COUNT_ERROR = "The calculation failed while counting the migrations. The log of its task holds the details."
+STORE_ERROR = "The calculation failed while storing the impact. The log of its task holds the details."
 AGNOSTIC_REFUSAL = "'not_supported': TestingDevice branch None"
 
 ADD_SERIAL = add_element(
@@ -172,13 +173,17 @@ class CalculationSetup:
     impact_status: SchemaChangeImpactStatus = SchemaChangeImpactStatus.RUNNING
     validator: RecordingStepValidator | None = None
     counter: RecordingMigrationCounter | None = None
+    impact_read_error: Exception | None = None
+    staged_read_error: Exception | None = None
+    task_error: Exception | None = None
     branch_read_error: Exception | None = None
     operation_checker: StagedOperationFitChecker | None = None
     planner: SchemaChangeStepPlanner | None = None
     completion_error: Exception | None = None
+    failure_error: Exception | None = None
 
 
-def build_calculation(schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
+def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
     """Return a calculation on a branch whose schema and whose default branch schema are `schema`."""
     journal: list[str] = []
     impact = replace(
@@ -188,15 +193,29 @@ def build_calculation(schema: SchemaBranch, setup: CalculationSetup) -> Calculat
     branch = Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM)
     default_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     store = RecordingImpactStore(
-        impact=impact if setup.is_impact_stored else None, journal=journal, completion_error=setup.completion_error
+        impact=impact if setup.is_impact_stored else None,
+        journal=journal,
+        errors=ImpactStoreErrors(
+            read=setup.impact_read_error,
+            task=setup.task_error,
+            completion=setup.completion_error,
+            failure=setup.failure_error,
+        ),
     )
-    validator = setup.validator or RecordingStepValidator()
-    counter = setup.counter or RecordingMigrationCounter()
+    validator = RecordingStepValidator() if setup.validator is None else setup.validator
+    counter = RecordingMigrationCounter() if setup.counter is None else setup.counter
+    operation_checker = (
+        StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
+        if setup.operation_checker is None
+        else setup.operation_checker
+    )
+    planner = build_schema_replay_planner() if setup.planner is None else setup.planner
     lock_registry = InfrahubLockRegistry(local_only=True)
     calculator = StagedImpactCalculator(
         impacts=store,
         schema_changes=FixedStagedSchemaChangeReader(
-            staged={} if setup.operations is None else {BRANCH_NAME: build_staged(setup.operations)}
+            staged={} if setup.operations is None else {BRANCH_NAME: build_staged(setup.operations)},
+            error=setup.staged_read_error,
         ),
         branch_reader=FixedBranchReader(
             branches=[branch, default_branch], journal=journal, error=setup.branch_read_error
@@ -208,9 +227,8 @@ def build_calculation(schema: SchemaBranch, setup: CalculationSetup) -> Calculat
             },
             journal=journal,
         ),
-        operation_checker=setup.operation_checker
-        or StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor())),
-        planner=setup.planner or build_schema_replay_planner(),
+        operation_checker=operation_checker,
+        planner=planner,
         impact_builder=SchemaChangeImpactBuilder(validation_runner=validator, migration_counter=counter),
         lock_registry=lock_registry,
         lock_ttl_seconds=LOCK_TTL_SECONDS,
@@ -232,8 +250,8 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     calculation = build_calculation(
-        equivalence_base_schema,
-        CalculationSetup(
+        schema=equivalence_base_schema,
+        setup=CalculationSetup(
             operations=[ADD_SERIAL, REQUIRE_PART_NUMBER],
             validator=RecordingStepValidator(outcomes=[PART_NUMBER_FAILED]),
             counter=RecordingMigrationCounter(kind_counts={ATTRIBUTE_ADD: SERIAL_COUNTS}),
@@ -284,7 +302,7 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
 async def test_task_of_the_calculation_is_stored_before_the_branch_and_its_schema_are_read(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, CalculationSetup())
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
 
     await calculation.run()
 
@@ -294,7 +312,7 @@ async def test_task_of_the_calculation_is_stored_before_the_branch_and_its_schem
 
 async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence_base_schema: SchemaBranch) -> None:
     calculation = build_calculation(
-        equivalence_base_schema, CalculationSetup(operations=[ADD_SERIAL, REQUIRE_PART_NUMBER])
+        schema=equivalence_base_schema, setup=CalculationSetup(operations=[ADD_SERIAL, REQUIRE_PART_NUMBER])
     )
     before = schema_content_hashes(equivalence_base_schema)
 
@@ -306,7 +324,7 @@ async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence
 async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, CalculationSetup())
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
     lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
 
     async with lock:
@@ -342,7 +360,7 @@ NOTHING_STORED_CASES: list[NothingStoredCase] = [
 async def test_calculation_stores_and_reads_nothing_when(
     equivalence_base_schema: SchemaBranch, case: NothingStoredCase
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, case.setup)
+    calculation = build_calculation(schema=equivalence_base_schema, setup=case.setup)
 
     outcome = await calculation.run()
 
@@ -356,7 +374,7 @@ async def test_operation_that_no_longer_fits_completes_the_impact_with_it_and_no
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     calculation = build_calculation(
-        equivalence_base_schema, CalculationSetup(operations=[ADD_SERIAL, LABEL_MISSING_ATTRIBUTE])
+        schema=equivalence_base_schema, setup=CalculationSetup(operations=[ADD_SERIAL, LABEL_MISSING_ATTRIBUTE])
     )
     problem = StagedOperationProblem(
         position=1, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
@@ -377,7 +395,9 @@ async def test_operation_that_no_longer_fits_completes_the_impact_with_it_and_no
 async def test_operations_that_produce_an_invalid_schema_complete_the_impact_with_its_error_and_no_step(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, CalculationSetup(operations=[ADD_RACK_OF_MISSING_KIND]))
+    calculation = build_calculation(
+        schema=equivalence_base_schema, setup=CalculationSetup(operations=[ADD_RACK_OF_MISSING_KIND])
+    )
     schema_error = "Unable to find the schema 'TestingRack' in the registry"
 
     outcome = await calculation.run()
@@ -391,7 +411,9 @@ async def test_operations_that_produce_an_invalid_schema_complete_the_impact_wit
 async def test_step_that_the_planner_refuses_fails_the_impact_with_the_refusal(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, CalculationSetup(operations=[MAKE_DEVICE_AGNOSTIC]))
+    calculation = build_calculation(
+        schema=equivalence_base_schema, setup=CalculationSetup(operations=[MAKE_DEVICE_AGNOSTIC])
+    )
 
     outcome = await calculation.run()
 
@@ -408,39 +430,68 @@ class FailedStageCase:
     name: str
     error: str
     setup: CalculationSetup
+    logged: str = DATABASE_ERROR
+    """A text of the exception that the stage raised, which the log holds and the impact does not."""
 
 
 FAILED_STAGE_CASES: list[FailedStageCase] = [
     FailedStageCase(
+        name="reading_the_impact",
+        error=READ_ERROR,
+        setup=CalculationSetup(impact_read_error=RuntimeError(DATABASE_ERROR)),
+    ),
+    FailedStageCase(
+        name="reading_the_staged_change",
+        error=READ_ERROR,
+        setup=CalculationSetup(staged_read_error=RuntimeError(DATABASE_ERROR)),
+    ),
+    FailedStageCase(
+        name="storing_the_task",
+        error=READ_ERROR,
+        setup=CalculationSetup(task_error=RuntimeError(DATABASE_ERROR)),
+    ),
+    FailedStageCase(
         name="reading_the_branch",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR,
+        error=READ_ERROR,
         setup=CalculationSetup(branch_read_error=RuntimeError(DATABASE_ERROR)),
     ),
     FailedStageCase(
         name="checking_the_operations",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR,
+        error=OPERATION_CHECK_ERROR,
         setup=CalculationSetup(operation_checker=RaisingOperationChecker(error=RuntimeError(DATABASE_ERROR))),
     ),
     FailedStageCase(
         name="planning",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR,
+        error=PLANNING_ERROR,
         setup=CalculationSetup(planner=RaisingStepPlanner(error=RuntimeError(DATABASE_ERROR))),
     ),
     FailedStageCase(
+        name="planning_a_step_with_no_candidate",
+        error=PLANNING_ERROR,
+        setup=CalculationSetup(planner=CandidateDroppingStepPlanner(planner=build_schema_replay_planner())),
+        logged=f"The step planned for the schema change {SCHEMA_CHANGE_ID} has no candidate",
+    ),
+    FailedStageCase(
         name="running_the_validations",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR,
+        error=VALIDATION_ERROR,
         setup=CalculationSetup(validator=RecordingStepValidator(error=RuntimeError(DATABASE_ERROR))),
     ),
     FailedStageCase(
         name="counting_the_migrations",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
+        error=MIGRATION_COUNT_ERROR,
         setup=CalculationSetup(
             counter=RecordingMigrationCounter(error=ExceptionGroup("counts", [RuntimeError(DATABASE_ERROR)]))
         ),
     ),
     FailedStageCase(
+        name="pairing_the_migrations_with_fewer_counts",
+        error=MIGRATION_COUNT_ERROR,
+        setup=CalculationSetup(counter=RecordingMigrationCounter(leaves_counts_out=True)),
+        logged="zip() argument 2 is shorter than argument 1",
+    ),
+    FailedStageCase(
         name="storing_the_impact",
-        error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR,
+        error=STORE_ERROR,
         setup=CalculationSetup(completion_error=RuntimeError(DATABASE_ERROR)),
     ),
 ]
@@ -450,20 +501,55 @@ FAILED_STAGE_CASES: list[FailedStageCase] = [
 async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and_logs_the_exception(
     equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture, case: FailedStageCase
 ) -> None:
-    calculation = build_calculation(equivalence_base_schema, case.setup)
+    calculation = build_calculation(schema=equivalence_base_schema, setup=case.setup)
 
     with caplog.at_level(logging.ERROR, logger="infrahub.tasks"):
         outcome = await calculation.run()
 
     assert calculation.store.completions == []
     assert calculation.store.failures == [ImpactFailure(impact_id=calculation.impact.uuid, error=case.error)]
-    assert DATABASE_ERROR not in case.error
+    assert case.logged not in case.error
     assert outcome == StagedImpactOutcome(is_stored=True, error=case.error)
     (record,) = caplog.records
     assert record.getMessage() == (
         f"The calculation of the impact {calculation.impact.uuid} of the schema change staged on the branch "
         f"{BRANCH_NAME} failed"
     )
-    assert DATABASE_ERROR in caplog.text
+    assert case.logged in caplog.text
+    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    assert await lock.locked() is False
+
+
+@dataclass(frozen=True)
+class FailureNotStoredCase:
+    name: str
+    setup: CalculationSetup
+
+
+FAILURE_NOT_STORED_CASES: list[FailureNotStoredCase] = [
+    FailureNotStoredCase(
+        name="after_a_stage_raised",
+        setup=CalculationSetup(
+            branch_read_error=RuntimeError("The branch could not be read"),
+            failure_error=RuntimeError(DATABASE_ERROR),
+        ),
+    ),
+    FailureNotStoredCase(
+        name="for_a_step_that_the_planner_refuses",
+        setup=CalculationSetup(operations=[MAKE_DEVICE_AGNOSTIC], failure_error=RuntimeError(DATABASE_ERROR)),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", FAILURE_NOT_STORED_CASES, ids=lambda case: case.name)
+async def test_failure_that_cannot_be_stored_raises_and_releases_the_lock(
+    equivalence_base_schema: SchemaBranch, case: FailureNotStoredCase
+) -> None:
+    calculation = build_calculation(schema=equivalence_base_schema, setup=case.setup)
+
+    with pytest.raises(RuntimeError, match=rf"^{re.escape(DATABASE_ERROR)}$"):
+        await calculation.run()
+
+    assert (calculation.store.completions, calculation.store.failures) == ([], [])
     lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
     assert await lock.locked() is False
