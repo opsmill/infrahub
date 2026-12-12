@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -40,6 +41,7 @@ from tests.component.core.schema_change.helpers import (
     stage_with_completed_impact,
     staged_record_ids,
     store_applied_schema_change,
+    wait_for_a_blocked_transaction,
 )
 from tests.helpers.schema_change import (
     BranchHistorySeed,
@@ -1555,6 +1557,43 @@ async def test_staging_again_deletes_the_applies_of_the_first_staged_change_with
     assert await count_schema_change_records(db=db, uuids=first_record_ids) == 0
     assert {record_id: record for record_id, record in records.items() if record_id in kept_before} == kept_before
     assert len(records) == len(kept_before) + BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
+
+
+async def test_staging_again_that_waits_for_the_staged_change_to_be_applied_keeps_the_applied_schema_change(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    apply_ids = await seed_apply_of_staged_schema_change(
+        db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id
+    )
+    before = await read_schema_change_records(db=db)
+    (step_id,) = [record_id for record_id in apply_ids if before[record_id].label == "SchemaChangeStep"]
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as applying_db:
+            applied = await build_schema_change_repository(db=applying_db).mark_applied(
+                schema_change_id=staged.schema_change_id,
+                step_id=step_id,
+                version=1,
+                parent_id=None,
+                applied_at=Timestamp(),
+                user_id=SYSTEM_USER_ID,
+            )
+            waiting = asyncio.create_task(
+                build_schema_change_repository(db=waiting_db).stage_schema_change(
+                    branch=BRANCH_NAME, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        staged_again = await waiting
+
+    records = await read_schema_change_records(db=db)
+    assert applied is True
+    assert sorted(set(before) - set(records)) == []
+    assert records[staged.schema_change_id].properties["status"] == "applied"
+    assert records[staged_again.schema_change_id].properties["status"] == "staged"
+    assert len(records) == len(before) + BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
 
 
 async def test_replace_with_upgrade_schema_change_keeps_the_staged_change_with_its_operations_and_its_impact(

@@ -89,11 +89,14 @@ class SchemaChangeImpactReplaceQuery(Query):
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["staged_impact_type"] = SchemaChangeImpactType.STAGED.value
         self.params["impact"] = impact_properties
-        # The impact is written before its steps are matched, because a completion holds the lock of the impact until
-        # it commits and only a match after that wait reads the step it created.
+        # The schema change is written before its status is read and before the impact, and the impact before its
+        # steps are matched, because a completion holds both locks until it commits.
         query = (
             """
         MATCH (schema_change:%(schema_change_label)s {uuid: $schema_change_id})
+        SET schema_change._write_lock = true
+        REMOVE schema_change._write_lock
+        WITH schema_change
         WHERE schema_change.branch = $branch_name AND schema_change.status = $staged_status
         CALL () {
             MATCH (replaced:%(impact_label)s {branch: $branch_name})
@@ -230,6 +233,7 @@ class SchemaChangeImpactCompleteQuery(Query):
         self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
         self.params["impact"] = impact_properties
         self.params["steps"] = [dict(step) for step in steps]
+        # The schema change is locked before its impact, the order of every statement that writes to both.
         # The status is read after a write took the lock of the impact, so the second of two statements on one impact
         # reads the status that the first one committed.
         # The operations are collected once because `position` has no index, and a subquery that returns nothing
@@ -238,6 +242,9 @@ class SchemaChangeImpactCompleteQuery(Query):
             """
         MATCH (impact:%(impact_label)s {uuid: $impact_id})
             -[:%(impact_has_schema_change)s]->(schema_change:%(schema_change_label)s)
+        SET schema_change._write_lock = true
+        REMOVE schema_change._write_lock
+        WITH impact, schema_change
         SET impact._write_lock = true
         REMOVE impact._write_lock
         WITH impact, schema_change

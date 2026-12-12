@@ -240,6 +240,13 @@ impact therefore run one after the other, and the second reads what the first co
 completion that waits behind a failure finds the impact `failed` and writes nothing, and a
 replacement that waits behind a completion deletes the step the completion created.
 
+A statement that writes to a staged schema change and to its impact (`stage_schema_change`,
+`replace_staged_impact`, `complete_impact`) takes the write lock of the schema change first, then
+that of the impact, so two of them cannot each wait for the lock that the other holds. A staging
+matches the schema change again by its ID after its lock, because a status read before the wait is
+not read again: a staging that waited behind a statement that set the schema change to `applied`
+then deletes nothing.
+
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
 produces:
 

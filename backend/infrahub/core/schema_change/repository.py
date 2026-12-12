@@ -770,12 +770,18 @@ class SchemaChangeStageQuery(Query):
         self.params["schema_change"] = schema_change_properties
         self.params["operations"] = list(operation_properties)
         self.params["impact"] = impact_properties
-        # The impact is written before its steps are matched, because a completion holds the lock of the impact until
-        # it commits and only a match after that wait reads the step it created.
+        # The schema change is written before its impact, and the impact before its steps are matched, because a
+        # completion holds both locks until it commits and only a match after that wait reads the step it created.
+        # The schema change is matched again after its lock, because only a new match reads the status then committed.
         query = (
             """
         CALL () {
-            MATCH (replaced:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            SET candidate._write_lock = true
+            REMOVE candidate._write_lock
+            WITH candidate.uuid AS locked_id
+            MATCH (replaced:%(schema_change_label)s {uuid: locked_id})
+            WHERE replaced.status = $staged_status
             CALL (replaced) {
                 MATCH (replaced)<-[:%(impact_has_schema_change)s]-(replaced_impact:%(impact_label)s)
                 SET replaced_impact._write_lock = true
