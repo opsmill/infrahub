@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
@@ -10,6 +10,7 @@ from neo4j.exceptions import TransientError
 
 from infrahub.core.constants import (
     DEFAULT_NAME_MAX_LENGTH,
+    InfrahubKind,
     RelationshipCardinality,
     RelationshipKind,
     SchemaOperationCause,
@@ -24,16 +25,21 @@ from infrahub.core.schema import (
     RelationshipSchema,
     SchemaExtension,
     SchemaRoot,
+    core_models,
 )
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters, TextAttributeParameters
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.protocols import StoredSchemaReader
+from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
+from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
@@ -50,12 +56,16 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.query import QueryType
-    from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
+    from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, CreatedSchemaChange
+    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+    from infrahub.core.schema_change.repository import (
+        AppliedSchemaChangeRange,
+        AppliedSchemaChangeVersion,
+        CreatedSchemaChange,
+    )
     from infrahub.core.timestamp import Timestamp
 
 TAG_STATUS_ATTRIBUTE = "status"
@@ -195,6 +205,30 @@ def build_base_schema_root() -> SchemaRoot:
             )
         ],
     )
+
+
+BASE_SCHEMA_CORE_GENERICS = frozenset(
+    {InfrahubKind.NODE, InfrahubKind.GENERICGROUP, InfrahubKind.OBJECTTEMPLATE, InfrahubKind.OBJECTCOMPONENTTEMPLATE}
+)
+"""The core generics that schema processing needs and that give the base kinds their groups and templates."""
+
+
+def build_core_generics_schema_root() -> SchemaRoot:
+    """Return a new copy of the core generics that the base schema needs, without IDs."""
+    core_schema = SchemaRoot(**core_models)
+    return SchemaRoot(
+        generics=[generic for generic in core_schema.generics if generic.kind in BASE_SCHEMA_CORE_GENERICS]
+    )
+
+
+def build_processed_schema(schema_roots: Sequence[SchemaRoot]) -> SchemaBranch:
+    """Return the processed schema that loads these schema files in order, with an ID on every kind, attribute and relationship."""
+    schema = SchemaBranch(cache={}, name="main")
+    for schema_root in schema_roots:
+        schema_root.generate_uuid()
+        schema.load_schema(schema=schema_root)
+    schema.process()
+    return schema
 
 
 MANUFACTURER_PARAMETERS: dict[str, JsonValue] = {"regex": "^[A-Z]", "min_length": 2, "max_length": 50}
@@ -614,6 +648,7 @@ class CombinedLoad:
 CREATE_MIGRATION_RECORDS = "create_migration_records"
 SET_MIGRATION_RECORDS_STATUS = "set_migration_records_status"
 FAILING_STORE_ERROR = "Unable to connect to the database"
+UNREADABLE_STORE_ERROR = "The applied schema change 4f2a has no version"
 
 
 @dataclass(frozen=True)
@@ -634,13 +669,11 @@ class FailingMigrationRecordStore:
         self.error = error or DatabaseError(message=FAILING_STORE_ERROR)
         self.calls: list[MigrationRecordStoreCall] = []
 
-    async def create_migration_records(
-        self, *, application_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
-    ) -> None:
+    async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
         self.calls.append(
             MigrationRecordStoreCall(
                 method=CREATE_MIGRATION_RECORDS,
-                arguments={"application_id": application_id, "migrations": list(migrations)},
+                arguments={"step_id": step_id, "migrations": list(migrations)},
             )
         )
         self._raise_if_failing(CREATE_MIGRATION_RECORDS)
@@ -648,7 +681,7 @@ class FailingMigrationRecordStore:
     async def set_migration_records_status(
         self,
         *,
-        application_id: str,
+        step_id: str,
         positions: Sequence[int],
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
@@ -658,7 +691,7 @@ class FailingMigrationRecordStore:
             MigrationRecordStoreCall(
                 method=SET_MIGRATION_RECORDS_STATUS,
                 arguments={
-                    "application_id": application_id,
+                    "step_id": step_id,
                     "positions": list(positions),
                     "status": status,
                     "nbr_migrations_executed": nbr_migrations_executed,
@@ -676,7 +709,6 @@ class FailingMigrationRecordStore:
 CREATE_SCHEMA_CHANGE = "create_schema_change"
 MARK_APPLIED = "mark_applied"
 MARK_FAILED = "mark_failed"
-MARK_FAILED_IF_RUNNING = "mark_failed_if_running"
 GET_HIGHEST_APPLIED_VERSION = "get_highest_applied_version"
 GET_HIGHEST_APPLIED_VERSION_AT = "get_highest_applied_version_at"
 
@@ -691,8 +723,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
     """A schema change repository that records each call and returns the records it was given.
 
     `create_schema_change` returns the items of `created` in turn. The version reads return the
-    version given for the branch, or None. `mark_applied` and `mark_failed` return `stored`, and
-    `mark_failed_if_running` returns `running`.
+    version given for the branch, or None. `mark_applied` and `mark_failed` return `stored`.
     """
 
     def __init__(
@@ -700,11 +731,9 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         created: Sequence[CreatedSchemaChange] = (),
         highest_versions: Mapping[str, AppliedSchemaChangeVersion] | None = None,
         highest_versions_at: Mapping[str, AppliedSchemaChangeVersion] | None = None,
-        running: bool = True,
         stored: bool = True,
     ) -> None:
         self._created = list(created)
-        self.running = running
         self.stored = stored
         self.highest_versions = dict(highest_versions or {})
         self.highest_versions_at = dict(highest_versions_at or {})
@@ -730,7 +759,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         self,
         *,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: Timestamp,
@@ -739,7 +768,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         self._record(
             MARK_APPLIED,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             version=version,
             parent_id=parent_id,
             applied_at=applied_at,
@@ -748,24 +777,9 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         return self.stored
 
     @override
-    async def mark_failed(self, *, schema_change_id: str, application_id: str, error: str, user_id: str) -> bool:
-        self._record(
-            MARK_FAILED, schema_change_id=schema_change_id, application_id=application_id, error=error, user_id=user_id
-        )
+    async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        self._record(MARK_FAILED, schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
         return self.stored
-
-    @override
-    async def mark_failed_if_running(
-        self, *, schema_change_id: str, application_id: str, error: str, user_id: str
-    ) -> bool:
-        self._record(
-            MARK_FAILED_IF_RUNNING,
-            schema_change_id=schema_change_id,
-            application_id=application_id,
-            error=error,
-            user_id=user_id,
-        )
-        return self.running
 
     @override
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
@@ -789,7 +803,7 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
         self,
         *,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: Timestamp,
@@ -797,7 +811,7 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
     ) -> bool:
         await super().mark_applied(
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             version=version,
             parent_id=parent_id,
             applied_at=applied_at,
@@ -806,11 +820,138 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
     @override
-    async def mark_failed(self, *, schema_change_id: str, application_id: str, error: str, user_id: str) -> bool:
-        await super().mark_failed(
-            schema_change_id=schema_change_id, application_id=application_id, error=error, user_id=user_id
+    async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        await super().mark_failed(schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
+        raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
+LIST_APPLIED_SCHEMA_CHANGES = "list_applied_schema_changes"
+MOVE_OPERATION_NAMES = "move_operation_names"
+REPLACE_WITH_UPGRADE_SCHEMA_CHANGE = "replace_with_upgrade_schema_change"
+
+
+class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call and returns the applied schema changes it was given.
+
+    A branch that was given no schema change has none and no highest version. The highest version of a branch is
+    the one of its last schema change given, whatever the range read.
+    """
+
+    def __init__(self, applied: Mapping[str, Sequence[StoredSchemaChange]] | None = None) -> None:
+        self.applied = {branch: tuple(schema_changes) for branch, schema_changes in (applied or {}).items()}
+        self.calls: list[SchemaChangeRepositoryCall] = []
+
+    @override
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        self._record(LIST_APPLIED_SCHEMA_CHANGES, ranges=list(ranges))
+        return {
+            applied_range.branch: AppliedSchemaChanges(
+                schema_changes=self.applied.get(applied_range.branch, ()),
+                highest_version=max(
+                    (schema_change.version for schema_change in self.applied.get(applied_range.branch, ())),
+                    default=None,
+                ),
+            )
+            for applied_range in ranges
+        }
+
+    @override
+    async def move_operation_names(
+        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    ) -> None:
+        self._record(
+            MOVE_OPERATION_NAMES,
+            branch=branch,
+            operations_by_schema_change={
+                schema_change_id: list(operations)
+                for schema_change_id, operations in operations_by_schema_change.items()
+            },
+        )
+
+    @override
+    async def replace_with_upgrade_schema_change(
+        self,
+        *,
+        branch: str,
+        operation_groups: Sequence[Sequence[SchemaOperation]],
+        version: int,
+        parent_id: str | None,
+        at: Timestamp,
+    ) -> list[str]:
+        self._record(
+            REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
+            branch=branch,
+            operation_groups=[list(operations) for operations in operation_groups],
+            version=version,
+            parent_id=parent_id,
+            at=at,
+        )
+        return [f"upgrade-schema-change-{position}" for position, _ in enumerate(operation_groups)]
+
+    def _record(self, method: str, **arguments: object) -> None:
+        self.calls.append(SchemaChangeRepositoryCall(method=method, arguments=arguments))
+
+
+class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
+
+    @override
+    async def move_operation_names(
+        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    ) -> None:
+        await super().move_operation_names(branch=branch, operations_by_schema_change=operations_by_schema_change)
+        raise DatabaseError(message=FAILING_STORE_ERROR)
+
+    @override
+    async def replace_with_upgrade_schema_change(
+        self,
+        *,
+        branch: str,
+        operation_groups: Sequence[Sequence[SchemaOperation]],
+        version: int,
+        parent_id: str | None,
+        at: Timestamp,
+    ) -> list[str]:
+        await super().replace_with_upgrade_schema_change(
+            branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
         )
         raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
+class UnreadableRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call, and raises a value error from its read."""
+
+    @override
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        await super().list_applied_schema_changes(ranges=ranges)
+        raise ValueError(UNREADABLE_STORE_ERROR)
+
+
+@dataclass(frozen=True)
+class StoredSchemaRead:
+    branch: str
+    at: str | None
+
+
+class RecordingStoredSchemaReader(StoredSchemaReader):
+    """Returns the schema of the branch from `schemas_by_branch`, or else the schema it was built with.
+
+    It keeps the branch and the time of each read.
+    """
+
+    def __init__(self, schema: SchemaBranch, schemas_by_branch: Mapping[str, SchemaBranch] | None = None) -> None:
+        self.schema = schema
+        self.schemas_by_branch = dict(schemas_by_branch or {})
+        self.reads: list[StoredSchemaRead] = []
+
+    @override
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
+        return self.schemas_by_branch.get(branch.name, self.schema)
 
 
 TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"
@@ -986,11 +1127,10 @@ class BrokenRecordOperationBuilder(SchemaOperationBuilder):
 RECORDER_START = "start"
 RECORDER_COMPLETE = "complete"
 RECORDER_FAIL = "fail"
-RECORDER_FAIL_IF_RUNNING = "fail_if_running"
 EXECUTOR_EXECUTE = "execute"
 EXECUTOR_ROLLBACK = "rollback"
 RECORDED_SCHEMA_CHANGE_ID = "2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21"
-RECORDED_APPLICATION_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
+RECORDED_STEP_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
 
 
 @dataclass(frozen=True)
@@ -1002,13 +1142,12 @@ class SchemaApplicationCall:
 class RecordingApplicationRecorder(ApplicationRecorder):
     """An application recorder that appends each call to `calls`, which it can share with an executor.
 
-    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_APPLICATION_ID`, `fail` returns
-    `stored`, and `fail_if_running` returns `running`.
+    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_STEP_ID`, and `fail` returns
+    `stored`.
     """
 
-    def __init__(self, calls: list[SchemaApplicationCall], running: bool = True, stored: bool = True) -> None:
+    def __init__(self, calls: list[SchemaApplicationCall], stored: bool = True) -> None:
         self.calls = calls
-        self.running = running
         self.stored = stored
 
     @override
@@ -1033,9 +1172,7 @@ class RecordingApplicationRecorder(ApplicationRecorder):
                 },
             )
         )
-        return SchemaChangeRecording(
-            schema_change_id=RECORDED_SCHEMA_CHANGE_ID, application_id=RECORDED_APPLICATION_ID, at=at
-        )
+        return SchemaChangeRecording(schema_change_id=RECORDED_SCHEMA_CHANGE_ID, step_id=RECORDED_STEP_ID, at=at)
 
     @override
     async def complete(self, *, recording: SchemaChangeRecording, branch: Branch, user_id: str) -> None:
@@ -1053,16 +1190,6 @@ class RecordingApplicationRecorder(ApplicationRecorder):
             )
         )
         return self.stored
-
-    @override
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
-        self.calls.append(
-            SchemaApplicationCall(
-                method=RECORDER_FAIL_IF_RUNNING,
-                arguments={"recording": recording, "error": error, "user_id": user_id},
-            )
-        )
-        return self.running
 
 
 class FailingStartApplicationRecorder(RecordingApplicationRecorder):
@@ -1091,33 +1218,6 @@ class FailingApplicationRecorder(RecordingApplicationRecorder):
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
-@dataclass
-class FailGate:
-    started: asyncio.Event = field(default_factory=asyncio.Event)
-    opened: asyncio.Event = field(default_factory=asyncio.Event)
-    finished: asyncio.Event = field(default_factory=asyncio.Event)
-
-
-class GatedFailApplicationRecorder(RecordingApplicationRecorder):
-    """An application recorder that records each call; `fail_if_running` sets `gate.started`, waits for `gate.opened`, then records.
-
-    `gate.finished` is set when `fail_if_running` returns or is cancelled.
-    """
-
-    def __init__(self, calls: list[SchemaApplicationCall], gate: FailGate) -> None:
-        super().__init__(calls=calls)
-        self.gate = gate
-
-    @override
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
-        self.gate.started.set()
-        try:
-            await self.gate.opened.wait()
-            return await super().fail_if_running(recording=recording, error=error, user_id=user_id)
-        finally:
-            self.gate.finished.set()
-
-
 class FailingCompleteApplicationRecorder(RecordingApplicationRecorder):
     """An application recorder that records each call, and raises a database error from `complete`."""
 
@@ -1144,12 +1244,11 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         self.calls.append(
@@ -1162,12 +1261,11 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
                     "candidate_schema": candidate_schema,
                     "at": at,
                     "context": context,
-                    "migration_executor": migration_executor,
                     "diff": diff,
                     "migrations": list(migrations),
                     "limit": list(limit),
                     "user_id": user_id,
-                    "application_id": application_id,
+                    "step_id": step_id,
                 },
             )
         )
@@ -1201,12 +1299,11 @@ class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         await super().execute(
@@ -1216,23 +1313,27 @@ class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             candidate_schema=candidate_schema,
             at=at,
             context=context,
-            migration_executor=migration_executor,
             diff=diff,
             migrations=migrations,
             limit=limit,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=None,
         )
         raise self.error
 
 
-class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
-    """A schema update executor that records each call, sets `started`, then waits until it is cancelled."""
+class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
+    """A schema update executor that records each call, sets `started` and waits for `released`.
 
-    def __init__(self, calls: list[SchemaApplicationCall]) -> None:
-        super().__init__(calls=calls, updated_hash="")
+    It then raises `error` when one is given, and otherwise runs the final step and returns `updated_hash`.
+    """
+
+    def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str, error: Exception | None = None) -> None:
+        super().__init__(calls=calls, updated_hash=updated_hash)
+        self.error = error
         self.started = asyncio.Event()
+        self.released = asyncio.Event()
 
     @override
     async def execute(
@@ -1244,12 +1345,11 @@ class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         await super().execute(
@@ -1259,14 +1359,16 @@ class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             candidate_schema=candidate_schema,
             at=at,
             context=context,
-            migration_executor=migration_executor,
             diff=diff,
             migrations=migrations,
             limit=limit,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=None,
         )
         self.started.set()
-        await asyncio.Event().wait()
+        await self.released.wait()
+        if self.error is not None:
+            raise self.error
+        await self._run_final_step(final_step=final_step)
         return self.updated_hash

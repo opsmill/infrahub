@@ -857,6 +857,146 @@ def test_unsupported_property_change_is_accepted_without_the_update_support_chec
     assert device.get_attribute(name="manufacturer").branch == BranchSupportType.AGNOSTIC
 
 
+MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS = [
+    SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name="manufacturer",
+        property_name="branch",
+        value=BranchSupportType.AGNOSTIC.value,
+    )
+]
+
+
+def test_operations_that_change_an_unsupported_property_are_an_error_by_default(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert [(error.path, error.error) for error in candidate.validation.errors] == [
+        (MANUFACTURER_BRANCH_PATH, UpdateValidationErrorType.NOT_SUPPORTED)
+    ]
+
+
+def test_operations_that_change_an_unsupported_property_are_accepted_without_the_update_support_check(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+        enforce_update_support=False,
+    )
+
+    assert candidate.validation.errors == []
+    assert (candidate.validation.migrations, candidate.validation.constraints) == ([], [])
+    device = candidate.schema.get(name=TestKind.DEVICE, duplicate=False)
+    assert device.get_attribute(name="manufacturer").branch == BranchSupportType.AGNOSTIC
+
+
+REMOVE_WEIGHT_OPERATION = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+    kind=TestKind.DEVICE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="weight",
+)
+MAKE_PART_NUMBER_UNIQUE_OPERATION = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=TestKind.DEVICE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="part_number",
+    property_name="unique",
+    value=True,
+)
+PART_NUMBER_UNIQUE_PATH = "schema/TestingDevice/part_number/unique"
+DEVICE_UNIQUENESS_CONSTRAINTS_PATH = "schema/TestingDevice/uniqueness_constraints"
+DEVICE_WEIGHT_PATH = "schema/TestingDevice/weight"
+
+
+@dataclass(frozen=True)
+class StoredPositionsCase:
+    name: str
+    operation_positions: list[int] | None
+    removal_position: int
+    unique_position: int
+
+
+STORED_POSITIONS_CASES: list[StoredPositionsCase] = [
+    StoredPositionsCase(
+        name="without_stored_positions_a_cause_names_the_index_of_its_operation",
+        operation_positions=None,
+        removal_position=0,
+        unique_position=1,
+    ),
+    StoredPositionsCase(
+        name="the_first_and_the_third_of_three_stored_operations",
+        operation_positions=[0, 2],
+        removal_position=0,
+        unique_position=2,
+    ),
+    StoredPositionsCase(
+        name="the_second_and_the_fifth_of_five_stored_operations",
+        operation_positions=[1, 4],
+        removal_position=1,
+        unique_position=4,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STORED_POSITIONS_CASES])
+def test_each_cause_of_a_candidate_names_the_stored_position_of_its_operation(
+    equivalence_base_schema: SchemaBranch, test_case: StoredPositionsCase
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=[REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION],
+        default_branch_schema=equivalence_base_schema,
+        operation_positions=test_case.operation_positions,
+    )
+
+    removal_causes = [SchemaItemCause(operation_position=test_case.removal_position, cause=SchemaOperationCause.STATED)]
+    stated_unique_causes = [
+        SchemaItemCause(operation_position=test_case.unique_position, cause=SchemaOperationCause.STATED)
+    ]
+    derived_unique_causes = [
+        SchemaItemCause(operation_position=test_case.unique_position, cause=SchemaOperationCause.DERIVED)
+    ]
+    assert sorted(
+        (migration.migration_name, migration.path.get_path(), migration.causes)
+        for migration in candidate.validation.migrations
+    ) == [
+        ("attribute.unique.update", PART_NUMBER_UNIQUE_PATH, stated_unique_causes),
+        ("node.attribute.remove", DEVICE_WEIGHT_PATH, removal_causes),
+        ("node.uniqueness_constraints.update", DEVICE_UNIQUENESS_CONSTRAINTS_PATH, derived_unique_causes),
+    ]
+    assert sorted(
+        (constraint.constraint_name, constraint.path.get_path(), constraint.causes)
+        for constraint in candidate.validation.constraints
+    ) == [
+        ("attribute.unique.update", PART_NUMBER_UNIQUE_PATH, stated_unique_causes),
+        ("node.attribute.remove", DEVICE_WEIGHT_PATH, removal_causes),
+        ("node.uniqueness_constraints.update", DEVICE_UNIQUENESS_CONSTRAINTS_PATH, derived_unique_causes),
+    ]
+    assert candidate.operations == [REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION]
+
+
+def test_stored_positions_that_do_not_pair_with_the_operations_are_refused(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    with pytest.raises(ValueError, match=r"^2 operations cannot take 1 stored positions$"):
+        build_schema_candidate_builder().from_operations(
+            branch_schema=equivalence_base_schema,
+            operations=[REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION],
+            default_branch_schema=equivalence_base_schema,
+            operation_positions=[0],
+        )
+
+
 def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_file_states(
     equivalence_base_schema: SchemaBranch,
 ) -> None:

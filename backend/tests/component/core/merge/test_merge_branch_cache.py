@@ -16,9 +16,11 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
+from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.dependencies.registry import get_component_registry
@@ -92,8 +94,12 @@ async def _merge(
         override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
     ):
+        diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
         orchestrator = await build_branch_merge_orchestrator(
-            db=db, source_branch=source_branch, destination_branch=destination_branch
+            db=db,
+            source_branch=source_branch,
+            destination_branch=destination_branch,
+            conflict_gate=RefuseEveryConflictGate(diff_reader=diff_repository),
         )
         await orchestrator.merge(context=context)
 

@@ -3,7 +3,7 @@
 > Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [git-sync.md](git-sync.md)
 
 How a schema load combines the files with the stored schema when a file sets a field to `null`,
-leaves a key out, or leaves out `optional`, and how the merge, rebase and proposed-change checks keep
+leaves out a key, or leaves out `optional`, and how a merge, a rebase and the proposed-change check keep
 a value that the source branch cleared.
 
 ## Where a `null` is lost
@@ -116,7 +116,17 @@ instance derives again, so only a `FULL` export keeps a required attribute requi
 that already has the attribute as optional. The export writes no `null` in either mode
 (`_export_element` dumps with `exclude_none`), so it never carries a clear to another instance.
 
-## Cleared values in the merge, rebase and proposed-change checks
+## Cleared values in a merge
+
+A merge does not build a candidate schema. It applies the stored schema changes of the branch to the
+schema of the default branch (see [schema-change-merge.md](schema-change-merge.md)), and the schema
+change of a load that cleared a field holds an `element_property` operation that sets the field to
+`None`. When the default branch changed the same field since the branch was created, the diff holds a
+conflict on the property of the `SchemaAttribute` or `SchemaRelationship` vertex, and `ConflictDecider`
+refuses the merge until a proposed change selects a branch for that conflict. A clear written without
+a schema load, which records no schema change, does not reach the default branch.
+
+## Cleared values in the rebase and the proposed-change check
 
 `SchemaBranch.update` keeps the destination's value wherever the source holds `None`, so a candidate
 built from it loses a value cleared on the source branch.
@@ -138,16 +148,15 @@ in `parameters` still read them, and processing copies a top-level value back in
 It leaves out `parameters` on a `NumberPool` attribute.
 
 The analyzer runs the resolver when the hashes of the source and destination schemas differ and
-`MergeSchemaAnalyzer.has_schema_changes()` finds a schema change on the source branch, for the merge
-(`GraphMerger`), the rebase (`core/branch/tasks.py::rebase_branch`) and the proposed-change check
+`MergeSchemaAnalyzer.has_schema_changes()` finds a schema change on the source branch, for the rebase
+(`core/branch/tasks.py::rebase_branch`) and the proposed-change check
 (`run_proposed_change_schema_integrity_check`) alike. Only a branch that changed its schema can hold a
 cleared value. The hash comparison needs no query and skips the diff query when the schemas are equal.
 A branch that changed no schema does not load the common-ancestor schema, even when the destination's
 schema changed since the branch was created.
 
 When the source branch's schema changes or the common-ancestor schema cannot be read,
-`get_candidate_schema` raises the error, so a merge or a rebase stops before it checks or writes
-anything. It does not continue without the
+`get_candidate_schema` raises the error, so a rebase stops before it checks or writes anything. It does not continue without the
 resolver after a transient error, which would drop the branch's clear. The proposed-change check
 calls `get_candidate_schema_for_check` instead: it catches `ValueError`, `ValidationError`,
 `SchemaNotFoundError`, `DatabaseError` and `QueryTimeoutError`, logs a warning naming the source

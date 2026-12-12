@@ -8,6 +8,7 @@ from prefect.client.schemas.objects import State  # noqa: TC002
 from prefect.states import Completed, Failed
 
 from infrahub import config, lock
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -42,7 +43,8 @@ from infrahub.core.merge.builder import (
     build_post_merge_regeneration_dispatcher,
 )
 from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
-from infrahub.core.merge.constraints import without_constraints
+from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
+from infrahub.core.merge.constraints import report_validation_error, without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
 from infrahub.core.merge.python_target_sources import (
     UnavailablePythonTargetResolver,
@@ -57,13 +59,18 @@ from infrahub.core.merge.recompute_coalescing import (
 from infrahub.core.merge.regeneration_dispatcher import submit_blanket_regeneration
 from infrahub.core.merge.repository_merge_dispatcher import list_git_merge_targets
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.runner import MigrationRunner
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
 from infrahub.core.rollback import GraphRollbacker
-from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
-from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import (
+    build_rebase_schema_change_updater,
+    build_schema_change_repository,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -109,6 +116,7 @@ if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
 
     from infrahub.core.changelog.models import NodeChangelog
+    from infrahub.core.merge.conflict_gate import DataConflictGate
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -232,7 +240,7 @@ async def _validate_rebase_constraints(
     """Check the constraints, reading the default branch's current data for ``current_data_constraints``.
 
     Raises:
-        ValidationError: When a node violates one of the constraints.
+        ValidationError: When a node violates one of the constraints, or when the validation of one of them raised.
 
     """
     responses: list[SchemaValidatorPathResponseData] = []
@@ -245,13 +253,24 @@ async def _validate_rebase_constraints(
                     )
                 )
             )
-    error_messages = [
-        f"{violation.message} for constraint {response.constraint_name} {response.schema_path.field_name} {response.schema_path.property_name} and node {violation.node_id} {violation.node_kind}"  # noqa: E501
-        for response in responses
-        for violation in response.violations
-    ]
+    error_messages = _rebase_constraint_error_messages(responses=responses)
     if error_messages:
         raise ValidationError(",\n".join(error_messages))
+
+
+def _rebase_constraint_error_messages(responses: Sequence[SchemaValidatorPathResponseData]) -> list[str]:
+    """Return one message for each validation that raised, without its error, and for each node that violates a constraint."""
+    error_messages: list[str] = []
+    for response in responses:
+        path = response.schema_path
+        constraint = f"constraint {response.constraint_name} {path.field_name} {path.property_name}"
+        if response.error is not None:
+            error_messages.append(report_validation_error(response=response))
+        error_messages.extend(
+            f"{violation.message} for {constraint} and node {violation.node_id} {violation.node_kind}"
+            for violation in response.violations
+        )
+    return error_messages
 
 
 @flow(name="branch-rebase", flow_run_name="Rebase branch {branch}")
@@ -292,7 +311,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             db=db,
             schema_manager=registry.schema,
             rollbacker=GraphRollbacker(db=db),
-            workflow=workflow,
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT, workflow=workflow
+            ),
             logger=log,
         )
 
@@ -377,6 +398,17 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             async with db.start_transaction() as dbt:
                 await user_branch.rebase(db=dbt, user_id=user_id, at=rebase_at)
                 log.info("Branch graph rebased")
+                schema_change_updater = build_rebase_schema_change_updater(
+                    db=dbt,
+                    default_branch_name=base_branch.name,
+                    schema_reader=DatabaseStoredSchemaReader(db=dbt, schema_manager=registry.schema),
+                )
+                await schema_change_updater.update(
+                    branch=user_branch,
+                    default_branch=base_branch,
+                    previous_branched_from=initial_from_time,
+                    rebase_at=rebase_at,
+                )
                 await _retire_agnostic_fields_of_base_changes(
                     db=dbt,
                     node_uuids=node_uuids_to_check,
@@ -409,12 +441,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                         candidate_schema=rebased_schema,
                         at=migration_at,
                         context=context,
-                        migration_executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
                         migrations=migrations,
                         update_db=False,
                         user_id=user_id,
                         manage_rollback=True,
-                        application_id=None,
+                        step_id=None,
                     )
                     log.info("Migrations completed")
 
@@ -579,12 +610,20 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
                 return
 
             destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+            diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
+            # A merge with no proposed change cannot record the resolution of a conflict, so it accepts none.
+            conflict_gate: DataConflictGate = (
+                RefuseEveryConflictGate(diff_reader=diff_repository)
+                if proposed_change_id is None
+                else RefuseUnresolvedConflictGate(diff_reader=diff_repository)
+            )
             await _do_merge_branch(
                 db=db,
                 source_branch=source_branch,
                 destination_branch=destination_branch,
                 context=context,
                 proposed_change_id=proposed_change_id,
+                conflict_gate=conflict_gate,
                 log=log,
             )
 
@@ -615,11 +654,16 @@ async def _do_merge_branch(
     destination_branch: Branch,
     context: InfrahubContext,
     proposed_change_id: str | None,
+    conflict_gate: DataConflictGate,
     log: Logger | LoggerAdapter[Logger],
 ) -> None:
     """Run the merge body for an OPEN source branch."""
     orchestrator = await build_branch_merge_orchestrator(
-        db=db, source_branch=source_branch, destination_branch=destination_branch, logger=log
+        db=db,
+        source_branch=source_branch,
+        destination_branch=destination_branch,
+        conflict_gate=conflict_gate,
+        logger=log,
     )
     await orchestrator.merge(context=context, proposed_change_id=proposed_change_id)
 
@@ -695,6 +739,7 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
     component = await get_component()
     event_service = await get_event_service()
     workflow = get_workflow()
+    cache = await get_cache()
 
     async with database.start_session() as db:
         creator = BranchCreator(
@@ -703,6 +748,7 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
             component=component,
             event_service=event_service,
             workflow=workflow,
+            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
         )
         await creator.create(model=model, context=context)
 

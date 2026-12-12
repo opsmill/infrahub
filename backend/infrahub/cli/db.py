@@ -62,6 +62,7 @@ from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.enums import SchemaChangeSource
@@ -1135,7 +1136,7 @@ async def update_core_schema(
         is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
-    error_messages = [violation.message for response in responses for violation in response.violations]
+    error_messages = [message for response in responses for message in response.get_messages()]
     if error_messages:
         get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
         for message in error_messages:
@@ -1156,6 +1157,7 @@ async def update_core_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch

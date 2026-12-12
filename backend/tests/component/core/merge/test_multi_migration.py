@@ -1,38 +1,81 @@
-"""Two node-kind/inheritance migrations applied in sequence on one branch."""
+"""Attributes with default values, then two node-kind/inheritance migrations, applied in sequence on one branch.
+
+Schema-level default values are applied and reverted on merge/rollback.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.core import registry
-from infrahub.core.branch import Branch
-from infrahub.core.constants import (
-    SYSTEM_USER_ID,
-    MetadataOptions,
-    SchemaPathType,
-)
+from infrahub.core.constants import SYSTEM_USER_ID, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.metadata.query.node_metadata import NodeMetadataDefaultBranchQuery
-from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
-from infrahub.core.migrations.shared import MigrationInput
-from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.generic_schema import GenericSchema
-from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.timestamp import Timestamp
-from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import NodeNotFoundError, SchemaNotFoundError
+from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .conftest import get_diff_coordinator, get_diff_merger
+from .helpers import merge_with_the_components_of_a_merge, roll_back_completed_merge
+
+if TYPE_CHECKING:
+    from fast_depends import Provider
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database import InfrahubDatabase
 
 
-async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
+GAZ_CAR_ATTRIBUTES_WITH_DEFAULT_VALUES: dict[str, Any] = {
+    "version": "1.0",
+    "extensions": {
+        "nodes": [
+            {
+                "kind": "TestGazCar",
+                "attributes": [
+                    {"name": "num_cupholders", "kind": "Number", "default_value": 15},
+                    {"name": "is_cool", "kind": "Boolean", "default_value": False},
+                    {"name": "nickname", "kind": "Text", "default_value": "car"},
+                ],
+            }
+        ]
+    },
+}
+
+
+def _electric_car_file(*, inherit_from: list[str], kind_id: str | None = None) -> dict[str, Any]:
+    """Return a schema file that holds the electric car under its new name and namespace.
+
+    Args:
+        kind_id: The ID of the stored kind, which makes the load rename that kind.
+
+    """
+    definition: dict[str, Any] = {
+        "name": "NewElectricCar",
+        "namespace": "Test2",
+        "display_label": "{{ name__value }} {{ color__value }}",
+        "inherit_from": inherit_from,
+        "default_filter": "name__value",
+        "attributes": [{"name": "nbr_engine", "kind": "Number"}],
+    }
+    if kind_id is not None:
+        definition["id"] = kind_id
+    return {"version": "1.0", "nodes": [definition]}
+
+
+async def test_diff_and_merge_with_default_values_migrated_node_kind_and_migrated_inheritance(
     db: InfrahubDatabase,
     default_branch: Branch,
     car_person_schema_generics: SchemaBranch,
+    dependency_provider: Provider,
 ) -> None:
     # schema with multiple generics
     root_with_another_generic = SchemaRoot(
@@ -45,8 +88,8 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
         ]
     )
     registry.schema.register_schema(schema=root_with_another_generic, branch=default_branch.name)
-    schema_main = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.update_schema_branch(db=db, branch=default_branch, schema=schema_main, update_db=True)
+    # The test renames a kind by the ID of its stored schema and reloads the schema from the database itself, so the whole schema is stored.
+    await store_default_branch_schema(db=db, default_branch=default_branch)
 
     # initial data
     person_1 = await create_and_save(db=db, branch=default_branch, schema="TestPerson", name="One", height=171)
@@ -79,35 +122,17 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
 
     # new branch
     branch2 = await create_branch(db=db, branch_name="branch2")
+    await load_schema_file(db=db, branch=branch2, schema_file=GAZ_CAR_ATTRIBUTES_WITH_DEFAULT_VALUES)
 
     # migrate TestElectricCar to be Test2NewElectricCar
     schema_branch = registry.schema.get_schema_branch(name=branch2.name)
     original_car_schema = schema_branch.get(name="TestElectricCar", duplicate=True)
-    car_schema_branch = schema_branch.get(name="TestElectricCar", duplicate=True)
-    car_schema_branch.name = "NewElectricCar"
-    car_schema_branch.namespace = "Test2"
-    assert car_schema_branch.kind == "Test2NewElectricCar"
-    schema_branch.set(name="Test2NewElectricCar", schema=car_schema_branch)
-    schema_branch.process()
-    await registry.schema.update_schema_branch(
+    await load_schema_file(
         db=db,
         branch=branch2,
-        schema=schema_branch,
-        limit=["TestElectricCar", "Test2NewElectricCar"],
-        update_db=True,
+        schema_file=_electric_car_file(inherit_from=["TestCar", "CoreArtifactTarget"], kind_id=original_car_schema.id),
     )
-    migration = NodeKindUpdateMigration(
-        previous_node_schema=schema_branch.get(name="TestElectricCar"),
-        new_node_schema=car_schema_branch,
-        schema_path=SchemaPath(
-            path_type=SchemaPathType.ATTRIBUTE, schema_kind="Test2NewElectricCar", field_name="namespace"
-        ),
-    )
-    migration1_at = Timestamp()
-    execution_result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=migration1_at, user_id="migration-user-one"), branch=branch2
-    )
-    assert not execution_result.errors
+    assert registry.schema.get_schema_branch(name=branch2.name).has(name="Test2NewElectricCar")
 
     # update car owner
     migrated_car = await NodeManager.get_one(db=db, branch=branch2, id=e_car_1.id)
@@ -117,37 +142,24 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
     await migrated_car.save(db=db, user_id="branch-user")
 
     # migrate Test2NewElectricCar to inherit from TestVehicle
-    schema_branch = registry.schema.get_schema_branch(name=branch2.name)
-    car_schema_before_inherit = schema_branch.get(name="Test2NewElectricCar", duplicate=True)
-    car_schema_branch = schema_branch.get(name="Test2NewElectricCar", duplicate=True)
-    car_schema_branch.inherit_from += ["TestVehicle"]
-    schema_branch.set(name="Test2NewElectricCar", schema=car_schema_branch)
-    schema_branch.process()
-    await registry.schema.update_schema_branch(
-        db=db, branch=branch2, schema=schema_branch, limit=["Test2NewElectricCar"], update_db=True
+    await load_schema_file(
+        db=db,
+        branch=branch2,
+        schema_file=_electric_car_file(inherit_from=["TestCar", "CoreArtifactTarget", "TestVehicle"]),
     )
-    migration = NodeKindUpdateMigration(
-        previous_node_schema=car_schema_before_inherit,
-        new_node_schema=car_schema_branch,
-        schema_path=SchemaPath(
-            path_type=SchemaPathType.ATTRIBUTE, schema_kind="Test2NewElectricCar", field_name="inherit_from"
-        ),
-    )
-    migration2_at = Timestamp()
-    execution_result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=migration2_at, user_id="migration-user-two"), branch=branch2
-    )
-    assert not execution_result.errors
 
     # delete a car
     migrated_car_to_delete = await NodeManager.get_one(db=db, branch=branch2, id=e_car_2.id)
     await migrated_car_to_delete.delete(db=db, user_id="branch-user-delete")
 
-    merge_at = Timestamp()
-    diff_coordinator = await get_diff_coordinator(db=db, branch=branch2)
-    await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch2)
-    diff_merger = await get_diff_merger(db=db, branch=branch2)
-    await diff_merger.merge_graph(at=merge_at)
+    merge = await merge_with_the_components_of_a_merge(
+        db=db,
+        branch=branch2,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id="merge-user",
+    )
+    merge_at = merge.merge_at
 
     updated_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     registry.schema.set_schema_branch(name=default_branch.name, schema=updated_schema_branch)
@@ -156,6 +168,13 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
     assert car_schema_main.id == original_car_schema.id
     with pytest.raises(SchemaNotFoundError):
         updated_schema_branch.get(name="TestElectricCar", duplicate=False)
+    gaz_car_schema_main = updated_schema_branch.get(name="TestGazCar", duplicate=False)
+    new_int_attr = gaz_car_schema_main.get_attribute(name="num_cupholders")
+    assert new_int_attr.default_value == 15
+    new_bool_attr = gaz_car_schema_main.get_attribute(name="is_cool")
+    assert new_bool_attr.default_value is False
+    new_str_attr = gaz_car_schema_main.get_attribute(name="nickname")
+    assert new_str_attr.default_value == "car"
 
     retrieved_migrated_car = await NodeManager.get_one(db=db, branch=default_branch, id=e_car_1.id)
     assert retrieved_migrated_car.get_kind() == "Test2NewElectricCar"
@@ -190,9 +209,9 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
     # Node created_at is from first migration time (when the new kind was created on branch)
     assert migrated_car_with_metadata._get_created_at() == e_car_1_created_at
     assert migrated_car_with_metadata._get_created_by() == SYSTEM_USER_ID
-    # Node was updated by branch-user at branch update time
+    # The last change of the node on the branch is the attribute that its new generic gave it
     assert migrated_car_with_metadata._get_updated_at() == merge_at
-    assert migrated_car_with_metadata._get_updated_by() == "branch-user"
+    assert migrated_car_with_metadata._get_updated_by() == SYSTEM_USER_ID
 
     # Validate attribute-level metadata on migrated car after merge
     # Color attribute was updated by branch-user
@@ -252,7 +271,7 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
 
     await verify_graph(db=db)
 
-    await diff_merger.rollback(merge_started_at=merge_at)
+    await roll_back_completed_merge(db=db, default_branch=default_branch, merge=merge)
 
     rolled_back_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     registry.schema.set_schema_branch(name=default_branch.name, schema=rolled_back_schema_branch)
@@ -260,6 +279,11 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
     assert "TestVehicle" not in car_schema_main.inherit_from
     with pytest.raises(SchemaNotFoundError):
         rolled_back_schema_branch.get(name="Test2NewElectricCar", duplicate=False)
+    gaz_car_schema_main = rolled_back_schema_branch.get(name="TestGazCar", duplicate=False)
+    attribute_names = gaz_car_schema_main.attribute_names
+    assert "num_cupholders" not in attribute_names
+    assert "is_cool" not in attribute_names
+    assert "nickname" not in attribute_names
     retrieved_unmigrated_car = await NodeManager.get_one(db=db, branch=default_branch, id=e_car_1.id)
     assert retrieved_unmigrated_car.get_kind() == "TestElectricCar"
     assert retrieved_unmigrated_car.color.value == e_car_1.color.value
@@ -340,3 +364,5 @@ async def test_diff_and_merge_with_migrated_node_kind_and_migrated_inheritance(
     assert owner_rel._get_created_by() == SYSTEM_USER_ID
     assert owner_rel._get_updated_at() == e_car_2_created_at
     assert owner_rel._get_updated_by() == SYSTEM_USER_ID
+
+    await verify_graph(db=db)

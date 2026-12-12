@@ -7,7 +7,6 @@ from uuid import uuid4
 import pytest
 
 from infrahub import config, lock
-from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
@@ -16,13 +15,19 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
-from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
+from infrahub.core.merge.builder import (
+    build_merge_schema_gate,
+    build_merge_schema_plan_builder,
+    build_unstored_before_merge_check,
+)
+from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.graph_merger import GraphMerger
-from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.factory import build_planned_kind_renames, build_renamed_field_change_detector
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -91,7 +96,6 @@ class TestDiffCoordinatorLocks:
                 DiffRepository, db=session_db, branch=default_branch
             )
             yield GraphMerger(
-                db=session_db,
                 diff_coordinator=await self.get_diff_coordinator(db=session_db, diff_branch=diff_branch),
                 diff_merger=DiffMerger(
                     db=session_db,
@@ -101,17 +105,23 @@ class TestDiffCoordinatorLocks:
                     exclusion_plan_builder=MergeExclusionPlanBuilder(),
                     rollbacker=GraphRollbacker(db=session_db),
                 ),
-                diff_repository=diff_repository,
                 source_branch=diff_branch,
                 destination_branch=default_branch,
                 diff_locker=DiffLocker(),
-                schema_analyzer=MergeSchemaAnalyzer(
+                schema_gate=build_merge_schema_gate(
                     db=session_db,
+                    plan_builder=build_merge_schema_plan_builder(
+                        db=session_db,
+                        diff_repository=diff_repository,
+                        schema_reader=await get_component_registry().get_component(
+                            DatabaseStoredSchemaReader, db=session_db, branch=diff_branch
+                        ),
+                    ),
+                    renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
+                    conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
+                    before_merge_check=build_unstored_before_merge_check(),
                     source_branch=diff_branch,
                     destination_branch=default_branch,
-                    diff_repository=diff_repository,
-                    schema_manager=registry.schema,
-                    cleared_value_resolver=ClearedValueResolver(),
                 ),
                 constraint_validator=MergeConstraintValidator(
                     branch=diff_branch,
@@ -119,6 +129,7 @@ class TestDiffCoordinatorLocks:
                     determiner=build_constraint_validator_determiner(db=session_db, branch=diff_branch),
                     constraint_info_merger=build_constraint_info_merger(),
                     migration_validator=schema_validate_migrations,
+                    kind_renames=build_planned_kind_renames(),
                 ),
             )
 

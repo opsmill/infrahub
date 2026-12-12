@@ -52,3 +52,5 @@ class SchemaViolation(BaseModel):
     display_label: str
     full_display_label: str
     message: str = ""
+    detail: str = ""
+    """The part of the message after the node: the value, the peer or the count that the checker reported."""

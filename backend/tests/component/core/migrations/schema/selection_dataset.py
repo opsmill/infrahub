@@ -295,7 +295,7 @@ def build_node_remove_migration(branch: Branch, kind: str) -> NodeRemoveMigratio
 
 
 def build_relationship_remove_params(
-    db: InfrahubDatabase, branch: Branch, node_kind: str, relationship_name: str
+    branch: Branch, node_kind: str, relationship_name: str
 ) -> tuple[NodeRelationshipRemoveMigration, RelationshipRemoveQueryParams]:
     """Drop both sides of a relationship of `node_kind` from the registered schema and return the migration inputs.
 
@@ -323,7 +323,7 @@ def build_relationship_remove_params(
             path_type=SchemaPathType.RELATIONSHIP, schema_kind=node_kind, field_name=relationship_name
         ),
     )
-    query_params = migration._build_query_params(db=db, branch=branch)
+    query_params = migration._build_query_params(new_schema_branch=candidate)
     if query_params is None:
         raise ValueError(f"no relationship data to close for {relationship_name}")
     return migration, query_params

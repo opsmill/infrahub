@@ -7,10 +7,12 @@ import pytest
 from infrahub import lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.components import ComponentType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.creator import BranchCreator
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
@@ -63,6 +65,9 @@ class TestBranchCreateRaceCondition:
                     component=component,
                     event_service=event_service,
                     workflow=workflow,
+                    branch_status_checker=BranchStatusChecker(
+                        db=session, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache())
+                    ),
                 )
                 await creator.create(model=branch_model, context=context)
 
@@ -109,6 +114,9 @@ class TestBranchCreateRaceCondition:
                 ),
                 event_service=MemoryInfrahubEvent(),
                 workflow=WorkflowRecorder(),
+                branch_status_checker=BranchStatusChecker(
+                    db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache())
+                ),
             )
             await asyncio.wait_for(creator.create(model=branch_model, context=context), timeout=30)
 

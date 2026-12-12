@@ -262,37 +262,18 @@ class SchemaManager(NodeManager):
         added_generics: list[str] = []
         changed_nodes: list[str] = []
         changed_generics: list[str] = []
-        for schema_kind in diff.added:
-            one_schema = schema.get(name=schema_kind, duplicate=False)
-            db_node, info = schema_summary_map.get(one_schema.kind, (None, None))
-            node = await self._upsert_node_to_db(
-                node=one_schema,
-                existing_db_node=db_node,
-                existing_summary=info,
-                existing_fields=existing_children,
-                branch=branch,
-                db=db,
-                at=at,
-                user_id=user_id,
+        # A kind is saved after its generics, because its inherited attributes link to the IDs of their attributes.
+        for schema_kind in self._generics_first(schema=schema, kinds=[*diff.added, *diff.changed]):
+            one_schema = self._link_inherited_attributes(
+                schema=schema, node=schema.get(name=schema_kind, duplicate=False)
             )
-            schema.set(name=schema_kind, schema=node)
-            # The caller's diff said this kind was "added", but if a row already existed on the DB
-            # then this is actually "changed"
-            target_node_bucket = added_nodes if db_node is None else changed_nodes
-            target_generic_bucket = added_generics if db_node is None else changed_generics
-            if one_schema.is_node_schema:
-                target_node_bucket.append(schema_kind)
-            else:
-                target_generic_bucket.append(schema_kind)
-
-        for schema_kind, schema_diff in diff.changed.items():
-            one_schema = schema.get(name=schema_kind, duplicate=False)
+            db_node, info = schema_summary_map.get(one_schema.kind, (None, None))
+            schema_diff = diff.changed.get(schema_kind)
             if schema_diff:
                 node = await self.update_node_in_db_based_on_diff(
                     node=one_schema, branch=branch, db=db, diff=schema_diff, at=at, user_id=user_id
                 )
             else:
-                db_node, info = schema_summary_map.get(one_schema.kind, (None, None))
                 node = await self._upsert_node_to_db(
                     node=one_schema,
                     existing_db_node=db_node,
@@ -304,10 +285,13 @@ class SchemaManager(NodeManager):
                     user_id=user_id,
                 )
             schema.set(name=schema_kind, schema=node)
+            # The caller's diff said this kind was "added", but if a row already existed on the DB
+            # then this is actually "changed"
+            is_added = schema_kind in diff.added and db_node is None
             if one_schema.is_node_schema:
-                changed_nodes.append(schema_kind)
+                (added_nodes if is_added else changed_nodes).append(schema_kind)
             else:
-                changed_generics.append(schema_kind)
+                (added_generics if is_added else changed_generics).append(schema_kind)
 
         removed_nodes = []
         removed_generics = []
@@ -328,6 +312,28 @@ class SchemaManager(NodeManager):
             removed_nodes=removed_nodes,
             removed_generics=removed_generics,
         )
+
+    def _generics_first(self, schema: SchemaBranch, kinds: Sequence[str]) -> list[str]:
+        return sorted(kinds, key=lambda kind: kind not in schema.generics)
+
+    def _link_inherited_attributes(self, schema: SchemaBranch, node: MainSchemaTypes) -> MainSchemaTypes:
+        """Return the node with each inherited attribute linked to the ID of the generic's attribute it comes from.
+
+        A node that inherits is returned as a copy, and the given node is unchanged.
+        """
+        if not isinstance(node, NodeSchema) or not node.inherit_from:
+            return node
+
+        linked_node = node.duplicate()
+        inherited_attributes = {
+            attribute.name: attribute for attribute in linked_node.attributes if attribute.inherited
+        }
+        for generic_kind in linked_node.inherit_from:
+            for generic_attribute in schema.get_generic(name=generic_kind, duplicate=False).attributes:
+                inherited_attribute = inherited_attributes.get(generic_attribute.name)
+                if inherited_attribute is not None and generic_attribute.id is not None:
+                    inherited_attribute.source_attribute_id = generic_attribute.id
+        return linked_node
 
     async def load_schema_to_db(
         self,

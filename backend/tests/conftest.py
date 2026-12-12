@@ -149,6 +149,11 @@ def dependency_provider() -> Provider:
     return provider
 
 
+@pytest.fixture(scope="class")
+def dependency_provider_scope_class() -> Provider:
+    return provider
+
+
 @pytest.fixture(autouse=True)
 def _dependency_overrides_are_restored() -> Generator[None]:
     """Fail the test that leaves a dependency override behind, and put the provider back."""

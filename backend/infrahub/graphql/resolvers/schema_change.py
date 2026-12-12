@@ -1,23 +1,30 @@
-"""Resolvers of the fields of a schema change, an operation and an application that read through the request loaders."""
+"""Resolvers of the fields of a schema change, an operation, an application, a step and a validation that read through the request loaders."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.manager import NodeManager
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT,
-    SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeScope, FailingNodeViewFilter
+from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -25,9 +32,21 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
-    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry, StoredSchemaOperation
-    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
+    from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
+    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
+    from infrahub.core.schema_change.models import (
+        SchemaChange,
+        SchemaChangeApplication,
+        SchemaChangeMigration,
+        SchemaChangeStep,
+        SchemaChangeValidationSummary,
+        StoredLeftOutOperation,
+    )
+    from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
+    from infrahub.permissions.manager import PermissionManager
+
+log = get_logger()
 
 
 @dataclass(frozen=True)
@@ -71,6 +90,7 @@ class SchemaChangeNodeValue:
     updated_at: datetime | None
     applied_at: datetime | None
     parent: dict[str, Any] | None
+    default_branch: str
     loaders: SchemaChangeLoaders
 
 
@@ -91,7 +111,9 @@ def _parent_to_graphql(parent: SchemaChange) -> dict[str, Any]:
     }
 
 
-def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaChangeLoaders) -> SchemaChangeNodeValue:
+def build_schema_change_node(
+    entry: SchemaChangeHistoryEntry, loaders: SchemaChangeLoaders, default_branch: str
+) -> SchemaChangeNodeValue:
     schema_change = entry.schema_change
     return SchemaChangeNodeValue(
         id=schema_change.uuid,
@@ -105,6 +127,7 @@ def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaCha
         updated_at=_to_datetime(schema_change.updated_at),
         applied_at=_to_datetime(schema_change.applied_at),
         parent=_parent_to_graphql(parent=entry.parent) if entry.parent is not None else None,
+        default_branch=default_branch,
         loaders=loaders,
     )
 
@@ -113,7 +136,9 @@ def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaCha
 class SchemaChangeOperationNodeValue:
     """An operation as its GraphQL node reads it, with the ID of its schema change and the loaders of its request."""
 
-    schema_change_id: str
+    schema_change_id: str | None
+    """Not set for an operation that a step left out, which is read from the step and caused no migration."""
+
     position: int
     operation_type: str
     kind: str
@@ -127,7 +152,7 @@ class SchemaChangeOperationNodeValue:
 
 
 def _operation_to_graphql(
-    stored: StoredSchemaOperation, schema_change_id: str, loaders: SchemaChangeLoaders
+    stored: StoredSchemaOperation, schema_change_id: str | None, loaders: SchemaChangeLoaders
 ) -> SchemaChangeOperationNodeValue:
     operation = stored.operation
     return SchemaChangeOperationNodeValue(
@@ -172,28 +197,170 @@ class SchemaChangeApplicationNodeValue:
     """An application as its GraphQL node reads it, with the loaders of its request."""
 
     id: str
+    type: str
     status: str
     branch: str
+    source_branch: str | None
+    branched_from: datetime | None
     at: datetime | None
     error: str | None
     created_at: datetime | None
     updated_at: datetime | None
+    default_branch: str
     loaders: SchemaChangeLoaders
 
+    @property
+    def failing_node_scope(self) -> FailingNodeScope:
+        """Where the failing nodes of the validations of the application are read and checked.
 
-def _application_to_graphql(
-    application: SchemaChangeApplication, loaders: SchemaChangeLoaders
+        The validations read the branch of the application, which holds the data of the default branch too, so the
+        viewer needs the permission on both; they are one branch for a merge. The rollback of a merge deletes from
+        the default branch the nodes that the merged branch created, so for a merge a node that the default branch
+        does not hold is read on the merged branch, where the viewer then needs the permission too.
+        """
+        return FailingNodeScope(
+            branch=self.branch,
+            permission_branches=tuple(dict.fromkeys([self.default_branch, self.branch])),
+            fallback_branches=(self.source_branch,) if self.source_branch is not None else (),
+        )
+
+
+def build_schema_change_application_node(
+    application: SchemaChangeApplication, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue:
     return SchemaChangeApplicationNodeValue(
         id=application.uuid,
+        type=application.application_type.value,
         status=application.status.value,
         branch=application.branch,
+        source_branch=application.source_branch,
+        branched_from=_to_datetime(application.branched_from),
         at=_to_datetime(application.at),
         error=application.error,
         created_at=_to_datetime(application.created_at),
         updated_at=_to_datetime(application.updated_at),
+        default_branch=default_branch,
         loaders=loaders,
     )
+
+
+@dataclass(frozen=True)
+class SchemaChangeStepNodeValue:
+    """A step as its GraphQL node reads it, with the loaders of its request."""
+
+    id: str
+    position: int
+    direction: str
+    status: str
+    at: datetime | None
+    summary: str
+    left_out_operations: tuple[StoredLeftOutOperation, ...]
+    error: str | None
+    application: SchemaChangeApplicationNodeValue
+    loaders: SchemaChangeLoaders
+
+    @property
+    def failing_node_scope(self) -> FailingNodeScope:
+        """Where the failing nodes of the validations of the step are read and checked, as for its application."""
+        return self.application.failing_node_scope
+
+
+def _step_to_graphql(
+    step: SchemaChangeStep, application: SchemaChangeApplicationNodeValue
+) -> SchemaChangeStepNodeValue:
+    return SchemaChangeStepNodeValue(
+        id=step.uuid,
+        position=step.position,
+        direction=step.direction.value,
+        status=step.status.value,
+        at=_to_datetime(step.at),
+        summary=step.summary,
+        left_out_operations=step.left_out_operations,
+        error=step.error,
+        application=application,
+        loaders=application.loaders,
+    )
+
+
+@dataclass(frozen=True)
+class SchemaChangeValidationNodeValue:
+    """A validation record as its GraphQL node reads it, with the scope of its failing nodes and the loaders of its request."""
+
+    id: str
+    position: int
+    constraint_name: str
+    path: str
+    path_type: str
+    schema_kind: str
+    field_name: str | None
+    property_name: str | None
+    result: str
+    error: str | None
+    failing_node_scope: FailingNodeScope
+    loaders: SchemaChangeLoaders
+
+
+def _validation_to_graphql(
+    validation: SchemaChangeValidationSummary, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
+) -> SchemaChangeValidationNodeValue:
+    path = SchemaPath(
+        path_type=validation.path_type,
+        schema_kind=validation.schema_kind,
+        field_name=validation.field_name,
+        property_name=validation.property_name,
+    )
+    return SchemaChangeValidationNodeValue(
+        id=validation.uuid,
+        position=validation.position,
+        constraint_name=validation.constraint_name,
+        path=path.get_path(),
+        path_type=validation.path_type.value,
+        schema_kind=validation.schema_kind,
+        field_name=validation.field_name,
+        property_name=validation.property_name,
+        result=validation.result.value,
+        error=validation.error,
+        failing_node_scope=failing_node_scope,
+        loaders=loaders,
+    )
+
+
+def _request_permissions(graphql_context: GraphqlContext) -> PermissionManager:
+    try:
+        return graphql_context.active_permissions
+    except InitializationError as exc:
+        # A request that carries no loaded permissions holds no grant, which is a denial.
+        log.warning("No permission manager was loaded for the request, refusing the read of failing nodes")
+        raise PermissionDeniedError from exc
+
+
+def _failing_nodes_to_graphql(of_viewer: FailingNodesOfViewer, page: PageArguments) -> dict[str, Any]:
+    return {
+        "total": of_viewer.total,
+        "count": len(of_viewer.nodes),
+        "hidden_count": of_viewer.hidden_count,
+        "edges": [
+            {
+                "node": {
+                    "id": node.id,
+                    "kind": node.kind,
+                    "display_label": node.display_label,
+                    "detail": node.detail,
+                }
+            }
+            for node in of_viewer.nodes[page.offset : page.offset + page.limit]
+        ],
+    }
+
+
+def _step_schema_change_to_graphql(schema_change: SchemaChange) -> dict[str, Any]:
+    return {
+        "id": schema_change.uuid,
+        "name": _schema_change_name(schema_change=schema_change),
+        "version": schema_change.version,
+        "branch": schema_change.branch,
+        "status": schema_change.status.value,
+    }
 
 
 async def schema_change_operations_resolver(
@@ -224,13 +391,13 @@ async def schema_change_operations_resolver(
     }
 
 
-async def schema_change_applications_resolver(
+async def schema_change_steps_resolver(
     parent: SchemaChangeNodeValue,
     info: GraphQLResolveInfo,  # noqa: ARG001
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
-    """Resolve one page of the applications of a schema change.
+    """Resolve one page of the steps of a schema change, each with its application.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -239,26 +406,184 @@ async def schema_change_applications_resolver(
     page = validate_page_arguments(
         limit=limit,
         offset=offset,
-        default_limit=SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT,
-        max_limit=SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
+        default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     )
-    application_page = await parent.loaders.applications(limit=page.limit, offset=page.offset).load(parent.id)
+    step_page = await parent.loaders.schema_change_steps(limit=page.limit, offset=page.offset).load(parent.id)
     return {
-        "count": application_page.count,
+        "count": step_page.count,
         "edges": [
-            {"node": _application_to_graphql(application=application, loaders=parent.loaders)}
-            for application in application_page.applications
+            {
+                "node": _step_to_graphql(
+                    step=entry.step,
+                    application=build_schema_change_application_node(
+                        application=entry.application, loaders=parent.loaders, default_branch=parent.default_branch
+                    ),
+                )
+            }
+            for entry in step_page.steps
         ],
     }
 
 
-async def schema_change_migrations_resolver(
+async def schema_change_application_steps_resolver(
     parent: SchemaChangeApplicationNodeValue,
     info: GraphQLResolveInfo,  # noqa: ARG001
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
-    """Resolve one page of the migration records of an application of a schema change.
+    """Resolve one page of the steps of an application.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    )
+    step_page = await parent.loaders.steps(limit=page.limit, offset=page.offset).load(parent.id)
+    return {
+        "count": step_page.count,
+        "edges": [{"node": _step_to_graphql(step=step, application=parent)} for step in step_page.steps],
+    }
+
+
+async def schema_change_final_validations_resolver(
+    parent: SchemaChangeApplicationNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the validation records that hang from an application directly.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
+    )
+    validation_page = await parent.loaders.final_validations(limit=page.limit, offset=page.offset).load(parent.id)
+    return {
+        "count": validation_page.count,
+        "edges": [
+            {
+                "node": _validation_to_graphql(
+                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                )
+            }
+            for validation in validation_page.validations
+        ],
+    }
+
+
+async def schema_change_step_validations_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the validation records of a step.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
+    )
+    validation_page = await parent.loaders.validations(limit=page.limit, offset=page.offset).load(parent.id)
+    return {
+        "count": validation_page.count,
+        "edges": [
+            {
+                "node": _validation_to_graphql(
+                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                )
+            }
+            for validation in validation_page.validations
+        ],
+    }
+
+
+async def schema_change_validation_failing_nodes_resolver(
+    parent: SchemaChangeValidationNodeValue,
+    info: GraphQLResolveInfo,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the failing nodes of a validation that the viewer can view, with the totals.
+
+    A node on a kind that the viewer cannot view, or that no branch of the scope holds, is counted and not returned.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+        PermissionDeniedError: When the request holds no loaded permission.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
+    )
+    graphql_context: GraphqlContext = info.context
+    view_filter = FailingNodeViewFilter(
+        db=graphql_context.db,
+        node_manager=NodeManager,
+        permission_manager=_request_permissions(graphql_context=graphql_context),
+    )
+    of_viewer = await parent.loaders.failing_nodes(view_filter=view_filter).load(
+        FailingNodeKey(validation_id=parent.id, scope=parent.failing_node_scope)
+    )
+    return _failing_nodes_to_graphql(of_viewer=of_viewer, page=page)
+
+
+async def schema_change_step_schema_change_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> dict[str, Any] | None:
+    """Resolve the schema change that a step is linked to, or nothing when it is linked to none."""
+    schema_change = await parent.loaders.step_schema_changes().load(parent.id)
+    if schema_change is None:
+        return None
+    return _step_schema_change_to_graphql(schema_change=schema_change)
+
+
+def schema_change_step_left_out_operations_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> list[dict[str, Any]]:
+    """Resolve the operations that a step did not apply, each with its reason."""
+    return [
+        {
+            "reason": left_out.reason.value,
+            "operation": _operation_to_graphql(
+                stored=StoredSchemaOperation(position=left_out.position, operation=left_out.operation),
+                schema_change_id=None,
+                loaders=parent.loaders,
+            ),
+        }
+        for left_out in parent.left_out_operations
+    ]
+
+
+async def schema_change_migrations_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the migration records of a step.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -285,6 +610,8 @@ async def schema_change_operation_migrations_resolver(
 ) -> dict[str, Any]:
     """Resolve one page of the migration records that an operation of a schema change caused, with the cause of each.
 
+    An operation that a step left out has an empty page.
+
     Raises:
         ValidationError: When the limit or the offset is out of range.
 
@@ -295,6 +622,8 @@ async def schema_change_operation_migrations_resolver(
         default_limit=SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     )
+    if parent.schema_change_id is None:
+        return {"count": 0, "edges": []}
     link_page = await parent.loaders.operation_migrations(limit=page.limit, offset=page.offset).load(
         SchemaOperationKey(schema_change_id=parent.schema_change_id, position=parent.position)
     )

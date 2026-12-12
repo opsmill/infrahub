@@ -144,7 +144,7 @@ The third column of `showmigrations` reports the migration's class. The four typ
 - **ArbitraryMigration**: runs arbitrary Python logic. May print its own progress messages while it works.
 - **MigrationRequiringRebase**: Infrahub applies it to an open branch only after you rebase that branch. Rebasing runs the pending migrations on it; see `infrahub upgrade --rebase-branches`.
 
-After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses).
+After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses). For a branch created on a version of Infrahub that did not store schema changes, that rebase also builds the schema changes of the branch from its schema, which a later merge applies; see [How rebase works](../../../branches/rebase.mdx#how-rebase-works).
 
 ### Inspecting a single migration
 

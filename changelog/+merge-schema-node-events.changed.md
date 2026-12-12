@@ -1,0 +1,1 @@
+A branch merge no longer emits `infrahub.node.created`, `infrahub.node.updated` or `infrahub.node.deleted` events for the objects that store the schema, of the kinds `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship`, so a webhook subscribed to every node event no longer receives them at a merge.

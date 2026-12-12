@@ -6,10 +6,16 @@ from typing import TYPE_CHECKING, TypedDict
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
     SchemaChangeEdgeType,
+    SchemaChangeImpactType,
+    SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
     SchemaOperationNodeType,
     SchemaOperationSection,
     SchemaOperationType,
@@ -17,9 +23,14 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
+    SchemaChangeImpact,
     SchemaChangeMigration,
     SchemaChangeOperation,
+    SchemaChangeStep,
+    SchemaChangeValidation,
+    SchemaChangeValidationSummary,
     SchemaOperationMigrationLink,
+    StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 
@@ -52,7 +63,7 @@ class SchemaChangeRecordSerializer:
 
     A field that is `None` is a property that is not set, so a text property can hold any text.
     `value` and `previous_value` of an operation are JSON text, so the JSON value `null` is apart
-    from a value that is not set.
+    from a value that is not set. A list field is always a property, an empty list when it holds nothing.
     """
 
     def schema_change_to_properties(self, record: SchemaChange) -> RecordProperties:
@@ -179,6 +190,9 @@ class SchemaChangeRecordSerializer:
             {
                 "uuid": record.uuid,
                 "branch": record.branch,
+                "application_type": record.application_type.value,
+                "source_branch": record.source_branch,
+                "branched_from": record.branched_from,
                 "status": record.status.value,
                 "at": record.at,
                 "error": record.error,
@@ -200,6 +214,9 @@ class SchemaChangeRecordSerializer:
         return SchemaChangeApplication(
             uuid=reader.text("uuid"),
             branch=reader.text("branch"),
+            application_type=SchemaChangeApplicationType(reader.text("application_type")),
+            source_branch=reader.optional_text("source_branch"),
+            branched_from=reader.optional_text("branched_from"),
             status=SchemaChangeApplicationStatus(reader.text("status")),
             at=reader.text("at"),
             error=reader.optional_text("error"),
@@ -207,6 +224,75 @@ class SchemaChangeRecordSerializer:
             created_by=reader.text("created_by"),
             updated_at=reader.text("updated_at"),
             updated_by=reader.text("updated_by"),
+        )
+
+    def step_to_properties(self, record: SchemaChangeStep) -> RecordProperties:
+        return _without_unset(
+            {
+                "uuid": record.uuid,
+                "position": record.position,
+                "direction": record.direction.value,
+                "status": record.status.value,
+                "at": record.at,
+                "summary": record.summary,
+                "source_schema_change_id": record.source_schema_change_id,
+                "left_out_operations": self.left_out_operations_to_text(left_out=record.left_out_operations),
+                "error": record.error,
+                "created_at": record.created_at,
+                "updated_at": record.updated_at,
+            }
+        )
+
+    def step_from_properties(self, properties: Mapping[str, CypherValue]) -> SchemaChangeStep:
+        """Build a step from the properties of its vertex.
+
+        Raises:
+            ValueError: When a property is missing or holds a value of another type, or when the left-out operations
+                cannot be read.
+
+        """
+        reader = _PropertyReader(record=SchemaChangeStep.__name__, properties=properties)
+        return SchemaChangeStep(
+            uuid=reader.text("uuid"),
+            position=reader.integer("position"),
+            direction=SchemaChangeStepDirection(reader.text("direction")),
+            status=SchemaChangeStepStatus(reader.text("status")),
+            at=reader.optional_text("at"),
+            summary=reader.text("summary"),
+            source_schema_change_id=reader.text("source_schema_change_id"),
+            left_out_operations=self.left_out_operations_from_text(text=reader.text("left_out_operations")),
+            error=reader.optional_text("error"),
+            created_at=reader.text("created_at"),
+            updated_at=reader.text("updated_at"),
+        )
+
+    def left_out_operations_from_text(self, text: str) -> tuple[StoredLeftOutOperation, ...]:
+        """Build the operations that a step did not apply from the JSON text that the step stores.
+
+        Raises:
+            ValueError: When the text is not a JSON list of entries that each hold a position, an operation and a reason.
+
+        """
+        entries: JsonValue = json.loads(text)
+        if not isinstance(entries, list):
+            raise ValueError("The left-out operations of a SchemaChangeStep are not a list")
+        return tuple(_read_left_out_operation(entry=entry) for entry in entries)
+
+    def left_out_operations_to_text(self, left_out: Sequence[StoredLeftOutOperation]) -> str:
+        """Build the JSON text that a step stores for the operations that it did not apply, in the order given.
+
+        An operation holds `value` or `previous_value` only when it was given one, so that a value given as `None`
+        is read back as given.
+        """
+        return json.dumps(
+            [
+                {
+                    "position": entry.position,
+                    "operation": entry.operation.model_dump(mode="json", exclude_unset=True),
+                    "reason": entry.reason.value,
+                }
+                for entry in left_out
+            ]
         )
 
     def migration_to_properties(self, record: SchemaChangeMigration) -> RecordProperties:
@@ -250,6 +336,86 @@ class SchemaChangeRecordSerializer:
             updated_at=reader.text("updated_at"),
         )
 
+    def validation_to_properties(self, record: SchemaChangeValidation) -> RecordProperties:
+        return _without_unset(
+            {
+                "uuid": record.uuid,
+                "position": record.position,
+                "constraint_name": record.constraint_name,
+                "path_type": record.path_type.value,
+                "schema_kind": record.schema_kind,
+                "field_name": record.field_name,
+                "property_name": record.property_name,
+                "result": record.result.value,
+                "error": record.error,
+                "failing_nodes_total": record.failing_nodes_total,
+                "failing_node_ids": list(record.failing_node_ids),
+                "failing_node_details": list(record.failing_node_details),
+                "created_at": record.created_at,
+            }
+        )
+
+    def validation_summary_from_properties(
+        self, properties: Mapping[str, CypherValue]
+    ) -> SchemaChangeValidationSummary:
+        """Build a validation record without its failing nodes from the properties of its vertex.
+
+        Raises:
+            ValueError: When a property is missing or holds a value of another type.
+
+        """
+        reader = _PropertyReader(record=SchemaChangeValidation.__name__, properties=properties)
+        return SchemaChangeValidationSummary(
+            uuid=reader.text("uuid"),
+            position=reader.integer("position"),
+            constraint_name=reader.text("constraint_name"),
+            path_type=SchemaPathType(reader.text("path_type")),
+            schema_kind=reader.text("schema_kind"),
+            field_name=reader.optional_text("field_name"),
+            property_name=reader.optional_text("property_name"),
+            result=SchemaChangeValidationResult(reader.text("result")),
+            error=reader.optional_text("error"),
+            failing_nodes_total=reader.integer("failing_nodes_total"),
+            created_at=reader.text("created_at"),
+        )
+
+    def impact_to_properties(self, record: SchemaChangeImpact) -> RecordProperties:
+        return _without_unset(
+            {
+                "uuid": record.uuid,
+                "impact_type": record.impact_type.value,
+                "branch": record.branch,
+                "calculated_at": record.calculated_at,
+                "calculated_by": record.calculated_by,
+                "branch_version": record.branch_version,
+                "default_branch_version": record.default_branch_version,
+                "branched_from": record.branched_from,
+                "resolutions_hash": record.resolutions_hash,
+                "refusals": list(record.refusals),
+            }
+        )
+
+    def impact_from_properties(self, properties: Mapping[str, CypherValue]) -> SchemaChangeImpact:
+        """Build an impact from the properties of its vertex.
+
+        Raises:
+            ValueError: When a property is missing or holds a value of another type.
+
+        """
+        reader = _PropertyReader(record=SchemaChangeImpact.__name__, properties=properties)
+        return SchemaChangeImpact(
+            uuid=reader.text("uuid"),
+            impact_type=SchemaChangeImpactType(reader.text("impact_type")),
+            branch=reader.text("branch"),
+            calculated_at=reader.text("calculated_at"),
+            calculated_by=reader.text("calculated_by"),
+            branch_version=reader.optional_integer("branch_version"),
+            default_branch_version=reader.optional_integer("default_branch_version"),
+            branched_from=reader.text("branched_from"),
+            resolutions_hash=reader.text("resolutions_hash"),
+            refusals=reader.texts("refusals"),
+        )
+
     def migration_to_create_parameter(
         self, record: SchemaChangeMigration, causes: Sequence[SchemaItemCause]
     ) -> MigrationCreateParameter:
@@ -281,6 +447,25 @@ class SchemaChangeRecordSerializer:
 
 def _without_unset(properties: Mapping[str, RecordProperty | None]) -> RecordProperties:
     return {key: value for key, value in properties.items() if value is not None}
+
+
+def _read_left_out_operation(entry: JsonValue) -> StoredLeftOutOperation:
+    if not isinstance(entry, dict):
+        raise ValueError("A left-out operation of a SchemaChangeStep is not a mapping")
+    position = entry.get("position")
+    stored_operation = entry.get("operation")
+    reason = entry.get("reason")
+    if not isinstance(position, int) or isinstance(position, bool):
+        raise ValueError("The position of a left-out operation of a SchemaChangeStep is not an integer")
+    if not isinstance(stored_operation, dict):
+        raise ValueError("The operation of a left-out operation of a SchemaChangeStep is not a mapping")
+    if not isinstance(reason, str):
+        raise ValueError("The reason of a left-out operation of a SchemaChangeStep is not a text")
+    return StoredLeftOutOperation(
+        position=position,
+        operation=SchemaOperation.model_validate(stored_operation),
+        reason=SchemaChangeLeftOutReason(reason),
+    )
 
 
 def _read_source(value: str | None) -> SchemaChangeSource:

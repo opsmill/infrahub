@@ -1,0 +1,1 @@
+Added the `InfrahubSchemaChangeMergeApplication` GraphQL query, which returns the latest merge of a branch with its status, its error, the steps that applied the schema changes of both branches and the validations of its final check; after the branch is deleted, the query returns its merge only when that merge was applied.

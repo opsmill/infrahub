@@ -105,6 +105,11 @@ class BranchCreate(Mutation):
         except BranchNotFoundError:
             pass
 
+        # The workflow checks again under a lock; this check gives the error before a workflow is submitted.
+        await BranchStatusChecker(
+            db=graphql_context.db, merge_write_blocker=MergeWriteBlocker(cache=graphql_context.active_service.cache)
+        ).check_branch_creation(branch_name=model.name)
+
         if background_execution or not wait_until_completion:
             workflow = await graphql_context.active_service.workflow.submit_workflow(
                 workflow=BRANCH_CREATE,
@@ -387,6 +392,8 @@ class BranchMerge(Mutation):
         )
 
         obj = await Branch.get_by_name(db=graphql_context.db, name=branch_name)
+        if obj.is_default:
+            raise ValidationError(f"Unable to merge the branch '{branch_name}' into itself")
         if obj.status == BranchStatus.NEED_UPGRADE_REBASE:
             raise ValidationError(f"Cannot merge branch '{branch_name}' with status '{obj.status.name}'")
         if obj.status == BranchStatus.MERGED:

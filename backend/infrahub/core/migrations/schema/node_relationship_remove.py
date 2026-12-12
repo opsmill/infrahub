@@ -251,8 +251,8 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
             | new_schema.get_dependent_kinds(name=relationship.peer)
         )
 
-    def _build_query_params(self, db: InfrahubDatabase, branch: Branch) -> RelationshipRemoveQueryParams | None:
-        """Analyse the schema and return the query parameters, or None if there is nothing to close.
+    def _build_query_params(self, new_schema_branch: SchemaBranch) -> RelationshipRemoveQueryParams | None:
+        """Analyse the schema of the branch after the change and return the query parameters, or None if there is nothing to close.
 
         The data of a relationship is shared by both of its schema sides (an outbound relationship and
         its inbound inverse share the same identifier and the same ``Relationship`` vertices). It is
@@ -269,7 +269,7 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
         # alive (a surviving inverse side, or an inheriting kind that overrides and keeps it), so their
         # vertices must be skipped.
         kinds_to_skip: set[str] = set()
-        for other_schema in db.schema.get_full(branch=branch).values():
+        for other_schema in new_schema_branch.get_all(duplicate=False).values():
             if not isinstance(other_schema, (NodeSchema, GenericSchema)):
                 continue
             if not any(rel.identifier == identifier for rel in other_schema.relationships):
@@ -287,9 +287,8 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
         # Expand the population to the profile and object-template copies of the kind, and for a generic
         # to the profile/template copies of the kinds that inherit it.
         node_kinds: list[str] = [node_kind, f"Profile{node_kind}", f"Template{node_kind}"]
-        schema = db.schema.get(name=node_kind, branch=branch, duplicate=False)
-        if isinstance(schema, GenericSchema):
-            for inheriting_kind in schema.used_by:
+        if isinstance(self.new_schema, GenericSchema):
+            for inheriting_kind in self.new_schema.used_by:
                 node_kinds.extend([f"Profile{inheriting_kind}", f"Template{inheriting_kind}"])
 
         # Profiles and object templates replicate the relationship under "profile_"/"template_"-prefixed
@@ -311,7 +310,7 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
     ) -> MigrationResult:
         result = MigrationResult()
 
-        query_params = self._build_query_params(db=migration_input.db, branch=branch)
+        query_params = self._build_query_params(new_schema_branch=migration_input.get_new_schema_branch())
         if query_params is None:
             return result
 

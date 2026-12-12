@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from infrahub.core import registry
 from infrahub.core.migrations.query.attribute_remove import AttributeRemoveQuery
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.schema.generic_schema import GenericSchema
@@ -146,16 +145,10 @@ class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
                 all_queries.append(ProfilesAttributeRemoveMigrationQuery)
 
         # Check template support changes
-        schema_branch = (
-            registry.schema.get_schema_branch(name=branch.name)
-            if registry.schema.has_schema_branch(name=branch.name)
-            else None
-        )
-        is_sub_template = schema_branch is not None and schema_branch.has(name=f"Template{self.new_schema.kind}")
         if (
             isinstance(self.new_schema, NodeSchema)
-            and (self.new_schema.generate_template or is_sub_template)
             and previous_attribute_schema.support_templates != self.new_attribute_schema.support_templates
+            and (self.new_schema.generate_template or self._is_sub_template(migration_input=migration_input))
         ):
             if self.new_attribute_schema.support_templates:
                 all_queries.append(TemplatesAttributeAddMigrationQuery)
@@ -166,3 +159,7 @@ class AttributeSupportsGeneratedSchemaMigration(AttributeSchemaMigration):
             return MigrationResult()
 
         return await super().execute(migration_input=migration_input, branch=branch, queries=all_queries)
+
+    def _is_sub_template(self, migration_input: MigrationInput) -> bool:
+        """Whether the kind has a template kind without generating one itself, as the peer of a templated kind does."""
+        return migration_input.get_new_schema_branch().has(name=f"Template{self.new_schema.kind}")

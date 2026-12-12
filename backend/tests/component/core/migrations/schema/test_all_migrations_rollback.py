@@ -156,7 +156,7 @@ async def _apply_all_migrations_on_branch(db: InfrahubDatabase, branch: Branch) 
     )
 
     new_widget = schema.get(name="TestWidget")
-    migration_input = MigrationInput(db=db, at=Timestamp(), user_id=BRANCH_USER_ID)
+    migration_input = MigrationInput(db=db, at=Timestamp(), user_id=BRANCH_USER_ID, new_schema_branch=schema)
     migrations: list[SchemaMigration] = [
         NodeAttributeAddMigration(
             previous_node_schema=original_widget,

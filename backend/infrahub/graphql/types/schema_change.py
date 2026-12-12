@@ -1,31 +1,69 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from graphene import ID, DateTime, Enum, Field, Int, List, NonNull, ObjectType, String
 from graphene.types.generic import GenericScalar
 
 from infrahub.core.constants import SchemaOperationCause as SchemaOperationCauseEnum
 from infrahub.core.constants import SchemaPathType as SchemaPathTypeEnum
 from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT,
-    SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
+from infrahub.core.schema_change.enums import APPLICATION_STEP_STATUSES
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus as SchemaChangeApplicationStatusEnum
+from infrahub.core.schema_change.enums import SchemaChangeApplicationType as SchemaChangeApplicationTypeEnum
+from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason as SchemaChangeLeftOutReasonEnum
 from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus as SchemaChangeMigrationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeSource as SchemaChangeSourceEnum
 from infrahub.core.schema_change.enums import SchemaChangeStatus as SchemaChangeStatusEnum
+from infrahub.core.schema_change.enums import SchemaChangeStepDirection as SchemaChangeStepDirectionEnum
+from infrahub.core.schema_change.enums import SchemaChangeStepStatus as SchemaChangeStepStatusEnum
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult as SchemaChangeValidationResultEnum
 from infrahub.core.schema_change.enums import SchemaOperationNodeType as SchemaOperationNodeTypeEnum
 from infrahub.core.schema_change.enums import SchemaOperationSection as SchemaOperationSectionEnum
 from infrahub.core.schema_change.enums import SchemaOperationType as SchemaOperationTypeEnum
 from infrahub.graphql.resolvers.schema_change import (
-    schema_change_applications_resolver,
+    schema_change_application_steps_resolver,
+    schema_change_final_validations_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
+    schema_change_step_left_out_operations_resolver,
+    schema_change_step_schema_change_resolver,
+    schema_change_step_validations_resolver,
+    schema_change_steps_resolver,
+    schema_change_validation_failing_nodes_resolver,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from enum import Enum as PyEnum
+
+    from infrahub.utils import InfrahubStringEnum
+
+
+def _describe_values[EnumT: InfrahubStringEnum](
+    description: str, values: Mapping[EnumT, str]
+) -> Callable[[EnumT | None], str | None]:
+    """Return the description of an enumeration and of those of its values that have one."""
+
+    def describe(value: EnumT | None) -> str | None:
+        if value is None:
+            return description
+        return values.get(value)
+
+    return describe
+
 
 # Keep each description a single line: graphql-core's SDL printer dedents multi-line descriptions
 # differently across versions, which makes the generated schema.graphql environment-dependent.
@@ -36,17 +74,121 @@ SchemaChangeStatus = Enum.from_enum(
 
 SchemaChangeSource = Enum.from_enum(
     SchemaChangeSourceEnum,
-    description="What made a schema change: a user's schema load or dropdown or enum change, or the core schema update of an upgrade.",
+    description=_describe_values(
+        description=(
+            "What made a schema change: a user's schema load or dropdown or enum change, the core schema update of "
+            "an upgrade, or the rebase of a branch that was open at an upgrade."
+        ),
+        values={
+            SchemaChangeSourceEnum.UPGRADE: (
+                "The schema change that the rebase after an upgrade created for a branch that was open at the upgrade."
+            )
+        },
+    ),
+)
+
+SchemaChangeApplicationType = Enum.from_enum(
+    SchemaChangeApplicationTypeEnum,
+    description=_describe_values(
+        description="What produced an application.",
+        values={
+            SchemaChangeApplicationTypeEnum.LOAD: (
+                "A schema load, a dropdown or enum mutation, or the core schema update."
+            ),
+            SchemaChangeApplicationTypeEnum.REBASE: "No application has this type yet.",
+        },
+    ),
 )
 
 SchemaChangeApplicationStatus = Enum.from_enum(
     SchemaChangeApplicationStatusEnum,
-    description="Status of one application of a schema change to a branch.",
+    description=_describe_values(
+        description="Status of one load, merge or rebase that applied schema changes to a branch.",
+        values={
+            SchemaChangeApplicationStatusEnum.REFUSED: (
+                "A merge that was refused before any write to the default branch."
+            ),
+            SchemaChangeApplicationStatusEnum.FAILED: (
+                "A load that failed, or a merge that stopped and is not rolled back yet."
+            ),
+            SchemaChangeApplicationStatusEnum.ROLLED_BACK: "A merge that failed and whose writes were rolled back.",
+        },
+    ),
+)
+
+SchemaChangeStepDirection = Enum.from_enum(
+    SchemaChangeStepDirectionEnum,
+    description=_describe_values(
+        description="Which schema change a step applies, and on which nodes its migrations run.",
+        values={
+            SchemaChangeStepDirectionEnum.DIRECT: (
+                "The schema change is applied to the branch it is stored on, as the one step of a load is."
+            ),
+            SchemaChangeStepDirectionEnum.BRANCH_ON_DEFAULT: (
+                "A schema change of the branch, run on the default branch's nodes."
+            ),
+            SchemaChangeStepDirectionEnum.DEFAULT_ON_BRANCH: (
+                "A schema change of the default branch, run on the nodes that came from the branch."
+            ),
+        },
+    ),
+)
+
+_STEP_STATUS_DESCRIPTIONS = {
+    SchemaChangeStepStatusEnum.ROLLED_BACK.name: "The step was applied, and a later step of the same merge failed.",
+    SchemaChangeStepStatusEnum.SKIPPED.name: "Every operation of the step was left out.",
+    SchemaChangeStepStatusEnum.NOT_REACHED.name: "The merge was refused, or failed before this step started.",
+}
+
+
+def _describe_step_status(value: PyEnum | None) -> str | None:
+    if value is None:
+        return "Status of a step of an application."
+    return _STEP_STATUS_DESCRIPTIONS.get(value.name)
+
+
+# The stored enumeration also holds the statuses of a step of an impact, which no field returns.
+SchemaChangeStepStatus = Enum(
+    "SchemaChangeStepStatus",
+    [(status.name, status.value) for status in APPLICATION_STEP_STATUSES],
+    description=_describe_step_status,
+)
+
+SchemaChangeLeftOutReason = Enum.from_enum(
+    SchemaChangeLeftOutReasonEnum,
+    description=_describe_values(
+        description="Why a step did not apply an operation of its schema change.",
+        values={
+            SchemaChangeLeftOutReasonEnum.ADDED_AND_REMOVED_ON_BRANCH: (
+                "The branch adds the element and removes it in a later schema change."
+            ),
+            SchemaChangeLeftOutReasonEnum.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH: (
+                "The default branch adds the element and removes it in a later schema change."
+            ),
+            SchemaChangeLeftOutReasonEnum.INCLUDED_IN_ADDITION: (
+                "The same side added the element with a name that the other side has, then renamed it; the addition "
+                "is applied with the last name."
+            ),
+        },
+    ),
 )
 
 SchemaChangeMigrationStatus = Enum.from_enum(
     SchemaChangeMigrationStatusEnum,
-    description="Status of one migration that an application of a schema change runs on the data of its branch.",
+    description=_describe_values(
+        description="Status of one migration that a step runs on the data of a branch.",
+        values={SchemaChangeMigrationStatusEnum.PLANNED: "A migration that a step of an impact would run."},
+    ),
+)
+
+SchemaChangeValidationResult = Enum.from_enum(
+    SchemaChangeValidationResultEnum,
+    description=_describe_values(
+        description="Result of one constraint validation on one schema path.",
+        values={
+            SchemaChangeValidationResultEnum.ERROR: "The validation could not run. `error` holds the reason.",
+        },
+    ),
 )
 
 SchemaOperationType = Enum.from_enum(
@@ -101,10 +243,10 @@ class InfrahubSchemaChangeParent(ObjectType):
 
 
 class InfrahubSchemaChangeMigration(ObjectType):
-    """One migration that an application of a schema change runs on the data of its branch."""
+    """One migration that a step runs on the data of a branch."""
 
     id = ID(required=True)
-    position = Int(required=True, description="Order in the list of migrations of the application, from 0.")
+    position = Int(required=True, description="Order in the list of migrations of the step, from 0.")
     migration_name = String(required=True, description='For example "node.attribute.add".')
     path = String(
         required=True, description='Text form of the schema path, for example "schema/DcimCloudDevice/serial".'
@@ -161,7 +303,10 @@ class InfrahubSchemaChangeOperation(ObjectType):
     migrations = Field(
         InfrahubSchemaChangeOperationMigrations,
         required=True,
-        description="Migrations that the operation caused, in every application of the schema change.",
+        description=(
+            "Migrations that the operation caused, in every step of an application of the schema change. Empty for "
+            "an operation that a step left out."
+        ),
         limit=Int(
             description=(
                 f"Number of migrations to return. Default {SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT}, "
@@ -189,22 +334,150 @@ class InfrahubSchemaChangeMigrationEdge(ObjectType):
 
 
 class InfrahubSchemaChangeMigrations(ObjectType):
-    """One page of the migration records of an application of a schema change, in the order of `position`."""
+    """One page of the migration records of a step, in the order of `position`."""
 
-    count = Int(required=True, description="Number of migration records of the application.")
+    count = Int(required=True, description="Number of migration records of the step.")
     edges = List(of_type=NonNull(InfrahubSchemaChangeMigrationEdge), required=True)
 
 
-class InfrahubSchemaChangeApplication(ObjectType):
-    """One time a schema change was applied to a branch."""
+class InfrahubSchemaChangeFailingNode(ObjectType):
+    """One node that fails a validation."""
 
     id = ID(required=True)
-    status = Field(SchemaChangeApplicationStatus, required=True)
-    branch = String(required=True, description="Branch the schema change was applied to.")
-    at = DateTime(required=True, description="Timestamp of the graph writes of this application.")
-    error = String(required=False, description="Set when the status is FAILED.")
-    created_at = DateTime(required=True)
-    updated_at = DateTime(required=True)
+    kind = String(required=False, description="Current kind of the node.")
+    display_label = String(
+        required=False, description="Current display label of the node. Null when the node has no stored label."
+    )
+    detail = String(
+        required=False,
+        description=(
+            "What the validation reported for this node, for example the value that is duplicated. Null when it "
+            "reported nothing."
+        ),
+    )
+
+
+class InfrahubSchemaChangeFailingNodeEdge(ObjectType):
+    node = Field(InfrahubSchemaChangeFailingNode, required=True)
+
+
+class InfrahubSchemaChangeFailingNodes(ObjectType):
+    """One page of the failing nodes of a validation that the viewer can view."""
+
+    total = Int(
+        required=True,
+        description="Number of nodes that fail the validation. Can be higher than the number of stored nodes.",
+    )
+    count = Int(
+        required=True, description="Number of stored nodes that the viewer can view. The pages cover these nodes."
+    )
+    hidden_count = Int(
+        required=True,
+        description="Number of stored nodes on a kind that the viewer cannot view, or that no longer exist.",
+    )
+    edges = List(of_type=NonNull(InfrahubSchemaChangeFailingNodeEdge), required=True)
+
+
+class InfrahubSchemaChangeValidation(ObjectType):
+    """One constraint validation on one schema path."""
+
+    id = ID(required=True)
+    position = Int(required=True, description="Order in the list of validations of its step or application, from 0.")
+    constraint_name = String(
+        required=True, description='Name of the constraint, for example "attribute.optional.update".'
+    )
+    path = String(
+        required=True,
+        description='Text form of the schema path, for example "schema/DcimDevice/serial/optional".',
+    )
+    path_type = Field(SchemaPathType, required=True)
+    schema_kind = String(required=True)
+    field_name = String(required=False)
+    property_name = String(required=False)
+    result = Field(SchemaChangeValidationResult, required=True)
+    error = String(required=False, description="Set when the result is ERROR.")
+    failing_nodes = Field(
+        InfrahubSchemaChangeFailingNodes,
+        required=True,
+        limit=Int(
+            description=(
+                f"Number of nodes to return. Default {SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of nodes to skip. Minimum 0."),
+        resolver=schema_change_validation_failing_nodes_resolver,
+    )
+
+
+class InfrahubSchemaChangeValidationEdge(ObjectType):
+    node = Field(InfrahubSchemaChangeValidation, required=True)
+
+
+class InfrahubSchemaChangeValidations(ObjectType):
+    """One page of the validation records of a step or of the final check of a merge, in the order of `position`."""
+
+    count = Int(required=True, description="Number of validation records, on all pages.")
+    edges = List(of_type=NonNull(InfrahubSchemaChangeValidationEdge), required=True)
+
+
+class InfrahubSchemaChangeStepSchemaChange(ObjectType):
+    """The schema change of a step. Its version is null until the schema change is applied."""
+
+    id = ID(required=True)
+    name = String(required=True)
+    version = Int(required=False)
+    branch = String(required=True)
+    status = Field(SchemaChangeStatus, required=True)
+
+
+class InfrahubSchemaChangeLeftOutOperation(ObjectType):
+    """One operation of a schema change that a step did not apply."""
+
+    reason = Field(SchemaChangeLeftOutReason, required=True)
+    operation = Field(
+        InfrahubSchemaChangeOperation,
+        required=True,
+        description=(
+            "The operation as its schema change stores it. Its `migrations` is always empty, because the step ran "
+            "nothing for it."
+        ),
+    )
+
+
+class InfrahubSchemaChangeStep(ObjectType):
+    """One schema change inside an application or an impact."""
+
+    id = ID(required=True)
+    position = Int(required=True, description="Order inside the application or the impact, from 0.")
+    direction = Field(SchemaChangeStepDirection, required=True)
+    status = Field(SchemaChangeStepStatus, required=True)
+    at = DateTime(
+        required=False,
+        description="Timestamp of the graph writes of the step. Null until the step starts, and in an impact.",
+    )
+    application = Field(
+        lambda: InfrahubSchemaChangeApplication,
+        required=True,
+        description="The load, merge or rebase that holds the step.",
+    )
+    summary = String(required=True, description="Summary of the schema change. Kept when the schema change is deleted.")
+    schema_change = Field(
+        InfrahubSchemaChangeStepSchemaChange,
+        required=False,
+        description=(
+            "The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT "
+            "returns the default branch's copy. Null for a skipped step whose branch was deleted."
+        ),
+        resolver=schema_change_step_schema_change_resolver,
+    )
+    left_out_operations = List(
+        of_type=NonNull(InfrahubSchemaChangeLeftOutOperation),
+        required=True,
+        description="The operations of the schema change that the step did not apply, each with its reason.",
+        resolver=schema_change_step_left_out_operations_resolver,
+    )
+    error = String(required=False, description="The error of a FAILED step.")
     migrations = Field(
         InfrahubSchemaChangeMigrations,
         required=True,
@@ -217,17 +490,86 @@ class InfrahubSchemaChangeApplication(ObjectType):
         offset=Int(description="Number of migration records to skip. Minimum 0."),
         resolver=schema_change_migrations_resolver,
     )
+    validations = Field(
+        InfrahubSchemaChangeValidations,
+        required=True,
+        description=(
+            "The validations of this schema change in an impact. Empty for a step of an application: a merge "
+            "validates after its last step, in `final_validations`."
+        ),
+        limit=Int(
+            description=(
+                f"Number of validation records to return. Default {SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of validation records to skip. Minimum 0."),
+        resolver=schema_change_step_validations_resolver,
+    )
 
 
-class InfrahubSchemaChangeApplicationEdge(ObjectType):
-    node = Field(InfrahubSchemaChangeApplication, required=True)
+class InfrahubSchemaChangeStepEdge(ObjectType):
+    node = Field(InfrahubSchemaChangeStep, required=True)
 
 
-class InfrahubSchemaChangeApplications(ObjectType):
-    """One page of the applications of a schema change, in the order of `at`."""
+class InfrahubSchemaChangeSteps(ObjectType):
+    """One page of the steps of an application or of an impact, in the order of `position`, or of a schema change."""
 
-    count = Int(required=True, description="Number of applications of the schema change.")
-    edges = List(of_type=NonNull(InfrahubSchemaChangeApplicationEdge), required=True)
+    count = Int(required=True, description="Number of steps, on all pages.")
+    edges = List(of_type=NonNull(InfrahubSchemaChangeStepEdge), required=True)
+
+
+class InfrahubSchemaChangeApplication(ObjectType):
+    """One load, merge or rebase that applied one or more schema changes to a branch."""
+
+    id = ID(required=True)
+    type = Field(SchemaChangeApplicationType, required=True)
+    status = Field(SchemaChangeApplicationStatus, required=True)
+    branch = String(
+        required=True,
+        description="Branch that the schema changes were applied to. For a merge: the default branch.",
+    )
+    source_branch = String(required=False, description="Branch that was merged. Null for a load and a rebase.")
+    branched_from = DateTime(
+        required=False,
+        description="The `branched_from` of the branch before a rebase. Null for a load and a merge.",
+    )
+    at = DateTime(
+        required=True,
+        description="For a load: the timestamp of its graph writes. For a merge: the merge timestamp.",
+    )
+    error = String(required=False, description="Set when the status is REFUSED, FAILED or ROLLED_BACK.")
+    created_at = DateTime(required=True)
+    updated_at = DateTime(required=True)
+    steps = Field(
+        InfrahubSchemaChangeSteps,
+        required=True,
+        limit=Int(
+            description=(
+                f"Number of steps to return. Default {SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_STEPS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of steps to skip. Minimum 0."),
+        resolver=schema_change_application_steps_resolver,
+    )
+    final_validations = Field(
+        InfrahubSchemaChangeValidations,
+        required=True,
+        description=(
+            "The validations that a merge runs once after its last step, on the difference between the default "
+            "branch's schema at `branched_from` and after the last step, which holds the schema changes of both "
+            "branches. Empty for a load, and for a merge that did not reach its last step."
+        ),
+        limit=Int(
+            description=(
+                f"Number of validation records to return. Default {SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of validation records to skip. Minimum 0."),
+        resolver=schema_change_final_validations_resolver,
+    )
 
 
 class InfrahubSchemaChangeNode(ObjectType):
@@ -269,17 +611,21 @@ class InfrahubSchemaChangeNode(ObjectType):
         offset=Int(description="Number of operations to skip. Minimum 0."),
         resolver=schema_change_operations_resolver,
     )
-    applications = Field(
-        InfrahubSchemaChangeApplications,
+    steps = Field(
+        InfrahubSchemaChangeSteps,
         required=True,
+        description=(
+            "The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the "
+            "`at` of their applications. Each step names its application in `application`."
+        ),
         limit=Int(
             description=(
-                f"Number of applications to return. Default {SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT}, "
-                f"maximum {SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT}, minimum 1."
+                f"Number of steps to return. Default {SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_STEPS_MAX_LIMIT}, minimum 1."
             )
         ),
-        offset=Int(description="Number of applications to skip. Minimum 0."),
-        resolver=schema_change_applications_resolver,
+        offset=Int(description="Number of steps to skip. Minimum 0."),
+        resolver=schema_change_steps_resolver,
     )
 
 

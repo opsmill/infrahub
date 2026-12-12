@@ -1,6 +1,10 @@
+import asyncio
+import threading
 import typing
 from collections.abc import Callable, Generator
 
+import anyio
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -24,6 +28,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.conftest import BusRPCMock, TestHelper
 from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
@@ -1050,3 +1055,68 @@ async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_sch
     assert stored_feature.description == "changed while the load waited"
     assert stored_feature.active_schema_hash.main == response.json()["hash"]
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")
+
+
+class HeldInfrahubEvent(MemoryInfrahubEvent):
+    """Records each event, then holds the send until the test lets it end, so a request can be cancelled meanwhile."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sending = threading.Event()
+        self.end_send = threading.Event()
+
+    async def send(self, event: typing.Any) -> None:
+        await super().send(event=event)
+        self.sending.set()
+        # The test sets the event from its own thread, which an asyncio event cannot be set from.
+        await asyncio.to_thread(self.end_send.wait, 60)
+
+
+_GADGET_SCHEMA = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Gadget", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]}
+    ],
+}
+
+
+async def test_schema_load_cancelled_while_it_holds_the_schema_lock_releases_the_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A load whose request is cancelled while it holds the global schema lock releases it, so the next load runs."""
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        portal = client.portal
+        assert portal is not None
+        assert lock.registry.connection is not None
+        held_event = HeldInfrahubEvent()
+        monkeypatch.setattr(app.state.service, "event", held_event)
+
+        async def load(schema: dict[str, typing.Any]) -> httpx.Response:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
+                return await http.post("/api/schema/load", headers=admin_headers, json={"schemas": [schema]})
+
+        async def load_within_deadline(schema: dict[str, typing.Any]) -> httpx.Response:
+            with anyio.fail_after(60):
+                return await load(schema)
+
+        cancelled_load = portal.start_task_soon(load, _WIDGET_SCHEMA)
+        assert held_event.sending.wait(timeout=60)
+        cancelled_load.cancel()
+        held_event.end_send.set()
+
+        response = portal.call(load_within_deadline, _GADGET_SCHEMA)
+
+    assert response.status_code == 200
+    assert [event.branch_name for event in held_event.events] == ["main", "main"]
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    assert stored_schema.has(name="TestingWidget")
+    assert stored_schema.has(name="TestingGadget")
