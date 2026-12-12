@@ -40578,6 +40578,8 @@ export const SchemaChangeApplicationStatus = {
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
 /** What produced an application. */
 export const SchemaChangeApplicationType = {
+  /** An apply of a staged schema change. */
+  APPLY: 'APPLY',
   /** A schema load, a dropdown or enum mutation, or the core schema update. */
   LOAD: 'LOAD',
   MERGE: 'MERGE',

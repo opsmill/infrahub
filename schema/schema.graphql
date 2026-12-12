@@ -28974,6 +28974,8 @@ enum SchemaChangeApplicationStatus {
 
 """What produced an application."""
 enum SchemaChangeApplicationType {
+  """An apply of a staged schema change."""
+  APPLY
   """A schema load, a dropdown or enum mutation, or the core schema update."""
   LOAD
   MERGE
