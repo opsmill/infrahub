@@ -1,0 +1,27 @@
+backend/infrahub/core/schema_change/impact_repository.py
+  s_ab7ffbe9780059::t_627b9b16f7525e 97-99,236,245-247
+  s_ab7ffbe9780059::t_a0d07fce89cb7e 92-93
+backend/tests/component/core/schema_change/test_repository.py
+  s_ab7ffbe9780059::t_a0227ac786aede 1678-1712
+  s_ab7ffbe9780059::t_da92623865b6f2 1570,1645-1675
+  s_ab7ffbe9780059::t_c948c0582358af 1676-1677,1713-1714
+backend/infrahub/core/schema_change/repository.py
+  s_ab7ffbe9780059::t_627b9b16f7525e 773-774,784,940-941
+  s_ab7ffbe9780059::t_a0d07fce89cb7e 775,779-783,931-932,935-939
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b4bc4cc5661fe39d04da1e92f322f6728f491f21",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
