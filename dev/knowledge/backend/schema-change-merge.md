@@ -308,5 +308,6 @@ and a cancellation keep their own text: a refusal reaches the user as it is.
 
 The record `SchemaChangeImpact`, its steps (`SCHEMA_IMPACT_HAS_STEP`) and the step statuses `passes`,
 `would_fail`, `conflict` and `not_checked` exist, and the deletion of a branch deletes the impacts of
-the branch with their steps and records. No code writes an impact yet: the check before a merge
-stores nothing.
+the branch with their steps and records. No code writes an impact of type `before_merge`: the check
+before a merge stores nothing. The impact of a staged schema change is in
+[Schema Changes](schema-changes.md#the-staged-schema-change-and-its-impact).
