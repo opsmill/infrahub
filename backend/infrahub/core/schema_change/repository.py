@@ -928,15 +928,17 @@ class SchemaChangeStagedDiscardQuery(Query):
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
-        # Each lock is taken before the records behind it are matched, because a statement that links a step to the
-        # schema change or to the impact holds that lock until it commits, and only a match after the wait reads it.
+        # Each lock is taken before the records behind it are matched, and the schema change is matched again after
+        # its lock, because a statement that changes either holds that lock until it commits.
         query = (
             """
-        MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
-        SET schema_change._write_lock = true
-        REMOVE schema_change._write_lock
-        WITH schema_change
-        WHERE NOT EXISTS {
+        MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (schema_change:%(schema_change_label)s {uuid: locked_id})
+        WHERE schema_change.status = $staged_status
+        AND NOT EXISTS {
             MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                 <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
             WHERE running_apply.application_type = $apply_type
