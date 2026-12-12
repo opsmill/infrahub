@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core import registry
 from infrahub.core.constants import BranchSupportType, SchemaPathType
 from infrahub.core.migrations.schema.attribute_kind_update import AttributeKindUpdateMigration
 from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
@@ -27,6 +26,7 @@ from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
 )
 from infrahub.core.migrations.shared import MigrationInput, MigrationKindCount, SchemaMigration
 from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.definitions.core.template import core_object_component_template, core_object_template
 from infrahub.core.timestamp import Timestamp
@@ -72,6 +72,8 @@ COUNT_DEVICE = NodeSchema(
         AttributeSchema(name="serial", kind="Text", optional=True),
         AttributeSchema(name="asset_tag", kind="Text", optional=True),
         AttributeSchema(name="rack_unit", kind="Number", optional=True),
+        AttributeSchema(name="chassis_code", kind="Text", optional=True),
+        AttributeSchema(name="console_port", kind="Text", optional=True),
     ],
 )
 
@@ -175,7 +177,7 @@ class NothingToChangeCase:
     build: Callable[[Branch], SchemaMigration]
 
 
-NOTHING_TO_CHANGE_CASES = [
+NOTHING_TO_CHANGE_CASES: list[NothingToChangeCase] = [
     NothingToChangeCase(name="attribute-kind-stored-the-same-way", build=_attribute_kind_stored_the_same_way),
     NothingToChangeCase(
         name="attribute-with-unchanged-profile-and-template-support",
@@ -335,8 +337,8 @@ class TestMigrationCountChanges:
 class TestMigrationCountOfProfileAndTemplateValues:
     """The count of the migrations that delete the values of profiles and templates.
 
-    12 devices, 3 profiles and 2 templates set `serial`, `asset_tag` and `rack_unit`. The tests share them and
-    each test removes another attribute from the profiles and templates.
+    12 devices, 3 profiles and 2 templates set `serial`, `asset_tag`, `rack_unit`, `chassis_code` and
+    `console_port`. The tests share them and each test removes other attributes from the profiles and templates.
     """
 
     @pytest.fixture(scope="class")
@@ -348,7 +350,13 @@ class TestMigrationCountOfProfileAndTemplateValues:
             schema=SchemaRoot(generics=[core_object_template, core_object_component_template]), branch=branch.name
         )
         registry.schema.register_schema(schema=SchemaRoot(nodes=[COUNT_DEVICE.duplicate()]), branch=branch.name)
-        values = {"serial": "SN-1", "asset_tag": "tag-1", "rack_unit": 2}
+        values = {
+            "serial": "SN-1",
+            "asset_tag": "tag-1",
+            "rack_unit": 2,
+            "chassis_code": "chassis-1",
+            "console_port": "port-1",
+        }
         for index in range(12):
             await create_node(db=db, branch=branch, kind=DEVICE_KIND, name=f"device-{index}", **values)
         for index in range(3):
@@ -425,6 +433,26 @@ class TestMigrationCountOfProfileAndTemplateValues:
         )
 
         assert kind_counts == (MigrationKindCount(kind=PROFILE_DEVICE_KIND, node_count=3, deleted_count=3),)
+
+    async def test_uniqueness_constraint_on_two_attributes_counts_the_profile_values_of_both(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, devices: None
+    ) -> None:
+        schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
+        new_device = schema.get_node(name=DEVICE_KIND)
+        new_device.uniqueness_constraints = [["chassis_code__value", "console_port__value"]]
+        migration = _uniqueness_constraints_migration(
+            previous_node=schema.get_node(name=DEVICE_KIND), new_node=new_device
+        )
+
+        kind_counts = await count_then_execute(
+            db=db,
+            migration=migration,
+            branch=default_branch_scope_class,
+            kinds=population(DEVICE_KIND),
+            deleted_edge_type="HAS_ATTRIBUTE",
+        )
+
+        assert kind_counts == (MigrationKindCount(kind=PROFILE_DEVICE_KIND, node_count=3, deleted_count=6),)
 
     async def test_kind_update_counts_the_nodes_that_get_a_newly_inherited_attribute(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, devices: None
