@@ -149,7 +149,6 @@ class StagedDataChangeCounter:
         """Build the counter.
 
         Args:
-            db: The database to read.
             scan_limit: How many changed edges, of every branch, one count reads at most.
 
         """

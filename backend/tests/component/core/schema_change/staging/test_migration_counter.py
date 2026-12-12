@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.migrations.schema.tasks import build_schema_migration, get_migration_node_schemas
-from infrahub.core.migrations.shared import MigrationInput, MigrationKindCount
+from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
@@ -164,9 +163,11 @@ class TestMigrationImpactCounter:
             for migration, counts in zip(migrations, kind_counts, strict=True)
         ] == [BEACON_SERIAL_REMOVE, GADGET_SIZE_ADD, widget_color_kind_update(nbr_widgets=case.nbr_widgets)]
         assert await count_vertices_and_edges(db=db) == graph_size_before
-        assert graph_size_before > (0, 0)
+        nbr_vertices, nbr_edges = graph_size_before
+        assert nbr_vertices > 0
+        assert nbr_edges > 0
 
-    async def test_counts_are_those_of_each_migration_counted_alone(
+    async def test_counts_follow_the_order_of_the_migrations_given(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -174,36 +175,27 @@ class TestMigrationImpactCounter:
         candidate: SchemaCandidate,
     ) -> None:
         previous_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
-        at = Timestamp()
-        counted_alone: list[tuple[MigrationKindCount, ...]] = []
-        for migration_info in candidate.validation.migrations:
-            schemas = get_migration_node_schemas(
-                schema_path=migration_info.path, previous_schema=previous_schema, new_schema=candidate.schema
-            )
-            migration = build_schema_migration(
-                migration_name=migration_info.migration_name,
-                schema_path=migration_info.path,
-                new_node_schema=schemas.new_node_schema,
-                previous_node_schema=schemas.previous_node_schema,
-                derived_schemas=schemas.derived_schemas,
-            )
-            counted_alone.append(
-                await migration.count_changes(
-                    migration_input=MigrationInput(db=db, at=at, new_schema_branch=candidate.schema),
-                    branch=dataset.branch,
-                )
-            )
 
         kind_counts = await MigrationImpactCounter(database=db, concurrency=2).count(
             branch=dataset.branch,
             previous_schema=previous_schema,
             new_schema=candidate.schema,
             migrations=list(reversed(candidate.validation.migrations)),
-            at=at,
+            at=Timestamp(),
         )
 
-        assert kind_counts == list(reversed(counted_alone))
-        assert [len(counts) for counts in kind_counts] == [3, 1, 1]
+        assert kind_counts == [
+            widget_color_kind_update(nbr_widgets=4).kind_counts,
+            GADGET_SIZE_ADD.kind_counts,
+            BEACON_SERIAL_REMOVE.kind_counts,
+        ]
+
+    async def test_counter_on_a_transaction_is_refused(self, db: InfrahubDatabase, dataset: SelectionDataset) -> None:
+        async with db.start_transaction() as transaction:
+            with pytest.raises(
+                ValueError, match=r"^The migrations are counted on sessions of their own, not inside a transaction$"
+            ):
+                MigrationImpactCounter(database=transaction, concurrency=2)
 
     async def test_no_migration_gives_no_count(self, db: InfrahubDatabase, dataset: SelectionDataset) -> None:
         schema = registry.schema.get_schema_branch(name=DEFAULT_BRANCH_NAME)

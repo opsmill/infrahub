@@ -28,11 +28,14 @@ class MigrationImpactCounter:
             concurrency: How many migrations are counted at the same time.
 
         Raises:
-            ValueError: When `concurrency` is lower than 1.
+            ValueError: When `concurrency` is lower than 1, or when `database` is a transaction, whose writes a
+                session of its own would not read.
 
         """
         if concurrency < 1:
             raise ValueError(f"The migrations are counted at least one at a time, not {concurrency}")
+        if database.is_transaction:
+            raise ValueError("The migrations are counted on sessions of their own, not inside a transaction")
         self.database = database
         self.concurrency = concurrency
 
