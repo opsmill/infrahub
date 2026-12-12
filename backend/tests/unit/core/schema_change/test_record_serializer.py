@@ -6,10 +6,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
+    SchemaChangeImpactStatus,
     SchemaChangeImpactType,
+    SchemaChangeInvalidOperationReason,
     SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
@@ -30,6 +34,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeStep,
     SchemaChangeValidation,
     SchemaChangeValidationSummary,
+    StagedOperationProblem,
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -336,6 +341,48 @@ APPLICATION_CASES = [
             "application_type": "rebase",
             "branched_from": BRANCHED_FROM,
             "status": "running",
+        },
+    ),
+    ApplicationCase(
+        name="apply_with_the_time_the_schema_of_the_branch_last_changed_before_it",
+        record=SchemaChangeApplication(
+            uuid=UUID,
+            branch="branch1",
+            application_type=SchemaChangeApplicationType.APPLY,
+            status=SchemaChangeApplicationStatus.RUNNING,
+            at=CREATED_AT,
+            created_at=CREATED_AT,
+            created_by=USER_ID,
+            updated_at=UPDATED_AT,
+            updated_by=USER_ID,
+            branch_schema_changed_at=BRANCHED_FROM,
+        ),
+        properties={
+            **APPLICATION_PROPERTIES,
+            "application_type": "apply",
+            "status": "running",
+            "branch_schema_changed_at": BRANCHED_FROM,
+        },
+    ),
+    ApplicationCase(
+        name="apply_without_the_time_the_schema_of_the_branch_last_changed",
+        record=SchemaChangeApplication(
+            uuid=UUID,
+            branch="branch1",
+            application_type=SchemaChangeApplicationType.APPLY,
+            status=SchemaChangeApplicationStatus.REFUSED,
+            at=CREATED_AT,
+            created_at=CREATED_AT,
+            created_by=USER_ID,
+            updated_at=UPDATED_AT,
+            updated_by=USER_ID,
+            error="The staged schema change holds an operation that is not valid",
+        ),
+        properties={
+            **APPLICATION_PROPERTIES,
+            "application_type": "apply",
+            "status": "refused",
+            "error": "The staged schema change holds an operation that is not valid",
         },
     ),
 ]
@@ -799,11 +846,38 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
     "impact_type": "before_merge",
     "branch": "branch1",
+    "status": "done",
     "calculated_at": CREATED_AT,
     "calculated_by": USER_ID,
     "branched_from": BRANCHED_FROM,
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "invalid_operations": "[]",
 }
+SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
+TASK_ID = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+SCHEMA_DIFF = SchemaDiff(
+    changed={"TestCar": HashableModelDiff(changed={"attributes": HashableModelDiff(added={"color": None})})},
+    removed={"TestBoat": HashableModelDiff()},
+)
+SCHEMA_DIFF_TEXT = (
+    '{"added":{},"changed":{"TestCar":{"added":{},"changed":{"attributes":{"added":{"color":null},"changed":{},'
+    '"removed":{}}},"removed":{}}},"removed":{"TestBoat":{"added":{},"changed":{},"removed":{}}}}'
+)
+INVALID_OPERATIONS = (
+    StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
+    StagedOperationProblem(position=2, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="red"),
+    StagedOperationProblem(
+        position=3,
+        reason=SchemaChangeInvalidOperationReason.ELEMENT_EXISTS,
+        current_value={"name": "color", "kind": "Text", "optional": True},
+    ),
+)
+INVALID_OPERATIONS_TEXT = (
+    '[{"position": 0, "reason": "element_removed", "current_value": null}, '
+    '{"position": 2, "reason": "value_changed", "current_value": "red"}, '
+    '{"position": 3, "reason": "element_exists", '
+    '"current_value": {"name": "color", "kind": "Text", "optional": true}}]'
+)
 
 IMPACT_CASES: list[ImpactCase] = [
     ImpactCase(
@@ -812,6 +886,7 @@ IMPACT_CASES: list[ImpactCase] = [
             uuid=UUID,
             impact_type=SchemaChangeImpactType.BEFORE_MERGE,
             branch="branch1",
+            status=SchemaChangeImpactStatus.DONE,
             calculated_at=CREATED_AT,
             calculated_by=USER_ID,
             branch_version=4,
@@ -828,6 +903,7 @@ IMPACT_CASES: list[ImpactCase] = [
             uuid=UUID,
             impact_type=SchemaChangeImpactType.BEFORE_MERGE,
             branch="branch1",
+            status=SchemaChangeImpactStatus.DONE,
             calculated_at=CREATED_AT,
             calculated_by=USER_ID,
             branched_from=BRANCHED_FROM,
@@ -839,6 +915,62 @@ IMPACT_CASES: list[ImpactCase] = [
             "refusals": ["The branch changed a value of the renamed attribute color", "NULL"],
         },
     ),
+    ImpactCase(
+        name="with_every_field_of_a_calculation",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch="branch1",
+            status=SchemaChangeImpactStatus.FAILED,
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            branched_from=BRANCHED_FROM,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+            error="NULL",
+            task_id=TASK_ID,
+            schema_hash=SCHEMA_HASH,
+            schema_diff=SCHEMA_DIFF,
+            invalid_operations=INVALID_OPERATIONS,
+            schema_error="The kind TestCar has no attribute named colour",
+        ),
+        properties={
+            **IMPACT_PROPERTIES,
+            "impact_type": "staged",
+            "status": "failed",
+            "refusals": [],
+            "error": "NULL",
+            "task_id": TASK_ID,
+            "schema_hash": SCHEMA_HASH,
+            "schema_diff": SCHEMA_DIFF_TEXT,
+            "invalid_operations": INVALID_OPERATIONS_TEXT,
+            "schema_error": "The kind TestCar has no attribute named colour",
+        },
+    ),
+    ImpactCase(
+        name="running_with_no_field_of_a_calculation",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch="branch1",
+            status=SchemaChangeImpactStatus.RUNNING,
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+        ),
+        properties={
+            "uuid": UUID,
+            "impact_type": "staged",
+            "branch": "branch1",
+            "status": "running",
+            "calculated_at": CREATED_AT,
+            "calculated_by": USER_ID,
+            "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
+            "refusals": [],
+            "invalid_operations": "[]",
+        },
+    ),
 ]
 
 
@@ -848,6 +980,70 @@ def test_impact_round_trips_through_its_properties(test_case: ImpactCase) -> Non
 
     assert serializer.impact_to_properties(record=test_case.record) == test_case.properties
     assert serializer.impact_from_properties(properties=test_case.properties) == test_case.record
+
+
+def test_impact_without_the_fields_of_a_calculation_reads_none_for_them_and_no_invalid_operation() -> None:
+    [running] = [case for case in IMPACT_CASES if case.name == "running_with_no_field_of_a_calculation"]
+
+    record = SchemaChangeRecordSerializer().impact_from_properties(properties=running.properties)
+
+    assert (
+        record.error,
+        record.task_id,
+        record.schema_hash,
+        record.schema_diff,
+        record.schema_error,
+        record.branched_from,
+    ) == (None, None, None, None, None, None)
+    assert record.invalid_operations == ()
+
+
+@dataclass(frozen=True)
+class InvalidImpactCase:
+    name: str
+    properties: dict[str, CypherValue]
+    error: str
+
+
+INVALID_IMPACT_CASES = [
+    InvalidImpactCase(
+        name="invalid_operations_that_are_not_a_list",
+        properties={**IMPACT_PROPERTIES, "refusals": [], "invalid_operations": "{}"},
+        error=r"^The invalid operations of a SchemaChangeImpact are not a list$",
+    ),
+    InvalidImpactCase(
+        name="invalid_operation_without_position",
+        properties={
+            **IMPACT_PROPERTIES,
+            "refusals": [],
+            "invalid_operations": '[{"reason": "element_removed", "current_value": null}]',
+        },
+        error=r"^The position of an invalid operation of a SchemaChangeImpact is not an integer$",
+    ),
+    InvalidImpactCase(
+        name="invalid_operation_without_current_value",
+        properties={
+            **IMPACT_PROPERTIES,
+            "refusals": [],
+            "invalid_operations": '[{"position": 0, "reason": "element_removed"}]',
+        },
+        error=r"^An invalid operation of a SchemaChangeImpact has no current value$",
+    ),
+    InvalidImpactCase(
+        name="without_status",
+        properties={
+            **{key: value for key, value in IMPACT_PROPERTIES.items() if key != "status"},
+            "refusals": [],
+        },
+        error=r"^The property status of a SchemaChangeImpact is not set$",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_IMPACT_CASES])
+def test_impact_from_invalid_properties_raises(test_case: InvalidImpactCase) -> None:
+    with pytest.raises(ValueError, match=test_case.error):
+        SchemaChangeRecordSerializer().impact_from_properties(properties=test_case.properties)
 
 
 def test_waiting_migration_has_no_count_and_no_property_name_property() -> None:
@@ -873,6 +1069,7 @@ def test_waiting_migration_has_no_count_and_no_property_name_property() -> None:
         "field_name": "color",
         "status": "waiting",
         "errors": [],
+        "kind_counts": "[]",
         "created_at": CREATED_AT,
         "updated_at": CREATED_AT,
     }
@@ -892,6 +1089,7 @@ def test_failed_migration_keeps_its_count_of_zero_and_its_errors() -> None:
         "status": "failed",
         "nbr_migrations_executed": 0,
         "errors": ["first error", "second error"],
+        "kind_counts": "[]",
         "created_at": CREATED_AT,
         "updated_at": UPDATED_AT,
     }
@@ -953,6 +1151,7 @@ def test_migration_whose_errors_hold_an_item_that_is_not_a_text_raises() -> None
         "schema_kind": "TestCar",
         "status": "failed",
         "errors": ["first error", 2],
+        "kind_counts": "[]",
         "created_at": CREATED_AT,
         "updated_at": UPDATED_AT,
     }
@@ -972,9 +1171,108 @@ WAITING_MIGRATION_PROPERTIES: dict[str, CypherValue] = {
     "property_name": "uniqueness_constraints",
     "status": "waiting",
     "errors": [],
+    "kind_counts": "[]",
     "created_at": CREATED_AT,
     "updated_at": CREATED_AT,
 }
+
+PLANNED_MIGRATION = SchemaChangeMigration(
+    uuid=UUID,
+    position=0,
+    migration_name="attribute.unique.update",
+    path_type=SchemaPathType.ATTRIBUTE,
+    schema_kind="DcimDevice",
+    field_name="serial",
+    property_name="unique",
+    status=SchemaChangeMigrationStatus.PLANNED,
+    created_at=CREATED_AT,
+    updated_at=CREATED_AT,
+    kind_counts=(
+        MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
+        MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+    ),
+)
+PLANNED_MIGRATION_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "position": 0,
+    "migration_name": "attribute.unique.update",
+    "path_type": "attribute",
+    "schema_kind": "DcimDevice",
+    "field_name": "serial",
+    "property_name": "unique",
+    "status": "planned",
+    "errors": [],
+    "created_at": CREATED_AT,
+    "updated_at": CREATED_AT,
+}
+KIND_COUNTS_BY_KIND = (
+    MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+    MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
+)
+
+
+def test_planned_migration_stores_its_counts_ordered_by_kind() -> None:
+    assert SchemaChangeRecordSerializer().migration_to_properties(record=PLANNED_MIGRATION) == {
+        **PLANNED_MIGRATION_PROPERTIES,
+        "kind_counts": (
+            '[{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}, '
+            '{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}]'
+        ),
+    }
+
+
+def test_migration_reads_its_counts_ordered_by_kind() -> None:
+    properties: dict[str, CypherValue] = {
+        **PLANNED_MIGRATION_PROPERTIES,
+        "kind_counts": (
+            '[{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}, '
+            '{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}]'
+        ),
+    }
+
+    record = SchemaChangeRecordSerializer().migration_from_properties(properties=properties)
+
+    assert record.kind_counts == KIND_COUNTS_BY_KIND
+
+
+def test_migration_whose_stored_counts_are_an_empty_list_reads_no_count() -> None:
+    record = SchemaChangeRecordSerializer().migration_from_properties(properties=WAITING_MIGRATION_PROPERTIES)
+
+    assert record.kind_counts == ()
+
+
+@dataclass(frozen=True)
+class InvalidKindCountsCase:
+    name: str
+    kind_counts: str
+    error: str
+
+
+INVALID_KIND_COUNTS_CASES = [
+    InvalidKindCountsCase(
+        name="not_a_list",
+        kind_counts='{"kind": "TestCar"}',
+        error=r"^The counts by kind of a SchemaChangeMigration are not a list$",
+    ),
+    InvalidKindCountsCase(
+        name="entry_without_kind",
+        kind_counts='[{"node_count": 1, "deleted_count": 0}]',
+        error=r"^The kind of a count of a SchemaChangeMigration is not a text$",
+    ),
+    InvalidKindCountsCase(
+        name="node_count_that_is_a_text",
+        kind_counts='[{"kind": "TestCar", "node_count": "1", "deleted_count": 0}]',
+        error=r"^The node_count of a count of a SchemaChangeMigration is not an integer$",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_KIND_COUNTS_CASES])
+def test_migration_from_invalid_counts_raises(test_case: InvalidKindCountsCase) -> None:
+    properties: dict[str, CypherValue] = {**PLANNED_MIGRATION_PROPERTIES, "kind_counts": test_case.kind_counts}
+
+    with pytest.raises(ValueError, match=test_case.error):
+        SchemaChangeRecordSerializer().migration_from_properties(properties=properties)
 
 
 def test_link_without_cause_raises() -> None:

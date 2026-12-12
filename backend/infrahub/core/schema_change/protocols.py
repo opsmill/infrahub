@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
     from infrahub.core.timestamp import Timestamp
 
 
@@ -134,4 +135,12 @@ class MergeApplicationStore(Protocol):
 
     async def undo_merge_completion(self, *, application_id: str) -> bool:
         """Delete the schema changes that the completion wrote on the default branch, and return whether the application is stored."""
+        ...
+
+
+class StagedSchemaChangeReader(Protocol):
+    """Reads the schema change that is staged on a branch."""
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        """Return the staged schema change of a branch with its operations in their stored order, or none."""
         ...

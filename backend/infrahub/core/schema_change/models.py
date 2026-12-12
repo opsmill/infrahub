@@ -4,11 +4,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
+
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.models import SchemaDiff
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
+        SchemaChangeImpactStatus,
         SchemaChangeImpactType,
+        SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
         SchemaChangeMigrationStatus,
         SchemaChangeSource,
@@ -67,7 +73,7 @@ class SchemaChangeOperation:
 
 @dataclass(frozen=True)
 class SchemaChangeApplication:
-    """One load, merge or rebase that applied one or more schema changes to a branch."""
+    """One load, merge, rebase or apply of a staged schema change that applied one or more schema changes to a branch."""
 
     uuid: str
     branch: str
@@ -89,6 +95,8 @@ class SchemaChangeApplication:
     """The `branched_from` that the branch had before a rebase; set for a rebase only."""
 
     error: str | None = None
+    branch_schema_changed_at: str | None = None
+    """The time the schema of the branch last changed before the apply of a staged schema change; set for such an apply only."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +149,8 @@ class SchemaChangeMigration:
     property_name: str | None = None
     nbr_migrations_executed: int | None = None
     errors: tuple[str, ...] = ()
+    kind_counts: tuple[MigrationKindCount, ...] = ()
+    """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
 
 
 @dataclass(frozen=True)
@@ -188,28 +198,61 @@ class SchemaChangeValidationSummary:
 
 
 @dataclass(frozen=True)
+class StagedOperationProblem:
+    """One operation of a staged schema change that no longer fits the schema of its branch."""
+
+    position: int
+    """The stored position of the operation in its schema change."""
+
+    reason: SchemaChangeInvalidOperationReason
+    current_value: JsonValue
+    """What the branch holds now: `None` for an element that was removed, and the definition of the element for one that exists."""
+
+
+@dataclass(frozen=True)
 class SchemaChangeImpact:
     """What one or more schema changes would run on a branch, calculated without applying them."""
 
     uuid: str
     impact_type: SchemaChangeImpactType
     branch: str
+    status: SchemaChangeImpactStatus
     calculated_at: str
-    calculated_by: str
-    branched_from: str
-    """The `branched_from` of the branch at the calculation."""
+    """The time the calculation was requested while it runs, then the time it started reading."""
 
+    calculated_by: str
     resolutions_hash: str
     """A hash of the resolutions of the conflicts on schema vertices at the calculation."""
 
     refusals: tuple[str, ...]
     """The refusals that belong to no step; the impact is refused when it holds one."""
 
+    branched_from: str | None = None
+    """The `branched_from` of the branch at the calculation; not set while the calculation runs."""
+
     branch_version: int | None = None
     """The highest applied version of the branch at the calculation."""
 
     default_branch_version: int | None = None
     """The highest applied version of the default branch at the calculation."""
+
+    error: str | None = None
+    """Set when the calculation failed."""
+
+    task_id: str | None = None
+    """The ID of the task that calculates the impact."""
+
+    schema_hash: str | None = None
+    """The hash of the schema of the branch at the calculation; not set while the calculation runs."""
+
+    schema_diff: SchemaDiff | None = None
+    """What the schema changes change in the schema; not set while the calculation runs, when it failed, or when an operation is invalid."""
+
+    invalid_operations: tuple[StagedOperationProblem, ...] = ()
+    """One entry for each operation that no longer fits the schema of the branch."""
+
+    schema_error: str | None = None
+    """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
 
 
 @dataclass(frozen=True)

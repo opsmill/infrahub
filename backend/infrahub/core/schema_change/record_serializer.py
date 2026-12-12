@@ -4,11 +4,15 @@ import json
 from typing import TYPE_CHECKING, TypedDict
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.models import SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
     SchemaChangeEdgeType,
+    SchemaChangeImpactStatus,
     SchemaChangeImpactType,
+    SchemaChangeInvalidOperationReason,
     SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
@@ -30,6 +34,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeValidation,
     SchemaChangeValidationSummary,
     SchemaOperationMigrationLink,
+    StagedOperationProblem,
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -63,7 +68,8 @@ class SchemaChangeRecordSerializer:
 
     A field that is `None` is a property that is not set, so a text property can hold any text.
     `value` and `previous_value` of an operation are JSON text, so the JSON value `null` is apart
-    from a value that is not set. A list field is always a property, an empty list when it holds nothing.
+    from a value that is not set. A list field is always a property, an empty list when it holds nothing; a list
+    of entries that are not texts is JSON text, `[]` when it holds nothing.
     """
 
     def schema_change_to_properties(self, record: SchemaChange) -> RecordProperties:
@@ -196,6 +202,7 @@ class SchemaChangeRecordSerializer:
                 "status": record.status.value,
                 "at": record.at,
                 "error": record.error,
+                "branch_schema_changed_at": record.branch_schema_changed_at,
                 "created_at": record.created_at,
                 "created_by": record.created_by,
                 "updated_at": record.updated_at,
@@ -220,6 +227,7 @@ class SchemaChangeRecordSerializer:
             status=SchemaChangeApplicationStatus(reader.text("status")),
             at=reader.text("at"),
             error=reader.optional_text("error"),
+            branch_schema_changed_at=reader.optional_text("branch_schema_changed_at"),
             created_at=reader.text("created_at"),
             created_by=reader.text("created_by"),
             updated_at=reader.text("updated_at"),
@@ -308,6 +316,7 @@ class SchemaChangeRecordSerializer:
                 "status": record.status.value,
                 "nbr_migrations_executed": record.nbr_migrations_executed,
                 "errors": list(record.errors),
+                "kind_counts": self.kind_counts_to_text(kind_counts=record.kind_counts),
                 "created_at": record.created_at,
                 "updated_at": record.updated_at,
             }
@@ -317,7 +326,8 @@ class SchemaChangeRecordSerializer:
         """Build a migration record from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type.
+            ValueError: When a property is missing or holds a value of another type, or when the counts by kind
+                cannot be read.
 
         """
         reader = _PropertyReader(record=SchemaChangeMigration.__name__, properties=properties)
@@ -332,9 +342,31 @@ class SchemaChangeRecordSerializer:
             status=SchemaChangeMigrationStatus(reader.text("status")),
             nbr_migrations_executed=reader.optional_integer("nbr_migrations_executed"),
             errors=reader.texts("errors"),
+            kind_counts=self.kind_counts_from_text(text=reader.text("kind_counts")),
             created_at=reader.text("created_at"),
             updated_at=reader.text("updated_at"),
         )
+
+    def kind_counts_to_text(self, kind_counts: Sequence[MigrationKindCount]) -> str:
+        """Build the JSON text that a migration record stores for its counts, ordered by kind."""
+        return json.dumps(
+            [
+                {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
+                for entry in sorted(kind_counts, key=lambda entry: entry.kind)
+            ]
+        )
+
+    def kind_counts_from_text(self, text: str) -> tuple[MigrationKindCount, ...]:
+        """Build the counts of a migration record from the JSON text that it stores, ordered by kind.
+
+        Raises:
+            ValueError: When the text is not a JSON list of entries that each hold a kind and two counts.
+
+        """
+        entries: JsonValue = json.loads(text)
+        if not isinstance(entries, list):
+            raise ValueError("The counts by kind of a SchemaChangeMigration are not a list")
+        return tuple(sorted((_read_kind_count(entry=entry) for entry in entries), key=lambda entry: entry.kind))
 
     def validation_to_properties(self, record: SchemaChangeValidation) -> RecordProperties:
         return _without_unset(
@@ -385,11 +417,18 @@ class SchemaChangeRecordSerializer:
                 "uuid": record.uuid,
                 "impact_type": record.impact_type.value,
                 "branch": record.branch,
+                "status": record.status.value,
+                "error": record.error,
+                "task_id": record.task_id,
                 "calculated_at": record.calculated_at,
                 "calculated_by": record.calculated_by,
                 "branch_version": record.branch_version,
                 "default_branch_version": record.default_branch_version,
                 "branched_from": record.branched_from,
+                "schema_hash": record.schema_hash,
+                "schema_diff": self.schema_diff_to_text(schema_diff=record.schema_diff),
+                "invalid_operations": self.invalid_operations_to_text(problems=record.invalid_operations),
+                "schema_error": record.schema_error,
                 "resolutions_hash": record.resolutions_hash,
                 "refusals": list(record.refusals),
             }
@@ -399,22 +438,59 @@ class SchemaChangeRecordSerializer:
         """Build an impact from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type.
+            ValueError: When a property is missing or holds a value of another type, or when the schema diff or the
+                invalid operations cannot be read.
 
         """
         reader = _PropertyReader(record=SchemaChangeImpact.__name__, properties=properties)
+        schema_diff = reader.optional_text("schema_diff")
         return SchemaChangeImpact(
             uuid=reader.text("uuid"),
             impact_type=SchemaChangeImpactType(reader.text("impact_type")),
             branch=reader.text("branch"),
+            status=SchemaChangeImpactStatus(reader.text("status")),
+            error=reader.optional_text("error"),
+            task_id=reader.optional_text("task_id"),
             calculated_at=reader.text("calculated_at"),
             calculated_by=reader.text("calculated_by"),
             branch_version=reader.optional_integer("branch_version"),
             default_branch_version=reader.optional_integer("default_branch_version"),
-            branched_from=reader.text("branched_from"),
+            branched_from=reader.optional_text("branched_from"),
+            schema_hash=reader.optional_text("schema_hash"),
+            schema_diff=SchemaDiff.model_validate_json(schema_diff) if schema_diff is not None else None,
+            invalid_operations=self.invalid_operations_from_text(text=reader.text("invalid_operations")),
+            schema_error=reader.optional_text("schema_error"),
             resolutions_hash=reader.text("resolutions_hash"),
             refusals=reader.texts("refusals"),
         )
+
+    def schema_diff_to_text(self, schema_diff: SchemaDiff | None) -> str | None:
+        """Build the JSON text that an impact stores for its schema diff, or `None` for an impact that has none."""
+        if schema_diff is None:
+            return None
+        return schema_diff.model_dump_json()
+
+    def invalid_operations_to_text(self, problems: Sequence[StagedOperationProblem]) -> str:
+        """Build the JSON text that an impact stores for its invalid operations, in the order given."""
+        return json.dumps(
+            [
+                {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
+                for problem in problems
+            ]
+        )
+
+    def invalid_operations_from_text(self, text: str) -> tuple[StagedOperationProblem, ...]:
+        """Build the invalid operations of an impact from the JSON text that it stores.
+
+        Raises:
+            ValueError: When the text is not a JSON list of entries that each hold a position, a reason and a current
+                value.
+
+        """
+        entries: JsonValue = json.loads(text)
+        if not isinstance(entries, list):
+            raise ValueError("The invalid operations of a SchemaChangeImpact are not a list")
+        return tuple(_read_invalid_operation(entry=entry) for entry in entries)
 
     def migration_to_create_parameter(
         self, record: SchemaChangeMigration, causes: Sequence[SchemaItemCause]
@@ -466,6 +542,44 @@ def _read_left_out_operation(entry: JsonValue) -> StoredLeftOutOperation:
         operation=SchemaOperation.model_validate(stored_operation),
         reason=SchemaChangeLeftOutReason(reason),
     )
+
+
+def _read_invalid_operation(entry: JsonValue) -> StagedOperationProblem:
+    if not isinstance(entry, dict):
+        raise ValueError("An invalid operation of a SchemaChangeImpact is not a mapping")
+    position = entry.get("position")
+    reason = entry.get("reason")
+    if not isinstance(position, int) or isinstance(position, bool):
+        raise ValueError("The position of an invalid operation of a SchemaChangeImpact is not an integer")
+    if not isinstance(reason, str):
+        raise ValueError("The reason of an invalid operation of a SchemaChangeImpact is not a text")
+    if "current_value" not in entry:
+        raise ValueError("An invalid operation of a SchemaChangeImpact has no current value")
+    return StagedOperationProblem(
+        position=position,
+        reason=SchemaChangeInvalidOperationReason(reason),
+        current_value=entry["current_value"],
+    )
+
+
+def _read_kind_count(entry: JsonValue) -> MigrationKindCount:
+    if not isinstance(entry, dict):
+        raise ValueError("A count of a SchemaChangeMigration is not a mapping")
+    kind = entry.get("kind")
+    if not isinstance(kind, str):
+        raise ValueError("The kind of a count of a SchemaChangeMigration is not a text")
+    return MigrationKindCount(
+        kind=kind,
+        node_count=_read_count(entry=entry, key="node_count"),
+        deleted_count=_read_count(entry=entry, key="deleted_count"),
+    )
+
+
+def _read_count(entry: Mapping[str, JsonValue], key: str) -> int:
+    value = entry.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"The {key} of a count of a SchemaChangeMigration is not an integer")
+    return value
 
 
 def _read_source(value: str | None) -> SchemaChangeSource:

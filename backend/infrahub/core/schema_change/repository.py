@@ -12,6 +12,8 @@ from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
+    SchemaChangeImpactStatus,
+    SchemaChangeImpactType,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -21,13 +23,16 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
+    SchemaChangeImpact,
     SchemaChangeMigration,
     SchemaChangeStep,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
+from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -732,10 +737,171 @@ class SchemaChangeAppliedCreateQuery(Query):
 
 
 @dataclass(frozen=True)
+class SchemaChangeStageQueryResult:
+    schema_change_id: str
+    impact_id: str
+
+
+class SchemaChangeStageQuery(Query):
+    """Replace the staged schema change of a branch by a new one, each with its operations and its impact.
+
+    The staged schema change that the branch holds is deleted first, and its impact with its steps and their
+    migration and validation records. A branch without a staged schema change only gets the new records.
+    """
+
+    name = "schema-change-stage"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = True
+
+    def __init__(
+        self,
+        branch_name: str,
+        schema_change_properties: RecordProperties,
+        operation_properties: Sequence[RecordProperties],
+        impact_properties: RecordProperties,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["schema_change"] = schema_change_properties
+        self.params["operations"] = list(operation_properties)
+        self.params["impact"] = impact_properties
+        query = (
+            """
+        CALL () {
+            MATCH (replaced:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            CALL (replaced) {
+                MATCH (replaced)<-[:%(impact_has_schema_change)s]-(replaced_impact:%(impact_label)s)
+                CALL (replaced_impact) {
+                    MATCH (replaced_impact)-[:%(impact_has_step)s]->(replaced_step:%(step_label)s)
+                    CALL (replaced_step) {
+                        MATCH (replaced_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(replaced_record)
+                        DETACH DELETE replaced_record
+                    }
+                    DETACH DELETE replaced_step
+                }
+                DETACH DELETE replaced_impact
+            }
+            CALL (replaced) {
+                MATCH (replaced)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
+                DETACH DELETE replaced_operation
+            }
+            DETACH DELETE replaced
+        }
+        CREATE (schema_change:%(schema_change_label)s $schema_change)
+        CREATE (impact:%(impact_label)s $impact)
+        CREATE (impact)-[:%(impact_has_schema_change)s]->(schema_change)
+        WITH schema_change, impact
+        CALL (schema_change) {
+            UNWIND $operations AS operation
+            CREATE (stored_operation:%(operation_label)s)
+            SET stored_operation = operation
+            CREATE (schema_change)-[:%(has_operation)s]->(stored_operation)
+        }
+        RETURN schema_change.uuid AS schema_change_id, impact.uuid AS impact_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["schema_change_id", "impact_id"]
+
+    def get_data(self) -> SchemaChangeStageQueryResult:
+        """Return the IDs of the records created.
+
+        Raises:
+            QueryError: When the query returned no row.
+
+        """
+        result = self.get_result()
+        if result is None:
+            raise QueryError(query=self.get_query(), params=self.params)
+        return SchemaChangeStageQueryResult(
+            schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
+            impact_id=result.get_as_type(label="impact_id", return_type=str),
+        )
+
+
+@dataclass(frozen=True)
+class SchemaChangeStagedQueryResult:
+    schema_change: Mapping[str, CypherValue]
+    operations: tuple[Mapping[str, CypherValue], ...]
+    running_apply_at: str | None
+
+
+class SchemaChangeStagedQuery(Query):
+    """Return the staged schema change of a branch with its operations, and the time of the apply of it that is running.
+
+    The operations come in no order. The time is that of a running application of an apply that holds a step of the
+    schema change, or none. A branch that holds more than one staged schema change gives the one created last.
+    """
+
+    name = "schema-change-staged"
+    type = QueryType.READ
+    insert_return = False
+
+    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.limit = 1
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+        query = (
+            """
+        MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            RETURN collect(operation {.*}) AS operations
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(apply:%(application_label)s)
+            WHERE apply.application_type = $apply_type AND apply.status = $running_application_status
+            RETURN max(apply.at) AS running_apply_at
+        }
+        RETURN schema_change {.*} AS schema_change, operations, running_apply_at
+        ORDER BY schema_change.uuid DESC
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["schema_change", "operations", "running_apply_at"]
+
+    def get_data(self) -> SchemaChangeStagedQueryResult | None:
+        result = self.get_result()
+        if result is None:
+            return None
+        return SchemaChangeStagedQueryResult(
+            schema_change=_record_properties(value=result.get(label="schema_change"), label="schema_change"),
+            operations=_record_property_list(value=result.get(label="operations"), label="operations"),
+            running_apply_at=result.get_as_optional_type(label="running_apply_at", return_type=str),
+        )
+
+
+@dataclass(frozen=True)
 class CreatedSchemaChange:
     schema_change_id: str
     application_id: str
     step_id: str
+
+
+@dataclass(frozen=True)
+class StagedSchemaChange:
+    schema_change_id: str
+    impact_id: str
+    """The ID of the running impact created with the staged schema change."""
+
+
+@dataclass(frozen=True)
+class StagedSchemaChangeState:
+    schema_change: SchemaChange
+    operations: tuple[SchemaOperation, ...]
+    """The operations of the staged schema change, in their stored order."""
+
+    running_apply_started_at: Timestamp | None
+    """The time of the running application of an apply of the staged schema change; none when no apply of it is running."""
 
 
 @dataclass(frozen=True)
@@ -767,7 +933,7 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 
 
 class SchemaChangeRepository:
-    """The writes of the records of a load and of a rebase, the reads of the applied schema changes, and the deletion of a branch's records.
+    """The writes of a load, a rebase and a staging, the reads of the applied and staged schema changes, and the deletion of a branch's records.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -860,6 +1026,86 @@ class SchemaChangeRepository:
         await self._write(query=query)
         return CreatedSchemaChange(
             schema_change_id=schema_change.uuid, application_id=application.uuid, step_id=step.uuid
+        )
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
+
+        The staged schema change that the branch holds is deleted in the same statement, with its operations and its
+        impact. The new records are created at `at`; the schema change has no version, no step and no application.
+
+        Raises:
+            ValueError: When `operations` is empty.
+
+        """
+        created_at = at.to_string()
+        schema_change = SchemaChange(
+            uuid=str(UUIDT()),
+            branch=branch,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary=build_schema_change_summary(operations=operations),
+            format_version=SCHEMA_OPERATION_FORMAT_VERSION,
+            created_at=created_at,
+            created_by=user_id,
+            updated_at=created_at,
+            updated_by=user_id,
+        )
+        impact = SchemaChangeImpact(
+            uuid=str(UUIDT()),
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch=branch,
+            status=SchemaChangeImpactStatus.RUNNING,
+            calculated_at=created_at,
+            calculated_by=user_id,
+            resolutions_hash=SchemaConflictResolutions().hash(),
+            refusals=(),
+        )
+        query = SchemaChangeStageQuery(
+            branch_name=branch,
+            schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),
+            operation_properties=[
+                self.serializer.operation_to_properties(
+                    record=self.serializer.operation_to_record(
+                        uuid=str(UUIDT()),
+                        position=position,
+                        operation=operation,
+                        created_at=created_at,
+                        created_by=user_id,
+                    )
+                )
+                for position, operation in enumerate(operations)
+            ],
+            impact_properties=self.serializer.impact_to_properties(record=impact),
+        )
+        await self._write(query=query)
+        created = query.get_data()
+        return StagedSchemaChange(schema_change_id=created.schema_change_id, impact_id=created.impact_id)
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        """Return the staged schema change of a branch with its operations in their stored order, or none.
+
+        Raises:
+            ValueError: When a stored record cannot be read.
+
+        """
+        query = SchemaChangeStagedQuery(branch_name=branch)
+        await query.execute(db=self.db)
+        stored = query.get_data()
+        if stored is None:
+            return None
+        operations = sorted(
+            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
+            key=lambda operation: operation.position,
+        )
+        return StagedSchemaChangeState(
+            schema_change=self.serializer.schema_change_from_properties(properties=stored.schema_change),
+            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+            running_apply_started_at=Timestamp(stored.running_apply_at)
+            if stored.running_apply_at is not None
+            else None,
         )
 
     async def mark_applied(
