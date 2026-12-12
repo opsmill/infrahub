@@ -1,0 +1,28 @@
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_ab7ffbe9780059::t_24ffc43e1a302c 146-155,168,172,192-193,199-200,219-220,235-236
+  s_ab7ffbe9780059::t_2ebd53071717ae 3,159-160,244,246-249,251,254-255,320-348
+  s_ab7ffbe9780059::t_bf729c3d3e6367 85-86,94,98,121-122
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_ab7ffbe9780059::t_2ebd53071717ae 6,17,49,85-90,176-178,183,186,196-197,205-212,217-218,230-231,253-254,305,315,327,363,377,433-434,438-452,455,460,465,468-473,476,481,486-488,490-491,494,504,511,518-553
+  s_ab7ffbe9780059::t_d25373ab34659e 398-400,414-416
+  s_ab7ffbe9780059::t_24ffc43e1a302c 54,198-203
+  s_ab7ffbe9780059::t_bf729c3d3e6367 489
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_ab7ffbe9780059::t_249c5aad14b635 143-145,152,162,164-166,184-185,194-195,205-215,253-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c704c373db78239d37d1e6f539e8ec62b14760b",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
