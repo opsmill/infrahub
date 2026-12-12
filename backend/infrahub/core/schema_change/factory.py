@@ -9,7 +9,10 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT,
+)
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
@@ -41,6 +44,7 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
@@ -179,3 +183,7 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
     if step_id is None:
         return NoRecordMigrationRecorder()
     return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)
+
+
+def build_staged_data_change_counter(db: InfrahubDatabase) -> StagedDataChangeCounter:
+    return StagedDataChangeCounter(db=db, scan_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
