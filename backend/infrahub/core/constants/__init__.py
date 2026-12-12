@@ -79,6 +79,8 @@ class EventType(InfrahubStringEnum):
     BRANCH_REBASED = f"{EVENT_NAMESPACE}.branch.rebased"
 
     SCHEMA_UPDATED = f"{EVENT_NAMESPACE}.schema.updated"
+    SCHEMA_CHANGE_STAGED = f"{EVENT_NAMESPACE}.schema_change.staged"
+    SCHEMA_CHANGE_DISCARDED = f"{EVENT_NAMESPACE}.schema_change.discarded"
 
     NODE_CREATED = f"{EVENT_NAMESPACE}.node.created"
     NODE_UPDATED = f"{EVENT_NAMESPACE}.node.updated"

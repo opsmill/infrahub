@@ -593,6 +593,17 @@ class SchemaChangeStepNotFoundError(Error):
         super().__init__(self.message)
 
 
+class StagedSchemaChangeNotFoundError(Error):
+    """A branch holds no staged schema change."""
+
+    HTTP_CODE: int = 404
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = f"No schema change is staged on branch '{branch_name}'."
+        super().__init__(self.message)
+
+
 class QueryError(Error):
     def __init__(self, query: str, params: dict, message: str = "Unable to execute the CYPHER query.") -> None:
         self.query = query
