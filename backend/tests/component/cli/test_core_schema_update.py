@@ -14,7 +14,7 @@ from infrahub.core.constants import SYSTEM_USER_ID, BranchSupportType
 from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
 from infrahub.core.migrations.shared import MigrationInput, MigrationResult
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query import MigrationBaseQuery
+    from infrahub.core.path import SchemaPath
     from infrahub.core.schema import NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -138,8 +139,9 @@ class OperationBuilderThatFailsUnexpectedly(SchemaOperationBuilder):
         *,
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
+        loaded_schema: SchemaBranch,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears,
+        cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
         raise RuntimeError(UNEXPECTED_FAILURE)
 
@@ -195,7 +197,8 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+            clearer=SchemaFieldClearer(),
+            operation_builder=SchemaOperationBuilder(),
             applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=DifferingKindComparer(),
             linker=SchemaCauseLinker(),
@@ -222,7 +225,8 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=OperationBuilderThatFailsUnexpectedly(clearer=SchemaFieldClearer()),
+            clearer=SchemaFieldClearer(),
+            operation_builder=OperationBuilderThatFailsUnexpectedly(),
             applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=SchemaCandidateComparer(),
             linker=SchemaCauseLinker(),

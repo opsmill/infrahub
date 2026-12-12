@@ -8,7 +8,6 @@ import pytest
 from structlog.testing import capture_logs
 
 from infrahub.core.branch import Branch
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -142,9 +141,7 @@ def _build_updater(
         schema_reader=schema_reader,
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
-        difference_builder=SchemaDifferenceOperationBuilder(
-            operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer())
-        ),
+        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=RECORDS_GRAPH_VERSION,
     )
     return UpdaterSetup(updater=updater, store=store, versions=versions, schema_reader=schema_reader)

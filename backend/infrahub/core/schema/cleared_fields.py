@@ -457,12 +457,16 @@ class SchemaFieldClearer:
     def _kept_field_paths(self, stored: _StoredSchema, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
         """Return each clearable field path of an element that holds a value in `candidate`.
 
-        Returns nothing for a new element, and never returns the parameters of a `NumberPool` attribute.
+        Returns nothing for a new element or an element of a removed node or generic, and never returns the
+        parameters of a `NumberPool` attribute.
         """
         if not candidate.has(name=element.schema_kind):
             return []
+        candidate_node = candidate.get(name=element.schema_kind, duplicate=False)
+        if candidate_node.state == HashableModelState.ABSENT:
+            return []
         before_element = stored.get_element(element)
-        candidate_element = _find_element(node=candidate.get(name=element.schema_kind, duplicate=False), path=element)
+        candidate_element = _find_element(node=candidate_node, path=element)
         if before_element is None or candidate_element is None:
             return []
 

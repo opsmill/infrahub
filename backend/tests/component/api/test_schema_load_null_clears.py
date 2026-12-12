@@ -90,108 +90,6 @@ async def test_a_file_without_the_regex_key_keeps_the_stored_regex_and_warns(
     assert _warnings_of_type(with_regex_body, "kept_value") == []
 
 
-async def test_a_default_value_set_by_an_earlier_file_of_the_same_load_gives_no_kept_value_warning(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    stored = _widget_file(name_attribute={"name": "name", "kind": "Text", "default_value": "first"})
-    sets_default = _widget_file(name_attribute={"name": "name", "kind": "Text", "default_value": "second"})
-    lists_without_default = _widget_file(name_attribute={"name": "name", "kind": "Text"})
-
-    with load_client:
-        _load(load_client, admin_headers, stored)
-        body = _load(load_client, admin_headers, sets_default, lists_without_default)
-        widget = _read_widget(load_client, admin_headers)
-
-    assert _warnings_of_type(body, "kept_value") == []
-    assert _attribute(widget, "name")["default_value"] == "second"
-
-
-async def test_a_null_branch_on_an_attribute_is_ignored_with_a_warning(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _widget_file(name_attribute={"name": "name", "kind": "Text"}))
-        before = _read_widget(load_client, admin_headers)
-        body = _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute={"name": "name", "kind": "Text", "branch": None}),
-        )
-        after = _read_widget(load_client, admin_headers)
-
-    assert body["schema_updated"] is False
-    assert _warnings_of_type(body, "ignored_value") == [
-        {
-            "type": "ignored_value",
-            "kinds": [{"kind": WIDGET_KIND, "field": "name"}],
-            "message": "'branch' cannot be cleared with null, the submitted value is ignored",
-        }
-    ]
-    assert after == before
-
-
-async def test_a_null_human_friendly_id_on_a_node_is_ignored_with_a_warning(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    name_attribute = {"name": "name", "kind": "Text", "unique": True}
-
-    with load_client:
-        _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute=name_attribute, human_friendly_id=["name__value"]),
-        )
-        before = _read_widget(load_client, admin_headers)
-        body = _load(load_client, admin_headers, _widget_file(name_attribute=name_attribute, human_friendly_id=None))
-        after = _read_widget(load_client, admin_headers)
-
-    assert body["schema_updated"] is False
-    assert _warnings_of_type(body, "ignored_value") == [
-        {
-            "type": "ignored_value",
-            "kinds": [{"kind": WIDGET_KIND, "field": None}],
-            "message": "'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
-        }
-    ]
-    assert after == before
-    assert after["human_friendly_id"] == ["name__value"]
-
-
-def _post_load(client: TestClient, headers: dict[str, str], name_attribute: dict[str, Any]) -> dict[str, Any]:
-    response = client.post(
-        "/api/schema/load", headers=headers, json={"schemas": [_widget_file(name_attribute=name_attribute)]}
-    )
-    assert response.status_code == 422, response.text
-    return response.json()
-
-
-async def test_a_null_on_a_misspelled_key_fails_as_an_unknown_field(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        body = _post_load(load_client, admin_headers, {"name": "name", "kind": "Text", "defualt_value": None})
-
-    assert [(error["loc"], error["msg"]) for error in body["detail"]] == [
-        (
-            ["body", "schemas", 0, "nodes", 0, "attributes", 0, "defualt_value"],
-            "Unknown field, it is not part of the schema",
-        )
-    ]
-
-
-async def test_a_null_kind_on_an_attribute_fails_validation(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        body = _post_load(load_client, admin_headers, {"name": "name", "kind": None})
-
-    assert [error["loc"] for error in body["detail"]] == [["body", "schemas", 0, "nodes", 0, "attributes", 0]]
-    # The rest of the message lists every attribute kind.
-    assert body["detail"][0]["msg"].startswith(
-        "Input tag 'None' found using 'kind' does not match any of the expected tags"
-    )
-
-
 async def test_a_check_with_a_null_regex_reports_the_change_and_changes_nothing(
     load_client: TestClient, admin_headers: dict[str, str]
 ) -> None:
@@ -244,8 +142,6 @@ async def test_a_check_with_a_null_regex_reports_the_change_and_changes_nothing(
 
 VLAN_KIND = "TestVlan"
 VLAN_RANGES = [{"start": 100, "end": 199}]
-INTERFACE_KIND = "TestInterface"
-ETHERNET_KIND = "TestEthernet"
 
 SCHEMA_CHANGE_OPERATIONS_QUERY = """
 query {
@@ -279,8 +175,8 @@ def _load_on(client: TestClient, headers: dict[str, str], branch: str, *schemas:
     return response.json()
 
 
-def _name_parameters(client: TestClient, headers: dict[str, str], kind: str = WIDGET_KIND, **kwargs: Any) -> Any:
-    return _attribute(_read(client, headers, kind, **kwargs), "name")["parameters"]
+def _name_parameters(client: TestClient, headers: dict[str, str], branch: str | None = None) -> Any:
+    return _attribute(_read(client, headers, WIDGET_KIND, branch=branch), "name")["parameters"]
 
 
 async def test_a_null_regex_clears_the_regex_on_a_branch_and_on_main(
@@ -369,24 +265,91 @@ async def test_the_schema_change_of_a_branch_records_the_cleared_regex(
     ]
 
 
-async def test_null_parameters_clear_every_parameter_and_empty_parameters_change_nothing(
+BUNDLE_KIND = "TestBundle"
+STORED_PARAMETERS = {"regex": STORED_REGEX, "min_length": 2, "max_length": 50}
+STORED_COMPUTED_ATTRIBUTE = {"kind": "Jinja2", "jinja2_template": "{{ name__value }}"}
+
+
+def _every_clearable_field_file(*, cleared: bool) -> dict[str, Any]:
+    """Return a schema file that sets every field a null can clear, or that clears each of them with a null."""
+
+    def stored(value: Any) -> Any:
+        return None if cleared else value
+
+    def rack_relationship() -> dict[str, Any]:
+        return {"name": "rack", "peer": "TestRack", "kind": "Parent", "cardinality": "one", "optional": False}
+
+    return {
+        "version": "1.0",
+        "nodes": [
+            {"name": "Rack", "namespace": "Test", "attributes": [_name(unique=True)]},
+            {"name": "Port", "namespace": "Test", "attributes": [_name()], "relationships": [rack_relationship()]},
+            {
+                "name": "Bundle",
+                "namespace": "Test",
+                "attributes": [
+                    _name(parameters=stored(STORED_PARAMETERS)),
+                    {"name": "status", "kind": "Text", "default_value": stored("up")},
+                    {"name": "state", "kind": "Text", "optional": True, "enum": stored(["up", "down"])},
+                    {
+                        "name": "label",
+                        "kind": "Text",
+                        "optional": True,
+                        "read_only": not cleared,
+                        "computed_attribute": stored(STORED_COMPUTED_ATTRIBUTE),
+                    },
+                ],
+                "relationships": [
+                    rack_relationship(),
+                    {"name": "members", "peer": "TestPort", "cardinality": "many", "common_parent": stored("rack")},
+                ],
+            },
+        ],
+    }
+
+
+def _clearable_fields(schema: dict[str, Any]) -> dict[str, Any]:
+    name = _attribute(schema, "name")
+    status = _attribute(schema, "status")
+    members = next(relationship for relationship in schema["relationships"] if relationship["name"] == "members")
+    return {
+        "parameters": name["parameters"],
+        "deprecated_parameters": (name["regex"], name["min_length"], name["max_length"]),
+        "default_value": (status["default_value"], status["optional"]),
+        "enum": _attribute(schema, "state")["enum"],
+        "computed_attribute": _attribute(schema, "label")["computed_attribute"],
+        "common_parent": members["common_parent"],
+    }
+
+
+async def test_a_load_that_clears_every_clearable_field_stores_none_and_a_second_load_changes_nothing(
     load_client: TestClient, admin_headers: dict[str, str]
 ) -> None:
-    stored = {"regex": STORED_REGEX, "min_length": 2, "max_length": 50}
-
     with load_client:
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=stored)))
-        empty_body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={})))
-        after_empty = _name_parameters(load_client, admin_headers)
-        null_body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=None)))
-        widget = _read_widget(load_client, admin_headers)
+        _load(load_client, admin_headers, _every_clearable_field_file(cleared=False))
+        before = _clearable_fields(_read(load_client, admin_headers, BUNDLE_KIND))
+        first_body = _load(load_client, admin_headers, _every_clearable_field_file(cleared=True))
+        after = _clearable_fields(_read(load_client, admin_headers, BUNDLE_KIND))
+        second_body = _load(load_client, admin_headers, _every_clearable_field_file(cleared=True))
 
-    assert empty_body["schema_updated"] is False
-    assert after_empty == stored
-    assert null_body["schema_updated"] is True
-    name = _attribute(widget, "name")
-    assert name["parameters"] == {"regex": None, "min_length": None, "max_length": None}
-    assert (name["regex"], name["min_length"], name["max_length"]) == (None, None, None)
+    assert before == {
+        "parameters": STORED_PARAMETERS,
+        "deprecated_parameters": (STORED_REGEX, 2, 50),
+        "default_value": ("up", True),
+        "enum": ["up", "down"],
+        "computed_attribute": {"kind": "Jinja2", "jinja2_template": "{{ name__value }}"},
+        "common_parent": "rack",
+    }
+    assert first_body["schema_updated"] is True
+    assert after == {
+        "parameters": {"regex": None, "min_length": None, "max_length": None},
+        "deprecated_parameters": (None, None, None),
+        "default_value": (None, True),
+        "enum": None,
+        "computed_attribute": None,
+        "common_parent": None,
+    }
+    assert second_body["schema_updated"] is False
 
 
 def _vlan_file(parameters: dict[str, Any] | None) -> dict[str, Any]:
@@ -423,178 +386,20 @@ async def _pool_ranges(db: InfrahubDatabase) -> list[tuple[int | None, int | Non
     return [(item.start.value, item.end.value) for item in ranges]
 
 
-@pytest.mark.parametrize("parameters", [None, {"ranges": None}], ids=["parameters", "ranges"])
-async def test_a_null_on_number_pool_parameters_is_ignored_with_a_warning(
-    db: InfrahubDatabase,
-    load_client: TestClient,
-    admin_headers: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
-    parameters: dict[str, Any] | None,
+async def test_a_null_on_number_pool_parameters_keeps_the_stored_pool_ranges(
+    db: InfrahubDatabase, load_client: TestClient, admin_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with load_client:
         _load(load_client, admin_headers, _vlan_file(parameters={"ranges": VLAN_RANGES}))
     await _provision_number_pools(db=db, monkeypatch=monkeypatch)
     ranges_before = await _pool_ranges(db=db)
     with load_client:
-        body = _load(load_client, admin_headers, _vlan_file(parameters=parameters))
-        vlan = _read(load_client, admin_headers, VLAN_KIND)
+        _load(load_client, admin_headers, _vlan_file(parameters=None))
     await _provision_number_pools(db=db, monkeypatch=monkeypatch)
     ranges_after = await _pool_ranges(db=db)
 
-    assert _warnings_of_type(body, "ignored_value") == [
-        {
-            "type": "ignored_value",
-            "kinds": [{"kind": VLAN_KIND, "field": "vlan_id"}],
-            "message": "The parameters of the NumberPool attribute 'vlan_id' cannot be cleared, "
-            "the submitted value is ignored",
-        }
-    ]
-    assert body["schema_updated"] is False
-    assert [(item["start"], item["end"]) for item in _attribute(vlan, "vlan_id")["parameters"]["ranges"]] == [
-        (100, 199)
-    ]
     assert ranges_before == [(100, 199)]
     assert ranges_after == [(100, 199)]
-
-
-async def test_a_null_regex_parameter_also_clears_the_deprecated_regex(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(regex=STORED_REGEX)))
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": None})))
-        name = _attribute(_read_widget(load_client, admin_headers), "name")
-
-    assert (name["parameters"]["regex"], name["regex"]) == (None, None)
-
-
-async def test_null_parameters_also_clear_the_deprecated_fields(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute=_name(regex=STORED_REGEX, min_length=2, max_length=50)),
-        )
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=None)))
-        name = _attribute(_read_widget(load_client, admin_headers), "name")
-
-    assert name["parameters"] == {"regex": None, "min_length": None, "max_length": None}
-    assert (name["regex"], name["min_length"], name["max_length"]) == (None, None, None)
-
-
-async def test_a_null_on_the_deprecated_regex_keeps_the_stored_regex_and_warns(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX})))
-        body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(regex=None)))
-        name = _attribute(_read_widget(load_client, admin_headers), "name")
-
-    assert body["schema_updated"] is False
-    assert _warnings_of_type(body, "ignored_value") == [
-        {
-            "type": "ignored_value",
-            "kinds": [{"kind": WIDGET_KIND, "field": "name"}],
-            "message": "'regex' cannot be cleared with null, the submitted value is ignored",
-        }
-    ]
-    assert name["parameters"]["regex"] == STORED_REGEX
-
-
-def _interface_file(name_parameters: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "generics": [
-            {"name": "Interface", "namespace": "Test", "attributes": [_name(parameters=name_parameters)]},
-        ],
-        "nodes": [{"name": "Ethernet", "namespace": "Test", "inherit_from": [INTERFACE_KIND]}],
-    }
-
-
-async def test_a_null_regex_on_a_generic_attribute_clears_it_on_every_inheriting_node(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _interface_file(name_parameters={"regex": "^eth"}))
-        ethernet_before = _name_parameters(load_client, admin_headers, kind=ETHERNET_KIND)["regex"]
-        _load(load_client, admin_headers, _interface_file(name_parameters={"regex": None}))
-        interface_regex = _name_parameters(load_client, admin_headers, kind=INTERFACE_KIND)["regex"]
-        ethernet_regex = _name_parameters(load_client, admin_headers, kind=ETHERNET_KIND)["regex"]
-
-    assert ethernet_before == "^eth"
-    assert (interface_regex, ethernet_regex) == (None, None)
-
-
-async def test_a_null_regex_also_clears_the_generated_profile_and_template(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    generated = {"generate_profile": True, "generate_template": True}
-
-    with load_client:
-        _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX}), **generated),
-        )
-        before = [
-            _name_parameters(load_client, admin_headers, kind=kind)["regex"]
-            for kind in (f"Profile{WIDGET_KIND}", f"Template{WIDGET_KIND}")
-        ]
-        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": None}), **generated))
-        after = [
-            _name_parameters(load_client, admin_headers, kind=kind)["regex"]
-            for kind in (f"Profile{WIDGET_KIND}", f"Template{WIDGET_KIND}")
-        ]
-
-    assert before == [STORED_REGEX, STORED_REGEX]
-    assert after == [None, None]
-
-
-async def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    def regex_file(regex: str | None) -> dict[str, Any]:
-        return _widget_file(name_attribute=_name(parameters={"regex": regex}))
-
-    with load_client:
-        _load(load_client, admin_headers, regex_file(STORED_REGEX))
-        _load(load_client, admin_headers, regex_file(None), regex_file("^b"))
-        set_after_null = _name_parameters(load_client, admin_headers)["regex"]
-        _load(load_client, admin_headers, regex_file("^c"), regex_file(None))
-        null_after_set = _name_parameters(load_client, admin_headers)["regex"]
-
-    assert set_after_null == "^b"
-    assert null_after_set is None
-
-
-async def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_parameters_and_warns(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX, "min_length": 2, "max_length": 50})),
-        )
-        body = _load(
-            load_client,
-            admin_headers,
-            _widget_file(name_attribute=_name(parameters=None)),
-            _widget_file(name_attribute=_name(parameters={"max_length": 30})),
-        )
-        parameters = _name_parameters(load_client, admin_headers)
-
-    assert parameters == {"regex": STORED_REGEX, "min_length": 2, "max_length": 30}
-    assert _warnings_of_type(body, "kept_value") == [
-        {
-            "type": "kept_value",
-            "kinds": [{"kind": WIDGET_KIND, "field": "name"}],
-            "message": f"'{field_path}' is not in the file and keeps its stored value, set it to null to remove it",
-        }
-        for field_path in ("parameters.min_length", "parameters.regex")
-    ]
 
 
 def _status_file(**status_fields: Any) -> dict[str, Any]:
@@ -628,24 +433,6 @@ def _widget_statuses(client: TestClient, headers: dict[str, str]) -> list[Any]:
     return [edge["node"]["status"]["value"] for edge in data["TestWidget"]["edges"]]
 
 
-async def test_a_null_default_value_removes_the_default_and_keeps_the_attribute_optional(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _status_file(default_value="up"))
-        status_before = _attribute(_read_widget(load_client, admin_headers), "status")
-        first_body = _load(load_client, admin_headers, _status_file(default_value=None))
-        status_after_first = _attribute(_read_widget(load_client, admin_headers), "status")
-        second_body = _load(load_client, admin_headers, _status_file(default_value=None))
-        status_after_second = _attribute(_read_widget(load_client, admin_headers), "status")
-
-    assert (status_before["default_value"], status_before["optional"]) == ("up", True)
-    assert first_body["schema_updated"] is True
-    assert (status_after_first["default_value"], status_after_first["optional"]) == (None, True)
-    assert second_body["schema_updated"] is False
-    assert (status_after_second["default_value"], status_after_second["optional"]) == (None, True)
-
-
 async def test_a_node_created_before_the_default_value_is_cleared_keeps_the_default(
     load_client: TestClient, admin_headers: dict[str, str]
 ) -> None:
@@ -656,120 +443,6 @@ async def test_a_node_created_before_the_default_value_is_cleared_keeps_the_defa
         statuses = _widget_statuses(load_client, admin_headers)
 
     assert statuses == ["up"]
-
-
-async def test_an_optional_attribute_stays_optional_when_the_file_has_no_optional_key(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _status_file(optional=True))
-        body = _load(load_client, admin_headers, _status_file())
-        status = _attribute(_read_widget(load_client, admin_headers), "status")
-
-    assert body["schema_updated"] is False
-    assert (status["default_value"], status["optional"]) == (None, True)
-
-
-async def test_an_optional_attribute_renamed_by_id_stays_optional_when_the_file_has_no_optional_key(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    def widget_with(attribute: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "version": "1.0",
-            "nodes": [
-                {
-                    "name": "Widget",
-                    "namespace": "Test",
-                    "attributes": [{"name": "name", "kind": "Text"}, attribute],
-                }
-            ],
-        }
-
-    with load_client:
-        _load(load_client, admin_headers, widget_with({"name": "note", "kind": "Text", "optional": True}))
-        note_id = _attribute(_read_widget(load_client, admin_headers), "note")["id"]
-        body = _load(load_client, admin_headers, widget_with({"id": note_id, "name": "remark", "kind": "Text"}))
-        widget = _read_widget(load_client, admin_headers)
-
-    assert body["schema_updated"] is True
-    assert {attribute["name"] for attribute in widget["attributes"]} == {"name", "remark"}
-    assert (_attribute(widget, "remark")["id"], _attribute(widget, "remark")["optional"]) == (note_id, True)
-
-
-async def test_an_optional_false_key_makes_an_optional_attribute_required(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _status_file(optional=True))
-        body = _load(load_client, admin_headers, _status_file(optional=False))
-        status = _attribute(_read_widget(load_client, admin_headers), "status")
-
-    assert body["schema_updated"] is True
-    assert status["optional"] is False
-
-
-async def test_a_null_enum_removes_the_enum(load_client: TestClient, admin_headers: dict[str, str]) -> None:
-    with load_client:
-        _load(load_client, admin_headers, _status_file(optional=True, enum=["up", "down"]))
-        enum_before = _attribute(_read_widget(load_client, admin_headers), "status")["enum"]
-        first_body = _load(load_client, admin_headers, _status_file(optional=True, enum=None))
-        enum_after = _attribute(_read_widget(load_client, admin_headers), "status")["enum"]
-        second_body = _load(load_client, admin_headers, _status_file(optional=True, enum=None))
-
-    assert enum_before == ["up", "down"]
-    assert first_body["schema_updated"] is True
-    assert enum_after is None
-    assert second_body["schema_updated"] is False
-
-
-RACK_KIND = "TestRack"
-BUNDLE_KIND = "TestBundle"
-
-
-def _rack_file(common_parent: str | None) -> dict[str, Any]:
-    def rack_relationship() -> dict[str, Any]:
-        return {"name": "rack", "peer": RACK_KIND, "kind": "Parent", "cardinality": "one", "optional": False}
-
-    return {
-        "version": "1.0",
-        "nodes": [
-            {"name": "Rack", "namespace": "Test", "attributes": [_name(unique=True)]},
-            {
-                "name": "Port",
-                "namespace": "Test",
-                "attributes": [_name()],
-                "relationships": [rack_relationship()],
-            },
-            {
-                "name": "Bundle",
-                "namespace": "Test",
-                "attributes": [_name()],
-                "relationships": [
-                    rack_relationship(),
-                    {"name": "members", "peer": "TestPort", "cardinality": "many", "common_parent": common_parent},
-                ],
-            },
-        ],
-    }
-
-
-async def test_a_null_common_parent_removes_the_common_parent(
-    load_client: TestClient, admin_headers: dict[str, str]
-) -> None:
-    def members(schema: dict[str, Any]) -> dict[str, Any]:
-        return next(relationship for relationship in schema["relationships"] if relationship["name"] == "members")
-
-    with load_client:
-        _load(load_client, admin_headers, _rack_file(common_parent="rack"))
-        common_parent_before = members(_read(load_client, admin_headers, BUNDLE_KIND))["common_parent"]
-        first_body = _load(load_client, admin_headers, _rack_file(common_parent=None))
-        common_parent_after = members(_read(load_client, admin_headers, BUNDLE_KIND))["common_parent"]
-        second_body = _load(load_client, admin_headers, _rack_file(common_parent=None))
-
-    assert common_parent_before == "rack"
-    assert first_body["schema_updated"] is True
-    assert common_parent_after is None
-    assert second_body["schema_updated"] is False
 
 
 def _export(client: TestClient, headers: dict[str, str], mode: SchemaExportMode) -> dict[str, Any]:

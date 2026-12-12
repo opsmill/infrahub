@@ -11,7 +11,6 @@ from infrahub.core.constants.schema import (
     USED_BY_PROPERTY,
 )
 from infrahub.core.schema import GenericSchema, RelationshipSchema, SchemaRoot
-from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.operations import INSTANCE_ID_KEY, KindName
 from infrahub.core.schema_change.schema_elements import find_element, find_element_by_id, section_elements
@@ -27,7 +26,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+    from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
     from infrahub.core.schema_change.operations import SchemaOperation
 
     type Definition = dict[str, JsonValue]
@@ -98,25 +97,35 @@ class SchemaDifferenceOperationBuilder:
         groups: list[list[SchemaOperation]] = []
         renamed_schema = start_schema
         if not renames.is_empty:
-            renamed = self.operation_builder.build(
+            renamed = self._build_operations(
                 branch_schema=start_schema,
                 schema_root=self._renames_file(start_schema=start_schema, renames=renames),
                 default_branch_schema=start_schema,
-                clears=SchemaFieldClears(),
             )
             groups.append(renamed.operations)
             renamed_schema = renamed.direct_load_schema
 
         difference_file = self._difference_file(start_schema=renamed_schema, end_schema=end_schema)
         if difference_file.nodes or difference_file.generics:
-            difference = self.operation_builder.build(
-                branch_schema=renamed_schema,
-                schema_root=difference_file,
-                default_branch_schema=start_schema,
-                clears=SchemaFieldClears(),
+            difference = self._build_operations(
+                branch_schema=renamed_schema, schema_root=difference_file, default_branch_schema=start_schema
             )
             groups.append(difference.operations)
         return [group for group in groups if group]
+
+    def _build_operations(
+        self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
+    ) -> SchemaOperationBuildResult:
+        """Lay `schema_root` over a copy of `branch_schema` and return its operations; the file sets no field to null."""
+        loaded_schema = branch_schema.duplicate()
+        loaded_schema.load_schema(schema=schema_root)
+        return self.operation_builder.build(
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            loaded_schema=loaded_schema,
+            default_branch_schema=default_branch_schema,
+            cleared=frozenset(),
+        )
 
     def _find_renames(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> _Renames:
         renames = _Renames()

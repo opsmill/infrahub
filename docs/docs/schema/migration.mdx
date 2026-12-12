@@ -113,7 +113,7 @@ When the file lists an attribute or a relationship but leaves out one of the fie
 'parameters.regex' is not in the file and keeps its stored value, set it to null to remove it
 ```
 
-Each field inside `parameters` is checked on its own. There is no such warning for a new attribute or relationship, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
+Each field inside `parameters` is checked on its own. There is no such warning for a new attribute or relationship, for one that the file removes with `state: absent`, for one on a node or generic that the file removes with `state: absent`, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
 
 ### Clear a text field of a node or generic with an empty string
 
