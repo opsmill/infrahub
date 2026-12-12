@@ -1,0 +1,28 @@
+edges: 50 edges with node null: 1 index of null: [1]
+count: 50
+errors: [
+ {
+  "message": "Unable to find the node x / BuiltinTag in the database.",
+  "locations": [
+   {
+    "line": 3,
+    "column": 30
+   }
+  ],
+  "path": [
+   "CoreGraphQLQuery",
+   "edges",
+   1,
+   "node",
+   "tags"
+  ],
+  "extensions": {
+   "code": "NODE_NOT_FOUND",
+   "http_status": 404,
+   "data": {
+    "node_kind": "BuiltinTag",
+    "identifier": "x"
+   }
+  }
+ }
+]

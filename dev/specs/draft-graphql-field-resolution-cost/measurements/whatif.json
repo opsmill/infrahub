@@ -1,0 +1,48 @@
+{
+  "what-if, 1000 nodes, with relationships, new context per run": {
+    "as wired today": {
+      "cpu_ms_per_run_min": 2641.8,
+      "cpu_ms_per_run_median": 2852.6,
+      "cpu_ms_per_run_all_rounds": [
+        2679.8,
+        2641.8,
+        3036.3,
+        2852.6,
+        2808.9,
+        2934.8,
+        2950.5
+      ],
+      "gc_collections_per_run": [
+        264,
+        262,
+        265,
+        264,
+        264,
+        265,
+        264
+      ]
+    },
+    "count and edges read synchronously": {
+      "cpu_ms_per_run_min": 2292.7,
+      "cpu_ms_per_run_median": 2703.2,
+      "cpu_ms_per_run_all_rounds": [
+        2837.2,
+        2703.2,
+        2793.5,
+        2646.2,
+        2642.7,
+        2292.7,
+        2822.3
+      ],
+      "gc_collections_per_run": [
+        250,
+        249,
+        249,
+        250,
+        249,
+        249,
+        250
+      ]
+    }
+  }
+}

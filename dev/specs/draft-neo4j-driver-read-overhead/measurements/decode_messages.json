@@ -1,0 +1,70 @@
+{
+  "python": "3.13.18",
+  "neo4j": "6.4.1",
+  "rust_extension_used": true,
+  "repetitions": 9,
+  "shapes": {
+    "entities": {
+      "rows": 11000,
+      "attribute_values": 11000,
+      "message_bytes": 17491566,
+      "message_bytes_per_row": 1590,
+      "cpu_ms_min": {
+        "rust_decode_with_python_hydration": 238.8,
+        "rust_decode_structures_not_hydrated": 204.9,
+        "python_decode_with_python_hydration": 1438.0,
+        "record_construction": 8.1
+      },
+      "python_calls_into_the_driver_during_one_rust_decode_with_hydration": {
+        "neo4j/graph/__init__.py:__init__": 112005,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_node": 110000,
+        "neo4j/_codec/hydration/bolt/_common.py:_hydrate_structure": 77000,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_unbound_relationship": 33000,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:hydrate_relationship": 33000,
+        "neo4j/graph/__init__.py:relationship_type": 33000,
+        "neo4j/_codec/hydration/bolt/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/bolt/v3/hydration_handler.py:new_hydration_scope": 1,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:__init__": 1
+      }
+    },
+    "scalars": {
+      "rows": 11000,
+      "attribute_values": 11000,
+      "message_bytes": 4025281,
+      "message_bytes_per_row": 366,
+      "cpu_ms_min": {
+        "rust_decode_with_python_hydration": 16.8,
+        "rust_decode_structures_not_hydrated": 17.5,
+        "python_decode_with_python_hydration": 156.0,
+        "record_construction": 6.1
+      },
+      "python_calls_into_the_driver_during_one_rust_decode_with_hydration": {
+        "neo4j/graph/__init__.py:__init__": 3,
+        "neo4j/_codec/hydration/bolt/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/bolt/v3/hydration_handler.py:new_hydration_scope": 1,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:__init__": 1
+      }
+    },
+    "grouped": {
+      "rows": 1000,
+      "attribute_values": 11000,
+      "message_bytes": 5211281,
+      "message_bytes_per_row": 5211,
+      "cpu_ms_min": {
+        "rust_decode_with_python_hydration": 37.5,
+        "rust_decode_structures_not_hydrated": 34.6,
+        "python_decode_with_python_hydration": 327.7,
+        "record_construction": 0.3
+      },
+      "python_calls_into_the_driver_during_one_rust_decode_with_hydration": {
+        "neo4j/graph/__init__.py:__init__": 3,
+        "neo4j/_codec/hydration/bolt/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/_common.py:__init__": 2,
+        "neo4j/_codec/hydration/bolt/v3/hydration_handler.py:new_hydration_scope": 1,
+        "neo4j/_codec/hydration/bolt/v1/hydration_handler.py:__init__": 1
+      }
+    }
+  }
+}

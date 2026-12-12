@@ -1,0 +1,128 @@
+{
+  "profile breakdown, 1000 nodes, attributes only, new context per run": {
+    "runs": 10,
+    "sampled_ms_per_run": 2885.1,
+    "self_time_share_percent_by_origin": {
+      "infrahub/core": 31.1,
+      "other": 23.8,
+      "neo4j driver": 23.0,
+      "python standard library": 16.5,
+      "graphql-core": 3.0,
+      "other libraries: pydantic": 1.2,
+      "infrahub/(top level)": 0.5,
+      "infrahub/database": 0.4,
+      "graphene": 0.3,
+      "infrahub/graphql": 0.2,
+      "opentelemetry": 0.0,
+      "other libraries: prometheus_client": 0.0,
+      "test harness": 0.0
+    },
+    "graphql_core_and_graphene_self_time_share_percent_by_function": {
+      "execute_field": 0.5,
+      "complete_value": 0.5,
+      "execute_fields": 0.4,
+      "is_awaitable": 0.4,
+      "get_argument_values": 0.2,
+      "dict_or_attr_resolver": 0.2,
+      "build_resolve_info": 0.1,
+      "complete_object_value": 0.1,
+      "dict_resolver": 0.1,
+      "get_field_def": 0.1,
+      "is_list_type": 0.1,
+      "is_leaf_type": 0.1,
+      "collect_subfields": 0.1,
+      "complete_list_value": 0.1,
+      "is_non_null_type": 0.1
+    },
+    "inclusive_time_share_percent": {
+      "top-level list resolver (body)": 87.2,
+      "async default resolver of paginated types (count, edges)": 0.0
+    },
+    "inclusive_time_share_percent_inside": {
+      "top-level list resolver (body)": {
+        "Node.to_graphql": 6.2,
+        "session __aexit__": 0.0,
+        "session __aenter__": 0.0
+      }
+    }
+  },
+  "profile breakdown, 1000 nodes, with relationships, new context per run": {
+    "runs": 10,
+    "sampled_ms_per_run": 7009.5,
+    "self_time_share_percent_by_origin": {
+      "infrahub/core": 26.9,
+      "other": 21.2,
+      "neo4j driver": 17.6,
+      "python standard library": 17.4,
+      "graphql-core": 7.8,
+      "infrahub/graphql": 3.0,
+      "other libraries: pydantic": 3.0,
+      "opentelemetry": 1.3,
+      "infrahub/database": 0.9,
+      "infrahub/(top level)": 0.4,
+      "graphene": 0.3,
+      "aiodataloader": 0.1,
+      "test harness": 0.1,
+      "other libraries: prometheus_client": 0.0
+    },
+    "graphql_core_and_graphene_self_time_share_percent_by_function": {
+      "collect_subfields": 1.9,
+      "complete_value": 1.0,
+      "execute_field": 0.9,
+      "execute_fields": 0.8,
+      "is_awaitable": 0.5,
+      "get_argument_values": 0.4,
+      "await_result": 0.3,
+      "build_resolve_info": 0.3,
+      "complete_object_value": 0.2,
+      "dict_or_attr_resolver": 0.2,
+      "is_non_null_type": 0.2,
+      "get_results": 0.2,
+      "get_field_def": 0.2,
+      "complete_list_value": 0.1,
+      "dict_resolver": 0.1
+    },
+    "inclusive_time_share_percent": {
+      "top-level list resolver (body)": 42.2,
+      "peer dataloader batch (query and node construction)": 25.3,
+      "many-peer relationship resolver (body, per node)": 5.6,
+      "one-peer relationship resolver (body, per node)": 3.8,
+      "node dataloader batch (query and node construction)": 0.4,
+      "async default resolver of paginated types (count, edges)": 0.1
+    },
+    "inclusive_time_share_percent_inside": {
+      "top-level list resolver (body)": {
+        "Node.to_graphql": 2.7,
+        "session __aenter__": 0.0,
+        "build_metadata_query_options": 0.0
+      },
+      "one-peer relationship resolver (body, per node)": {
+        "session __aenter__": 1.2,
+        "GetManyParams.__hash__": 0.5,
+        "extract_graphql_fields": 0.3,
+        "Node.to_graphql": 0.3,
+        "start_session": 0.1,
+        "build_metadata_query_options": 0.1,
+        "session __aexit__": 0.1,
+        "DataLoader.load": 0.0
+      },
+      "many-peer relationship resolver (body, per node)": {
+        "Relationship.to_graphql": 2.0,
+        "Node.to_graphql": 1.6,
+        "session __aenter__": 1.1,
+        "QueryPeerParams.__hash__": 0.6,
+        "extract_graphql_fields": 0.3,
+        "start_session": 0.1,
+        "DataLoader.load": 0.1,
+        "build_metadata_query_options": 0.1,
+        "session __aexit__": 0.0
+      },
+      "peer dataloader batch (query and node construction)": {
+        "session __aenter__": 0.0
+      },
+      "node dataloader batch (query and node construction)": {
+        "session __aenter__": 0.0
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+$ cd backend && uv run --with "graphql-core==3.3.2" python -c "import infrahub.graphql.app"
+  File "backend/infrahub/graphql/app.py", line 16, in <module>
+ImportError: cannot import name 'ExecutionContext' from 'graphql' (<uv cache>/graphql/__init__.py). Did you mean: 'ValidationContext'?
+
+$ grep "^Requires-Dist: graphql-core" .venv/lib/python3.13/site-packages/graphene-3.4.3.dist-info/METADATA
+Requires-Dist: graphql-core<3.3,>=3.1
+
+$ grep -n "graphql-core" python_sdk/pyproject.toml
+26:    "graphql-core>=3.2.14,<3.3",
+
+$ uv pip install --dry-run "graphql-core>=3.3"   (in the project environment)
+ - graphql-core==3.2.13
+ + graphql-core==3.3.2
+
+$ uv pip install --dry-run rustberry   (in a Python 3.13 environment)
+Using Python 3.13.18 environment at: venv33
+  × No solution found when resolving dependencies:
+  ╰─▶ Because all versions of rustberry have no wheels with a matching Python
+      ABI tag (e.g., `cp313`) and you require rustberry, we can conclude that
+      your requirements are unsatisfiable.
+
+hint: You require CPython 3.13 (`cp313`), but we only found wheels for `rustberry` (v0.0.14) with the following Python ABI tags: `cp311`, `cp312`
+
+$ uv pip install --dry-run grommet   (in a Python 3.13 environment)
+ + grommet==0.1.0
+ + noaio==1.0.0
+ + typing-extensions==4.16.0
+
+$ grep -E "^(Name|Version|Classifier|Summary|Requires-Python|Requires-Dist):" <site-packages>/grommet-0.1.0.dist-info/METADATA
+Name: grommet
+Version: 0.1.0
+Classifier: Development Status :: 3 - Alpha
+Classifier: Intended Audience :: Developers
+Classifier: Natural Language :: English
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Programming Language :: Rust
+Classifier: Typing :: Typed
+Requires-Dist: noaio>=1.0.0
+Requires-Dist: typing-extensions~=4.15 ; python_full_version < '3.14'
+Summary: High performance type-driven Python GraphQL library backed by Rust
+Requires-Python: >=3.13, <4
+
+$ sed -n "/^__all__/,/^]/p" <site-packages>/grommet/__init__.py
+__all__ = [
+    "Context",
+    "Field",
+    "Hidden",
+    "Schema",
+    "Union",
+    "field",
+    "input",
+    "interface",
+    "subscription",
+    "type",
+]
+
+$ grep -n "executor_class\|execution_context_class" <site-packages of graphql-core 3.3.2>/graphql/execution/execute.py | head -3
+113:    executor_class: type[Executor] | None = None,
+162:    :param executor_class: The executor class to use to build the executor.
+300:        executor_class,
+
+$ grep -n "gather_with_cancel\|avoid the overhead of parallelization" <site-packages of graphql-core 3.3.2>/graphql/execution/executor.py
+49:    gather_with_cancel,
+915:                # If there is only one field, avoid the overhead of parallelization.
+919:                awaited_results = await gather_with_cancel(
+1391:        return gather_with_cancel(*values)
+1652:            # If there is only one index, avoid the overhead of parallelization.
+1656:            awaited_results = await gather_with_cancel(
+1802:                # If there is only one index, avoid the overhead of parallelization.
+1806:                awaited_results = await gather_with_cancel(

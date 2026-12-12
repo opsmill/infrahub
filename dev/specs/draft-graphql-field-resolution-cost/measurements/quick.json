@@ -1,0 +1,586 @@
+{
+  "environment": {
+    "python": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+    "event_loop": "asyncio.unix_events",
+    "nodes": 50,
+    "cpu_count": 4
+  },
+  "counts, 50 nodes, attributes only, new context": {
+    "fields_executed": 353,
+    "fields_executed_by_field": {
+      "TextAttribute.value": 100,
+      "CoreGraphQLQuery.id": 50,
+      "CoreGraphQLQuery.display_label": 50,
+      "CoreGraphQLQuery.name": 50,
+      "CoreGraphQLQuery.query": 50,
+      "EdgedCoreGraphQLQuery.node": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "resolver_calls": 353,
+    "resolver_returned_awaitable": 3,
+    "resolver_returned_awaitable_by_field": {
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "fields_whose_completed_value_is_awaitable": 3,
+    "fields_whose_completed_value_is_awaitable_by_field": {
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "gather_calls_in_graphql_core": 2,
+    "awaitables_passed_to_gather_in_graphql_core": 3,
+    "asyncio_tasks_created": 3,
+    "execute_returned_awaitable": true,
+    "nodes_in_response": 50,
+    "coroutines_started_by_origin": {
+      "neo4j driver": 3522,
+      "python standard library": 2107,
+      "infrahub/core": 1679,
+      "infrahub/database": 33,
+      "infrahub/graphql": 20,
+      "graphql-core": 6,
+      "opentelemetry": 6,
+      "test harness": 4
+    },
+    "coroutines_started_total": 7377,
+    "coroutines_started_top_functions": {
+      "neo4j driver:AsyncBoltSocketBase._wait_for_io": 523,
+      "python standard library:wait_for": 523,
+      "python standard library:Timeout.__aenter__": 523,
+      "python standard library:Timeout.__aexit__": 523,
+      "neo4j driver:AsyncBoltSocketBase.recv_into": 519,
+      "python standard library:StreamReader.read": 519,
+      "neo4j driver:receive_into_buffer": 518,
+      "infrahub/core:Node._generate_attribute_default": 450,
+      "neo4j driver:AsyncUtil.callback": 283,
+      "neo4j driver:ConnectionErrorHandler.__getattr__.<locals>.outer_async.<locals>.inner": 263,
+      "neo4j driver:AsyncBolt.fetch_message": 259,
+      "neo4j driver:AsyncInbox.pop": 259,
+      "neo4j driver:AsyncInbox._buffer_one_chunk": 259,
+      "neo4j driver:AsyncBolt6x0._process_message": 259,
+      "neo4j driver:Response.on_records": 251,
+      "infrahub/core:Node._generate_relationship_default": 250,
+      "infrahub/core:RelationshipManager.init": 250,
+      "infrahub/core:Registry.get_branch": 103,
+      "infrahub/core:BaseAttribute.to_graphql": 100,
+      "infrahub/core:Node.init": 50,
+      "infrahub/core:Node.load": 50,
+      "infrahub/core:Node._process_fields": 50,
+      "infrahub/core:Node.handle_object_template": 50,
+      "infrahub/core:Node._process_fields_relationships": 50,
+      "infrahub/core:Node._process_fields_attributes": 50,
+      "infrahub/core:Node._apply_pools": 50,
+      "infrahub/core:Node.to_graphql": 50,
+      "infrahub/core:Node.get_display_label": 50,
+      "infrahub/core:Node._build_meta_response": 50,
+      "python standard library:StreamReader._wait_for_data": 11
+    },
+    "database_queries": {
+      "node_get_list": 1,
+      "node_list_get_info": 1,
+      "node_list_get_attribute": 1,
+      "node_get_list_count": 1
+    }
+  },
+  "counts, 50 nodes, with relationships, new context": {
+    "fields_executed": 1035,
+    "fields_executed_by_field": {
+      "BuiltinTag.id": 144,
+      "BuiltinTag.display_label": 144,
+      "NestedEdgedBuiltinTag.node": 144,
+      "TextAttribute.value": 100,
+      "CoreGraphQLQuery.id": 50,
+      "CoreGraphQLQuery.display_label": 50,
+      "CoreGraphQLQuery.name": 50,
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "EdgedCoreGraphQLQuery.node": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "CoreRepository.id": 50,
+      "CoreRepository.name": 50,
+      "NestedEdgedCoreGenericRepository.node": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "resolver_calls": 1035,
+    "resolver_returned_awaitable": 153,
+    "resolver_returned_awaitable_by_field": {
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "fields_whose_completed_value_is_awaitable": 203,
+    "fields_whose_completed_value_is_awaitable_by_field": {
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "EdgedCoreGraphQLQuery.node": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "gather_calls_in_graphql_core": 153,
+    "awaitables_passed_to_gather_in_graphql_core": 253,
+    "asyncio_tasks_created": 258,
+    "execute_returned_awaitable": true,
+    "nodes_in_response": 50,
+    "tag_edges_in_response": 144,
+    "nodes_with_a_repository_peer": 50,
+    "coroutines_started_by_origin": {
+      "neo4j driver": 7043,
+      "infrahub/core": 5616,
+      "python standard library": 4484,
+      "infrahub/database": 429,
+      "graphql-core": 407,
+      "infrahub/graphql": 385,
+      "opentelemetry": 162,
+      "test harness": 10,
+      "aiodataloader": 4
+    },
+    "coroutines_started_total": 18540,
+    "coroutines_started_top_functions": {
+      "python standard library:wait_for": 1024,
+      "python standard library:Timeout.__aenter__": 1024,
+      "python standard library:Timeout.__aexit__": 1024,
+      "neo4j driver:AsyncBoltSocketBase._wait_for_io": 1023,
+      "python standard library:StreamReader.read": 1009,
+      "neo4j driver:receive_into_buffer": 1002,
+      "neo4j driver:AsyncBoltSocketBase.recv_into": 1002,
+      "infrahub/core:Node._generate_attribute_default": 948,
+      "infrahub/core:Node._generate_relationship_default": 772,
+      "infrahub/core:RelationshipManager.init": 772,
+      "neo4j driver:AsyncUtil.callback": 563,
+      "neo4j driver:ConnectionErrorHandler.__getattr__.<locals>.outer_async.<locals>.inner": 509,
+      "neo4j driver:AsyncBolt.fetch_message": 501,
+      "neo4j driver:AsyncInbox.pop": 501,
+      "neo4j driver:AsyncInbox._buffer_one_chunk": 501,
+      "neo4j driver:AsyncBolt6x0._process_message": 501,
+      "neo4j driver:Response.on_records": 479,
+      "infrahub/core:Registry.get_branch": 414,
+      "infrahub/core:Node.to_graphql": 244,
+      "infrahub/core:Node.init": 204,
+      "infrahub/core:Node.load": 204,
+      "infrahub/core:Node._process_fields": 204,
+      "infrahub/core:Node.handle_object_template": 204,
+      "infrahub/core:Node._process_fields_relationships": 204,
+      "infrahub/core:Node._process_fields_attributes": 204,
+      "infrahub/core:Node._apply_pools": 204,
+      "infrahub/core:Node.get_display_label": 194,
+      "opentelemetry:_AgnosticContextManager.__call__.<locals>.async_wrapper": 162,
+      "graphql-core:ExecutionContext.execute_field.<locals>.await_result": 153,
+      "infrahub/database:retry_db_transaction.<locals>.func_wrapper.<locals>.wrapper": 153
+    },
+    "database_queries": {
+      "node_get_list": 1,
+      "node_list_get_info": 3,
+      "node_list_get_attribute": 3,
+      "node_list_get_relationship": 1,
+      "node_get_list_count": 1,
+      "relationship_get_peer": 1
+    }
+  },
+  "counts, 50 nodes, with relationships, context used a second time": {
+    "fields_executed": 1035,
+    "fields_executed_by_field": {
+      "BuiltinTag.id": 144,
+      "BuiltinTag.display_label": 144,
+      "NestedEdgedBuiltinTag.node": 144,
+      "TextAttribute.value": 100,
+      "CoreGraphQLQuery.id": 50,
+      "CoreGraphQLQuery.display_label": 50,
+      "CoreGraphQLQuery.name": 50,
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "EdgedCoreGraphQLQuery.node": 50,
+      "CoreRepository.id": 50,
+      "CoreRepository.name": 50,
+      "NestedEdgedCoreGenericRepository.node": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "resolver_calls": 1035,
+    "resolver_returned_awaitable": 153,
+    "resolver_returned_awaitable_by_field": {
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "fields_whose_completed_value_is_awaitable": 203,
+    "fields_whose_completed_value_is_awaitable_by_field": {
+      "CoreGraphQLQuery.repository": 50,
+      "CoreGraphQLQuery.tags": 50,
+      "EdgedCoreGraphQLQuery.node": 50,
+      "NestedPaginatedBuiltinTag.edges": 50,
+      "Query.CoreGraphQLQuery": 1,
+      "PaginatedCoreGraphQLQuery.count": 1,
+      "PaginatedCoreGraphQLQuery.edges": 1
+    },
+    "gather_calls_in_graphql_core": 153,
+    "awaitables_passed_to_gather_in_graphql_core": 253,
+    "asyncio_tasks_created": 253,
+    "execute_returned_awaitable": true,
+    "nodes_in_response": 50,
+    "tag_edges_in_response": 144,
+    "nodes_with_a_repository_peer": 50,
+    "coroutines_started_by_origin": {
+      "neo4j driver": 3684,
+      "infrahub/core": 2658,
+      "python standard library": 2426,
+      "graphql-core": 407,
+      "infrahub/database": 390,
+      "infrahub/graphql": 383,
+      "opentelemetry": 157,
+      "test harness": 5
+    },
+    "coroutines_started_total": 10110,
+    "coroutines_started_top_functions": {
+      "neo4j driver:AsyncBoltSocketBase._wait_for_io": 527,
+      "python standard library:wait_for": 527,
+      "python standard library:Timeout.__aenter__": 527,
+      "python standard library:Timeout.__aexit__": 527,
+      "neo4j driver:receive_into_buffer": 522,
+      "neo4j driver:AsyncBoltSocketBase.recv_into": 522,
+      "python standard library:StreamReader.read": 522,
+      "infrahub/core:Node._generate_attribute_default": 450,
+      "neo4j driver:AsyncUtil.callback": 291,
+      "neo4j driver:ConnectionErrorHandler.__getattr__.<locals>.outer_async.<locals>.inner": 266,
+      "neo4j driver:AsyncBolt.fetch_message": 261,
+      "neo4j driver:AsyncInbox.pop": 261,
+      "neo4j driver:AsyncInbox._buffer_one_chunk": 261,
+      "neo4j driver:AsyncBolt6x0._process_message": 261,
+      "neo4j driver:Response.on_records": 251,
+      "infrahub/core:Node._generate_relationship_default": 250,
+      "infrahub/core:RelationshipManager.init": 250,
+      "infrahub/core:Node.to_graphql": 244,
+      "infrahub/core:Node.get_display_label": 194,
+      "opentelemetry:_AgnosticContextManager.__call__.<locals>.async_wrapper": 157,
+      "graphql-core:ExecutionContext.execute_field.<locals>.await_result": 153,
+      "infrahub/database:retry_db_transaction.<locals>.func_wrapper.<locals>.wrapper": 153,
+      "graphql-core:ExecutionContext.execute_fields.<locals>.get_results": 152,
+      "infrahub/core:Relationship.to_graphql": 144,
+      "infrahub/core:Relationship.get_peer": 144,
+      "infrahub/core:Registry.get_branch": 103,
+      "infrahub/database:InfrahubDatabase.__aenter__": 101,
+      "infrahub/database:InfrahubDatabase.__aexit__": 101,
+      "neo4j driver:AsyncSession.close": 101,
+      "infrahub/core:RelationshipManager.get_relationships": 100
+    },
+    "database_queries": {
+      "node_get_list": 1,
+      "node_list_get_info": 1,
+      "node_list_get_attribute": 1,
+      "node_list_get_relationship": 1,
+      "node_get_list_count": 1
+    }
+  },
+  "timing, 50 nodes, attributes only, same context for every run": {
+    "runs": 3,
+    "wall_ms_per_run": 216.88293133331626,
+    "process_cpu_ms_per_run": 55.521348666666505,
+    "neo4j_server_ms_per_run": 144.0,
+    "queries_per_run": 4.0,
+    "rows_per_run": 251.0,
+    "by_query": {
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 70.91354433331769,
+        "server_ms_per_run": 62.0
+      },
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 53.44145800002783,
+        "server_ms_per_run": 41.666666666666664
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 35.28089900002366,
+        "server_ms_per_run": 22.333333333333332
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 25.03636800001156,
+        "server_ms_per_run": 18.0
+      }
+    }
+  },
+  "timing, 50 nodes, attributes only, new context per run": {
+    "runs": 3,
+    "wall_ms_per_run": 150.95691666666275,
+    "process_cpu_ms_per_run": 60.184327666666704,
+    "neo4j_server_ms_per_run": 78.0,
+    "queries_per_run": 4.0,
+    "rows_per_run": 251.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 47.54265666664045,
+        "server_ms_per_run": 37.666666666666664
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 29.201426666721392,
+        "server_ms_per_run": 18.0
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 27.595632333335136,
+        "server_ms_per_run": 17.0
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 10.865371000022606,
+        "server_ms_per_run": 5.333333333333333
+      }
+    }
+  },
+  "timing, 50 nodes, attributes only, new context per run, execute_graphql_query": {
+    "runs": 3,
+    "wall_ms_per_run": 144.65316466665476,
+    "process_cpu_ms_per_run": 55.053802333333124,
+    "neo4j_server_ms_per_run": 62.666666666666664,
+    "queries_per_run": 4.0,
+    "rows_per_run": 251.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 50.343483666665634,
+        "server_ms_per_run": 35.333333333333336
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 27.00619933333807,
+        "server_ms_per_run": 17.666666666666668
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 20.81939100003183,
+        "server_ms_per_run": 6.333333333333333
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 11.255502666699613,
+        "server_ms_per_run": 3.3333333333333335
+      }
+    }
+  },
+  "timing, 50 nodes, with relationships, same context for every run": {
+    "runs": 3,
+    "wall_ms_per_run": 161.32786166667756,
+    "process_cpu_ms_per_run": 96.22039099999984,
+    "neo4j_server_ms_per_run": 43.333333333333336,
+    "queries_per_run": 5.0,
+    "rows_per_run": 251.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 29.40545233339738,
+        "server_ms_per_run": 16.666666666666668
+      },
+      "node_list_get_relationship": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 22.262011666687915,
+        "server_ms_per_run": 11.0
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 15.101641999952639,
+        "server_ms_per_run": 7.666666666666667
+      },
+      "node_list_get_info": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 10.766334333311534,
+        "server_ms_per_run": 5.0
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 7.4041319999954185,
+        "server_ms_per_run": 3.0
+      }
+    }
+  },
+  "timing, 50 nodes, with relationships, new context per run": {
+    "runs": 3,
+    "wall_ms_per_run": 328.45033500003257,
+    "process_cpu_ms_per_run": 158.43740566666634,
+    "neo4j_server_ms_per_run": 151.66666666666666,
+    "queries_per_run": 10.0,
+    "rows_per_run": 479.0,
+    "by_query": {
+      "relationship_get_peer": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 77.37573866673604,
+        "server_ms_per_run": 53.666666666666664
+      },
+      "node_list_get_attribute": {
+        "count_per_run": 3.0,
+        "wall_ms_per_run": 72.82187066664392,
+        "server_ms_per_run": 40.333333333333336
+      },
+      "node_list_get_info": {
+        "count_per_run": 3.0,
+        "wall_ms_per_run": 51.05418633343106,
+        "server_ms_per_run": 25.666666666666668
+      },
+      "node_list_get_relationship": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 27.57766166670687,
+        "server_ms_per_run": 16.333333333333332
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 16.15454166668921,
+        "server_ms_per_run": 10.333333333333334
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 15.022558999968775,
+        "server_ms_per_run": 5.333333333333333
+      }
+    }
+  },
+  "timing, 50 nodes, with relationships, new context per run, execute_graphql_query": {
+    "runs": 3,
+    "wall_ms_per_run": 414.45498266667374,
+    "process_cpu_ms_per_run": 283.34142433333415,
+    "neo4j_server_ms_per_run": 118.66666666666667,
+    "queries_per_run": 10.0,
+    "rows_per_run": 479.0,
+    "by_query": {
+      "node_list_get_attribute": {
+        "count_per_run": 3.0,
+        "wall_ms_per_run": 58.10598066667202,
+        "server_ms_per_run": 34.0
+      },
+      "relationship_get_peer": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 57.44650533332182,
+        "server_ms_per_run": 39.666666666666664
+      },
+      "node_list_get_info": {
+        "count_per_run": 3.0,
+        "wall_ms_per_run": 36.554974333398604,
+        "server_ms_per_run": 18.333333333333332
+      },
+      "node_get_list": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 19.045195333319498,
+        "server_ms_per_run": 13.0
+      },
+      "node_list_get_relationship": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 17.319380999992973,
+        "server_ms_per_run": 10.0
+      },
+      "node_get_list_count": {
+        "count_per_run": 1.0,
+        "wall_ms_per_run": 6.4312360000258195,
+        "server_ms_per_run": 3.6666666666666665
+      }
+    }
+  },
+  "steps around the execution, 50 nodes": {
+    "attributes only": {
+      "parse, not cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.26519129999998725,
+        "wall_ms_per_run": 0.27020430499987924
+      },
+      "cached_parse, cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.00030271500000011997,
+        "wall_ms_per_run": 0.00030470000012883247
+      },
+      "validate, not cached": {
+        "runs": 50,
+        "cpu_ms_per_run": 1.3401105199999819,
+        "wall_ms_per_run": 1.3677423000012823
+      },
+      "cached_validate, cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.0016314600000022494,
+        "wall_ms_per_run": 0.001635940000142
+      },
+      "query analyzer with the properties the handler and the permission checkers read": {
+        "runs": 50,
+        "cpu_ms_per_run": 0.15642964000001314,
+        "wall_ms_per_run": 0.15733382000007623
+      },
+      "calculate_depth and calculate_height, wall_ms_per_run": 0.010308600001280865,
+      "branch_status_middleware returns": "None",
+      "response_bytes": 9002,
+      "starlette JSONResponse (json.dumps)": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.11952085000004331,
+        "wall_ms_per_run": 0.119590000002745
+      },
+      "ujson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.0664693999999244,
+        "wall_ms_per_run": 0.06658704999722431
+      },
+      "orjson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.009890599999984317,
+        "wall_ms_per_run": 0.009902350001311788
+      }
+    },
+    "with relationships": {
+      "parse, not cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.46918486000000925,
+        "wall_ms_per_run": 0.4749191049995716
+      },
+      "cached_parse, cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.0003911049999949512,
+        "wall_ms_per_run": 0.0003915400003506875
+      },
+      "validate, not cached": {
+        "runs": 50,
+        "cpu_ms_per_run": 1.7885626400000376,
+        "wall_ms_per_run": 1.7977728200003185
+      },
+      "cached_validate, cached": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.0020948600000103568,
+        "wall_ms_per_run": 0.0021060099999203885
+      },
+      "query analyzer with the properties the handler and the permission checkers read": {
+        "runs": 50,
+        "cpu_ms_per_run": 0.22109504000006552,
+        "wall_ms_per_run": 0.22228951999977653
+      },
+      "calculate_depth and calculate_height, wall_ms_per_run": 0.01576901999897018,
+      "branch_status_middleware returns": "None",
+      "response_bytes": 23233,
+      "starlette JSONResponse (json.dumps)": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.34558740000001364,
+        "wall_ms_per_run": 0.34564644999477423
+      },
+      "ujson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.19462114999999613,
+        "wall_ms_per_run": 0.19470760000217524
+      },
+      "orjson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.031180949999942694,
+        "wall_ms_per_run": 0.03139595000334339
+      }
+    }
+  }
+}

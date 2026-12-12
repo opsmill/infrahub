@@ -1,0 +1,32 @@
+{
+  "what-if distinct peers, 1000 nodes, with relationships, new context per run": {
+    "as wired today": {
+      "node_init_calls_per_request": 3922,
+      "cpu_ms_per_run_min": 2700.2,
+      "cpu_ms_per_run_median": 2824.8,
+      "cpu_ms_per_run_all_rounds": [
+        2700.2,
+        3174.0,
+        3260.8,
+        2820.1,
+        2910.1,
+        2784.6,
+        2824.8
+      ]
+    },
+    "peers built once per distinct peer": {
+      "node_init_calls_per_request": 1039,
+      "cpu_ms_per_run_min": 2077.2,
+      "cpu_ms_per_run_median": 2575.2,
+      "cpu_ms_per_run_all_rounds": [
+        2780.0,
+        3024.2,
+        2867.1,
+        2562.0,
+        2575.2,
+        2436.7,
+        2077.2
+      ]
+    }
+  }
+}

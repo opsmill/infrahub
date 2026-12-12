@@ -1,0 +1,201 @@
+{
+  "environment": {
+    "python": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+    "event_loop": "uvloop",
+    "nodes": 1000,
+    "rounds": 7,
+    "runs_per_round": 5
+  },
+  "garbage collector enabled": {
+    "attributes only": {
+      "A0 root resolver async, count and edges through the async default resolver (as wired today)": {
+        "cpu_ms_per_run_min": 24.51,
+        "cpu_ms_per_run_median": 37.98,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 2.0
+      },
+      "A1 every resolver synchronous": {
+        "cpu_ms_per_run_min": 24.84,
+        "cpu_ms_per_run_median": 28.01,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 2.0
+      },
+      "A1 plus one synchronous pass-through middleware": {
+        "cpu_ms_per_run_min": 25.67,
+        "cpu_ms_per_run_median": 31.75,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 2.0
+      },
+      "A1 plus one async pass-through middleware": {
+        "cpu_ms_per_run_min": 323.61,
+        "cpu_ms_per_run_median": 396.61,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 94.0
+      },
+      "A2 prototype that copies the requested keys without graphql-core": {
+        "cpu_ms_per_run_min": 1.13,
+        "cpu_ms_per_run_median": 1.21,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 1.2
+      }
+    },
+    "with relationships": {
+      "R0 relationship resolvers async with the span and retry decorators, edges through the async default resolver (as wired today)": {
+        "cpu_ms_per_run_min": 313.17,
+        "cpu_ms_per_run_median": 408.43,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 65.0
+      },
+      "R1 relationship resolvers async without the decorators, edges through the async default resolver": {
+        "cpu_ms_per_run_min": 292.88,
+        "cpu_ms_per_run_median": 359.13,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 62.2
+      },
+      "R2 relationship resolvers synchronous, edges through the async default resolver": {
+        "cpu_ms_per_run_min": 263.47,
+        "cpu_ms_per_run_median": 366.35,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 58.4
+      },
+      "R1b relationship resolvers async without the decorators, edges read synchronously": {
+        "cpu_ms_per_run_min": 215.13,
+        "cpu_ms_per_run_median": 315.36,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 48.4
+      },
+      "R3 every resolver synchronous": {
+        "cpu_ms_per_run_min": 86.82,
+        "cpu_ms_per_run_median": 184.78,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 7.0
+      },
+      "R5 prototype that copies the requested keys without graphql-core": {
+        "cpu_ms_per_run_min": 4.59,
+        "cpu_ms_per_run_median": 9.07,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 6.2
+      }
+    }
+  },
+  "garbage collector disabled": {
+    "attributes only": {
+      "A0 root resolver async, count and edges through the async default resolver (as wired today)": {
+        "cpu_ms_per_run_min": 31.98,
+        "cpu_ms_per_run_median": 41.06,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "A1 every resolver synchronous": {
+        "cpu_ms_per_run_min": 23.92,
+        "cpu_ms_per_run_median": 35.81,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 0.0
+      },
+      "A1 plus one synchronous pass-through middleware": {
+        "cpu_ms_per_run_min": 26.17,
+        "cpu_ms_per_run_median": 36.63,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 0.0
+      },
+      "A1 plus one async pass-through middleware": {
+        "cpu_ms_per_run_min": 82.87,
+        "cpu_ms_per_run_median": 103.7,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "A2 prototype that copies the requested keys without graphql-core": {
+        "cpu_ms_per_run_min": 1.07,
+        "cpu_ms_per_run_median": 1.22,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 0.0
+      }
+    },
+    "with relationships": {
+      "R0 relationship resolvers async with the span and retry decorators, edges through the async default resolver (as wired today)": {
+        "cpu_ms_per_run_min": 161.28,
+        "cpu_ms_per_run_median": 207.56,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "R1 relationship resolvers async without the decorators, edges through the async default resolver": {
+        "cpu_ms_per_run_min": 134.09,
+        "cpu_ms_per_run_median": 193.46,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "R2 relationship resolvers synchronous, edges through the async default resolver": {
+        "cpu_ms_per_run_min": 130.54,
+        "cpu_ms_per_run_median": 199.26,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "R1b relationship resolvers async without the decorators, edges read synchronously": {
+        "cpu_ms_per_run_min": 120.73,
+        "cpu_ms_per_run_median": 166.27,
+        "returned_awaitable": true,
+        "gc_collections_per_run": 0.0
+      },
+      "R3 every resolver synchronous": {
+        "cpu_ms_per_run_min": 84.49,
+        "cpu_ms_per_run_median": 100.74,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 0.0
+      },
+      "R5 prototype that copies the requested keys without graphql-core": {
+        "cpu_ms_per_run_min": 4.38,
+        "cpu_ms_per_run_median": 5.41,
+        "returned_awaitable": false,
+        "gc_collections_per_run": 0.0
+      }
+    }
+  },
+  "parse, validate and serialize": {
+    "attributes only": {
+      "parse": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.16
+      },
+      "validate": {
+        "runs": 50,
+        "cpu_ms_per_run": 0.806
+      },
+      "response_bytes": 179054,
+      "starlette JSONResponse (json.dumps)": {
+        "runs": 20,
+        "cpu_ms_per_run": 1.15
+      },
+      "ujson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.81
+      },
+      "orjson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.139
+      }
+    },
+    "with relationships": {
+      "parse": {
+        "runs": 200,
+        "cpu_ms_per_run": 0.312
+      },
+      "validate": {
+        "runs": 50,
+        "cpu_ms_per_run": 1.117
+      },
+      "response_bytes": 464840,
+      "starlette JSONResponse (json.dumps)": {
+        "runs": 20,
+        "cpu_ms_per_run": 3.663
+      },
+      "ujson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 3.24
+      },
+      "orjson.dumps": {
+        "runs": 20,
+        "cpu_ms_per_run": 0.584
+      }
+    }
+  }
+}
