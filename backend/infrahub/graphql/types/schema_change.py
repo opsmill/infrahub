@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from graphene import ID, Boolean, DateTime, Enum, Field, Int, List, NonNull, ObjectType, String
@@ -14,6 +15,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
@@ -60,6 +62,10 @@ if TYPE_CHECKING:
     from enum import Enum as PyEnum
 
     from infrahub.utils import InfrahubStringEnum
+
+_STAGED_IMPACT_LOCK_TTL_MINUTES = timedelta(seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS) // timedelta(
+    minutes=1
+)
 
 
 def _describe_values[EnumT: InfrahubStringEnum](
@@ -204,7 +210,8 @@ SchemaChangeImpactType = Enum.from_enum(
 SchemaChangeImpactStatus = Enum.from_enum(
     SchemaChangeImpactStatusEnum,
     description=(
-        "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, "
+        "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than "
+        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes, "
         "the time to live of the calculation lock, did not finish and can be recalculated."
     ),
 )
@@ -677,7 +684,8 @@ class InfrahubSchemaChangeImpact(ObjectType):
         SchemaChangeImpactStatus,
         required=True,
         description=(
-            "RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run "
+            "RUNNING, DONE or FAILED. An impact RUNNING for longer than "
+            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes did not finish: run "
             "SchemaChangeStagedImpactCalculate to replace it."
         ),
     )

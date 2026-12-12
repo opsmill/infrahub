@@ -7,6 +7,8 @@ from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
     BranchSchemaStateReader,
     BranchStateReader,
+    DataChangeCounter,
+    ImpactRecordKindReader,
     MigrationCounter,
     SchemaChangeStepPlanner,
     StagedImpactStore,
@@ -14,6 +16,7 @@ from infrahub.core.schema_change.protocols import (
     StagedSchemaChangeReader,
     StepValidator,
 )
+from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -254,6 +257,38 @@ class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
         if self.error is not None:
             raise self.error
         return self.staged.get(branch)
+
+
+class FixedImpactRecordKindReader(ImpactRecordKindReader):
+    """Returns the kinds it was built with for each impact, and no key for an impact it does not hold."""
+
+    def __init__(self, *, kinds: Mapping[str, tuple[str, ...]]) -> None:
+        self.kinds = dict(kinds)
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        return {impact_id: self.kinds[impact_id] for impact_id in impact_ids if impact_id in self.kinds}
+
+
+@dataclass(frozen=True)
+class DataChangeCountCall:
+    branch: str
+    kinds: tuple[str, ...]
+    since: Timestamp
+
+
+class RecordingDataChangeCounter(DataChangeCounter):
+    """Returns the count it was built with for each kind asked for, zero for another kind, and keeps each call."""
+
+    def __init__(self, *, counts: Mapping[str, int], limit_reached: bool = False) -> None:
+        self.counts = dict(counts)
+        self.limit_reached = limit_reached
+        self.calls: list[DataChangeCountCall] = []
+
+    async def count(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> DataChangeCounts:
+        self.calls.append(DataChangeCountCall(branch=branch, kinds=tuple(kinds), since=since))
+        return DataChangeCounts(
+            counts={kind: self.counts.get(kind, 0) for kind in kinds}, limit_reached=self.limit_reached
+        )
 
 
 class FixedBranchReader(BranchStateReader):

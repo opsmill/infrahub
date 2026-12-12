@@ -16,6 +16,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.query.node_duplicate import NodeDuplicateQuery, SchemaNodeInfo
 from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
@@ -24,6 +25,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStatus,
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
+    SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
@@ -33,6 +35,7 @@ from infrahub.core.schema_change.factory import (
 )
 from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery
 from infrahub.core.schema_change.models import StagedOperationProblem
+from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.staging.impact_builder import (
     BuiltImpact,
@@ -72,7 +75,7 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from graphql import ExecutionResult
 
@@ -2890,6 +2893,8 @@ RUNNING_IMPACT_BRANCH = "branch-with-a-running-impact"
 FAILED_IMPACT_BRANCH = "branch-with-a-failed-impact"
 INVALID_OPERATIONS_BRANCH = "branch-with-invalid-operations"
 SCHEMA_ERROR_BRANCH = "branch-with-a-schema-error"
+RENAMED_KIND_BRANCH = "branch-with-a-staged-kind-rename"
+RENAMED_TAG_KIND = "TestingLabel"
 HIGHEST_APPLIED_VERSION = 7
 IMPACT_TASK_ID = "5f0c1f6e-3a52-4f0b-9d0a-7f1c2b3a4d5e"
 IMPACT_FAILURE = "The calculation failed while running the validations. The log of its task holds the details."
@@ -2976,6 +2981,14 @@ EXPECTED_VERSION_QUERY = """
 query {
   InfrahubSchemaChange(status: [STAGED]) {
     edges { node { expected_version } }
+  }
+}
+"""
+
+DATA_CHANGES_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { impact { data_changes { kind count more } } } }
   }
 }
 """
@@ -3072,19 +3085,22 @@ query($constraint_name: String, $validations_limit: Int, $validations_offset: In
 
 @dataclass(frozen=True)
 class SeededStagedChanges:
-    """Five branches that each hold a staged schema change of three operations.
+    """Six branches that each hold a staged schema change, of three operations on all but the last.
 
     The impact of the first branch is done: its step would fail, and holds two planned migrations of tags and three
     validations, the first of which failed on three tags that only the branch holds. That branch also holds one
     applied schema change, whose migration ran. Two tags were created on the branch after the calculation, and one
-    on the default branch. The impacts of the other branches are running, failed, done with invalid operations, and
-    done with a schema error.
+    on the default branch. The impacts of the next four branches are running, failed, done with invalid operations,
+    and done with a schema error. The staged schema change of the last branch renames the tag kind: its impact is done
+    with one validation that names the new kind, and two tags were created on the branch after the calculation.
     """
 
     branches: dict[str, Branch]
     sessions: dict[str, AccountSession]
     staged: dict[str, StagedSchemaChange]
-    calculated_at: str
+    calculated_at: dict[str, str]
+    """The `calculated_at` of the impact of each branch, by the name of the branch."""
+
     failing_tag_ids: list[str]
 
 
@@ -3110,7 +3126,7 @@ def _impact_without_step(**values: Any) -> dict[str, Any]:
     }
 
 
-IMPACT_WITHOUT_STEP_CASES = [
+IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
     ImpactWithoutStepCase(
         name="running",
         branch=RUNNING_IMPACT_BRANCH,
@@ -3149,7 +3165,7 @@ class StagedFailingNodeCase:
     nbr_viewable: int
 
 
-STAGED_FAILING_NODE_CASES = [
+STAGED_FAILING_NODE_CASES: list[StagedFailingNodeCase] = [
     StagedFailingNodeCase(name="view_permission_on_every_branch", viewer=VIEWER_OF_TAGS, nbr_viewable=3),
     StagedFailingNodeCase(
         name="view_permission_on_the_default_branch_only", viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH, nbr_viewable=0
@@ -3220,9 +3236,10 @@ class TestStagedSchemaChangeQuery:
         repository = build_schema_change_repository(db=db)
         impacts = build_schema_change_impact_repository(db=db)
         operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
+        staged_at = Timestamp()
         staged = {
             name: await repository.stage_schema_change(
-                branch=name, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+                branch=name, operations=operations, at=staged_at, user_id=STAGING_USER_ID
             )
             for name in branches
         }
@@ -3305,10 +3322,12 @@ class TestStagedSchemaChangeQuery:
             impact_id=staged[RUNNING_IMPACT_BRANCH].impact_id, task_id=IMPACT_TASK_ID
         )
         assert await impacts.fail_impact(impact_id=staged[FAILED_IMPACT_BRANCH].impact_id, error=IMPACT_FAILURE)
+        invalid_operations_facts = facts_of(branches[INVALID_OPERATIONS_BRANCH])
+        schema_error_facts = facts_of(branches[SCHEMA_ERROR_BRANCH])
         assert await impacts.complete_impact(
             impact_id=staged[INVALID_OPERATIONS_BRANCH].impact_id,
             built=None,
-            facts=facts_of(branches[INVALID_OPERATIONS_BRANCH]),
+            facts=invalid_operations_facts,
             invalid_operations=[
                 StagedOperationProblem(
                     position=0, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="S/N"
@@ -3327,15 +3346,66 @@ class TestStagedSchemaChangeQuery:
         assert await impacts.complete_impact(
             impact_id=staged[SCHEMA_ERROR_BRANCH].impact_id,
             built=None,
-            facts=facts_of(branches[SCHEMA_ERROR_BRANCH]),
+            facts=schema_error_facts,
             invalid_operations=(),
             schema_error=STAGED_SCHEMA_ERROR,
         )
+
+        renamed_kind_branch = await create_branch(branch_name=RENAMED_KIND_BRANCH, db=db)
+        branches[RENAMED_KIND_BRANCH] = renamed_kind_branch
+        rename_operations = [
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_RENAME,
+                kind=TAG_KIND,
+                value={"name": "Label", "namespace": "Testing"},
+            )
+        ]
+        staged[RENAMED_KIND_BRANCH] = await repository.stage_schema_change(
+            branch=RENAMED_KIND_BRANCH, operations=rename_operations, at=Timestamp(), user_id=STAGING_USER_ID
+        )
+        renamed_kind_facts = facts_of(renamed_kind_branch)
+        assert await impacts.complete_impact(
+            impact_id=staged[RENAMED_KIND_BRANCH].impact_id,
+            built=BuiltImpact(
+                steps=(
+                    BuiltImpactStep(
+                        step=build_direct_planned_step(
+                            schema_change_id=staged[RENAMED_KIND_BRANCH].schema_change_id,
+                            operations=rename_operations,
+                        ),
+                        status=SchemaChangeStepStatus.PASSES,
+                        migrations=(),
+                        validations=(
+                            _attribute_outcome(
+                                constraint_name=OPTIONAL_CONSTRAINT,
+                                schema_kind=RENAMED_TAG_KIND,
+                                field_name="name",
+                                property_name="optional",
+                            ),
+                        ),
+                    ),
+                ),
+                schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
+            ),
+            facts=renamed_kind_facts,
+            invalid_operations=(),
+            schema_error=None,
+        )
+        for index in range(NBR_TAGS_CHANGED_AFTER_THE_CALCULATION):
+            await create_named_node(db=db, branch=renamed_kind_branch, kind=TAG_KIND, name=f"renamed-tag-{index}")
+
         return SeededStagedChanges(
             branches=branches,
             sessions=sessions,
             staged=staged,
-            calculated_at=staged_facts.calculated_at.to_string(),
+            calculated_at={
+                STAGED_BRANCH: staged_facts.calculated_at.to_string(),
+                RUNNING_IMPACT_BRANCH: staged_at.to_string(),
+                FAILED_IMPACT_BRANCH: staged_at.to_string(),
+                INVALID_OPERATIONS_BRANCH: invalid_operations_facts.calculated_at.to_string(),
+                SCHEMA_ERROR_BRANCH: schema_error_facts.calculated_at.to_string(),
+                RENAMED_KIND_BRANCH: renamed_kind_facts.calculated_at.to_string(),
+            },
             failing_tag_ids=[tag.id for tag in failing_tags],
         )
 
@@ -3395,7 +3465,7 @@ class TestStagedSchemaChangeQuery:
                                 "id": seeded.staged[STAGED_BRANCH].impact_id,
                                 "impact_type": "STAGED",
                                 "status": "DONE",
-                                "calculated_at": seeded.calculated_at,
+                                "calculated_at": seeded.calculated_at[STAGED_BRANCH],
                                 "calculated_by": STAGING_USER_ID,
                                 "task_id": IMPACT_TASK_ID,
                                 "error": None,
@@ -3598,15 +3668,37 @@ class TestStagedSchemaChangeQuery:
         node = await self._staged_node(db=db, seeded=seeded, query=STAGED_IMPACT_QUERY, branch=case.branch)
 
         assert node["id"] == seeded.staged[case.branch].schema_change_id
-        impact = node["impact"]
-        assert impact.pop("calculated_at")
-        assert impact == {"id": seeded.staged[case.branch].impact_id, **case.expected}
+        assert node["impact"] == {
+            "id": seeded.staged[case.branch].impact_id,
+            "calculated_at": seeded.calculated_at[case.branch],
+            **case.expected,
+        }
 
-    async def test_staged_query_refuses_an_anonymous_session_when_anonymous_access_is_allowed(
+    async def test_data_changes_of_a_kind_that_the_staged_change_renames_count_the_nodes_of_its_name_on_the_branch(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
-        assert config.SETTINGS.main.allow_anonymous_access is True
+        node = await self._staged_node(
+            db=db, seeded=seeded_staged_changes, query=DATA_CHANGES_QUERY, branch=RENAMED_KIND_BRANCH
+        )
 
+        assert node == {
+            "impact": {
+                "data_changes": [
+                    {"kind": RENAMED_TAG_KIND, "count": NBR_TAGS_CHANGED_AFTER_THE_CALCULATION, "more": False}
+                ]
+            }
+        }
+
+    @pytest.fixture
+    def anonymous_access_allowed(self) -> Iterator[None]:
+        original = config.SETTINGS.main.allow_anonymous_access
+        config.SETTINGS.main.allow_anonymous_access = True
+        yield
+        config.SETTINGS.main.allow_anonymous_access = original
+
+    async def test_staged_query_refuses_an_anonymous_session_when_anonymous_access_is_allowed(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, anonymous_access_allowed: None
+    ) -> None:
         result = await _run_graphql(
             db=db,
             branch=seeded_staged_changes.branches[STAGED_BRANCH],
@@ -3659,3 +3751,29 @@ class TestStagedSchemaChangeQuery:
         assert after_a_schema_change == {"impact": {"out_of_date": True}}
         assert after_the_hash_is_back == {"impact": {"out_of_date": False}}
         assert after_a_rebase == {"impact": {"out_of_date": True}}
+
+    async def test_expected_version_of_a_branch_without_an_applied_change_follows_its_stored_branched_from(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        seeded = seeded_staged_changes
+        default_branch_version = 4
+        await store_applied_schema_change(
+            repository=build_schema_change_repository(db=db),
+            branch=registry.default_branch,
+            operations=build_seeded_operations(nbr_operations=1),
+            version=default_branch_version,
+        )
+        before_the_rebase = await self._staged_node(
+            db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY, branch=FAILED_IMPACT_BRANCH
+        )
+
+        stored_branch = await Branch.get_by_name(db=db, name=FAILED_IMPACT_BRANCH)
+        stored_branch.branched_from = Timestamp().to_string()
+        await stored_branch.save(db=db)
+        after_the_rebase = await self._staged_node(
+            db=db, seeded=seeded, query=EXPECTED_VERSION_QUERY, branch=FAILED_IMPACT_BRANCH
+        )
+
+        assert seeded.branches[FAILED_IMPACT_BRANCH].branched_from != stored_branch.branched_from
+        assert before_the_rebase == {"expected_version": 1}
+        assert after_the_rebase == {"expected_version": default_branch_version + 1}

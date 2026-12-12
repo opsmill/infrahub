@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -266,6 +267,21 @@ class SchemaChangeImpact:
             raise ValueError("An impact holds no schema diff together with invalid operations or a schema error")
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
+
+    def is_out_of_date(self, *, schema_hash: str, branched_from: str) -> bool | None:
+        """Return whether the schema hash or the `branched_from` of the branch differs from what the calculation read.
+
+        Args:
+            schema_hash: The hash of the schema of the branch now.
+            branched_from: The `branched_from` of the branch now.
+
+        Returns:
+            None for an impact whose calculation runs or failed, which read neither.
+
+        """
+        if self.status is not SchemaChangeImpactStatus.DONE or self.branched_from is None:
+            return None
+        return schema_hash != self.schema_hash or Timestamp(branched_from) != Timestamp(self.branched_from)
 
 
 @dataclass(frozen=True)

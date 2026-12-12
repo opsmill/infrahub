@@ -21,20 +21,18 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
-    build_schema_change_history_reader,
     build_schema_change_version_resolver,
-    build_staged_data_change_counter,
+    build_staged_impact_data_change_reader,
+    build_stored_branch_reader,
 )
 from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeScope, FailingNodeViewFilter
 from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
-from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from datetime import datetime
 
     from graphql import GraphQLResolveInfo
@@ -51,7 +49,7 @@ if TYPE_CHECKING:
         SchemaChangeValidationSummary,
         StoredLeftOutOperation,
     )
-    from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
+    from infrahub.core.schema_change.staging.impact_data_change_reader import ImpactDataChanges
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
     from infrahub.permissions.manager import PermissionManager
@@ -273,8 +271,9 @@ class SchemaChangeImpactNodeValue:
     schema_error: str | None
     diff: dict[str, Any] | None
     branch: str
-    branched_from: str | None
-    schema_hash: str | None
+    impact: SchemaChangeImpact
+    """The impact as it is stored, which decides whether it is out of date."""
+
     loaders: SchemaChangeLoaders
 
     @property
@@ -301,31 +300,16 @@ def build_schema_change_impact_node(
         schema_error=impact.schema_error,
         diff=impact.schema_diff.model_dump(mode="json") if impact.schema_diff is not None else None,
         branch=impact.branch,
-        branched_from=impact.branched_from,
-        schema_hash=impact.schema_hash,
+        impact=impact,
         loaders=loaders,
     )
 
 
-def is_impact_out_of_date(impact: SchemaChangeImpactNodeValue, schema_hash: str, branched_from: str) -> bool | None:
-    """Return whether the schema hash or the `branched_from` of the branch of an impact differs from what its calculation read.
-
-    Args:
-        schema_hash: The hash of the schema of the branch now.
-        branched_from: The `branched_from` of the branch now.
-
-    Returns:
-        None for an impact whose calculation runs or failed, which read neither.
-
-    """
-    if impact.status != SchemaChangeImpactStatus.DONE.value or impact.branched_from is None:
-        return None
-    return schema_hash != impact.schema_hash or Timestamp(branched_from) != Timestamp(impact.branched_from)
-
-
-def data_changes_to_graphql(kinds: Sequence[str], counts: DataChangeCounts) -> list[dict[str, Any]]:
+def data_changes_to_graphql(data_changes: ImpactDataChanges) -> list[dict[str, Any]]:
     """Return one entry for each kind, in the order given, with `more` set on all of them when the count stopped at its limit."""
-    return [{"kind": kind, "count": counts.counts.get(kind, 0), "more": counts.limit_reached} for kind in kinds]
+    return [
+        {"kind": entry.kind, "count": entry.count, "more": data_changes.limit_reached} for entry in data_changes.kinds
+    ]
 
 
 @dataclass(frozen=True)
@@ -544,13 +528,22 @@ async def schema_change_expected_version_resolver(
     parent: SchemaChangeNodeValue,
     info: GraphQLResolveInfo,
 ) -> int | None:
-    """Resolve the version that an apply of a staged schema change would assign now, or nothing when it is not staged."""
+    """Resolve the version that an apply of a staged schema change would assign now, or nothing when it is not staged.
+
+    The branch is read from the database, because a rebase on another worker changes the `branched_from` that the
+    version of a branch with no applied schema change depends on.
+
+    Raises:
+        BranchNotFoundError: When the database does not hold the branch of the request.
+
+    """
     if parent.status != SchemaChangeStatus.STAGED.value:
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
+        branch = await build_stored_branch_reader(db=db).get_branch(name=graphql_context.branch.name)
         version_resolver = build_schema_change_version_resolver(db=db, default_branch_name=parent.default_branch)
-        next_version = await version_resolver.resolve_next(branch=graphql_context.branch)
+        next_version = await version_resolver.resolve_next(branch=branch)
     return next_version.version
 
 
@@ -570,9 +563,9 @@ async def schema_change_impact_out_of_date_resolver(
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        branch = await StoredBranchReader(db=db).get_branch(name=parent.branch)
-    return is_impact_out_of_date(
-        impact=parent, schema_hash=branch.active_schema_hash.main, branched_from=branch.get_branched_from()
+        branch = await build_stored_branch_reader(db=db).get_branch(name=parent.branch)
+    return parent.impact.is_out_of_date(
+        schema_hash=branch.active_schema_hash.main, branched_from=branch.get_branched_from()
     )
 
 
@@ -588,14 +581,10 @@ async def schema_change_impact_data_changes_resolver(
         return []
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        kinds_by_impact = await build_schema_change_history_reader(db=db).list_impact_record_kinds(
-            impact_ids=[parent.id]
+        data_changes = await build_staged_impact_data_change_reader(db=db).read(
+            impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.calculated_at)
         )
-        kinds = kinds_by_impact.get(parent.id, ())
-        counts = await build_staged_data_change_counter(db=db).count(
-            branch=parent.branch, kinds=kinds, since=Timestamp(parent.calculated_at)
-        )
-    return data_changes_to_graphql(kinds=kinds, counts=counts)
+    return data_changes_to_graphql(data_changes=data_changes)
 
 
 async def schema_change_impact_steps_resolver(

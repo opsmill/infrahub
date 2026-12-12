@@ -51,6 +51,7 @@ from infrahub.core.schema_change.staging.calculation_submitter import StagedImpa
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
@@ -204,6 +205,14 @@ def build_staged_data_change_counter(db: InfrahubDatabase) -> StagedDataChangeCo
     return StagedDataChangeCounter(db=db, scan_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
 
 
+def build_staged_impact_data_change_reader(db: InfrahubDatabase) -> StagedImpactDataChangeReader:
+    return StagedImpactDataChangeReader(
+        record_kinds=build_schema_change_history_reader(db=db),
+        staged_schema_changes=build_schema_change_repository(db=db),
+        counter=build_staged_data_change_counter(db=db),
+    )
+
+
 def build_branch_schema_reader(
     db: InfrahubDatabase,
     schema_manager: SchemaManager,
@@ -213,6 +222,10 @@ def build_branch_schema_reader(
     return BranchSchemaReader(
         db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
     )
+
+
+def build_stored_branch_reader(db: InfrahubDatabase) -> StoredBranchReader:
+    return StoredBranchReader(db=db)
 
 
 def build_staged_operation_checker() -> StagedOperationChecker:
@@ -238,7 +251,7 @@ def build_staged_impact_calculator(
     return StagedImpactCalculator(
         impacts=build_schema_change_impact_repository(db=db),
         schema_changes=build_schema_change_repository(db=db),
-        branch_reader=StoredBranchReader(db=db),
+        branch_reader=build_stored_branch_reader(db=db),
         schema_reader=build_branch_schema_reader(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),

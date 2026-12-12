@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.timestamp import Timestamp
@@ -207,6 +208,22 @@ class StagedImpactStore(Protocol):
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         """Set a running impact to failed with the error, and return whether it was written."""
+        ...
+
+
+class ImpactRecordKindReader(Protocol):
+    """Reads the kinds that the migration and validation records of impacts name."""
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        """Return the kinds that the records of each impact name, in alphabetical order, by the ID of the impact."""
+        ...
+
+
+class DataChangeCounter(Protocol):
+    """Counts the nodes of some kinds that a branch changed after a time."""
+
+    async def count(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> DataChangeCounts:
+        """Return, for each kind, how many nodes with the kind as a label the branch changed after `since`."""
         ...
 
 
