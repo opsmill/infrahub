@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from prefect import flow, task
@@ -64,6 +65,77 @@ def get_derived_schema_pairs(
     return [pair for pair in pairs if pair is not None]
 
 
+@dataclass(frozen=True)
+class MigrationNodeSchemas:
+    """The schemas of the kind of a schema path that a migration is built from."""
+
+    new_node_schema: MainSchemaTypes | None
+    """None when the schema after the change no longer holds the kind."""
+
+    previous_node_schema: MainSchemaTypes
+    derived_schemas: list[DerivedSchemaPair]
+
+
+def get_migration_node_schemas(
+    schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+) -> MigrationNodeSchemas:
+    """Return the schemas of the kind of a schema path before and after a schema update, with its derived schema pairs.
+
+    Raises:
+        ValueError: When the schema before the update does not hold the kind.
+
+    """
+    new_node_schema: MainSchemaTypes | None = None
+
+    if new_schema.has(name=schema_path.schema_kind):
+        new_node_schema = new_schema.get(name=schema_path.schema_kind)
+
+    previous_node_schema = SchemaMigration.get_previous_node_schema(
+        schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+    )
+    if previous_node_schema is None:
+        raise ValueError(
+            f"Unable to find the previous version of the schema for {schema_path.schema_kind}, in order to run the migration."
+        )
+    previous_node_schema = previous_node_schema.duplicate()
+
+    return MigrationNodeSchemas(
+        new_node_schema=new_node_schema,
+        previous_node_schema=previous_node_schema,
+        derived_schemas=get_derived_schema_pairs(
+            previous_schema_branch=previous_schema,
+            new_schema_branch=new_schema,
+            previous_node_schema=previous_node_schema,
+            new_node_schema=new_node_schema,
+        ),
+    )
+
+
+def build_schema_migration(
+    migration_name: str,
+    schema_path: SchemaPath,
+    new_node_schema: MainSchemaTypes | None,
+    previous_node_schema: MainSchemaTypes | None,
+    derived_schemas: list[DerivedSchemaPair],
+) -> SchemaMigration:
+    """Return the migration of a schema path, built from the schemas of its kind.
+
+    Raises:
+        ValueError: If no migration class is registered under `migration_name`.
+
+    """
+    migration_class = MIGRATION_MAP.get(migration_name)
+    if not migration_class:
+        raise ValueError(f"Unable to find the migration class for {migration_name}")
+
+    return migration_class(  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+        new_node_schema=new_node_schema,
+        previous_node_schema=previous_node_schema,
+        derived_schemas=derived_schemas,
+        schema_path=schema_path,
+    )
+
+
 MAX_CONCURRENT_MIGRATION_GROUPS = 5
 
 
@@ -77,19 +149,9 @@ class TaskSchemaPathMigrator:
     async def migrate(
         self, migration: SchemaUpdateMigrationInfo, data: SchemaApplyMigrationData, node_ids: list[str] | None
     ) -> SchemaMigrationPathResponseData:
-        new_node_schema: MainSchemaTypes | None = None
-
-        if data.new_schema.has(name=migration.path.schema_kind):
-            new_node_schema = data.new_schema.get(name=migration.path.schema_kind)
-
-        previous_node_schema = SchemaMigration.get_previous_node_schema(
+        schemas = get_migration_node_schemas(
             schema_path=migration.path, previous_schema=data.previous_schema, new_schema=data.new_schema
         )
-        if previous_node_schema is None:
-            raise ValueError(
-                f"Unable to find the previous version of the schema for {migration.path.schema_kind}, in order to run the migration."
-            )
-        previous_node_schema = previous_node_schema.duplicate()
 
         scoped_node_ids = (
             self.scope_selector.scope_for(migration=migration, data=data, node_ids=node_ids)
@@ -100,14 +162,9 @@ class TaskSchemaPathMigrator:
         return await schema_path_migrate(
             branch=data.branch,
             migration_name=migration.migration_name,
-            new_node_schema=new_node_schema,
-            previous_node_schema=previous_node_schema,
-            derived_schemas=get_derived_schema_pairs(
-                previous_schema_branch=data.previous_schema,
-                new_schema_branch=data.new_schema,
-                previous_node_schema=previous_node_schema,
-                new_node_schema=new_node_schema,
-            ),
+            new_node_schema=schemas.new_node_schema,
+            previous_node_schema=schemas.previous_node_schema,
+            derived_schemas=schemas.derived_schemas,
             schema_path=migration.path,
             database=self.database,
             user_id=data.user_id,
@@ -205,15 +262,12 @@ async def schema_path_migrate(
         log.info(
             f"Migration for {node_kind} starting {schema_path.get_path()} {node_scope}",
         )
-        migration_class = MIGRATION_MAP.get(migration_name)
-        if not migration_class:
-            raise ValueError(f"Unable to find the migration class for {migration_name}")
-
-        migration = migration_class(  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+        migration = build_schema_migration(
+            migration_name=migration_name,
+            schema_path=schema_path,
             new_node_schema=new_node_schema,
             previous_node_schema=previous_node_schema,
             derived_schemas=derived_schemas or [],
-            schema_path=schema_path,
         )
         execution_result = await migration.execute(
             migration_input=MigrationInput(
