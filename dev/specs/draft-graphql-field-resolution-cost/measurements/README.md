@@ -60,11 +60,14 @@ It needs Docker for the Neo4j container. It is a copy of the harness of the firs
   for each run. It times the steps that the HTTP handler runs around the execution.
 - `test_profile_breakdown` profiles requests with a new context with pyinstrument and reports the
   share of sampled time for each origin and below selected functions.
-- `test_whatif_sync_edges` times the real query as wired today and with `count` and `edges` of
-  `PaginatedCoreGraphQLQuery` and `NestedPaginatedBuiltinTag` read synchronously, in 7 alternating
-  rounds of 3 requests.
-- `test_whatif_distinct_peer_ids` times the real query as wired today and with distinct identifiers
-  passed to `NodeManager.get_many`, in 7 alternating rounds of 3 requests.
+- `test_whatif_sync_edges` times the real query with the resolvers of today and with `count` and
+  `edges` of `PaginatedCoreGraphQLQuery` and `NestedPaginatedBuiltinTag` read synchronously, in 7
+  alternating rounds of 3 requests.
+- `test_whatif_distinct_peer_ids` times the real query with the code of today and with distinct
+  identifiers passed to `NodeManager.get_many`, in 7 alternating rounds of 3 requests.
+
+In the result files, the label `as wired today` means the code of today, without the change that the
+test applies.
 
 The tests replace resolvers on the schema object, and one method of `NodeManager`, in memory, and
 restore them.

@@ -52,6 +52,11 @@ list, with the 25 functions that have the largest share for each read, is in
 - Data: 1,000 `CoreGraphQLQuery` nodes, 10 repositories, and 29 tags, loaded by
   `backend/tests/test_data/dataset04.py::load_data`, on one branch with no history.
 - Two passes: the times and the sampling profile come from two separate passes over the same read.
+- Request context: the harness uses one GraphQL request context for every run, so the dataloaders keep
+  the peers after the first run. The figures for the list with relationships are therefore lower than
+  the cost of a real request, which gets a new context. With a new context for each run, the same
+  request ran 10 queries and returned 8,079 rows, and used 1.3 to 1.6 times the CPU time
+  ([research of the GraphQL field resolution cost](../draft-graphql-field-resolution-cost/research.md#the-first-profile-measured-less-than-a-real-request-costs)).
 
 ## Draft specifications that use this baseline
 

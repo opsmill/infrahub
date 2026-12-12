@@ -8,10 +8,12 @@
 
 **Input**: A user asked how much faster Infrahub would be if it were rewritten in Rust. A profile of
 read workflows against 1,000 `CoreGraphQLQuery` nodes
-(`/tmp/claude-0/s/742227565860/scratchpad/profile.json`) showed that large list reads spend 81-88% of
-wall time on Python CPU. This specification covers one part of that CPU time: the resolution of GraphQL
-fields for list queries. Jira or JPD ticket: not known. No ticket exists for this work. The code
-findings, the measurements, the options, and the open decisions are in [research.md](research.md).
+([profile.json](../draft-read-path-baseline/profile.json), method in
+[draft-read-path-baseline/README.md](../draft-read-path-baseline/README.md)) showed that large list
+reads spend 81-88% of wall time on Python CPU. This specification covers one part of that CPU time: the
+resolution of GraphQL fields for list queries. Jira or JPD ticket: not known. No ticket exists for this
+work. The code findings, the options, and the open decisions are in [research.md](research.md). The
+result files and the scripts are in [measurements/README.md](measurements/README.md).
 
 ## Summary
 
@@ -25,8 +27,9 @@ the API server that turns the loaded data into the GraphQL response:
   asynchronous resolver calls and opens about 2,000 database sessions, although 10 database queries
   load all the data. This per-node work takes about 10% to 15% of the CPU time of the request.
 - The API server prepares the same peer again for each node that has it. In the measured request, 29
-  distinct tags are prepared 2,895 times. Preparing each distinct peer once lowered the CPU time of the
-  request by about 9% in a test.
+  distinct tags are prepared 2,895 times. In a test, preparing each distinct peer once lowered the CPU
+  time of the request by about 9%. The test rounds differ by more than that, so the figure is
+  indicative.
 - The first profile did not measure the cost that a real request has. It used the same request context
   for every run, so the peers were loaded during the first run and read from memory afterwards. A
   request with a new context runs 10 database queries instead of 5 and uses 1.3 to 1.6 times the CPU
@@ -51,7 +54,7 @@ that request are the construction of nodes and the Neo4j driver, which other spe
 - Whether the tracing spans that the API server creates for each relationship of each node must stay.
 - Whether the content of the `errors` list may change when the API server cannot read a relationship
   for the whole list.
-- Whether this specification or the specification about node construction owns the repeated
+- Whether this specification or the specification about node construction covers the repeated
   preparation of the same peer.
 - The final target figure. The figures in this document come from one shared 4-CPU container, Python
   3.13, and no HTTP layer. See [Assumptions](#assumptions).
@@ -109,7 +112,7 @@ and compare the `data` and `errors` of every response.
    change, **Then** the `data` of both responses is the same.
 2. **Given** a list query where the API server cannot read a relationship of one node, **When** a client
    sends it, **Then** the response contains the other nodes, the entry of the affected node is `null`,
-   and the `errors` list holds one entry with the path of the failed field and the `code`,
+   and the `errors` list contains one entry with the path of the failed field and the `code`,
    `http_status`, and `data` extensions. This is the behaviour today.
 3. **Given** an account that is not allowed to view a kind that the query reads, **When** the account
    sends the query, **Then** the API server refuses the query as it does today.
@@ -171,7 +174,7 @@ is the number of a request with a new context.
 ### Edge Cases
 
 - The API server cannot read a relationship for the whole list, for example because the database query
-  fails. Today every node whose relationship failed becomes `null` and the `errors` list holds one
+  fails. Today every node whose relationship failed becomes `null` and the `errors` list contains one
   entry per node. Whether one entry for the list is acceptable is not decided.
 - A query requests the same relationship twice with aliases and different filters. Each alias returns
   the peers that match its own filter.
@@ -223,7 +226,7 @@ is the number of a request with a new context.
   of nodes in the list, for the query forms where it does not grow today.
 - **FR-008**: When several nodes of a list have the same peer, the API server MUST prepare that peer
   once for the request. [NEEDS CLARIFICATION: this specification or the specification about node
-  construction owns this requirement.]
+  construction covers this requirement.]
 - **FR-009**: Infrahub MUST record the identifiers of the nodes and peers that a stored GraphQL query
   returned, as today.
 - **FR-010**: Every way to run a GraphQL query MUST get the same behaviour: the `/graphql` endpoint,
@@ -242,7 +245,7 @@ is the number of a request with a new context.
 ### Key Entities
 
 - **List query**: A GraphQL query on the top-level field of a kind. It returns `count` and `edges`, and
-  each edge holds one node with the attributes and relationships that the client requested.
+  each edge contains one node with the attributes and relationships that the client requested.
 - **Peer**: The node at the other end of a relationship. A relationship of cardinality one has at most
   one peer. A relationship of cardinality many has a list of peers.
 - **Request context**: The data that the API server creates for one GraphQL request: the branch, the

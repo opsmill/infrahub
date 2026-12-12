@@ -30,9 +30,9 @@ Together these changes are expected to lower the CPU time of a list of 1,000 nod
 
 **Not decided yet.** The decisions are listed in [Open decisions](#open-decisions). The main ones are
 the tracing spans for each node, the content of the `errors` list when a relationship fails for the
-whole list, which specification owns the peer construction, and whether a dependency change or a Rust
+whole list, which specification covers the peer construction, and whether a dependency change or a Rust
 executor is wanted at all. This research does not recommend a Rust executor: it can gain at most the
-14% and 3% above, and the changes in Python reach most of that.
+14% and 3% above, and the changes in Python give most of that gain.
 
 ## Sources
 
@@ -88,13 +88,16 @@ Installed libraries, read in `.venv/lib/python3.13/site-packages/`: graphql-core
 `graphene/types/schema.py`), aiodataloader 0.4.3 (`aiodataloader/__init__.py`), and Starlette 1.3.1
 (`starlette/responses.py`). The versions are the ones in `uv.lock`.
 
-Measurement files. The directory is a temporary directory of the session that produced this research.
-Copy the files elsewhere to keep them.
+Measurement files:
 
-- First profile: `/tmp/claude-0/s/742227565860/scratchpad/profile.json`, produced by
-  `/tmp/claude-0/s/742227565860/scratchpad/profile_split_harness.py`.
-- Measurements of this research: `/tmp/claude-0/s/742227565860/scratchpad/gqlres/`. The section
+- First profile: [profile.json](../draft-read-path-baseline/profile.json). Its harness and method are in
+  [draft-read-path-baseline/README.md](../draft-read-path-baseline/README.md).
+- Measurements of this research: the result files and the scripts are in
+  [measurements/README.md](measurements/README.md). The section
   [What was measured and how](#what-was-measured-and-how) names each file.
+- Version constraints and package metadata: [package_checks.txt](measurements/package_checks.txt).
+  graphql-core 3.3.2 was read in a separate environment (`graphql/execution/execute.py` and
+  `graphql/execution/executor.py`).
 
 ## Limits of the measurements
 
@@ -109,10 +112,13 @@ Limits of the first profile, which also apply here:
 
 Limits added by this research:
 
-- Two other benchmarks ran on the same 4 CPUs at the same time. The load average was between 4 and 9.
-  Absolute times are indicative. The CPU time of the same request varied by about 10% between rounds.
-  Replay figures are the minimum of 7 rounds. Database figures are the median of 7 rounds.
-- The replay without the database holds less data in memory than an API server. The garbage collector
+- Two other benchmarks ran on the same 4 CPUs at the same time. Absolute times are indicative. In the
+  two tests on the real request, the slowest round of a variant used 15% to 46% more CPU time than the
+  fastest round ([whatif.json](measurements/whatif.json),
+  [whatif_distinct.json](measurements/whatif_distinct.json)). Replay figures are the minimum of 7
+  rounds. The figures of the two tests on the real request are the median of 7 rounds. The figures of
+  the context comparison are the mean of 10 runs.
+- The replay without the database keeps less data in memory than an API server. The garbage collector
   takes a large part of the cost of asynchronous completion (see
   [the replay](#time-of-graphql-core-over-data-in-memory)), and that part depends on the amount of data
   in memory. The cost on an API server may differ.
@@ -129,7 +135,7 @@ Limits added by this research:
 Verified by measurement and by code.
 
 The harness of the first profile calls `prepare_graphql_params` once and passes the same context to
-every run. The context holds `SingleRelationshipResolver` and `ManyRelationshipResolver`, and each
+every run. The context contains `SingleRelationshipResolver` and `ManyRelationshipResolver`, and each
 keeps its dataloaders in `_data_loader_instances`
 (`backend/infrahub/graphql/initialization.py::prepare_graphql_params`). aiodataloader keeps the result
 of each key (`DataLoader.cache` defaults to `True`). From the second run, the peers come from memory,
@@ -139,7 +145,7 @@ The HTTP handler creates a new context for each request
 (`backend/infrahub/graphql/app.py::InfrahubGraphQLApp._handle_http_request`).
 
 Measured for the list of 1,000 nodes with relationships, in one session
-(`gqlres/full.json`):
+([full.json](measurements/full.json)):
 
 | Context | Database queries | Rows | CPU per request |
 |---------|------------------|------|-----------------|
@@ -161,7 +167,7 @@ Their measured runs of relationship queries read the peers from memory.
 
 ### Fields and coroutines of the two queries of 1,000 nodes
 
-Verified by measurement (`gqlres/full.json`, new context, one request each).
+Verified by measurement ([full.json](measurements/full.json), new context, one request each).
 
 | Count for one request | Attributes only | With relationships |
 |-----------------------|-----------------|--------------------|
@@ -180,7 +186,7 @@ Verified by measurement (`gqlres/full.json`, new context, one request each).
 Most coroutines of both requests start in the Neo4j driver (65,330 and 107,827), the standard library
 (40,331 and 71,374), and `infrahub/core` (33,029 and 102,337). Other specifications cover these.
 
-The response of the query with relationships holds 1,000 nodes, 1,000 repository peers, and 2,895 tag
+The response of the query with relationships contains 1,000 nodes, 1,000 repository peers, and 2,895 tag
 edges.
 
 ### Why each field is synchronous or not
@@ -220,8 +226,9 @@ because each node contains awaitable fields. This gives the 4,003 fields above.
 
 ### What makes the query with relationships cost more for each node
 
-Verified by code, with shares verified by measurement (`gqlres/breakdown.json`, share of sampled time
-of the request with a new context).
+Verified by code, with shares verified by measurement
+([breakdown.json](measurements/breakdown.json), share of sampled time of the request with a new
+context).
 
 - Each relationship resolver call is an `async def` behind two decorators, a tracing span and
   `retry_db_transaction` (`backend/infrahub/graphql/resolvers/resolver.py::single_relationship_resolver`
@@ -233,12 +240,13 @@ of the request with a new context).
   and 1.1% for the keys.
 - Each call that found a peer opens a database session to convert the peer to a dict
   (`SingleRelationshipResolver.resolve` and `ManyRelationshipResolver.resolve` use
-  `graphql_context.db.start_session(read_only=True)`). The request opens about 2,000 sessions. Share of
-  entering the sessions: 2.3%. The knowledge document explains why each query resolver opens its own
-  session.
+  `graphql_context.db.start_session(read_only=True)`). The request opens about 2,000 sessions: the
+  count of a second request on the same context is 2,001. Share of entering the sessions: 2.3%. The
+  knowledge document explains why each query resolver opens its own session.
 - The dataloaders group the keys. The request runs one `relationship_get_peer` query for the tags of
   all nodes and one `NodeManager.get_many` call for the 10 distinct repositories. The number of
-  database queries does not grow with the number of nodes: 10 queries for 50 nodes and for 1,000 nodes.
+  database queries does not grow with the number of nodes: 10 queries for 50 nodes
+  ([quick.json](measurements/quick.json)) and for 1,000 nodes.
 - The body of the two relationship resolvers takes 9.4% of the sampled time (5.6% for cardinality many
   and 3.8% for cardinality one). Of this, 3.9% converts peers to dicts (`Node.to_graphql` and
   `Relationship.to_graphql`), which any design still needs.
@@ -255,11 +263,14 @@ the distinct identifiers.
 
 For the measured request, `Node.init` runs 3,905 times: 1,000 nodes of the list, 10 repositories, and
 2,895 tags, for 29 distinct tags. The dataloader batch of the peers takes 25.3% of the sampled time of
-the request (`gqlres/breakdown.json`). A test that passed distinct identifiers to `get_many` lowered
-`Node.init` calls from 3,922 to 1,039 and the median CPU time per request from 2,825 ms to 2,575 ms,
-which is 9% (`gqlres/whatif_distinct.json`). The response was the same.
+the request ([breakdown.json](measurements/breakdown.json)). A test that passed distinct identifiers
+to `get_many` lowered `Node.init` calls from 3,922 to 1,039 and the median CPU time per request from
+2,825 ms to 2,575 ms, which is 9% ([whatif_distinct.json](measurements/whatif_distinct.json)). The
+test loaded the data again, so its request has 3,922 `Node.init` calls where the first has 3,905. The
+response was the same with and without the change. The count of `Node.init` calls is exact. The rounds
+vary by more than the difference in CPU time, so the 9% is indicative.
 
-This code is in `infrahub/core`, outside `backend/infrahub/graphql/`. Which specification owns it is an
+This code is in `infrahub/core`, outside `backend/infrahub/graphql/`. Which specification covers it is an
 open decision.
 
 ### Query forms that run a database query for each node
@@ -274,7 +285,7 @@ Verified by code. Not measured.
 - Relationship properties or relationship metadata on a relationship of cardinality one:
   `SingleRelationshipResolver._get_entities_simple` calls `NodeManager.query_peers` for each node.
 
-## Question 2: how the response reaches the resolvers
+## Question 2: what the resolvers receive and return
 
 Verified by code and by measurement.
 
@@ -285,12 +296,13 @@ the node dict: `id`, `__kind__`, `display_label`, one dict for each requested at
 relationship of cardinality one, a list with one peer reference
 `{"node": {"id": ..., "__kind__": ...}}`. The captured node dicts hold no key for the relationship of
 cardinality many. The relationship resolvers return plain dicts too: `{"node": ..., "properties": {}}`
-for cardinality one and `{"edges": [...], "count": None}` for cardinality many. The captured dicts are
-in `gqlres/full.capture.json`.
+for cardinality one and `{"edges": [...], "count": None}` for cardinality many. The file with the
+captured dicts is 2 MB and was not kept. The harness in
+[measurements/README.md](measurements/README.md) writes it again.
 
 The dict is close to the final form but not equal to it:
 
-- It holds keys that the client did not request: `__kind__`, the `id` of each attribute,
+- It contains keys that the client did not request: `__kind__`, the `id` of each attribute,
   `node_metadata`, and the peer references.
 - Some values need conversion by the scalar type. For example `node_metadata.created_at` is a
   `datetime`, and the `DateTime` scalar of graphene converts it to text.
@@ -300,7 +312,7 @@ For the attributes-only query, graphql-core therefore calls the default resolver
 times to read one key of a dict. Measured cost:
 
 - In the profile of the real request, graphql-core takes 3.0% of the sampled time and graphene 0.3%
-  (`gqlres/breakdown.json`).
+  ([breakdown.json](measurements/breakdown.json)).
 - In the replay, graphql-core needs 25 ms of CPU to resolve the 7,003 fields over the captured dict,
   about 3.6 microseconds for each field. The real request needs about 1,000 ms of CPU in the same
   session. A prototype that copies the requested keys without graphql-core needs 1.1 ms. The prototype
@@ -311,7 +323,8 @@ from the awaitables, not from the default resolver.
 
 ### Time of graphql-core over data in memory
 
-Verified by measurement (`gqlres/nodb_full_asyncio.json` and `gqlres/nodb_full_uvloop.json`).
+Verified by measurement ([nodb_full_asyncio.json](measurements/nodb_full_asyncio.json) and
+[nodb_full_uvloop.json](measurements/nodb_full_uvloop.json)).
 
 The replay runs graphql-core over the dicts captured from the real resolvers, without the database.
 Only the resolvers change between variants. CPU time for one execution, 1,000 nodes, minimum of 7
@@ -319,11 +332,11 @@ rounds:
 
 | Variant | asyncio | asyncio, garbage collector off | uvloop |
 |---------|---------|--------------------------------|--------|
-| Attributes only, as wired today | 25.4 ms | 24.9 ms | 24.5 ms |
+| Attributes only, resolvers of today | 25.4 ms | 24.9 ms | 24.5 ms |
 | Attributes only, every resolver synchronous | 25.1 ms | 24.6 ms | 24.8 ms |
-| Attributes only, one synchronous pass-through middleware added | 27.4 ms | 27.4 ms | 25.7 ms |
-| Attributes only, one async pass-through middleware added | 425.0 ms | 117.1 ms | 323.6 ms |
-| Relationships, as wired today, with the span and retry decorators | 378.8 ms | 172.5 ms | 313.2 ms |
+| Attributes only, one synchronous middleware added that only calls the resolver | 27.4 ms | 27.4 ms | 25.7 ms |
+| Attributes only, one async middleware added that only calls the resolver | 425.0 ms | 117.1 ms | 323.6 ms |
+| Relationships, resolvers of today, with the span and retry decorators | 378.8 ms | 172.5 ms | 313.2 ms |
 | Relationships, resolvers async without the two decorators | 308.8 ms | 151.9 ms | 292.9 ms |
 | Relationships, resolvers synchronous, `edges` still async | 271.7 ms | 139.5 ms | 263.5 ms |
 | Relationships, resolvers async, `count` and `edges` synchronous | 205.8 ms | 134.9 ms | 215.1 ms |
@@ -335,7 +348,7 @@ What the table shows:
 - For the list with relationships, asynchronous completion costs 287 ms for each request (378.8 against
   91.6). The real request needs 2,650 to 2,850 ms of CPU in the same conditions, so this is about 10%.
 - The garbage collector takes about two thirds of that cost. Without it the difference is 88 ms. The
-  request as wired today triggers 65 collections, and the synchronous variant triggers 7.
+  request with the resolvers of today triggers 65 collections, and the synchronous variant triggers 7.
 - The two decorators on the 2,000 relationship calls cost 70 ms, with spans that record nothing.
 - Reading `count` and `edges` synchronously saves 103 ms.
 - uvloop gives the same result within the variation. The cost is in coroutines, tasks, and the
@@ -349,8 +362,8 @@ What the table shows:
 A test on the real request, with the database and a new context, read `count` and `edges` of
 `PaginatedCoreGraphQLQuery` and `NestedPaginatedBuiltinTag` synchronously. The median CPU time went from
 2,853 ms to 2,703 ms, which is 5%, and the collections of the garbage collector from 264 to 250 for
-each request (`gqlres/whatif.json`). The rounds vary by more than this difference, so the result is
-indicative.
+each request ([whatif.json](measurements/whatif.json)). The rounds vary by more than this difference,
+so the result is indicative.
 
 ## Question 3: what the production path adds
 
@@ -384,7 +397,7 @@ are verified by code and not measured.
 - Metrics after execution: `calculate_depth` and `calculate_height`. Measured: 0.01 to 0.02 ms.
 - JSON encoding. The handler returns a Starlette `JSONResponse`, which calls `json.dumps` of the
   standard library. The GraphQL response does not use `ujson`: `app.py` uses `ujson` only to read
-  multipart requests. Measured in `gqlres/full.json`:
+  multipart requests. Measured in [full.json](measurements/full.json):
 
   | Encoder | 179 KB response (attributes only) | 465 KB response (relationships) |
   |---------|-----------------------------------|---------------------------------|
@@ -415,7 +428,8 @@ known.
   and the manager creates graphene types with `type(...)` from the schema of the branch. The resolvers
   read the Infrahub schema of a kind from `info.parent_type.graphene_type._meta.schema`, so they
   depend on graphene types in the resolve info.
-- Error format. Verified by measurement (`gqlres/error_check.py`). `format_graphql_errors` returns
+- Error format. Verified by measurement
+  ([error_check_output.txt](measurements/error_check_output.txt)). `format_graphql_errors` returns
   `message`, `locations`, `path`, and `extensions` with `code`, `http_status`, and `data`. The HTTP
   status of an executed query is 200.
 - Partial results. Verified by measurement. Relationship fields are non-null, and `node` of an edge is
@@ -433,7 +447,7 @@ known.
   load fields that the response does not contain.
 - Aliases. Verified by code. Field extraction uses the field name. graphql-core calls the relationship
   resolver once for each alias, with the arguments of that alias.
-- Directives. Verified by code. `DIRECTIVES` holds the standard directives and `@expand`.
+- Directives. Verified by code. `DIRECTIVES` contains the standard directives and `@expand`.
   `GraphQLExtractor` implements `@expand` by adding fields to the document during the top-level
   resolver. Field extraction does not read `@skip` or `@include`. graphql-core applies them.
 - Identifiers of returned nodes. Verified by code. The resolvers add each node and peer identifier to
@@ -442,7 +456,7 @@ known.
 - Callers. Verified by code. `execute_graphql_query` is called by the `/graphql` handler,
   `backend/infrahub/api/query.py`, `backend/infrahub/api/transformation.py`,
   `backend/infrahub/actions/gather.py`, and the subscription for stored queries.
-- Tests that fix the current rules: `test_query_execution_stays_synchronous` and
+- Tests that check the current rules: `test_query_execution_stays_synchronous` and
   `test_introspection_execution_stays_synchronous` in `backend/tests/unit/graphql/test_middleware.py`,
   and `test_execution_context_class_is_used` in `backend/tests/unit/graphql/test_execution.py`.
 - Page sizes of the clients. Verified by code. The web interface requests pages of 40 to 200 nodes
@@ -466,7 +480,7 @@ without a new measurement.
 | C. Resolve the relationships of the whole list in one step | About 10% from asynchronous completion and about 5% from per-node work | None | Medium | Large | `errors` content, tracing spans |
 | D. Construct each distinct peer once | About 9% in the test on the real request | None | Low | Small | Which specification owns it |
 | E. Return a response in final form and skip completion for each field | About 3% after option C | About 2.5% | High | Large | None |
-| F. Upgrade to graphql-core 3.3 | About 3% before option C, close to none after it | None measured | Medium | Medium, and blocked today | Dependency change |
+| F. Upgrade to graphql-core 3.3 | About 3% before option C (estimate), close to none after it | None measured | Medium | Medium, and not possible today | Dependency change |
 | G. Replace the executor with a Rust executor through PyO3 | At most 14% before option C, at most 3% after it | At most 3% | High | Very large | Dependency, Rust toolchain |
 | H. Replace the JSON encoder | 0.1% | 0.2% | Low | Small | Dependency for `orjson` |
 
@@ -489,7 +503,7 @@ trace.
 ### Option C: resolve the relationships of the whole list in one step
 
 The dataloaders already load the peers of all nodes with one grouped read for each relationship. The
-cost is in how the 2,000 resolver calls reach that read and convert its result. In this option the API
+cost is in the 2,000 resolver calls that wait for that read and convert its result. In this option the API
 server reads the peers of each requested relationship once for the list, before graphql-core resolves
 the nodes, and places the peer dicts in the node dicts. The relationship fields then complete without
 an awaitable. In the replay this variant needs 92 ms instead of 379 ms. It also removes the per-node
@@ -514,7 +528,7 @@ Risks:
 - If the one step runs in the top-level resolver and fails, the top-level field fails. That field is
   non-null, so the response would have `data: null` and one error, instead of 1,000 `null` nodes and
   1,000 errors.
-- The response holds all peers in memory at once, as it does today after the dataloader batch.
+- The API server keeps all peers in memory at once, as it does today after the dataloader batch.
 - The knowledge document requires a session for each query resolver. One step in the top-level
   resolver keeps that rule.
 
@@ -535,7 +549,8 @@ gain is about 3% of the request for a second implementation of the execution rul
 
 ### Option F: upgrade to graphql-core 3.3
 
-Verified by measurement and by code, for graphql-core 3.3.2 installed in a separate environment.
+Verified by measurement and by code, for graphql-core 3.3.2 installed in a separate environment
+([package_checks.txt](measurements/package_checks.txt)).
 
 - `import infrahub.graphql.app` fails with graphql-core 3.3.2:
   `ImportError: cannot import name 'ExecutionContext' from 'graphql'`. `execute()` no longer has the
@@ -547,26 +562,30 @@ Verified by measurement and by code, for graphql-core 3.3.2 installed in a separ
   when a selection set or a list has one awaitable, and it cancels the other awaitables when one fails
   (`gather_with_cancel`). The second point changes which resolvers finish when a field fails.
 - On a schema of the same form built with graphql-core only, without graphene and without Infrahub
-  (`gqlres/synthetic_bench.py`), the synchronous execution takes the same time on both versions. The
-  execution with the same async resolvers as Infrahub takes 182 ms on 3.2.13 and 125 ms on 3.3.2, which
-  is 31% less. The Infrahub schema could not be measured on 3.3.2 without changing production code.
+  (`synthetic_bench.py` in [measurements/README.md](measurements/README.md)), the synchronous
+  execution takes the same time on both versions. The execution with the same async resolvers as
+  Infrahub takes 182 ms on 3.2.13 and 125 ms on 3.3.2, which is 31% less. Both figures are the minimum
+  of three runs. The Infrahub schema could not be measured on 3.3.2 without changing production code,
+  so the gain of 3% in the table is an estimate.
 
 ### Option G: replace the executor with a Rust executor through PyO3
 
 Not verified by measurement.
 
-- The bound is the whole cost of graphql-core over data in memory: about 14% of the request for the
+- The upper limit is the whole cost of graphql-core over data in memory: about 14% of the request for the
   list with relationships and about 3% for attributes only. A Rust executor that calls the Python
   resolvers for each field keeps the cost of those calls and adds the cost of passing awaitables
   between asyncio and Rust.
 - Infrahub builds graphene types at runtime, and the resolvers read graphene types from the resolve
   info. A different executor needs its own schema built from the Infrahub schema, and resolvers that no
   longer depend on graphene.
-- One Rust-backed GraphQL library for Python was found on the package index: `grommet` 0.1.0. Its
-  metadata says "Development Status :: 3 - Alpha", "backed by async-graphql", and Python 3.13 or later.
-  Its documented way to declare a schema is decorated dataclasses. Whether it supports a schema built
-  at runtime, or the behaviours of [Question 4](#question-4-the-behaviour-that-any-change-must-keep),
-  is not known. No other candidate was verified.
+- One Rust-backed GraphQL library for Python was found on the package index: `grommet` 0.1.0
+  ([package_checks.txt](measurements/package_checks.txt)). Its metadata says "Development Status :: 3
+  - Alpha", "High performance type-driven Python GraphQL library backed by Rust", and Python 3.13 or
+  later. The names it exports are `Schema`, `Context`, `Field`, `Hidden`, `Union`, and the decorators
+  `type`, `input`, `interface`, `field`, and `subscription`. Whether it supports a schema built at
+  runtime, or the behaviours of [Question 4](#question-4-the-behaviour-that-any-change-must-keep), is
+  not known. No other candidate was verified.
 - `rustberry` has no build for Python 3.13 on the package index. What it provides was not verified.
 
 ### Option H: replace the JSON encoder
@@ -578,8 +597,9 @@ of 1,000 nodes. `ujson` would save 1 ms.
 
 1. Measure with a new request context for each request, and measure the baseline again on a machine
    with no other load. This comes first, because every gain below is a share of that baseline.
-2. Option D. It is the smallest change and gave about 9% in the test.
-3. Option A. It is a small change and gave about 4% to 5%.
+2. Option D. It is the smallest change and gave about 9% in the test, an indicative figure.
+3. Option A. It is a small change and gave about 4% in the replay and 5% in the test, an indicative
+   figure.
 4. Option C, for relationships without arguments, properties, metadata, or `count`. It is expected to
    give about 15% in total, including the gain of option A.
 
@@ -591,8 +611,9 @@ gain is none.
 Not recommended for this work:
 
 - Option E: about 3% for a second implementation of the execution rules.
-- Option F: blocked by graphene and the Python SDK, and little cost remains after option C.
-- Option G: the bound is 14% before option C and about 3% after it.
+- Option F: not possible today because of graphene and the Python SDK, and little cost remains after
+  option C.
+- Option G: the upper limit is 14% before option C and about 3% after it.
 - Option H: 0.1% to 0.2%.
 - Option B: decide it together with the tracing decision of option C.
 
@@ -602,45 +623,44 @@ construction of nodes and the Neo4j driver.
 
 ## What was measured and how
 
-All files are in `/tmp/claude-0/s/742227565860/scratchpad/gqlres/`.
+The result files, the conditions of the runs, and the source of each script are in
+[measurements/README.md](measurements/README.md).
 
-- `test_tmp_profile_graphql.py`: a copy of the first harness with four tests. To run it, copy it to
-  `backend/tests/benchmark/`, run the command below from the repository root, and delete the copy.
-
-  ```bash
-  PROFILE_OUTPUT=<output.json> PROFILE_NBR_NODES=1000 PROFILE_NBR_RUNS=10 INFRAHUB_LOG_LEVEL=CRITICAL \
-    uv run --with pyinstrument pytest -q backend/tests/benchmark/test_tmp_profile_graphql.py \
-    --dist=no -p no:cacheprovider -k <test name>
-  ```
-
-  - `test_measure` wrote `full.json` and `full.capture.json`. It counts fields with an
-    `ExecutionContext` subclass, awaitables with a synchronous middleware, `asyncio.gather` calls with
-    a wrapper, tasks with a task factory, and started coroutines with `sys.monitoring`. It captures the
-    dicts that the resolvers return. It times the two queries with the same context and with a new
-    context, and it times the steps around the execution.
-  - `test_profile_breakdown` wrote `breakdown.json`: the share of sampled time below selected functions,
-    with pyinstrument, for requests with a new context.
-  - `test_whatif_sync_edges` wrote `whatif.json`: the real query with `count` and `edges` read
-    synchronously, in 7 alternating rounds of 3 requests.
-  - `test_whatif_distinct_peer_ids` wrote `whatif_distinct.json`: the real query with distinct
-    identifiers passed to `NodeManager.get_many`, in 7 alternating rounds of 3 requests.
-- `nodb_bench.py`: the replay without the database. It builds the GraphQL schema from the core schema,
+- `test_tmp_profile_graphql.py` is a copy of the harness of the first profile with four tests. It needs
+  Neo4j.
+  - `test_measure` wrote [full.json](measurements/full.json) for 1,000 nodes and
+    [quick.json](measurements/quick.json) for 50 nodes. It counts fields with an `ExecutionContext`
+    subclass, awaitables with a synchronous middleware, `asyncio.gather` calls with a wrapper, tasks
+    with a task factory, and started coroutines with `sys.monitoring`. It captures the dicts that the
+    resolvers return. It times the two queries with the same context and with a new context, and it
+    times the steps around the execution.
+  - `test_profile_breakdown` wrote [breakdown.json](measurements/breakdown.json): the share of sampled
+    time below selected functions, with pyinstrument, for requests with a new context.
+  - `test_whatif_sync_edges` wrote [whatif.json](measurements/whatif.json): the real query with `count`
+    and `edges` read synchronously, in 7 alternating rounds of 3 requests.
+  - `test_whatif_distinct_peer_ids` wrote [whatif_distinct.json](measurements/whatif_distinct.json):
+    the real query with distinct identifiers passed to `NodeManager.get_many`, in 7 alternating rounds
+    of 3 requests.
+- `nodb_bench.py` is the replay without the database. It builds the GraphQL schema from the core schema,
   replaces resolvers on the schema object with functions that return the captured dicts, and times
   `graphql.execute` in 7 alternating rounds of 5 executions, with the garbage collector on and off. It
-  wrote `nodb_full_asyncio.json` and `nodb_full_uvloop.json`.
+  wrote [nodb_full_asyncio.json](measurements/nodb_full_asyncio.json) and
+  [nodb_full_uvloop.json](measurements/nodb_full_uvloop.json).
+- `synthetic_bench.py` compares graphql-core 3.2.13 and 3.3.2 on a schema built with graphql-core only.
+  Three alternating runs for each version wrote `synthetic_gc32_1.json` to `synthetic_gc32_3.json` and
+  `synthetic_gc33_1.json` to `synthetic_gc33_3.json`.
+- `error_check.py` prints the response when the relationship resolver of one node raises an error. Its
+  output is [error_check_output.txt](measurements/error_check_output.txt).
 
-  ```bash
-  cd backend && INFRAHUB_LOG_LEVEL=CRITICAL uv run python <dir>/nodb_bench.py \
-    <dir>/full.capture.json <output.json> asyncio
-  ```
-
-- `synthetic_bench.py`: the comparison of graphql-core 3.2.13 and 3.3.2 on a schema built with
-  graphql-core only. Three alternating runs for each version wrote `synthetic_gc32_1.json` to
-  `synthetic_gc32_3.json` and `synthetic_gc33_1.json` to `synthetic_gc33_3.json`.
-- `error_check.py`: the response when the relationship resolver of one node raises an error.
+The two files with the captured dicts are above 100 KB and were not kept. `nodb_bench.py` and
+`error_check.py` read one of them, so `test_measure` must run first.
 
 No production code, test, or configuration of the repository was changed. The tests replaced resolvers
 on schema objects and one method of `NodeManager` in memory, for the duration of the test.
+
+Not measured, because the measurements stopped before it: the query forms that run a database query for
+each node, a list where each node has a different peer, the request through the HTTP layer, and the
+cost with tracing enabled.
 
 ## Open decisions
 
