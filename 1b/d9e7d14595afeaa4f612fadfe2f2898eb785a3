@@ -1,0 +1,19 @@
+backend/infrahub/core/migrations/schema/tasks.py
+  s_ab7ffbe9780059::t_bee5bcbfaa2aba 3,68-138,152,165-167,265-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bd9e7d14595afeaa4f612fadfe2f2898eb785a3",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
