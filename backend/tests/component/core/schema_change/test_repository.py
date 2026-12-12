@@ -18,8 +18,7 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
-from infrahub.core.schema_change.operations import SchemaOperation, build_schema_change_summary
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.repository import (
     AppliedSchemaChangeRange,
@@ -31,7 +30,12 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
+    NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
+    NBR_RECORDS_OF_A_SEEDED_APPLY,
+    NO_RESOLUTION_HASH,
+    STAGING_USER_ID,
     read_load_step_id,
+    seed_apply_of_staged_schema_change,
     set_schema_change_status,
     stage_with_completed_impact,
     staged_record_ids,
@@ -1306,7 +1310,6 @@ async def test_replace_with_upgrade_schema_change_writes_nothing_when_the_transa
 
 
 NBR_STAGED_OPERATIONS = 3
-STAGING_USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 
 
 def _staged_operations(first_position: int) -> list[SchemaOperation]:
@@ -1333,7 +1336,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
         "branch": OTHER_BRANCH_NAME,
         "status": SchemaChangeStatus.STAGED.value,
         "source": SchemaChangeSource.USER.value,
-        "summary": build_schema_change_summary(operations=operations),
+        "summary": "testcar_color_update_and_2_more",
         "format_version": 1,
         "created_at": at.to_string(),
         "created_by": STAGING_USER_ID,
@@ -1353,7 +1356,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
         "status": SchemaChangeImpactStatus.RUNNING.value,
         "calculated_at": at.to_string(),
         "calculated_by": STAGING_USER_ID,
-        "resolutions_hash": SchemaConflictResolutions().hash(),
+        "resolutions_hash": NO_RESOLUTION_HASH,
         "refusals": [],
         "invalid_operations": "[]",
     }
@@ -1510,14 +1513,75 @@ async def test_staging_again_deletes_the_step_and_the_records_of_a_completed_imp
     )
 
     records = await read_schema_change_records(db=db)
-    nbr_records_with_a_completed_impact = BUILT_IMPACT_NBR_OPERATIONS + len(
-        ["schema change", "impact", "step", "migration", "migration", "validation", "validation"]
-    )
     nbr_records_with_a_running_impact = BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
-    assert len(first_record_ids) == len(kept_before) == nbr_records_with_a_completed_impact
+    assert len(first_record_ids) == len(kept_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE
     assert await count_schema_change_records(db=db, uuids=first_record_ids) == 0
     assert {record_id: record for record_id, record in records.items() if record_id in kept_before} == kept_before
     assert len(records) == len(kept_before) + nbr_records_with_a_running_impact
     assert records[second.impact_id].edges == (
         (SchemaChangeEdgeType.SCHEMA_IMPACT_HAS_SCHEMA_CHANGE.value, second.schema_change_id, ""),
     )
+
+
+async def test_staging_again_deletes_the_applies_of_the_first_staged_change_with_their_steps_and_records(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    kept = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
+    kept_apply_ids = await seed_apply_of_staged_schema_change(
+        db=db, branch=OTHER_BRANCH_NAME, schema_change_id=kept.schema_change_id
+    )
+    first = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    first_apply_ids = await seed_apply_of_staged_schema_change(
+        db=db, branch=BRANCH_NAME, schema_change_id=first.schema_change_id
+    )
+    before = await read_schema_change_records(db=db)
+    first_record_ids = [*staged_record_ids(records=before, staged=first), *first_apply_ids]
+    kept_before = {
+        record_id: before[record_id] for record_id in [*staged_record_ids(records=before, staged=kept), *kept_apply_ids]
+    }
+
+    await build_schema_change_repository(db=db).stage_schema_change(
+        branch=BRANCH_NAME, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+    )
+
+    records = await read_schema_change_records(db=db)
+    assert len(first_apply_ids) == NBR_RECORDS_OF_A_SEEDED_APPLY
+    assert (
+        len(first_record_ids)
+        == len(kept_before)
+        == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_SEEDED_APPLY
+    )
+    assert await count_schema_change_records(db=db, uuids=first_record_ids) == 0
+    assert {record_id: record for record_id, record in records.items() if record_id in kept_before} == kept_before
+    assert len(records) == len(kept_before) + BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
+
+
+async def test_replace_with_upgrade_schema_change_keeps_the_staged_change_with_its_operations_and_its_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    applied = await store_applied_schema_change(
+        repository=repository, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=1), version=1
+    )
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    before = await read_schema_change_records(db=db)
+    staged_before = {record_id: before[record_id] for record_id in staged_record_ids(records=before, staged=staged)}
+
+    created_ids = await repository.replace_with_upgrade_schema_change(
+        branch=BRANCH_NAME,
+        operation_groups=[[UPGRADE_REMOVAL]],
+        version=UPGRADE_VERSION,
+        parent_id=None,
+        at=Timestamp(),
+    )
+
+    records = await read_schema_change_records(db=db)
+    assert len(staged_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE
+    assert {record_id: record for record_id, record in records.items() if record_id in staged_before} == staged_before
+    assert applied.schema_change_id in before
+    assert applied.schema_change_id not in records
+    assert len(created_ids) == 1
+    assert len(records) == len(staged_before) + len(["upgrade schema change", "operation"])

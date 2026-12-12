@@ -47,6 +47,20 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+def build_running_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> SchemaChangeImpact:
+    """Return a new running impact of the schema change staged on a branch, requested at `at` by `user_id`."""
+    return SchemaChangeImpact(
+        uuid=str(UUIDT()),
+        impact_type=SchemaChangeImpactType.STAGED,
+        branch=branch,
+        status=SchemaChangeImpactStatus.RUNNING,
+        calculated_at=at.to_string(),
+        calculated_by=user_id,
+        resolutions_hash=SchemaConflictResolutions().hash(),
+        refusals=(),
+    )
+
+
 def _record_properties(value: CypherValue, label: str) -> Mapping[str, CypherValue]:
     if not isinstance(value, dict):
         raise ValueError(f"The column {label} does not hold the properties of a record")
@@ -75,6 +89,8 @@ class SchemaChangeImpactReplaceQuery(Query):
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["staged_impact_type"] = SchemaChangeImpactType.STAGED.value
         self.params["impact"] = impact_properties
+        # The impact is written before its steps are matched, because a completion holds the lock of the impact until
+        # it commits and only a match after that wait reads the step it created.
         query = (
             """
         MATCH (schema_change:%(schema_change_label)s {uuid: $schema_change_id})
@@ -82,6 +98,9 @@ class SchemaChangeImpactReplaceQuery(Query):
         CALL () {
             MATCH (replaced:%(impact_label)s {branch: $branch_name})
             WHERE replaced.impact_type = $staged_impact_type
+            SET replaced._write_lock = true
+            REMOVE replaced._write_lock
+            WITH replaced
             CALL (replaced) {
                 MATCH (replaced)-[:%(impact_has_step)s]->(replaced_step:%(step_label)s)
                 CALL (replaced_step) {
@@ -211,12 +230,17 @@ class SchemaChangeImpactCompleteQuery(Query):
         self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
         self.params["impact"] = impact_properties
         self.params["steps"] = [dict(step) for step in steps]
+        # The status is read after a write took the lock of the impact, so the second of two statements on one impact
+        # reads the status that the first one committed.
         # The operations are collected once because `position` has no index, and a subquery that returns nothing
         # keeps the outer row when a cause matches no operation.
         query = (
             """
         MATCH (impact:%(impact_label)s {uuid: $impact_id})
             -[:%(impact_has_schema_change)s]->(schema_change:%(schema_change_label)s)
+        SET impact._write_lock = true
+        REMOVE impact._write_lock
+        WITH impact, schema_change
         WHERE impact.status = $running_status
         SET impact += $impact
         WITH impact, schema_change
@@ -287,10 +311,15 @@ class SchemaChangeImpactFailQuery(Query):
         self.params["error"] = error
         self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
         self.params["failed_status"] = SchemaChangeImpactStatus.FAILED.value
+        # The status is read after a write took the lock of the impact, so the second of two statements on one impact
+        # reads the status that the first one committed.
         query = (
             """
         MATCH (impact:%(impact_label)s {uuid: $impact_id})
             -[:%(impact_has_schema_change)s]->(:%(schema_change_label)s)
+        SET impact._write_lock = true
+        REMOVE impact._write_lock
+        WITH impact
         WHERE impact.status = $running_status
         SET impact.status = $failed_status, impact.error = $error
         RETURN impact.uuid AS impact_id
@@ -339,16 +368,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             is deleted or created.
 
         """
-        impact = SchemaChangeImpact(
-            uuid=str(UUIDT()),
-            impact_type=SchemaChangeImpactType.STAGED,
-            branch=branch,
-            status=SchemaChangeImpactStatus.RUNNING,
-            calculated_at=at.to_string(),
-            calculated_by=user_id,
-            resolutions_hash=SchemaConflictResolutions().hash(),
-            refusals=(),
-        )
+        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeImpactReplaceQuery(
             branch_name=branch,
             schema_change_id=schema_change_id,
@@ -410,7 +430,8 @@ class SchemaChangeImpactRepository(StagedImpactStore):
 
         Raises:
             ValueError: When `built` is given together with invalid operations or a schema error, when none of the
-                three is given, or when `built` does not hold exactly one step.
+                three is given, when a schema error is given together with invalid operations, or when `built` does
+                not hold exactly one step.
 
         """
         is_invalid = bool(invalid_operations) or schema_error is not None
@@ -418,6 +439,8 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             raise ValueError(
                 "The completion of an impact takes either its steps or what makes the staged schema change invalid"
             )
+        if schema_error is not None and invalid_operations:
+            raise ValueError("The completion of an impact takes a schema error only when no operation is invalid")
         if built is not None and len(built.steps) != 1:
             raise ValueError(f"The impact of a staged schema change holds one step, and {len(built.steps)} were given")
 
@@ -430,7 +453,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         }
         if schema_error is not None:
             properties["schema_error"] = schema_error
-        schema_diff = self.serializer.schema_diff_to_text(schema_diff=built.schema_diff if built else None)
+        schema_diff = self.serializer.schema_diff_to_text(schema_diff=built.schema_diff if built is not None else None)
         if schema_diff is not None:
             properties["schema_diff"] = schema_diff
 
@@ -438,7 +461,9 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         query = SchemaChangeImpactCompleteQuery(
             impact_id=impact_id,
             impact_properties=properties,
-            steps=[self._step_parameter(step=step, created_at=created_at) for step in built.steps] if built else [],
+            steps=[self._step_parameter(step=step, created_at=created_at) for step in built.steps]
+            if built is not None
+            else [],
         )
         await self._write(query=query)
         return query.get_data()

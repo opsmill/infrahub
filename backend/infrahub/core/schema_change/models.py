@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
@@ -12,7 +14,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
-        SchemaChangeImpactStatus,
         SchemaChangeImpactType,
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
@@ -253,6 +254,18 @@ class SchemaChangeImpact:
 
     schema_error: str | None = None
     """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
+
+    def __post_init__(self) -> None:
+        if self.status is SchemaChangeImpactStatus.RUNNING and (
+            self.branched_from is not None or self.schema_hash is not None or self.schema_diff is not None
+        ):
+            raise ValueError("A running impact holds no branched_from, no schema hash and no schema diff")
+        if self.status is SchemaChangeImpactStatus.FAILED and self.schema_diff is not None:
+            raise ValueError("A failed impact holds no schema diff")
+        if self.schema_diff is not None and (self.invalid_operations or self.schema_error is not None):
+            raise ValueError("An impact holds no schema diff together with invalid operations or a schema error")
+        if self.schema_error is not None and self.invalid_operations:
+            raise ValueError("An impact holds no schema error together with invalid operations")
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -54,6 +55,10 @@ if TYPE_CHECKING:
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
+NO_RESOLUTION_HASH = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+"""The hash that the impact of a staged schema change stores, which has no conflict resolution."""
+
+STAGING_USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 SEEDED_FAILING_NODE_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 SEEDED_FAILING_NODE_DETAIL = "The attribute color has no value"
 
@@ -549,6 +554,13 @@ BUILT_IMPACT_SCHEMA_HASH = "8f2c1d4e6a7b9c0d1e2f3a4b5c6d7e8f"
 BUILT_IMPACT_NBR_OPERATIONS = 3
 """How many operations a staged schema change needs for every cause of a built impact to name one of them."""
 
+BUILT_IMPACT_SUMMARY = "testcar_color_update_and_2_more"
+"""The summary of a schema change of that many seeded operations."""
+
+NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE = 10
+"""A staged schema change of that many operations whose impact is completed with a built impact: the schema change,
+its three operations, the impact, its step, two migration records and two validation records."""
+
 BUILT_IMPACT_KIND_COUNTS = (
     MigrationKindCount(kind="ProfileTestCar", node_count=3, deleted_count=3),
     MigrationKindCount(kind="TestCar", node_count=12, deleted_count=0),
@@ -677,3 +689,55 @@ def staged_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], staged
         record_ids.extend(records[step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value))
         record_ids.extend(records[step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_VALIDATION.value))
     return record_ids
+
+
+NBR_RECORDS_OF_A_SEEDED_APPLY = 4
+"""The application, its step, one migration record and one validation record."""
+
+
+async def seed_apply_of_staged_schema_change(*, db: InfrahubDatabase, branch: str, schema_change_id: str) -> list[str]:
+    """Create a refused apply of a staged schema change, and return the IDs of the application, its step and the two records of the step."""
+    seeded = await seed_application_with_steps(
+        db=db,
+        branch=branch,
+        application_type="apply",
+        status="refused",
+        at=Timestamp(),
+        steps=[
+            StepSeed(
+                direction="direct",
+                status="not_reached",
+                schema_change_id=schema_change_id,
+                migrations=[MigrationRecordSeed(field_name="color", causes=((0, "stated"),))],
+                validations=[ValidationRecordSeed(field_name="color", result="failed", causes=((0, "stated"),))],
+            )
+        ],
+        error="The staged schema change holds an operation that is not valid",
+    )
+    return sorted(seeded.record_ids)
+
+
+BLOCKED_TRANSACTION_MAX_POLLS = 200
+BLOCKED_TRANSACTION_POLL_SECONDS = 0.05
+
+
+async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:
+    """Return once a transaction of the database waits for a lock that another transaction holds.
+
+    Raises:
+        AssertionError: When no transaction waits for a lock after every poll.
+
+    """
+    for _ in range(BLOCKED_TRANSACTION_MAX_POLLS):
+        results = await db.execute_query(
+            query="""
+            SHOW TRANSACTIONS YIELD status
+            WHERE status STARTS WITH 'Blocked'
+            RETURN count(*) AS nbr_blocked
+            """,
+            name="test_schema_change_blocked_transactions",
+        )
+        if int(results[0].get("nbr_blocked")) > 0:
+            return
+        await asyncio.sleep(BLOCKED_TRANSACTION_POLL_SECONDS)
+    raise AssertionError("No transaction waited for a lock")

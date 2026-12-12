@@ -853,6 +853,15 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "invalid_operations": "[]",
 }
+STAGED_IMPACT_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "impact_type": "staged",
+    "branch": "branch1",
+    "calculated_at": CREATED_AT,
+    "calculated_by": USER_ID,
+    "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "refusals": [],
+}
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 TASK_ID = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
 SCHEMA_DIFF = SchemaDiff(
@@ -916,7 +925,7 @@ IMPACT_CASES: list[ImpactCase] = [
         },
     ),
     ImpactCase(
-        name="with_every_field_of_a_calculation",
+        name="failed_with_its_error_and_the_task_of_the_calculation",
         record=SchemaChangeImpact(
             uuid=UUID,
             impact_type=SchemaChangeImpactType.STAGED,
@@ -924,26 +933,89 @@ IMPACT_CASES: list[ImpactCase] = [
             status=SchemaChangeImpactStatus.FAILED,
             calculated_at=CREATED_AT,
             calculated_by=USER_ID,
-            branched_from=BRANCHED_FROM,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=(),
             error="NULL",
             task_id=TASK_ID,
-            schema_hash=SCHEMA_HASH,
-            schema_diff=SCHEMA_DIFF,
-            invalid_operations=INVALID_OPERATIONS,
-            schema_error="The kind TestCar has no attribute named colour",
         ),
         properties={
-            **IMPACT_PROPERTIES,
-            "impact_type": "staged",
+            **STAGED_IMPACT_PROPERTIES,
             "status": "failed",
-            "refusals": [],
             "error": "NULL",
+            "task_id": TASK_ID,
+            "invalid_operations": "[]",
+        },
+    ),
+    ImpactCase(
+        name="done_with_the_schema_hash_and_the_schema_diff",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch="branch1",
+            status=SchemaChangeImpactStatus.DONE,
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+            branched_from=BRANCHED_FROM,
+            task_id=TASK_ID,
+            schema_hash=SCHEMA_HASH,
+            schema_diff=SCHEMA_DIFF,
+        ),
+        properties={
+            **STAGED_IMPACT_PROPERTIES,
+            "status": "done",
+            "branched_from": BRANCHED_FROM,
             "task_id": TASK_ID,
             "schema_hash": SCHEMA_HASH,
             "schema_diff": SCHEMA_DIFF_TEXT,
+            "invalid_operations": "[]",
+        },
+    ),
+    ImpactCase(
+        name="done_with_invalid_operations",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch="branch1",
+            status=SchemaChangeImpactStatus.DONE,
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+            branched_from=BRANCHED_FROM,
+            schema_hash=SCHEMA_HASH,
+            invalid_operations=INVALID_OPERATIONS,
+        ),
+        properties={
+            **STAGED_IMPACT_PROPERTIES,
+            "status": "done",
+            "branched_from": BRANCHED_FROM,
+            "schema_hash": SCHEMA_HASH,
             "invalid_operations": INVALID_OPERATIONS_TEXT,
+        },
+    ),
+    ImpactCase(
+        name="done_with_a_schema_error",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.STAGED,
+            branch="branch1",
+            status=SchemaChangeImpactStatus.DONE,
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+            branched_from=BRANCHED_FROM,
+            schema_hash=SCHEMA_HASH,
+            schema_error="The kind TestCar has no attribute named colour",
+        ),
+        properties={
+            **STAGED_IMPACT_PROPERTIES,
+            "status": "done",
+            "branched_from": BRANCHED_FROM,
+            "schema_hash": SCHEMA_HASH,
+            "invalid_operations": "[]",
             "schema_error": "The kind TestCar has no attribute named colour",
         },
     ),
@@ -959,17 +1031,7 @@ IMPACT_CASES: list[ImpactCase] = [
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=(),
         ),
-        properties={
-            "uuid": UUID,
-            "impact_type": "staged",
-            "branch": "branch1",
-            "status": "running",
-            "calculated_at": CREATED_AT,
-            "calculated_by": USER_ID,
-            "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
-            "refusals": [],
-            "invalid_operations": "[]",
-        },
+        properties={**STAGED_IMPACT_PROPERTIES, "status": "running", "invalid_operations": "[]"},
     ),
 ]
 
@@ -980,22 +1042,6 @@ def test_impact_round_trips_through_its_properties(test_case: ImpactCase) -> Non
 
     assert serializer.impact_to_properties(record=test_case.record) == test_case.properties
     assert serializer.impact_from_properties(properties=test_case.properties) == test_case.record
-
-
-def test_impact_without_the_fields_of_a_calculation_reads_none_for_them_and_no_invalid_operation() -> None:
-    [running] = [case for case in IMPACT_CASES if case.name == "running_with_no_field_of_a_calculation"]
-
-    record = SchemaChangeRecordSerializer().impact_from_properties(properties=running.properties)
-
-    assert (
-        record.error,
-        record.task_id,
-        record.schema_hash,
-        record.schema_diff,
-        record.schema_error,
-        record.branched_from,
-    ) == (None, None, None, None, None, None)
-    assert record.invalid_operations == ()
 
 
 @dataclass(frozen=True)
@@ -1036,6 +1082,16 @@ INVALID_IMPACT_CASES = [
             "refusals": [],
         },
         error=r"^The property status of a SchemaChangeImpact is not set$",
+    ),
+    InvalidImpactCase(
+        name="running_with_a_schema_hash",
+        properties={
+            **STAGED_IMPACT_PROPERTIES,
+            "status": "running",
+            "invalid_operations": "[]",
+            "schema_hash": SCHEMA_HASH,
+        },
+        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
     ),
 ]
 

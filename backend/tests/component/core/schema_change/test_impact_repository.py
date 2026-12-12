@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,18 +18,21 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
 )
 from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
-from infrahub.core.schema_change.operations import build_schema_change_summary
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
     BUILT_IMPACT_SCHEMA_DIFF,
     BUILT_IMPACT_SCHEMA_HASH,
+    BUILT_IMPACT_SUMMARY,
+    NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
+    NO_RESOLUTION_HASH,
+    STAGING_USER_ID,
     build_built_impact,
     stage_with_completed_impact,
     staged_record_ids,
     store_applied_schema_change,
+    wait_for_a_blocked_transaction,
 )
 from tests.helpers.schema_change import (
     build_seeded_operations,
@@ -45,14 +49,10 @@ if TYPE_CHECKING:
 
 BRANCH_NAME = "staging-branch"
 OTHER_BRANCH_NAME = "other-branch"
-STAGING_USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 RECALCULATING_USER_ID = "a1b2c3d4-0000-4000-8000-000000000002"
 MISSING_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 NBR_FAILING_NODES = SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES + 1
 FAILING_NODE_IDS = tuple(f"node-{index:04d}" for index in range(NBR_FAILING_NODES))
-NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE = BUILT_IMPACT_NBR_OPERATIONS + 7
-"""The schema change, its operations, the impact, its step, two migration records and two validation records."""
-
 CALCULATION_ERROR = "The validations of the staged schema change could not run"
 SCHEMA_ERROR = "TestCar: the attribute color is used by the uniqueness constraint and cannot be removed"
 INVALID_OPERATIONS = (
@@ -173,7 +173,7 @@ class TestCompleteImpact:
             "schema_hash": BUILT_IMPACT_SCHEMA_HASH,
             "schema_diff": STORED_SCHEMA_DIFF,
             "invalid_operations": "[]",
-            "resolutions_hash": SchemaConflictResolutions().hash(),
+            "resolutions_hash": NO_RESOLUTION_HASH,
             "refusals": [],
         }
         assert completed.facts.calculated_at.to_string() != completed.staged_at.to_string()
@@ -188,7 +188,7 @@ class TestCompleteImpact:
             "position": 0,
             "direction": "direct",
             "status": "would_fail",
-            "summary": build_schema_change_summary(operations=_operations()),
+            "summary": BUILT_IMPACT_SUMMARY,
             "source_schema_change_id": completed.staged.schema_change_id,
             "left_out_operations": "[]",
         }
@@ -288,7 +288,7 @@ class TestCompleteImpact:
             status=SchemaChangeImpactStatus.DONE,
             calculated_at=completed.facts.calculated_at.to_string(),
             calculated_by=STAGING_USER_ID,
-            resolutions_hash=SchemaConflictResolutions().hash(),
+            resolutions_hash=NO_RESOLUTION_HASH,
             refusals=(),
             branched_from=completed.facts.branched_from.to_string(),
             schema_hash=BUILT_IMPACT_SCHEMA_HASH,
@@ -405,7 +405,7 @@ class TestReplaceStagedImpact:
             "status": SchemaChangeImpactStatus.RUNNING.value,
             "calculated_at": replaced.replaced_at.to_string(),
             "calculated_by": RECALCULATING_USER_ID,
-            "resolutions_hash": SchemaConflictResolutions().hash(),
+            "resolutions_hash": NO_RESOLUTION_HASH,
             "refusals": [],
             "invalid_operations": "[]",
         }
@@ -575,18 +575,173 @@ async def test_an_impact_that_is_no_longer_running_is_not_completed_or_failed_ag
     assert await read_schema_change_records(db=db) == before
 
 
+async def test_failure_that_waits_for_a_completion_of_the_same_impact_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as completing_db:
+            completed = await build_schema_change_impact_repository(db=completing_db).complete_impact(
+                impact_id=staged.impact_id,
+                built=_built(staged),
+                facts=_facts(),
+                invalid_operations=(),
+                schema_error=None,
+            )
+            waiting = asyncio.create_task(
+                build_schema_change_impact_repository(db=waiting_db).fail_impact(
+                    impact_id=staged.impact_id, error=CALCULATION_ERROR
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        failed = await waiting
+
+    impact = await build_schema_change_impact_repository(db=db).get_impact(impact_id=staged.impact_id)
+    assert (completed, failed) == (True, False)
+    assert impact is not None
+    assert (impact.status, impact.error) == (SchemaChangeImpactStatus.DONE, None)
+
+
+async def test_completion_that_waits_for_a_failure_of_the_same_impact_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as failing_db:
+            failed = await build_schema_change_impact_repository(db=failing_db).fail_impact(
+                impact_id=staged.impact_id, error=CALCULATION_ERROR
+            )
+            waiting = asyncio.create_task(
+                build_schema_change_impact_repository(db=waiting_db).complete_impact(
+                    impact_id=staged.impact_id,
+                    built=_built(staged),
+                    facts=_facts(),
+                    invalid_operations=(),
+                    schema_error=None,
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        completed = await waiting
+
+    records = await read_schema_change_records(db=db)
+    assert (failed, completed) == (True, False)
+    assert records[staged.impact_id].properties["status"] == "failed"
+    assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
+
+
+async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as completing_db:
+            completed = await build_schema_change_impact_repository(db=completing_db).complete_impact(
+                impact_id=staged.impact_id,
+                built=_built(staged),
+                facts=_facts(),
+                invalid_operations=(),
+                schema_error=None,
+            )
+            waiting = asyncio.create_task(
+                build_schema_change_impact_repository(db=waiting_db).replace_staged_impact(
+                    branch=BRANCH_NAME,
+                    schema_change_id=staged.schema_change_id,
+                    at=Timestamp(),
+                    user_id=RECALCULATING_USER_ID,
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        new_impact_id = await waiting
+
+    records = await read_schema_change_records(db=db)
+    assert completed is True
+    assert new_impact_id is not None
+    assert sorted(records) == sorted(
+        [
+            staged.schema_change_id,
+            new_impact_id,
+            *records[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+        ]
+    )
+    assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
+
+
+async def test_staging_again_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as completing_db:
+            completed = await build_schema_change_impact_repository(db=completing_db).complete_impact(
+                impact_id=staged.impact_id,
+                built=_built(staged),
+                facts=_facts(),
+                invalid_operations=(),
+                schema_error=None,
+            )
+            waiting = asyncio.create_task(_stage(db=waiting_db))
+            await wait_for_a_blocked_transaction(db=db)
+        staged_again = await waiting
+
+    records = await read_schema_change_records(db=db)
+    assert completed is True
+    assert sorted(records) == sorted(
+        [
+            staged_again.schema_change_id,
+            staged_again.impact_id,
+            *records[staged_again.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+        ]
+    )
+    assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
+
+
 @dataclass(frozen=True)
 class RefusedCompletionCase:
     name: str
-    with_steps: bool
+    nbr_steps: int | None
+    """How many steps the built impact holds; none for a completion without a built impact."""
+
+    error: str
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     schema_error: str | None = None
 
 
+EITHER_STEPS_OR_A_PROBLEM = (
+    r"^The completion of an impact takes either its steps or what makes the staged schema change invalid$"
+)
+
 REFUSED_COMPLETION_CASES = [
-    RefusedCompletionCase(name="steps_with_invalid_operations", with_steps=True, invalid_operations=INVALID_OPERATIONS),
-    RefusedCompletionCase(name="steps_with_a_schema_error", with_steps=True, schema_error=SCHEMA_ERROR),
-    RefusedCompletionCase(name="no_step_and_no_problem", with_steps=False),
+    RefusedCompletionCase(
+        name="steps_with_invalid_operations",
+        nbr_steps=1,
+        invalid_operations=INVALID_OPERATIONS,
+        error=EITHER_STEPS_OR_A_PROBLEM,
+    ),
+    RefusedCompletionCase(
+        name="steps_with_a_schema_error", nbr_steps=1, schema_error=SCHEMA_ERROR, error=EITHER_STEPS_OR_A_PROBLEM
+    ),
+    RefusedCompletionCase(name="no_step_and_no_problem", nbr_steps=None, error=EITHER_STEPS_OR_A_PROBLEM),
+    RefusedCompletionCase(
+        name="a_schema_error_with_invalid_operations",
+        nbr_steps=None,
+        invalid_operations=INVALID_OPERATIONS,
+        schema_error=SCHEMA_ERROR,
+        error=r"^The completion of an impact takes a schema error only when no operation is invalid$",
+    ),
+    RefusedCompletionCase(
+        name="a_built_impact_without_a_step",
+        nbr_steps=0,
+        error=r"^The impact of a staged schema change holds one step, and 0 were given$",
+    ),
+    RefusedCompletionCase(
+        name="a_built_impact_with_two_steps",
+        nbr_steps=2,
+        error=r"^The impact of a staged schema change holds one step, and 2 were given$",
+    ),
 ]
 
 
@@ -598,19 +753,17 @@ class TestRefusedCompletion:
         return await _stage(db=db)
 
     @pytest.mark.parametrize("case", REFUSED_COMPLETION_CASES, ids=lambda case: case.name)
-    async def test_completion_refuses_steps_together_with_a_problem_and_neither_of_them(
+    async def test_completion_refuses_what_no_calculation_produces(
         self, db: InfrahubDatabase, staged: StagedSchemaChange, case: RefusedCompletionCase
     ) -> None:
         repository = build_schema_change_impact_repository(db=db)
         before = await read_schema_change_records(db=db)
+        built = _built(staged)
 
-        with pytest.raises(
-            ValueError,
-            match=r"^The completion of an impact takes either its steps or what makes the staged schema change invalid$",
-        ):
+        with pytest.raises(ValueError, match=case.error):
             await repository.complete_impact(
                 impact_id=staged.impact_id,
-                built=_built(staged) if case.with_steps else None,
+                built=replace(built, steps=built.steps * case.nbr_steps) if case.nbr_steps is not None else None,
                 facts=_facts(),
                 invalid_operations=case.invalid_operations,
                 schema_error=case.schema_error,

@@ -12,23 +12,20 @@ from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
-    SchemaChangeImpactStatus,
-    SchemaChangeImpactType,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
 )
+from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
-    SchemaChangeImpact,
     SchemaChangeMigration,
     SchemaChangeStep,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
@@ -659,10 +656,11 @@ class SchemaChangeOperationNamesUpdateQuery(Query):
 
 
 class SchemaChangeDeleteLoadsOfBranchQuery(Query):
-    """Delete the schema changes of a branch with their operations, and their loads with the steps and records of each.
+    """Delete the schema changes of a branch that are not staged with their operations, and their loads with the steps and records of each.
 
-    It runs in one transaction, so it is for a branch that holds few schema changes. A step of a merge or of an
-    impact that is linked to one of these schema changes is kept and loses that edge.
+    The staged schema change of the branch is kept with its operations and its impact. It runs in one transaction, so
+    it is for a branch that holds few schema changes. A step of a merge or of an impact that is linked to one of the
+    deleted schema changes is kept and loses that edge.
     """
 
     name = "schema-change-delete-loads-of-branch"
@@ -672,9 +670,11 @@ class SchemaChangeDeleteLoadsOfBranchQuery(Query):
     def __init__(self, branch_name: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         query = (
             """
         MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})
+        WHERE schema_change.status <> $staged_status
         CALL (schema_change) {
             MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
                 <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
@@ -746,7 +746,8 @@ class SchemaChangeStageQuery(Query):
     """Replace the staged schema change of a branch by a new one, each with its operations and its impact.
 
     The staged schema change that the branch holds is deleted first, and its impact with its steps and their
-    migration and validation records. A branch without a staged schema change only gets the new records.
+    migration and validation records, and each application of an apply that holds a step of it, with the steps of
+    that application and their records. A branch without a staged schema change only gets the new records.
     """
 
     name = "schema-change-stage"
@@ -765,15 +766,21 @@ class SchemaChangeStageQuery(Query):
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["schema_change"] = schema_change_properties
         self.params["operations"] = list(operation_properties)
         self.params["impact"] = impact_properties
+        # The impact is written before its steps are matched, because a completion holds the lock of the impact until
+        # it commits and only a match after that wait reads the step it created.
         query = (
             """
         CALL () {
             MATCH (replaced:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
             CALL (replaced) {
                 MATCH (replaced)<-[:%(impact_has_schema_change)s]-(replaced_impact:%(impact_label)s)
+                SET replaced_impact._write_lock = true
+                REMOVE replaced_impact._write_lock
+                WITH replaced_impact
                 CALL (replaced_impact) {
                     MATCH (replaced_impact)-[:%(impact_has_step)s]->(replaced_step:%(step_label)s)
                     CALL (replaced_step) {
@@ -783,6 +790,21 @@ class SchemaChangeStageQuery(Query):
                     DETACH DELETE replaced_step
                 }
                 DETACH DELETE replaced_impact
+            }
+            CALL (replaced) {
+                MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                    <-[:%(application_has_step)s]-(replaced_apply:%(application_label)s)
+                WHERE replaced_apply.application_type = $apply_type
+                WITH DISTINCT replaced_apply
+                CALL (replaced_apply) {
+                    MATCH (replaced_apply)-[:%(application_has_step)s]->(apply_step:%(step_label)s)
+                    CALL (apply_step) {
+                        MATCH (apply_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(apply_record)
+                        DETACH DELETE apply_record
+                    }
+                    DETACH DELETE apply_step
+                }
+                DETACH DELETE replaced_apply
             }
             CALL (replaced) {
                 MATCH (replaced)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
@@ -843,7 +865,6 @@ class SchemaChangeStagedQuery(Query):
 
     def __init__(self, branch_name: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.limit = 1
         self.params["branch_name"] = branch_name
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
@@ -851,6 +872,9 @@ class SchemaChangeStagedQuery(Query):
         query = (
             """
         MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        WITH schema_change
+        ORDER BY schema_change.uuid DESC
+        LIMIT 1
         CALL (schema_change) {
             MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
             RETURN collect(operation {.*}) AS operations
@@ -862,7 +886,6 @@ class SchemaChangeStagedQuery(Query):
             RETURN max(apply.at) AS running_apply_at
         }
         RETURN schema_change {.*} AS schema_change, operations, running_apply_at
-        ORDER BY schema_change.uuid DESC
         """
             % CYPHER_NAMES
         )
@@ -1053,16 +1076,7 @@ class SchemaChangeRepository:
             updated_at=created_at,
             updated_by=user_id,
         )
-        impact = SchemaChangeImpact(
-            uuid=str(UUIDT()),
-            impact_type=SchemaChangeImpactType.STAGED,
-            branch=branch,
-            status=SchemaChangeImpactStatus.RUNNING,
-            calculated_at=created_at,
-            calculated_by=user_id,
-            resolutions_hash=SchemaConflictResolutions().hash(),
-            refusals=(),
-        )
+        impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
         query = SchemaChangeStageQuery(
             branch_name=branch,
             schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),
