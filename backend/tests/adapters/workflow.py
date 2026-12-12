@@ -130,13 +130,15 @@ class HoldingWorkflowExecution(WorkflowLocalExecution):
 class ContextRecordingWorkflow(WorkflowRecorder):
     """Records each submission as its parent does, and the context of each submission in `contexts`, in order.
 
-    An error that a test appends to `failures` is raised by the next submission, before it records anything.
+    The ID of the task that each submission returned is in `task_ids`, in order. An error that a test appends to
+    `failures` is raised by the next submission, before it records anything.
     """
 
     def __init__(self) -> None:
         super().__init__()
         self.contexts: list[InfrahubContext | EventContext | None] = []
         self.failures: list[Exception] = []
+        self.task_ids: list[str] = []
 
     async def submit_workflow(
         self,
@@ -149,9 +151,11 @@ class ContextRecordingWorkflow(WorkflowRecorder):
         if self.failures:
             raise self.failures.pop(0)
         self.contexts.append(context)
-        return await super().submit_workflow(
+        info = await super().submit_workflow(
             workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )
+        self.task_ids.append(str(info.id))
+        return info
 
 
 class ExecutionRecordingWorkflow(WorkflowRecorder):

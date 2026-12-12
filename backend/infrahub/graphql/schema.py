@@ -41,6 +41,7 @@ from .mutations.repository import (
 )
 from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
 from .mutations.schema import SchemaDropdownAdd, SchemaDropdownRemove, SchemaEnumAdd, SchemaEnumRemove
+from .mutations.schema_change import SchemaChangeStagedDiscard, SchemaChangeStagedImpactCalculate
 from .mutations.task import InfrahubTaskCancel, InfrahubTaskRetry
 from .queries import (
     AccountPermissions,
@@ -182,6 +183,12 @@ class InfrahubBaseMutation(ObjectType):
 
     RelationshipAdd = RelationshipAdd.Field()
     RelationshipRemove = RelationshipRemove.Field()
+    SchemaChangeStagedImpactCalculate = SchemaChangeStagedImpactCalculate.Field(
+        description="Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation."
+    )
+    SchemaChangeStagedDiscard = SchemaChangeStagedDiscard.Field(
+        description="Delete the staged schema change of the branch of the request and its impact."
+    )
     SchemaDropdownAdd = SchemaDropdownAdd.Field()
     SchemaDropdownRemove = SchemaDropdownRemove.Field()
     SchemaEnumAdd = SchemaEnumAdd.Field()
