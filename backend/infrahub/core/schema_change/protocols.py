@@ -21,10 +21,15 @@ if TYPE_CHECKING:
         MergeApplicationRecord,
         SchemaChangeCopy,
     )
-    from infrahub.core.schema_change.models import SchemaChangeMigration
+    from infrahub.core.schema_change.models import (
+        SchemaChangeImpact,
+        SchemaChangeMigration,
+        StagedOperationProblem,
+    )
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.timestamp import Timestamp
 
 
@@ -143,4 +148,46 @@ class StagedSchemaChangeReader(Protocol):
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         """Return the staged schema change of a branch with its operations in their stored order, or none."""
+        ...
+
+
+class StagedImpactStore(Protocol):
+    """Writes and reads the impact of the schema change that is staged on a branch."""
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        """Delete the staged impact of the branch and create a running one linked to the staged schema change.
+
+        Returns:
+            The ID of the new impact; none when the branch does not hold that staged schema change.
+
+        """
+        ...
+
+    async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None: ...
+
+    async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
+        """Return the impact of each schema change that has one, by the ID of the schema change."""
+        ...
+
+    async def complete_impact(
+        self,
+        *,
+        impact_id: str,
+        built: BuiltImpact | None,
+        facts: ImpactCalculationFacts,
+        invalid_operations: Sequence[StagedOperationProblem],
+        schema_error: str | None,
+    ) -> bool:
+        """Set a running impact to done with its step and records, or with what makes the staged schema change invalid.
+
+        Returns:
+            Whether the impact was written; False when it or its staged schema change is no longer stored.
+
+        """
+        ...
+
+    async def fail_impact(self, *, impact_id: str, error: str) -> bool:
+        """Set a running impact to failed with the error, and return whether it was written."""
         ...

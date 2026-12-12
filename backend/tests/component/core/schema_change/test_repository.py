@@ -30,8 +30,11 @@ from infrahub.core.schema_change.repository import (
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 from tests.component.core.schema_change.helpers import (
+    BUILT_IMPACT_NBR_OPERATIONS,
     read_load_step_id,
     set_schema_change_status,
+    stage_with_completed_impact,
+    staged_record_ids,
     store_applied_schema_change,
 )
 from tests.helpers.schema_change import (
@@ -1490,3 +1493,31 @@ async def test_get_staged_schema_change_ignores_the_schema_changes_that_are_not_
     )
 
     assert await repository.get_staged_schema_change(branch=BRANCH_NAME) is None
+
+
+async def test_staging_again_deletes_the_step_and_the_records_of_a_completed_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    kept = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
+    first = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
+    before = await read_schema_change_records(db=db)
+    first_record_ids = staged_record_ids(records=before, staged=first)
+    kept_before = {record_id: before[record_id] for record_id in staged_record_ids(records=before, staged=kept)}
+
+    second = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=BRANCH_NAME, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+    )
+
+    records = await read_schema_change_records(db=db)
+    nbr_records_with_a_completed_impact = BUILT_IMPACT_NBR_OPERATIONS + len(
+        ["schema change", "impact", "step", "migration", "migration", "validation", "validation"]
+    )
+    nbr_records_with_a_running_impact = BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
+    assert len(first_record_ids) == len(kept_before) == nbr_records_with_a_completed_impact
+    assert await count_schema_change_records(db=db, uuids=first_record_ids) == 0
+    assert {record_id: record for record_id, record in records.items() if record_id in kept_before} == kept_before
+    assert len(records) == len(kept_before) + nbr_records_with_a_running_impact
+    assert records[second.impact_id].edges == (
+        (SchemaChangeEdgeType.SCHEMA_IMPACT_HAS_SCHEMA_CHANGE.value, second.schema_change_id, ""),
+    )

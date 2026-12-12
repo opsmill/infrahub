@@ -6,15 +6,38 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.api.schema import build_candidate_from_submitted_schemas
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
+from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.models import HashableModelDiff, SchemaDiff
+from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.update_coordinator import DirectMigrations
-from infrahub.core.schema_change.enums import SchemaChangeSource
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
+from infrahub.core.schema_change.enums import (
+    SchemaChangeEdgeType,
+    SchemaChangeSource,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
+)
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_application_runner,
+    build_schema_change_impact_repository,
+    build_schema_change_repository,
+)
+from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.staging.impact_builder import (
+    BuiltImpact,
+    BuiltImpactStep,
+    ImpactCalculationFacts,
+    PlannedMigration,
+)
 from infrahub.core.timestamp import Timestamp
-from tests.helpers.schema_change import SEEDED_SUMMARY
+from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, derived_cause, stated_cause
 from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
@@ -22,8 +45,13 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.repository import CreatedSchemaChange, SchemaChangeRepository
+    from infrahub.core.schema_change.repository import (
+        CreatedSchemaChange,
+        SchemaChangeRepository,
+        StagedSchemaChange,
+    )
     from infrahub.database import InfrahubDatabase
+    from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
 SEEDED_FAILING_NODE_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
@@ -515,3 +543,137 @@ async def load_schema_file(*, db: InfrahubDatabase, branch: Branch, schema_file:
         source=SchemaChangeSource.USER,
         migrations_run=DirectMigrations(),
     )
+
+
+BUILT_IMPACT_SCHEMA_HASH = "8f2c1d4e6a7b9c0d1e2f3a4b5c6d7e8f"
+BUILT_IMPACT_NBR_OPERATIONS = 3
+"""How many operations a staged schema change needs for every cause of a built impact to name one of them."""
+
+BUILT_IMPACT_KIND_COUNTS = (
+    MigrationKindCount(kind="ProfileTestCar", node_count=3, deleted_count=3),
+    MigrationKindCount(kind="TestCar", node_count=12, deleted_count=0),
+)
+BUILT_IMPACT_SCHEMA_DIFF = SchemaDiff(
+    changed={"TestCar": HashableModelDiff(changed={"attributes": HashableModelDiff(changed={"color": None})})}
+)
+
+
+def build_direct_planned_step(*, schema_change_id: str, operations: Sequence[SchemaOperation]) -> PlannedStep:
+    """Return the planned step of a staged schema change, without a candidate, which the records do not store."""
+    return PlannedStep(
+        direction=SchemaChangeStepDirection.DIRECT,
+        schema_change=StoredSchemaChange(
+            schema_change_id=schema_change_id,
+            version=0,
+            summary=build_schema_change_summary(operations=operations),
+            source=SchemaChangeSource.USER,
+            operations=tuple(operations),
+        ),
+        operations=tuple(operations),
+        operation_positions=tuple(range(len(operations))),
+        left_out=(),
+        origin_schema=None,
+        candidate=None,
+        replaced_constraints=frozenset(),
+        refusal=None,
+        checked=True,
+        saves_schema=True,
+    )
+
+
+def build_built_impact(
+    *, schema_change_id: str, operations: Sequence[SchemaOperation], failing_node_ids: Sequence[str]
+) -> BuiltImpact:
+    """Return an impact of one step with two migrations and two validations, the first of which fails for the nodes given.
+
+    The first migration is caused by the operations at the positions 0 and 2 and the second by the one at 1; the
+    failed validation is caused by the operation at 0, and the passed one by those at 1 and 2.
+    """
+    return BuiltImpact(
+        steps=(
+            BuiltImpactStep(
+                step=build_direct_planned_step(schema_change_id=schema_change_id, operations=operations),
+                status=SchemaChangeStepStatus.WOULD_FAIL,
+                migrations=(
+                    PlannedMigration(
+                        migration=attribute_migration(causes=[stated_cause(position=0), derived_cause(position=2)]),
+                        kind_counts=BUILT_IMPACT_KIND_COUNTS,
+                    ),
+                    PlannedMigration(
+                        migration=attribute_migration(
+                            migration_name="attribute.kind.update",
+                            field_name="name",
+                            causes=[stated_cause(position=1)],
+                        ),
+                        kind_counts=(),
+                    ),
+                ),
+                validations=(
+                    ValidationOutcome(
+                        constraint_name="attribute.optional.update",
+                        schema_path=SchemaPath(
+                            path_type=SchemaPathType.ATTRIBUTE,
+                            schema_kind="TestCar",
+                            field_name="color",
+                            property_name="optional",
+                        ),
+                        result=SchemaChangeValidationResult.FAILED,
+                        error=None,
+                        failing_nodes_total=len(failing_node_ids),
+                        failing_node_ids=tuple(failing_node_ids),
+                        failing_node_details=tuple(f"The node {node_id} has no color" for node_id in failing_node_ids),
+                        causes=(stated_cause(position=0),),
+                    ),
+                    ValidationOutcome(
+                        constraint_name="attribute.kind.update",
+                        schema_path=SchemaPath(
+                            path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="name"
+                        ),
+                        result=SchemaChangeValidationResult.PASSED,
+                        error=None,
+                        failing_nodes_total=0,
+                        failing_node_ids=(),
+                        failing_node_details=(),
+                        causes=(derived_cause(position=1), stated_cause(position=2)),
+                    ),
+                ),
+            ),
+        ),
+        schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
+    )
+
+
+async def stage_with_completed_impact(
+    *, db: InfrahubDatabase, branch: str, operations: Sequence[SchemaOperation]
+) -> StagedSchemaChange:
+    """Stage a schema change on a branch and complete its impact with one step, two migration and two validation records."""
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=branch, operations=operations, at=Timestamp(), user_id=SYSTEM_USER_ID
+    )
+    assert await build_schema_change_impact_repository(db=db).complete_impact(
+        impact_id=staged.impact_id,
+        built=build_built_impact(
+            schema_change_id=staged.schema_change_id, operations=operations, failing_node_ids=[SEEDED_FAILING_NODE_ID]
+        ),
+        facts=ImpactCalculationFacts(
+            calculated_at=Timestamp(), branched_from=Timestamp(), schema_hash=BUILT_IMPACT_SCHEMA_HASH
+        ),
+        invalid_operations=(),
+        schema_error=None,
+    )
+    return staged
+
+
+def staged_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], staged: StagedSchemaChange) -> list[str]:
+    """Return the IDs of a staged schema change, its operations, its impact, the steps of the impact and their records."""
+    step_ids = records[staged.impact_id].peers(SchemaChangeEdgeType.SCHEMA_IMPACT_HAS_STEP.value)
+    record_ids = [
+        staged.schema_change_id,
+        staged.impact_id,
+        *records[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+        *step_ids,
+    ]
+    for step_id in step_ids:
+        record_ids.extend(records[step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value))
+        record_ids.extend(records[step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_VALIDATION.value))
+    return record_ids
