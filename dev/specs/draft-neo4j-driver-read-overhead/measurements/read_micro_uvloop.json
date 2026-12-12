@@ -1,0 +1,31 @@
+{
+  "loop": "uvloop.Loop",
+  "python": "3.13.18",
+  "reads": 22000,
+  "body_bytes": 1638,
+  "repetitions": 9,
+  "microseconds_per_read_min": {
+    "driver as installed, read timeout 120 s": 4.29,
+    "read timeout ignored": 2.68,
+    "buffered read without timer (experiment)": 0.94,
+    "asyncio.StreamReader.read alone": 0.47
+  },
+  "python_calls_for_22000_reads_driver_as_installed": {
+    "asyncio/timeouts.py:reschedule": 22000,
+    "asyncio/tasks.py:wait_for": 22000,
+    "asyncio/timeouts.py:__aenter__": 22000,
+    "asyncio/timeouts.py:__aexit__": 22000,
+    "asyncio/streams.py:read": 22000,
+    "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_io": 22000,
+    "neo4j/_async/io/_bolt/_common.py:receive_into_buffer": 22000,
+    "neo4j/_async_compat/network/_bolt_socket.py:_non_expired_timeout": 22000,
+    "neo4j/_async_compat/network/_bolt_socket.py:_wait_for_read": 22000,
+    "neo4j/_async_compat/network/_bolt_socket.py:recv_into": 22000,
+    "asyncio/timeouts.py:__init__": 22000,
+    "asyncio/timeouts.py:timeout": 22000,
+    "asyncio/streams.py:_maybe_resume_transport": 22000,
+    "asyncio/streams.py:feed_data": 276,
+    "asyncio/streams.py:_wakeup_waiter": 276,
+    "neo4j/_codec/packstream/_common.py:__init__": 1
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "NodeManager.query, 1000 nodes, no GraphQL": {
+    "loop_class": "asyncio.unix_events._UnixSelectorEventLoop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 2787.9,
+      "none": 2389.1,
+      "fast": 2695.7
+    },
+    "cpu_ms_min": {
+      "keep": 1919.2,
+      "none": 1669.7,
+      "fast": 2063.3
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": 249.3,
+      "fast": 212.9
+    }
+  },
+  "graphql list, 1000 nodes, attributes only": {
+    "loop_class": "asyncio.unix_events._UnixSelectorEventLoop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 913.0,
+      "none": 1065.3,
+      "fast": 1284.2
+    },
+    "cpu_ms_min": {
+      "keep": 586.9,
+      "none": 560.1,
+      "fast": 529.7
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": 0.6,
+      "fast": -327.9
+    }
+  },
+  "graphql list, 1000 nodes, attribute values only, no display_label": {
+    "loop_class": "asyncio.unix_events._UnixSelectorEventLoop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 432.2,
+      "none": 407.2,
+      "fast": 414.0
+    },
+    "cpu_ms_min": {
+      "keep": 291.1,
+      "none": 301.5,
+      "fast": 261.4
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": -8.8,
+      "fast": 13.9
+    }
+  }
+}

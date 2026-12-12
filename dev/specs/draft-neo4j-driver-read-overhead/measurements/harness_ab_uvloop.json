@@ -1,0 +1,56 @@
+{
+  "NodeManager.query, 1000 nodes, no GraphQL": {
+    "loop_class": "uvloop.Loop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 2072.8,
+      "none": 1956.0,
+      "fast": 1829.3
+    },
+    "cpu_ms_min": {
+      "keep": 2015.1,
+      "none": 1893.4,
+      "fast": 1785.1
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": 139.2,
+      "fast": 232.1
+    }
+  },
+  "graphql list, 1000 nodes, attributes only": {
+    "loop_class": "uvloop.Loop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 1142.0,
+      "none": 565.1,
+      "fast": 1092.8
+    },
+    "cpu_ms_min": {
+      "keep": 598.9,
+      "none": 536.8,
+      "fast": 510.3
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": 566.5,
+      "fast": 80.4
+    }
+  },
+  "graphql list, 1000 nodes, attribute values only, no display_label": {
+    "loop_class": "uvloop.Loop",
+    "iterations": 12,
+    "cpu_ms_median": {
+      "keep": 317.2,
+      "none": 302.2,
+      "fast": 266.2
+    },
+    "cpu_ms_min": {
+      "keep": 300.1,
+      "none": 269.0,
+      "fast": 255.1
+    },
+    "median_paired_saving_vs_keep_ms": {
+      "none": 18.7,
+      "fast": 48.7
+    }
+  }
+}

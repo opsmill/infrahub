@@ -1,0 +1,7 @@
+shape     mode  loop     rdto  rust fast fetch         n  cpu_med  cpu_min          med_of_rounds wall_med    srv rows recv waited call_at bytes
+entities  async asyncio  keep  on   off  1000/gc-off  20    911.8    774.0         [874.8, 934.8]   1020.0  319.1 11000 22081 90 22092 18067099
+entities  async asyncio  keep  on   on   1000/gc-off  20    713.7    578.7         [842.8, 711.1]    851.0  362.8 11000 22079 159 170 18067099
+entities  async asyncio  keep  on   off  1000         20   1199.3    836.4       [1416.4, 1177.7]   1368.2  404.5 11000 22079 109 22090 18067099
+entities  async asyncio  keep  on   on   1000         20    879.5    583.7         [951.6, 894.5]   1020.9  372.6 11000 22074 146 157 18067099
+scalars   async asyncio  keep  on   off  1000/gc-off  20    413.4    300.6         [439.4, 417.0]    487.3  162.4 11000 22030 87 22041 4063780
+scalars   async asyncio  keep  on   off  1000         20    428.9    308.2         [474.7, 437.9]    523.9  153.8 11000 22027 128 22038 4063780
