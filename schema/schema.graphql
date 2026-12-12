@@ -9739,6 +9739,15 @@ type InfrahubSchemaChangeApplication {
   updated_at: DateTime!
 }
 
+type InfrahubSchemaChangeDataChange {
+  count: Int!
+  kind: String!
+  """
+  True when the count stopped at its limit: at least count nodes of this kind changed.
+  """
+  more: Boolean!
+}
+
 type InfrahubSchemaChangeEdge {
   node: InfrahubSchemaChangeNode!
 }
@@ -9781,6 +9790,67 @@ type InfrahubSchemaChangeFailingNodes {
   total: Int!
 }
 
+"""
+What a staged schema change would run on its branch, calculated without applying it.
+"""
+type InfrahubSchemaChangeImpact {
+  """
+  The time the calculation started reading the branch, or the time it was requested while it runs.
+  """
+  calculated_at: String!
+  calculated_by: String!
+  """
+  For each kind that a migration or validation of this impact names, the number of nodes of that kind, or of a kind that inherits from it, created, changed or deleted after the calculation on this branch and on the global branch. A constraint that involves a peer of another kind is not covered. When more is true, the count stopped at its limit and the number is at least the one returned.
+  """
+  data_changes: [InfrahubSchemaChangeDataChange!]!
+  """
+  The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when the staged schema change is invalid.
+  """
+  diff: GenericScalar
+  """
+  The stage at which the calculation failed. The log of the task task_id holds the details.
+  """
+  error: String
+  id: String!
+  impact_type: SchemaChangeImpactType!
+  """
+  The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty.
+  """
+  invalid_operations: [InfrahubSchemaChangeInvalidOperation!]!
+  """
+  True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed.
+  """
+  out_of_date: Boolean
+  """
+  When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set.
+  """
+  schema_error: String
+  """
+  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run SchemaChangeStagedImpactCalculate to replace it.
+  """
+  status: SchemaChangeImpactStatus!
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  """
+  The ID of the task that calculates this impact. Its log holds the details of a failed calculation.
+  """
+  task_id: String
+}
+
+type InfrahubSchemaChangeInvalidOperation {
+  """
+  The branch's current value, as JSON. Null for ELEMENT_REMOVED; the definition of the element on the branch for ELEMENT_EXISTS.
+  """
+  current_value: GenericScalar
+  """The position of the operation in its schema change."""
+  position: Int!
+  reason: SchemaChangeInvalidOperationReason!
+}
+
 """One operation of a schema change that a step did not apply."""
 type InfrahubSchemaChangeLeftOutOperation {
   """
@@ -9795,6 +9865,10 @@ type InfrahubSchemaChangeMigration {
   errors: [String!]!
   field_name: String
   id: ID!
+  """
+  For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran.
+  """
+  kind_counts: [InfrahubSchemaChangeMigrationKindCount!]!
   """For example "node.attribute.add"."""
   migration_name: String!
   """
@@ -9815,6 +9889,16 @@ type InfrahubSchemaChangeMigrationEdge {
   node: InfrahubSchemaChangeMigration!
 }
 
+type InfrahubSchemaChangeMigrationKindCount {
+  """
+  The number of values that the migration would delete on these nodes: nodes, attribute values, or peers.
+  """
+  deleted_count: Int!
+  kind: String!
+  """The number of nodes of this kind that the migration would change."""
+  node_count: Int!
+}
+
 """
 One page of the migration records of a step, in the order of `position`.
 """
@@ -9832,7 +9916,15 @@ type InfrahubSchemaChangeNode {
   applied_at: DateTime
   branch: String!
   created_at: DateTime!
+  """
+  The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged.
+  """
+  expected_version: Int
   id: ID!
+  """
+  The impact of this schema change, or null when it has none. Only a staged schema change has an impact.
+  """
+  impact: InfrahubSchemaChangeImpact
   """
   "<version, five digits>_<summary>", or the summary when there is no version.
   """
@@ -9938,8 +10030,10 @@ type InfrahubSchemaChangeParent {
 
 """One schema change inside an application or an impact."""
 type InfrahubSchemaChangeStep {
-  """The load, merge or rebase that holds the step."""
-  application: InfrahubSchemaChangeApplication!
+  """
+  The load, merge, rebase or apply that holds the step. Null for a step of an impact.
+  """
+  application: InfrahubSchemaChangeApplication
   """
   Timestamp of the graph writes of the step. Null until the step starts, and in an impact.
   """
@@ -9973,6 +10067,7 @@ type InfrahubSchemaChangeStep {
   The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`.
   """
   validations(
+    constraint_name: String
     """
     Number of validation records to return. Default 50, maximum 500, minimum 1.
     """
@@ -11105,6 +11200,14 @@ type Mutation {
   RelationshipAdd(context: ContextInput, data: RelationshipNodesInput!): RelationshipAdd
   RelationshipRemove(context: ContextInput, data: RelationshipNodesInput!): RelationshipRemove
   ResolveDiffConflict(context: ContextInput, data: ResolveDiffConflictInput!): ResolveDiffConflict
+  """
+  Delete the staged schema change of the branch of the request and its impact.
+  """
+  SchemaChangeStagedDiscard(context: ContextInput): SchemaChangeStagedDiscardResult
+  """
+  Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
+  """
+  SchemaChangeStagedImpactCalculate(context: ContextInput): SchemaChangeStagedTaskResult
   SchemaDropdownAdd(context: ContextInput, data: SchemaDropdownAddInput!): SchemaDropdownAdd
   SchemaDropdownRemove(context: ContextInput, data: SchemaDropdownRemoveInput!): SchemaDropdownRemove
   SchemaEnumAdd(context: ContextInput, data: SchemaEnumInput!): SchemaEnumAdd
@@ -28983,6 +29086,75 @@ enum SchemaChangeApplicationType {
   REBASE
 }
 
+"""
+An event of a schema change: staged, discarded or applied. Holds no operation and no impact.
+"""
+type SchemaChangeEvent implements EventNodeInterface {
+  """The account ID that triggered the event."""
+  account_id: String
+  """The branch where the event occurred."""
+  branch: String
+  """The name of the event."""
+  event: String!
+  """Indicates if the event is expected to have child events under it"""
+  has_children: Boolean!
+  """The ID of the event."""
+  id: String!
+  """
+  The level of the event 0 is a root level event, the child events will have 1 and grand children 2.
+  """
+  level: Int!
+  """The timestamp when the event occurred."""
+  occurred_at: DateTime!
+  """The event ID of the direct parent to this event."""
+  parent_id: String
+  """The primary Infrahub node this event is associated with."""
+  primary_node: RelatedNode
+  """Related Infrahub nodes this event is associated with."""
+  related_nodes: [RelatedNode!]!
+  """The ID of the schema change."""
+  schema_change_id: String!
+}
+
+"""
+Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, the time to live of the calculation lock, did not finish and can be recalculated.
+"""
+enum SchemaChangeImpactStatus {
+  DONE
+  FAILED
+  RUNNING
+}
+
+"""What an impact describes."""
+enum SchemaChangeImpactType {
+  """
+  What a merge of the branch would run on the default branch. No query returns it yet.
+  """
+  BEFORE_MERGE
+  """
+  The impact of the staged schema change of a branch on that branch's data.
+  """
+  STAGED
+}
+
+"""
+Why an operation of a staged schema change no longer fits the branch's current schema.
+"""
+enum SchemaChangeInvalidOperationReason {
+  """
+  The branch's current schema already has the kind, attribute or relationship that the operation adds, or the name that it renames a kind to.
+  """
+  ELEMENT_EXISTS
+  """
+  The branch's current schema no longer has the kind, attribute or relationship that the operation changes.
+  """
+  ELEMENT_REMOVED
+  """
+  The current value of the property differs from the previous value stored in the operation.
+  """
+  VALUE_CHANGED
+}
+
 """Why a step did not apply an operation of its schema change."""
 enum SchemaChangeLeftOutReason {
   """The branch adds the element and removes it in a later schema change."""
@@ -29041,6 +29213,15 @@ enum SchemaChangeSource {
   USER
 }
 
+type SchemaChangeStagedDiscardResult {
+  ok: Boolean
+}
+
+type SchemaChangeStagedTaskResult {
+  ok: Boolean
+  task: TaskInfo
+}
+
 """Status of a schema change of a branch."""
 enum SchemaChangeStatus {
   APPLIED
@@ -29065,18 +29246,22 @@ enum SchemaChangeStepDirection {
   DIRECT
 }
 
-"""Status of a step of an application."""
+"""Status of a step of an application or of an impact."""
 enum SchemaChangeStepStatus {
   APPLIED
   FAILED
   """The merge was refused, or failed before this step started."""
   NOT_REACHED
+  """A step of an impact whose validations all passed."""
+  PASSES
   """The step was applied, and a later step of the same merge failed."""
   ROLLED_BACK
   RUNNING
   """Every operation of the step was left out."""
   SKIPPED
   WAITING
+  """A step of an impact with a validation that failed or could not run."""
+  WOULD_FAIL
 }
 
 """Result of one constraint validation on one schema path."""
