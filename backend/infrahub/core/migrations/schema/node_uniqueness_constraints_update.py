@@ -32,17 +32,12 @@ class NodeUniquenessConstraintsUpdateMigration(SchemaMigration):
     name: str = ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value
     queries: Sequence[type[MigrationBaseQuery]] = []
 
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
-    ) -> MigrationResult:
-        result = MigrationResult()
-
+    def _build_attribute_migrations(self) -> list[AttributeSchemaMigration]:
+        """Return one migration for each attribute whose support by the profiles changed, or none."""
         if not isinstance(self.new_schema, (NodeSchema, GenericSchema)):
-            return result
+            return []
 
+        attr_migrations: list[AttributeSchemaMigration] = []
         for attr in self.new_schema.attributes:
             prev_attr = find_previous_attribute_schema(previous_schema=self.previous_schema, attribute=attr) or attr
             previous_supports_profiles = self.previous_schema.check_if_attr_supports_profiles(
@@ -53,22 +48,41 @@ class NodeUniquenessConstraintsUpdateMigration(SchemaMigration):
             if not self.new_schema.generate_profile or previous_supports_profiles == new_supports_profiles:
                 continue
 
-            attr_migration = AttributeSchemaMigration(
-                name=f"node.uniqueness_constraints.update.{attr.name}",
-                queries=[
-                    ProfilesAttributeRemoveMigrationQuery
-                    if new_supports_profiles is False
-                    else ProfilesAttributeAddMigrationQuery
-                ],
-                new_node_schema=self.new_node_schema,
-                previous_node_schema=self.previous_node_schema,
-                schema_path=SchemaPath(
-                    path_type=SchemaPathType.ATTRIBUTE,
-                    schema_kind=self.new_schema.kind,
-                    field_name=attr.name,
-                ),
+            attr_migrations.append(
+                AttributeSchemaMigration(
+                    name=f"node.uniqueness_constraints.update.{attr.name}",
+                    queries=[
+                        ProfilesAttributeRemoveMigrationQuery
+                        if new_supports_profiles is False
+                        else ProfilesAttributeAddMigrationQuery
+                    ],
+                    new_node_schema=self.new_node_schema,
+                    previous_node_schema=self.previous_node_schema,
+                    schema_path=SchemaPath(
+                        path_type=SchemaPathType.ATTRIBUTE,
+                        schema_kind=self.new_schema.kind,
+                        field_name=attr.name,
+                    ),
+                )
             )
+        return attr_migrations
 
+    async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
+        """Build the queries of every attribute whose support by the profiles changed."""
+        queries: list[MigrationBaseQuery] = []
+        for attr_migration in self._build_attribute_migrations():
+            queries.extend(await attr_migration.build_queries(migration_input=migration_input, branch=branch))
+        return queries
+
+    async def execute(
+        self,
+        migration_input: MigrationInput,
+        branch: Branch,
+        queries: Sequence[type[MigrationBaseQuery]] | None = None,  # noqa: ARG002
+    ) -> MigrationResult:
+        result = MigrationResult()
+
+        for attr_migration in self._build_attribute_migrations():
             attr_result = await attr_migration.execute(migration_input=migration_input, branch=branch)
             result.errors.extend(attr_result.errors)
             result.nbr_migrations_executed += attr_result.nbr_migrations_executed

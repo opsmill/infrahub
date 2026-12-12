@@ -390,7 +390,7 @@ async def _run_on_nodes(
         branch=branch,
     )
     assert result.errors == []
-    assert counted == expected_counts
+    assert {kind_count.kind: kind_count.node_count for kind_count in counted} == expected_counts
     assert await changed_node_ids(db=db, kinds=kinds, at=at) == expected_ids
 
 
@@ -436,7 +436,7 @@ async def test_migration_changes_only_the_nodes_in_the_set(
     )
 
     unscoped = await prepared.queries[-1].init(db=db, branch=branch, **prepared.init_kwargs)
-    assert await unscoped.count_changes(db=db) == {}
+    assert await unscoped.count_changes(db=db) == ()
 
     await verify_graph(db=db, kinds=case.verified_kinds)
 

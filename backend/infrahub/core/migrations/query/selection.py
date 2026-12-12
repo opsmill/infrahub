@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.query import Query, QueryType
@@ -10,6 +11,18 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+@dataclass(frozen=True)
+class MigrationKindCount:
+    """What one schema migration changes on the nodes of one kind."""
+
+    kind: str
+    node_count: int
+    """The number of nodes of the kind that the migration changes."""
+
+    deleted_count: int
+    """The number of values that the migration deletes on those nodes."""
+
+
 class MigrationSelectionQuery(Query):
     """A migration query whose write runs on a selection of nodes that can also be counted on its own.
 
@@ -18,6 +31,8 @@ class MigrationSelectionQuery(Query):
     """
 
     selected_node: ClassVar[str] = "active_node"
+    deleted_item: ClassVar[str | None] = None
+    """The variable of the selection that holds what the write deletes, when the write deletes values."""
 
     def __init__(self, node_ids: frozenset[str] | list[str] | None = None, **kwargs: Any) -> None:
         """Build the query, limited to the nodes in `node_ids` when it is not `None`.
@@ -63,14 +78,25 @@ class MigrationSelectionQuery(Query):
         """
         raise NotImplementedError
 
-    async def count_changes(self, db: InfrahubDatabase) -> dict[str, int]:
-        """Return the number of distinct selected nodes per node kind, without running the write.
+    async def count_changes(self, db: InfrahubDatabase) -> tuple[MigrationKindCount, ...]:
+        """Return the distinct selected nodes and the distinct deleted items per node kind, without running the write.
 
-        The query must be built with ``init()``, because the selection reads the parameters it sets.
+        The entries are ordered by kind. The query must be built with ``init()``, because the selection reads the
+        parameters it sets.
         """
         node = self.selected_node
-        query = self.render_selection() + f"\nRETURN {node}.kind AS kind, count(DISTINCT {node}) AS nbr"
+        deleted_count = "0" if self.deleted_item is None else f"count(DISTINCT {self.deleted_item})"
+        query = (
+            self.render_selection()
+            + f"\nRETURN {node}.kind AS kind, count(DISTINCT {node}) AS node_count, {deleted_count} AS deleted_count"
+        )
         results = await db.execute_query(
             query=query, params=self.params, name=f"{self.name}_count", type=QueryType.READ
         )
-        return {result["kind"]: result["nbr"] for result in results}
+        kind_counts = [
+            MigrationKindCount(
+                kind=result["kind"], node_count=result["node_count"], deleted_count=result["deleted_count"]
+            )
+            for result in results
+        ]
+        return tuple(sorted(kind_counts, key=lambda kind_count: kind_count.kind))

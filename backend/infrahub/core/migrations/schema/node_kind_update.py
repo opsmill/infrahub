@@ -71,9 +71,26 @@ class NodeKindUpdateMigration(SchemaMigration):
         if result.errors:
             return result
 
-        # explicitly run migrations to add the new attributes to existing instances
-        for attribute in self._newly_inherited_attributes():
-            sub_migration = NodeAttributeAddMigration(
+        for sub_migration in self._build_attribute_add_migrations():
+            sub_result = await sub_migration.execute(migration_input=migration_input, branch=branch)
+            result.errors.extend(sub_result.errors)
+            result.nbr_migrations_executed += sub_result.nbr_migrations_executed
+            if result.errors:
+                break
+
+        return result
+
+    async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
+        """Build the queries of the kind update, then the queries that add the newly inherited attributes."""
+        queries = await super().build_queries(migration_input=migration_input, branch=branch)
+        for sub_migration in self._build_attribute_add_migrations():
+            queries.extend(await sub_migration.build_queries(migration_input=migration_input, branch=branch))
+        return queries
+
+    def _build_attribute_add_migrations(self) -> list[NodeAttributeAddMigration]:
+        """Return the migrations that add the newly inherited attributes to the existing nodes."""
+        return [
+            NodeAttributeAddMigration(
                 new_node_schema=self.new_node_schema,
                 previous_node_schema=self.previous_node_schema,
                 schema_path=SchemaPath(
@@ -83,13 +100,8 @@ class NodeKindUpdateMigration(SchemaMigration):
                 ),
                 force_inherited=True,
             )
-            sub_result = await sub_migration.execute(migration_input=migration_input, branch=branch)
-            result.errors.extend(sub_result.errors)
-            result.nbr_migrations_executed += sub_result.nbr_migrations_executed
-            if result.errors:
-                break
-
-        return result
+            for attribute in self._newly_inherited_attributes()
+        ]
 
     def _newly_inherited_attributes(self) -> list[AttributeSchema]:
         new_names = set(self.new_schema.attribute_names) - set(self.previous_schema.attribute_names)

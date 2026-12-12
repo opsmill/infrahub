@@ -235,6 +235,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     name = "migration_node_remove_out"
     insert_return: bool = False
+    deleted_item = "active_node"
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params.update(self._build_params())

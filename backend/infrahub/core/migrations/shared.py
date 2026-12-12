@@ -21,6 +21,7 @@ from infrahub.database import is_retriable_db_error, retry_db_transaction
 from infrahub.exceptions import SchemaNotFoundError
 
 from .query import MigrationBaseQuery  # noqa: TC001
+from .query.selection import MigrationKindCount
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -121,18 +122,6 @@ class BaseMigration(BaseModel):
 
     async def execute(self, migration_input: MigrationInput) -> MigrationResult:
         raise NotImplementedError()
-
-
-@dataclass(frozen=True)
-class MigrationKindCount:
-    """What one schema migration changes on the nodes of one kind."""
-
-    kind: str
-    node_count: int
-    """The number of nodes of the kind that the migration changes."""
-
-    deleted_count: int
-    """The number of values that the migration deletes on those nodes."""
 
 
 @dataclass
@@ -254,6 +243,38 @@ class SchemaMigration(BaseModel):
             user_id=migration_input.user_id,
             operation_ats=migration_input.operation_ats,
             node_ids=migration_input.node_ids,
+        )
+
+    def get_queries_to_run(
+        self,
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries that the migration runs for this input, or none when it has nothing to change."""
+        return self.queries
+
+    async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
+        """Build every query that the migration runs for this input, in the order it runs them."""
+        return [
+            await self.build_query(migration_query=migration_query, migration_input=migration_input, branch=branch)
+            for migration_query in self.get_queries_to_run(migration_input=migration_input)
+        ]
+
+    async def count_changes(self, migration_input: MigrationInput, branch: Branch) -> tuple[MigrationKindCount, ...]:
+        """Return, per kind, the nodes that the migration would change and the values it would delete, without a write.
+
+        A kind that several queries select gets the highest count of them, because they select the same nodes.
+        The entries are ordered by kind, and a kind with no node to change has no entry.
+        """
+        node_counts: dict[str, int] = {}
+        deleted_counts: dict[str, int] = {}
+        for query in await self.build_queries(migration_input=migration_input, branch=branch):
+            for kind_count in await query.count_changes(db=migration_input.db):
+                node_counts[kind_count.kind] = max(node_counts.get(kind_count.kind, 0), kind_count.node_count)
+                deleted_counts[kind_count.kind] = max(deleted_counts.get(kind_count.kind, 0), kind_count.deleted_count)
+        return tuple(
+            MigrationKindCount(kind=kind, node_count=node_counts[kind], deleted_count=deleted_counts[kind])
+            for kind in sorted(node_counts)
+            if node_counts[kind] > 0
         )
 
     async def execute_queries(

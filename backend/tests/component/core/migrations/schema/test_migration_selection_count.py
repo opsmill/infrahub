@@ -38,6 +38,7 @@ from infrahub.core.migrations.schema.node_attribute_remove import (
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigrationQuery01
 from infrahub.core.migrations.schema.node_relationship_remove import NodeRelationshipRemoveMigrationQuery
 from infrahub.core.migrations.schema.node_remove import NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut
+from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, SchemaRoot
@@ -112,6 +113,7 @@ async def test_attribute_remove_aware(
         init_kwargs={"migration": migration},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(WIDGET_KIND),
     )
 
@@ -148,6 +150,7 @@ async def test_attribute_remove_generated_kinds(
         init_kwargs={"migration": migration},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(WIDGET_KIND),
     )
 
@@ -164,6 +167,7 @@ async def test_attribute_remove_agnostic_attribute(
         init_kwargs={"migration": migration},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(WIDGET_KIND),
     )
 
@@ -180,6 +184,7 @@ async def test_attribute_remove_agnostic_node(
         init_kwargs={"migration": migration},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(BEACON_KIND),
     )
 
@@ -221,6 +226,7 @@ async def test_attribute_remove_generic_with_override(
         init_kwargs={"migration": migration, "new_schema_branch": schema},
         branch=default_branch,
         expected={"TestGazCar": 1},
+        expected_deleted={"TestGazCar": 1},
         population=["TestElectricCar", "TestGazCar"],
     )
 
@@ -452,7 +458,10 @@ async def test_node_remove_aware(
     branch = get_branch(selection_dataset, default_branch, case.branch_name)
     migration = build_node_remove_migration(branch, WIDGET_KIND)
     inbound = await NodeRemoveMigrationQueryIn.init(db=db, branch=branch, migration=migration)
-    assert await inbound.count_changes(db=db) == case.expected
+    assert await inbound.count_changes(db=db) == tuple(
+        MigrationKindCount(kind=kind, node_count=node_count, deleted_count=0)
+        for kind, node_count in case.expected.items()
+    )
 
     await assert_count_matches_write(
         db=db,
@@ -460,6 +469,7 @@ async def test_node_remove_aware(
         init_kwargs={"migration": migration},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(WIDGET_KIND),
     )
 
@@ -475,6 +485,7 @@ async def test_node_remove_agnostic_node(
         init_kwargs={"migration": build_node_remove_migration(branch, BEACON_KIND)},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected,
         population=population(BEACON_KIND),
     )
 
@@ -488,6 +499,7 @@ async def test_node_remove_empty_kind(
         init_kwargs={"migration": build_node_remove_migration(default_branch, EMPTY_KIND)},
         branch=default_branch,
         expected={},
+        expected_deleted={},
         population=population(EMPTY_KIND),
     )
 
@@ -504,9 +516,11 @@ class RelationshipCase:
     node_kind: str
     relationship_name: str
     expected: dict[str, int]
+    expected_deleted: dict[str, int]
 
 
-# g1 is the peer of w1 and w2 on main; g2 is the peer of w5 and w6 on the branch, where w2 is deleted
+# g1 is the peer of w1 and w2 on main; g2 is the peer of w5 and w6 on the branch, where w2 is deleted.
+# A relationship removal deletes one Relationship vertex for each peer of a counted node.
 RELATIONSHIP_CASES = [
     RelationshipCase(
         name="aware-main",
@@ -514,6 +528,7 @@ RELATIONSHIP_CASES = [
         node_kind=WIDGET_KIND,
         relationship_name="gadget",
         expected={WIDGET_KIND: 2},
+        expected_deleted={WIDGET_KIND: 2},
     ),
     RelationshipCase(
         name="aware-branch",
@@ -521,6 +536,7 @@ RELATIONSHIP_CASES = [
         node_kind=WIDGET_KIND,
         relationship_name="gadget",
         expected={WIDGET_KIND: 3},
+        expected_deleted={WIDGET_KIND: 3},
     ),
     RelationshipCase(
         name="agnostic-main",
@@ -528,6 +544,7 @@ RELATIONSHIP_CASES = [
         node_kind=WIDGET_KIND,
         relationship_name="partner",
         expected={WIDGET_KIND: 1},
+        expected_deleted={WIDGET_KIND: 1},
     ),
     RelationshipCase(
         name="agnostic-branch",
@@ -535,6 +552,7 @@ RELATIONSHIP_CASES = [
         node_kind=WIDGET_KIND,
         relationship_name="partner",
         expected={WIDGET_KIND: 1},
+        expected_deleted={WIDGET_KIND: 1},
     ),
     RelationshipCase(
         name="many-peers-main",
@@ -542,6 +560,7 @@ RELATIONSHIP_CASES = [
         node_kind=GADGET_KIND,
         relationship_name="widgets",
         expected={GADGET_KIND: 1},
+        expected_deleted={GADGET_KIND: 2},
     ),
     RelationshipCase(
         name="many-peers-branch",
@@ -549,6 +568,7 @@ RELATIONSHIP_CASES = [
         node_kind=GADGET_KIND,
         relationship_name="widgets",
         expected={GADGET_KIND: 2},
+        expected_deleted={GADGET_KIND: 3},
     ),
 ]
 
@@ -565,5 +585,6 @@ async def test_relationship_remove(
         init_kwargs={"migration": migration, "query_params": query_params},
         branch=branch,
         expected=case.expected,
+        expected_deleted=case.expected_deleted,
         population=population(case.node_kind),
     )
