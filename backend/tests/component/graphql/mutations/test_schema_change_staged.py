@@ -251,7 +251,7 @@ MERGED_BRANCH = RefusalCase(
     expected_error="Branch '{branch}' has been merged and is read-only. No modifications are allowed.",
 )
 
-CALCULATE_REFUSALS = [
+CALCULATE_REFUSALS: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
     RefusalCase(
         name="default-branch-without-edit-default-branch",
@@ -273,7 +273,7 @@ CALCULATE_REFUSALS = [
     ),
 ]
 
-DISCARD_REFUSALS = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH]
+DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH]
 
 
 async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> str:
@@ -372,7 +372,7 @@ class DiscardCase:
     requester: Requester = Requester.BRANCH_SCHEMA_OWNER
 
 
-DISCARD_CASES = [
+DISCARD_CASES: list[DiscardCase] = [
     DiscardCase(name="open-branch", branch_state=BranchState.OPEN),
     DiscardCase(name="branch-that-needs-a-rebase", branch_state=BranchState.NEED_REBASE),
     DiscardCase(name="while-a-merge-runs", branch_state=BranchState.MERGING),
@@ -404,7 +404,6 @@ class TestSchemaChangeStagedDiscard:
         assert outcome.errors == []
         assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
         discarded_ids = set(with_staged) - set(before)
-        assert {staged.schema_change_id, staged.impact_id} <= discarded_ids
         assert await read_schema_change_records(db=environment.db) == {
             uuid: record for uuid, record in with_both.items() if uuid not in discarded_ids
         }

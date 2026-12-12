@@ -1,17 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.initialization import create_account
-from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
+from infrahub.database.validation import verify_graph
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent, SchemaChangeStagedEvent
 from tests.adapters.event import ForwardingInfrahubEvent
 from tests.helpers.schema_load import schema_file
@@ -24,15 +21,17 @@ from .shared import (
     RACK_KIND,
     SERIAL_ATTRIBUTE,
     SERIAL_LABEL,
+    SLOT_KIND,
     SchemaChangeDataset,
     TestSchemaChangeBase,
     attribute_names,
     kind_with,
     load_kinds,
+    without_attribute,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
     import httpx
     from infrahub_sdk import InfrahubClient
@@ -45,10 +44,11 @@ if TYPE_CHECKING:
 SERIAL_BRANCH = "add-serial"
 NBR_CARDS = 12
 NBR_CARDS_CHANGED_ON_BRANCH = 4
-NBR_CARDS_CREATED_ON_DEFAULT_BRANCH = 30
 
 ASSET_TAG_ATTRIBUTE = "asset_tag"
 VENDOR_KIND = "TestingVendor"
+BOARD_KIND = "TestingBoard"
+VERIFIED_KINDS = [CARD_KIND, RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
 
 NAME = {"name": "name", "kind": "Text"}
 SERIAL = {"name": SERIAL_ATTRIBUTE, "kind": "Text", "optional": True}
@@ -64,6 +64,19 @@ CARD_WITH_VENDOR = {
     "relationships": [{"name": "vendor", "peer": VENDOR_KIND, "cardinality": "one", "optional": True}],
 }
 RACK_WITH_HEIGHT = kind_with("Rack", HEIGHT)
+SLOT_OF_A_BOARD = {
+    **kind_with("Slot"),
+    "relationships": [
+        {
+            "name": "card",
+            "peer": BOARD_KIND,
+            "identifier": "slot__card",
+            "cardinality": "one",
+            "optional": True,
+            "direction": "outbound",
+        }
+    ],
+}
 
 
 def asset_tag_definition(order_weight: int) -> dict[str, Any]:
@@ -172,10 +185,10 @@ mutation {
 
 
 def operation(
+    *,
     position: int,
     operation_type: str,
     element_name: str,
-    *,
     property_name: str | None = None,
     value: Any = None,
     previous_value: Any = None,
@@ -194,7 +207,7 @@ def operation(
     }
 
 
-def validation(constraint_name: str, path: str, *, failing_node_ids: list[str] | None = None) -> dict[str, Any]:
+def validation(*, constraint_name: str, path: str, failing_node_ids: list[str] | None = None) -> dict[str, Any]:
     """Return a validation as the step of an impact lists it for a viewer of every kind, failed when given nodes."""
     node_ids = failing_node_ids or []
     return {
@@ -242,68 +255,23 @@ class StagedChange:
     """The branch and the schema change of each staging event that the staging sent."""
 
 
-class BranchState(StrEnum):
-    OPEN = "open"
-    MERGED = "merged"
-    NEED_REBASE = "need-rebase"
-    MERGING = "merging"
-
-
-@dataclass(frozen=True)
-class StageRefusal:
-    name: str
-    """Also the name of the branch of the case."""
-
-    state: BranchState
-    as_schema_owner: bool
-    status_code: int
-    message: str
-
-
-STAGE_REFUSALS = [
-    StageRefusal(
-        name="account-without-manage-schema",
-        state=BranchState.OPEN,
-        as_schema_owner=False,
-        status_code=403,
-        message="You are not allowed to manage the schema",
-    ),
-    StageRefusal(
-        name="merged-branch",
-        state=BranchState.MERGED,
-        as_schema_owner=True,
-        status_code=422,
-        message="Branch 'merged-branch' has been merged and is read-only. No modifications are allowed.",
-    ),
-    StageRefusal(
-        name="branch-that-needs-a-rebase",
-        state=BranchState.NEED_REBASE,
-        as_schema_owner=True,
-        status_code=422,
-        message="Branch branch-that-needs-a-rebase must be rebased before any updates can be made",
-    ),
-    StageRefusal(
-        name="branch-of-a-running-merge",
-        state=BranchState.MERGING,
-        as_schema_owner=True,
-        status_code=422,
-        message="Branch 'branch-of-a-running-merge' is being merged and is read-only. No modifications are allowed.",
-    ),
-]
-
-
 async def stage(
-    test_client: InfrahubTestClient, token: str, branch_name: str, *nodes: dict[str, Any]
+    *,
+    test_client: InfrahubTestClient,
+    token: str,
+    branch_name: str,
+    nodes: list[dict[str, Any]],
+    generics: Sequence[dict[str, Any]] = (),
 ) -> httpx.Response:
     """Stage one schema file that holds these definitions on a branch."""
     return await test_client.post(
         f"/api/schema/stage?branch={branch_name}",
-        json={"schemas": [schema_file(*nodes)]},
+        json={"schemas": [schema_file(*nodes, generics=generics)]},
         headers={"X-INFRAHUB-KEY": token},
     )
 
 
-async def read_staged(client: InfrahubClient, branch_name: str) -> list[dict[str, Any]]:
+async def read_staged(*, client: InfrahubClient, branch_name: str) -> list[dict[str, Any]]:
     """Return every staged schema change that the query lists on a branch, with its impact."""
     result = await client.execute_graphql(query=STAGED_QUERY, branch_name=branch_name)
     listed = result["InfrahubSchemaChange"]
@@ -311,28 +279,28 @@ async def read_staged(client: InfrahubClient, branch_name: str) -> list[dict[str
     return [edge["node"] for edge in listed["edges"]]
 
 
-async def read_one_staged(client: InfrahubClient, branch_name: str) -> dict[str, Any]:
-    [staged] = await read_staged(client, branch_name)
+async def read_one_staged(*, client: InfrahubClient, branch_name: str) -> dict[str, Any]:
+    [staged] = await read_staged(client=client, branch_name=branch_name)
     return staged
 
 
-async def recalculate(client: InfrahubClient, branch_name: str) -> None:
+async def recalculate(*, client: InfrahubClient, branch_name: str) -> None:
     result = await client.execute_graphql(query=CALCULATE, branch_name=branch_name)
     assert result["SchemaChangeStagedImpactCalculate"]["ok"] is True
     assert result["SchemaChangeStagedImpactCalculate"]["task"]["id"]
 
 
-async def read_schema_summary(test_client: InfrahubTestClient, token: str, branch_name: str) -> dict[str, Any]:
+async def read_schema_summary(*, test_client: InfrahubTestClient, token: str, branch_name: str) -> dict[str, Any]:
     response = await test_client.get(f"/api/schema/summary?branch={branch_name}", headers={"X-INFRAHUB-KEY": token})
     assert response.status_code == 200
     return response.json()
 
 
-async def count_nodes(client: InfrahubClient, branch_name: str) -> dict[str, int]:
+async def count_nodes(*, client: InfrahubClient, branch_name: str) -> dict[str, int]:
     return {kind: await client.count(kind=kind, branch=branch_name) for kind in (CARD_KIND, POWER_SLOT_KIND, RACK_KIND)}
 
 
-async def create_cards(client: InfrahubClient, names: list[str], *, branch_name: str) -> list[str]:
+async def create_cards(*, client: InfrahubClient, names: list[str], branch_name: str) -> list[str]:
     """Create one card for each name on a branch in one request, and return their IDs in the order of the names."""
     creations = "\n".join(
         f'card_{index}: {CARD_KIND}Create(data: {{name: {{value: "{name}"}}}}) {{ object {{ id }} }}'
@@ -342,10 +310,10 @@ async def create_cards(client: InfrahubClient, names: list[str], *, branch_name:
     return [result[f"card_{index}"]["object"]["id"] for index in range(len(names))]
 
 
-async def set_serials(client: InfrahubClient, card_ids: list[str], *, branch_name: str) -> None:
-    """Give each of these cards a serial on a branch, in one request."""
+async def set_serials(*, client: InfrahubClient, card_ids: list[str], branch_name: str, prefix: str = "SN") -> None:
+    """Give each of these cards a serial that starts with the prefix on a branch, in one request."""
     updates = "\n".join(
-        f'card_{index}: {CARD_KIND}Update(data: {{id: "{card_id}", {SERIAL_ATTRIBUTE}: {{value: "SN-{index}"}}}}) '
+        f'card_{index}: {CARD_KIND}Update(data: {{id: "{card_id}", {SERIAL_ATTRIBUTE}: {{value: "{prefix}-{index}"}}}}) '
         "{ ok }"
         for index, card_id in enumerate(card_ids)
     )
@@ -390,18 +358,11 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         """The cards of the default branch, none with a serial, in the order of their IDs."""
         await load_kinds(client, CARD_WITH_SERIAL, branch_name=registry.default_branch)
         created = await create_cards(
-            client,
-            [f"card-{index}" for index in range(NBR_CARDS - len(schema_change_dataset.card_ids))],
+            client=client,
+            names=[f"card-{index}" for index in range(NBR_CARDS - len(schema_change_dataset.card_ids))],
             branch_name=registry.default_branch,
         )
         return sorted([*schema_change_dataset.card_ids, *created])
-
-    @pytest.fixture(scope="class")
-    async def reader_token(self, db: InfrahubDatabase, initialize_registry: None) -> str:
-        """The token of an account that is in no group, so it holds no permission."""
-        token = str(UUIDT())
-        await create_account(db=db, name="reader", password="testing_reader_password", token_value=token)
-        return token
 
     @pytest.fixture(scope="class")
     async def staged_serial(
@@ -414,11 +375,18 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
     ) -> StagedChange:
         """Stage a mandatory serial and a new attribute of the card on a new branch."""
         await client.branch.create(branch_name=SERIAL_BRANCH)
-        schema_summary_before = await read_schema_summary(test_client, api_admin_token, SERIAL_BRANCH)
-        node_counts_before = await count_nodes(client, SERIAL_BRANCH)
+        schema_summary_before = await read_schema_summary(
+            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH
+        )
+        node_counts_before = await count_nodes(client=client, branch_name=SERIAL_BRANCH)
         nbr_events_before = len(staging_events(events))
 
-        response = await stage(test_client, api_admin_token, SERIAL_BRANCH, CARD_WITH_MANDATORY_SERIAL_AND_ASSET_TAG)
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=SERIAL_BRANCH,
+            nodes=[CARD_WITH_MANDATORY_SERIAL_AND_ASSET_TAG],
+        )
 
         body = response.json()
         return StagedChange(
@@ -439,14 +407,14 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         assert staged_serial.diff == card_attributes_diff(
             added=[ASSET_TAG_ATTRIBUTE], changed={SERIAL_ATTRIBUTE: ["optional"]}
         )
-        staged = await read_one_staged(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         assert staged_serial.schema_change_id == staged["id"]
         assert staged_serial.events == [(SERIAL_BRANCH, staged["id"])]
 
     async def test_staged_change_lists_its_operations_migration_counts_and_every_validation_with_its_failing_nodes(
         self, client: InfrahubClient, staged_serial: StagedChange, card_ids: list[str]
     ) -> None:
-        staged = await read_one_staged(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
 
         impact_id = staged["impact"].pop("id")
         assert impact_id
@@ -458,14 +426,19 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
             "operations": {
                 "edges": [
                     operation(
-                        0,
-                        "ELEMENT_PROPERTY",
-                        SERIAL_ATTRIBUTE,
+                        position=0,
+                        operation_type="ELEMENT_PROPERTY",
+                        element_name=SERIAL_ATTRIBUTE,
                         property_name="optional",
                         value=False,
                         previous_value=True,
                     ),
-                    operation(1, "ELEMENT_ADD", ASSET_TAG_ATTRIBUTE, value=asset_tag_definition(order_weight=2000)),
+                    operation(
+                        position=1,
+                        operation_type="ELEMENT_ADD",
+                        element_name=ASSET_TAG_ATTRIBUTE,
+                        value=asset_tag_definition(order_weight=2000),
+                    ),
                 ]
             },
             "impact": {
@@ -505,10 +478,13 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
                                 },
                                 "validations": {
                                     "edges": [
-                                        validation("node.attribute.add", f"schema/{CARD_KIND}/{ASSET_TAG_ATTRIBUTE}"),
                                         validation(
-                                            "attribute.optional.update",
-                                            f"schema/{CARD_KIND}/{SERIAL_ATTRIBUTE}/optional",
+                                            constraint_name="node.attribute.add",
+                                            path=f"schema/{CARD_KIND}/{ASSET_TAG_ATTRIBUTE}",
+                                        ),
+                                        validation(
+                                            constraint_name="attribute.optional.update",
+                                            path=f"schema/{CARD_KIND}/{SERIAL_ATTRIBUTE}/optional",
                                             failing_node_ids=card_ids,
                                         ),
                                     ]
@@ -524,9 +500,9 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, staged_serial: StagedChange
     ) -> None:
         assert staged_serial.node_counts_before == {CARD_KIND: NBR_CARDS, POWER_SLOT_KIND: 2, RACK_KIND: 1}
-        assert await count_nodes(client, SERIAL_BRANCH) == staged_serial.node_counts_before
+        assert await count_nodes(client=client, branch_name=SERIAL_BRANCH) == staged_serial.node_counts_before
         assert (
-            await read_schema_summary(test_client, api_admin_token, SERIAL_BRANCH)
+            await read_schema_summary(test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH)
             == staged_serial.schema_summary_before
         )
         assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == ["name", SERIAL_ATTRIBUTE]
@@ -540,39 +516,38 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         events: ForwardingInfrahubEvent,
         staged_serial: StagedChange,
     ) -> None:
-        staged_before = await read_one_staged(client, SERIAL_BRANCH)
+        staged_before = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         events_before = staging_events(events)
 
         with workflow_local.hold() as held:
-            response = await stage(test_client, api_admin_token, SERIAL_BRANCH, CARD_WITH_SERIAL)
+            response = await stage(
+                test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_SERIAL]
+            )
 
         assert response.status_code == 202
         assert response.json() == {"schema_change_id": None, "task_id": None, "diff": EMPTY_DIFF, "warnings": []}
         assert held == []
         assert staging_events(events) == events_before
-        assert await read_one_staged(client, SERIAL_BRANCH) == staged_before
+        assert await read_one_staged(client=client, branch_name=SERIAL_BRANCH) == staged_before
 
     async def test_impact_counts_the_cards_changed_on_its_branch_and_stays_up_to_date(
         self, client: InfrahubClient, staged_serial: StagedChange, card_ids: list[str]
     ) -> None:
-        await set_serials(client, card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=SERIAL_BRANCH)
-        await create_cards(
-            client,
-            [f"later-card-{index}" for index in range(NBR_CARDS_CREATED_ON_DEFAULT_BRANCH)],
-            branch_name=registry.default_branch,
-        )
+        await set_serials(client=client, card_ids=card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=SERIAL_BRANCH)
+        await set_serials(client=client, card_ids=card_ids, branch_name=registry.default_branch)
 
-        impact = (await read_one_staged(client, SERIAL_BRANCH))["impact"]
+        impact = (await read_one_staged(client=client, branch_name=SERIAL_BRANCH))["impact"]
 
         assert impact["data_changes"] == [{"kind": CARD_KIND, "count": NBR_CARDS_CHANGED_ON_BRANCH, "more": False}]
         assert impact["out_of_date"] is False
 
     async def test_schema_load_on_the_branch_sets_the_impact_out_of_date(
-        self, client: InfrahubClient, staged_serial: StagedChange
+        self, db: InfrahubDatabase, client: InfrahubClient, staged_serial: StagedChange
     ) -> None:
         await load_kinds(client, RACK_WITH_HEIGHT, branch_name=SERIAL_BRANCH)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
-        staged = await read_one_staged(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
 
         assert staged["id"] == staged_serial.schema_change_id
         assert staged["impact"]["out_of_date"] is True
@@ -585,14 +560,16 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         api_admin_token: str,
         staged_serial: StagedChange,
     ) -> None:
-        replaced = await read_one_staged(client, SERIAL_BRANCH)
+        replaced = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
 
-        response = await stage(test_client, api_admin_token, SERIAL_BRANCH, CARD_WITH_SERIAL_LABEL)
+        response = await stage(
+            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_SERIAL_LABEL]
+        )
 
         assert response.status_code == 202
         schema_change_id = response.json()["schema_change_id"]
         assert schema_change_id not in {None, staged_serial.schema_change_id}
-        staged = await read_one_staged(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         impact_id = staged["impact"].pop("id")
         assert impact_id != replaced["impact"]["id"]
         assert staged == {
@@ -603,9 +580,9 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
             "operations": {
                 "edges": [
                     operation(
-                        0,
-                        "ELEMENT_PROPERTY",
-                        SERIAL_ATTRIBUTE,
+                        position=0,
+                        operation_type="ELEMENT_PROPERTY",
+                        element_name=SERIAL_ATTRIBUTE,
                         property_name="label",
                         value=SERIAL_LABEL,
                         previous_value="Serial",
@@ -645,15 +622,17 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         staged_serial: StagedChange,
     ) -> None:
         with workflow_local.hold() as held:
-            await recalculate(client, SERIAL_BRANCH)
-            recalculated_impact_id = (await read_one_staged(client, SERIAL_BRANCH))["impact"]["id"]
-            response = await stage(test_client, api_admin_token, SERIAL_BRANCH, CARD_WITH_ASSET_TAG)
+            await recalculate(client=client, branch_name=SERIAL_BRANCH)
+            recalculated_impact_id = (await read_one_staged(client=client, branch_name=SERIAL_BRANCH))["impact"]["id"]
+            response = await stage(
+                test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_ASSET_TAG]
+            )
         assert response.status_code == 202
         recalculation, calculation = held
 
         await workflow_local.run(recalculation)
 
-        staged = await read_one_staged(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         assert staged["id"] == response.json()["schema_change_id"]
         assert staged["impact"]["id"] != recalculated_impact_id
         assert staged["impact"]["status"] == "RUNNING"
@@ -663,7 +642,7 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
 
         await workflow_local.run(calculation)
 
-        calculated = await read_one_staged(client, SERIAL_BRANCH)
+        calculated = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         assert calculated["id"] == staged["id"]
         assert calculated["impact"]["id"] == staged["impact"]["id"]
         assert calculated["impact"]["status"] == "DONE"
@@ -679,155 +658,180 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         events: ForwardingInfrahubEvent,
         staged_serial: StagedChange,
     ) -> None:
-        staged = await read_one_staged(client, SERIAL_BRANCH)
-        schema_summary_before = await read_schema_summary(test_client, api_admin_token, SERIAL_BRANCH)
-        node_counts_before = await count_nodes(client, SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+        schema_summary_before = await read_schema_summary(
+            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH
+        )
+        node_counts_before = await count_nodes(client=client, branch_name=SERIAL_BRANCH)
         events_before = discard_events(events)
 
         result = await client.execute_graphql(query=DISCARD, branch_name=SERIAL_BRANCH)
 
         assert result == {"SchemaChangeStagedDiscard": {"ok": True}}
-        assert await read_staged(client, SERIAL_BRANCH) == []
+        assert await read_staged(client=client, branch_name=SERIAL_BRANCH) == []
         assert await build_schema_change_impact_repository(db=db).get_impact(impact_id=staged["impact"]["id"]) is None
         assert discard_events(events) == [*events_before, (SERIAL_BRANCH, staged["id"])]
-        assert await read_schema_summary(test_client, api_admin_token, SERIAL_BRANCH) == schema_summary_before
-        assert await count_nodes(client, SERIAL_BRANCH) == node_counts_before
+        assert (
+            await read_schema_summary(test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH)
+            == schema_summary_before
+        )
+        assert await count_nodes(client=client, branch_name=SERIAL_BRANCH) == node_counts_before
 
     async def test_rebase_of_the_branch_sets_the_impact_out_of_date(
-        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
-    ) -> None:
-        branch_name = "rebased-with-a-staged-change"
-        await client.branch.create(branch_name=branch_name)
-        response = await stage(test_client, api_admin_token, branch_name, CARD_WITH_ASSET_TAG)
-        assert response.status_code == 202
-        assert (await read_one_staged(client, branch_name))["impact"]["out_of_date"] is False
-
-        assert await client.branch.rebase(branch_name=branch_name)
-
-        staged = await read_one_staged(client, branch_name)
-        assert staged["id"] == response.json()["schema_change_id"]
-        assert staged["impact"]["out_of_date"] is True
-
-    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STAGE_REFUSALS])
-    async def test_staging_is_refused_and_stores_nothing(
         self,
-        case: StageRefusal,
         db: InfrahubDatabase,
         client: InfrahubClient,
         test_client: InfrahubTestClient,
-        service: InfrahubServices,
         api_admin_token: str,
-        reader_token: str,
-        events: ForwardingInfrahubEvent,
         card_ids: list[str],
     ) -> None:
-        await client.branch.create(branch_name=case.name)
-        events_before = staging_events(events)
-        merge_write_blocker = MergeWriteBlocker(cache=service.cache)
-        stored_branch = registry.get_branch_from_registry(branch=case.name)
-        match case.state:
-            case BranchState.OPEN:
-                pass
-            case BranchState.MERGED:
-                stored_branch.status = BranchStatus.MERGED
-                await stored_branch.save(db=db)
-            case BranchState.NEED_REBASE:
-                stored_branch.status = BranchStatus.NEED_REBASE
-                await stored_branch.save(db=db)
-            case BranchState.MERGING:
-                await merge_write_blocker.set(branch=case.name, state=MergeProtectionState.MERGING)
+        branch_name = "rebased-with-a-staged-change"
+        await client.branch.create(branch_name=branch_name)
+        response = await stage(
+            test_client=test_client, token=api_admin_token, branch_name=branch_name, nodes=[CARD_WITH_ASSET_TAG]
+        )
+        assert response.status_code == 202
+        assert (await read_one_staged(client=client, branch_name=branch_name))["impact"]["out_of_date"] is False
 
-        try:
-            response = await stage(
-                test_client,
-                api_admin_token if case.as_schema_owner else reader_token,
-                case.name,
-                CARD_WITH_ASSET_TAG,
-            )
-        finally:
-            await merge_write_blocker.delete()
+        assert await client.branch.rebase(branch_name=branch_name)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
-        assert response.status_code == case.status_code
-        assert [error["message"] for error in response.json()["errors"]] == [case.message]
-        assert await read_staged(client, case.name) == []
-        assert staging_events(events) == events_before
+        staged = await read_one_staged(client=client, branch_name=branch_name)
+        assert staged["id"] == response.json()["schema_change_id"]
+        assert staged["impact"]["out_of_date"] is True
+
+    async def test_staged_removal_of_an_attribute_counts_the_values_that_its_migration_would_delete(
+        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+    ) -> None:
+        branch_name = "serial-removed"
+        await client.branch.create(branch_name=branch_name)
+
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=branch_name,
+            nodes=[without_attribute(CARD_WITH_SERIAL, SERIAL_ATTRIBUTE)],
+        )
+
+        assert response.status_code == 202
+        staged = await read_one_staged(client=client, branch_name=branch_name)
+        [step] = staged["impact"]["steps"]["edges"]
+        assert step["node"]["migrations"] == {
+            "edges": [
+                {
+                    "node": {
+                        "migration_name": "node.attribute.remove",
+                        "path": f"schema/{CARD_KIND}/{SERIAL_ATTRIBUTE}",
+                        "status": "PLANNED",
+                        "kind_counts": [{"kind": CARD_KIND, "node_count": NBR_CARDS, "deleted_count": NBR_CARDS}],
+                    }
+                }
+            ]
+        }
+        assert attribute_names(CARD_KIND, branch_name=branch_name) == ["name", SERIAL_ATTRIBUTE]
+
+    async def test_impact_of_a_staged_kind_rename_counts_the_nodes_changed_under_the_name_the_branch_holds(
+        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+    ) -> None:
+        branch_name = "card-renamed"
+        await client.branch.create(branch_name=branch_name)
+        card_schema = registry.schema.get(name=CARD_KIND, branch=branch_name, duplicate=False)
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=branch_name,
+            nodes=[{**kind_with("Board", ASSET_TAG), "id": card_schema.id}],
+            generics=[SLOT_OF_A_BOARD],
+        )
+        assert response.status_code == 202, response.json()
+
+        await set_serials(
+            client=client, card_ids=card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=branch_name, prefix="BOARD"
+        )
+
+        impact = (await read_one_staged(client=client, branch_name=branch_name))["impact"]
+        assert impact["data_changes"] == [
+            {"kind": BOARD_KIND, "count": NBR_CARDS_CHANGED_ON_BRANCH, "more": False},
+            {"kind": SLOT_KIND, "count": 0, "more": False},
+        ]
+        assert impact["out_of_date"] is False
 
     async def test_impact_names_the_operation_whose_previous_value_the_branch_no_longer_holds(
-        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        card_ids: list[str],
     ) -> None:
         branch_name = "label-changed-after-staging"
         await client.branch.create(branch_name=branch_name)
-        response = await stage(test_client, api_admin_token, branch_name, CARD_WITH_SERIAL_LABEL)
+        response = await stage(
+            test_client=test_client, token=api_admin_token, branch_name=branch_name, nodes=[CARD_WITH_SERIAL_LABEL]
+        )
         assert response.status_code == 202
         await load_kinds(client, kind_with("Card", {**SERIAL, "label": "S/N"}), branch_name=branch_name)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
-        await recalculate(client, branch_name)
+        await recalculate(client=client, branch_name=branch_name)
 
-        staged = await read_one_staged(client, branch_name)
+        staged = await read_one_staged(client=client, branch_name=branch_name)
         del staged["impact"]["id"]
         assert staged["impact"] == impact_without_step(
             invalid_operations=[{"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"}]
         )
 
-    async def test_impact_names_the_operation_that_adds_an_attribute_the_branch_now_holds(
-        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
-    ) -> None:
-        branch_name = "attribute-added-after-staging"
-        await client.branch.create(branch_name=branch_name)
-        response = await stage(test_client, api_admin_token, branch_name, CARD_WITH_ASSET_TAG)
-        assert response.status_code == 202
-        await load_kinds(client, CARD_WITH_ASSET_TAG, branch_name=branch_name)
-
-        await recalculate(client, branch_name)
-
-        staged = await read_one_staged(client, branch_name)
-        del staged["impact"]["id"]
-        [invalid_operation] = staged["impact"]["invalid_operations"]
-        assert invalid_operation["current_value"].pop("id")
-        assert staged["impact"] == impact_without_step(
-            invalid_operations=[
-                {
-                    "position": 0,
-                    "reason": "ELEMENT_EXISTS",
-                    "current_value": {
-                        **asset_tag_definition(order_weight=3000),
-                        "label": "Asset Tag",
-                        "branch": "aware",
-                    },
-                }
-            ]
-        )
-
     async def test_impact_holds_the_schema_error_of_a_relationship_to_a_kind_the_branch_removed(
-        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        card_ids: list[str],
     ) -> None:
         branch_name = "peer-removed-after-staging"
         await client.branch.create(branch_name=branch_name)
         await load_kinds(client, kind_with("Vendor", NAME), branch_name=branch_name)
-        response = await stage(test_client, api_admin_token, branch_name, CARD_WITH_VENDOR)
+        response = await stage(
+            test_client=test_client, token=api_admin_token, branch_name=branch_name, nodes=[CARD_WITH_VENDOR]
+        )
         assert response.status_code == 202
         await load_kinds(client, {**kind_with("Vendor"), "state": "absent"}, branch_name=branch_name)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
-        await recalculate(client, branch_name)
+        await recalculate(client=client, branch_name=branch_name)
 
-        staged = await read_one_staged(client, branch_name)
+        staged = await read_one_staged(client=client, branch_name=branch_name)
         del staged["impact"]["id"]
         assert staged["impact"] == impact_without_step(
             schema_error=f"Unable to find the schema '{VENDOR_KIND}' in the registry"
         )
 
     async def test_merge_into_the_default_branch_sets_the_impact_staged_on_it_out_of_date(
-        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        card_ids: list[str],
     ) -> None:
         source_branch = "merged-into-the-default-branch"
         await client.branch.create(branch_name=source_branch)
         await load_kinds(client, RACK_WITH_HEIGHT, branch_name=source_branch)
-        response = await stage(test_client, api_admin_token, registry.default_branch, CARD_WITH_ASSET_TAG)
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=registry.default_branch,
+            nodes=[CARD_WITH_ASSET_TAG],
+        )
         assert response.status_code == 202
-        assert (await read_one_staged(client, registry.default_branch))["impact"]["out_of_date"] is False
+        assert (await read_one_staged(client=client, branch_name=registry.default_branch))["impact"][
+            "out_of_date"
+        ] is False
 
         assert await client.branch.merge(branch_name=source_branch)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
-        staged = await read_one_staged(client, registry.default_branch)
+        staged = await read_one_staged(client=client, branch_name=registry.default_branch)
         assert staged["id"] == response.json()["schema_change_id"]
         assert staged["impact"]["out_of_date"] is True

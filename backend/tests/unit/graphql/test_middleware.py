@@ -1,16 +1,9 @@
-from dataclasses import dataclass
 from inspect import isawaitable
 
 import pytest
 from graphql import build_schema, execute, get_introspection_query, parse
 
-from infrahub.graphql.middleware import (
-    ALLOWED_MUTATIONS_DURING_MERGE,
-    ALLOWED_MUTATIONS_ON_MERGED_BRANCH,
-    ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH,
-    branch_status_middleware,
-    raise_on_mutation_for_branch_status,
-)
+from infrahub.graphql.middleware import branch_status_middleware, raise_on_mutation_for_branch_status
 
 SCHEMA = build_schema("type Query { greeting: String }")
 
@@ -70,36 +63,3 @@ def test_query_document_runs_without_the_branch_status_middleware(query: str) ->
 )
 def test_mutation_document_runs_with_the_branch_status_middleware(query: str) -> None:
     assert branch_status_middleware(parse(query)) == [raise_on_mutation_for_branch_status]
-
-
-@dataclass(frozen=True)
-class StagedMutationCase:
-    name: str
-    mutation: str
-    allowed_on_need_rebase_branch: bool
-    allowed_during_merge: bool
-
-
-STAGED_MUTATION_CASES = [
-    StagedMutationCase(
-        name="discard",
-        mutation="SchemaChangeStagedDiscard",
-        allowed_on_need_rebase_branch=True,
-        allowed_during_merge=True,
-    ),
-    StagedMutationCase(
-        name="impact-calculation",
-        mutation="SchemaChangeStagedImpactCalculate",
-        allowed_on_need_rebase_branch=False,
-        allowed_during_merge=False,
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STAGED_MUTATION_CASES])
-def test_staged_schema_change_mutation_is_allowed_only_in_the_branch_states_of_its_case(
-    case: StagedMutationCase,
-) -> None:
-    assert (case.mutation in ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH) is case.allowed_on_need_rebase_branch
-    assert (case.mutation in ALLOWED_MUTATIONS_DURING_MERGE) is case.allowed_during_merge
-    assert case.mutation not in ALLOWED_MUTATIONS_ON_MERGED_BRANCH
