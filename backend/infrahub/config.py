@@ -391,7 +391,7 @@ class StorageSettings(BaseSettings):
     verify_artifact_checksum: bool = Field(
         default=True,
         description=(
-            "Refuse to serve an artifact file that does not match the checksum recorded for the artifact. "
+            "Refuse to serve an artifact file or a file object that does not match the checksum recorded for it. "
             "Always on while storage encryption is enabled."
         ),
     )
@@ -401,8 +401,9 @@ class StorageSettings(BaseSettings):
             "Encrypt the artifacts and files stored from now on with a key derived from "
             "INFRAHUB_STORAGE_ENCRYPTION_KEY, or from INFRAHUB_SECURITY_SECRET_KEY when that is not set, "
             "and refuse to serve a stored file that fails its integrity check. Files stored before are served only "
-            "if they match their recorded checksum; a file with no recorded checksum is served as it is. Turning "
-            "it off stores new files in plaintext and keeps files encrypted earlier readable."
+            "if they match their recorded checksum; a file read by its storage identifier from /api/storage/object "
+            "that no artifact records a checksum for is served as it is. Turning it off stores new files in plaintext "
+            "and keeps files encrypted earlier readable."
         ),
     )
     encryption_key: Annotated[SecretStr | None, BeforeValidator(_blank_setting_as_unset)] = Field(
