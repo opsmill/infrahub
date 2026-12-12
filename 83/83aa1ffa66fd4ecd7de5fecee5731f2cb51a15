@@ -1,0 +1,22 @@
+backend/tests/component/core/migrations/schema/test_migration_count_changes.py
+  s_ab7ffbe9780059::t_2f45bb3499e751 29,75-76,180,340-341,353-359,437-455
+  s_ab7ffbe9780059::t_b52be6e3240b33 456
+backend/infrahub/core/migrations/shared.py
+  s_ab7ffbe9780059::t_f86f0f73f2da0e 265-269,276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8383aa1ffa66fd4ecd7de5fecee5731f2cb51a15",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
