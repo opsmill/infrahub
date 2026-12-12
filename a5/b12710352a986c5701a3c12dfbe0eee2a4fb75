@@ -1,0 +1,50 @@
+backend/infrahub/core/graph/index.py
+  s_ab7ffbe9780059::t_5a9ea1d45fe1fa 53
+backend/tests/component/core/schema_change/test_repository.py
+  s_ab7ffbe9780059::t_98cc081bd429df 11-12,21-22,28,50,339,1303-1356,1358-1382,1387-1492
+  s_ab7ffbe9780059::t_ebf00a4d231a79 1357,1383-1386
+backend/infrahub/core/migrations/shared.py
+  s_ab7ffbe9780059::t_5a9ea1d45fe1fa 126-137
+backend/infrahub/core/schema_change/cypher_names.py
+  s_ab7ffbe9780059::t_5a9ea1d45fe1fa 16
+backend/infrahub/core/schema_change/enums.py
+  s_ab7ffbe9780059::t_5a9ea1d45fe1fa 21,88-100,151-153
+backend/infrahub/core/schema_change/record_serializer.py
+  s_ab7ffbe9780059::t_f37da65df0604e 7-8,13,15,37,71-72,205,230,319,329-330,345,350-370,420-422,428-431,441-442,446,451-453,458-462,467-494,547-582
+  s_ab7ffbe9780059::t_fedfe1f4bccf4c 583-584
+backend/tests/component/core/schema_change/helpers.py
+  s_ab7ffbe9780059::t_ebf00a4d231a79 248,254,330
+backend/infrahub/core/schema_change/models.py
+  s_ab7ffbe9780059::t_5a9ea1d45fe1fa 7-8,10-11,15,17,76,98-99,152-153,200-211,219,221,223,230-232,239-255
+  s_ab7ffbe9780059::t_8be0205ec5180c 256
+backend/tests/unit/core/schema_change/test_record_serializer.py
+  s_ab7ffbe9780059::t_6e1ba5389aba52 9-10,14,16,37,346-387,849,854,856-866,868-880,889,906,918-973,985-1048,1072,1092,1154,1174,1179-1275
+  s_ab7ffbe9780059::t_ebf00a4d231a79 867
+  s_ab7ffbe9780059::t_ace8c236339372 1276
+backend/infrahub/core/schema_change/protocols.py
+  s_ab7ffbe9780059::t_943ce2a147dc8a 139-145
+  s_ab7ffbe9780059::t_6052923e310ecc 27
+  s_ab7ffbe9780059::t_5978d2b45473da 146
+backend/infrahub/core/schema_change/repository.py
+  s_ab7ffbe9780059::t_b20f7639e963ba 748-749,936
+  s_ab7ffbe9780059::t_943ce2a147dc8a 15-16,26,31,35,745,747,750-882,890-906,1031-1109
+  s_ab7ffbe9780059::t_8508070712cba0 739-744
+  s_ab7ffbe9780059::t_6052923e310ecc 746
+  s_ab7ffbe9780059::t_fe961f532c5716 1110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a5b12710352a986c5701a3c12dfbe0eee2a4fb75",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
