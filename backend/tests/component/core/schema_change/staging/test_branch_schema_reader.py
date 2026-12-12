@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub import lock
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.tasks.registry import reload_branch_registry
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 
@@ -22,6 +24,12 @@ BRANCH_NAME = "widget-colors"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
+
+
+def build_reader(db: InfrahubDatabase) -> BranchSchemaReader:
+    return BranchSchemaReader(
+        db=db, schema_manager=registry.schema, lock_registry=lock.registry, registry_reloader=reload_branch_registry
+    )
 
 
 def widget_attribute_names(schema: SchemaBranch) -> list[str]:
@@ -48,32 +56,37 @@ class TestBranchSchemaReader:
     ) -> None:
         registry_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
         stored_hash = (await Branch.get_by_name(db=db, name=default_branch_scope_class.name)).active_schema_hash.main
-        reader = BranchSchemaReader(db=db, schema_manager=registry.schema)
+        cached_branch = registry.branch[default_branch_scope_class.name]
+        reader = build_reader(db=db)
 
         state = await reader.read(branch=default_branch_scope_class)
 
         assert state.schema is registry_schema
         assert state.schema_hash == stored_hash == registry_schema.get_hash()
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is registry_schema
+        assert registry.branch[default_branch_scope_class.name] is cached_branch
 
     async def test_stored_schema_is_loaded_into_the_registry_when_the_registry_holds_an_older_one(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, branch: Branch
     ) -> None:
         older_schema = registry.schema.get_schema_branch(name=branch.name).duplicate()
+        older_branch = registry.branch[branch.name].model_copy(deep=True)
         older_default_branch_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
         await load_schema_file(db=db, branch=branch, schema_file=widget_file([NAME, COLOR, FINISH]))
         stored_hash = (await Branch.get_by_name(db=db, name=branch.name)).active_schema_hash.main
         # Another worker loaded the schema, and this one did not refresh its registry.
         registry.schema.set_schema_branch(name=branch.name, schema=older_schema)
+        registry.branch[branch.name] = older_branch
         older_hash = older_schema.get_hash()
-        assert older_hash != stored_hash
+        assert older_branch.active_schema_hash.main == older_hash != stored_hash
         assert widget_attribute_names(older_schema) == ["color", "name"]
-        reader = BranchSchemaReader(db=db, schema_manager=registry.schema)
+        reader = build_reader(db=db)
 
         state = await reader.read(branch=branch)
 
         assert widget_attribute_names(state.schema) == ["color", "finish", "name"]
         assert state.schema_hash == stored_hash == state.schema.get_hash()
         assert registry.schema.get_schema_branch(name=branch.name) is state.schema
+        assert registry.branch[branch.name].active_schema_hash.main == stored_hash
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is older_default_branch_schema
         assert widget_attribute_names(older_default_branch_schema) == ["color", "name"]

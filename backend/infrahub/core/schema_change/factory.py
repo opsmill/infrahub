@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         StoredSchemaReader,
     )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
+    from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
 
@@ -201,8 +202,15 @@ def build_staged_data_change_counter(db: InfrahubDatabase) -> StagedDataChangeCo
     return StagedDataChangeCounter(db=db, scan_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
 
 
-def build_branch_schema_reader(db: InfrahubDatabase, schema_manager: SchemaManager) -> BranchSchemaReader:
-    return BranchSchemaReader(db=db, schema_manager=schema_manager)
+def build_branch_schema_reader(
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
+) -> BranchSchemaReader:
+    return BranchSchemaReader(
+        db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+    )
 
 
 def build_staged_operation_checker() -> StagedOperationChecker:
@@ -220,6 +228,7 @@ def build_staged_impact_calculator(
     db: InfrahubDatabase,
     schema_manager: SchemaManager,
     lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
     default_branch_name: str,
     validation_runner: StepValidator,
     migration_counter: MigrationCounter,
@@ -228,7 +237,9 @@ def build_staged_impact_calculator(
         impacts=build_schema_change_impact_repository(db=db),
         schema_changes=build_schema_change_repository(db=db),
         branch_reader=StoredBranchReader(db=db),
-        schema_reader=build_branch_schema_reader(db=db, schema_manager=schema_manager),
+        schema_reader=build_branch_schema_reader(
+            db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+        ),
         operation_checker=build_staged_operation_checker(),
         planner=build_schema_replay_planner(),
         impact_builder=build_schema_change_impact_builder(

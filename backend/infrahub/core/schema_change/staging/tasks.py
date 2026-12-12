@@ -10,6 +10,7 @@ from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_CO
 from infrahub.core.schema_change.factory import build_staged_impact_calculator
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
+from infrahub.tasks.registry import reload_branch_registry
 from infrahub.workers.dependencies import get_database
 from infrahub.workflows.utils import add_tags
 
@@ -29,6 +30,7 @@ async def calculate_staged_impact(branch_name: str, impact_id: str, context: Inf
             db=db,
             schema_manager=registry.schema,
             lock_registry=lock_registry,
+            registry_reloader=reload_branch_registry,
             default_branch_name=registry.default_branch,
             validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
             migration_counter=MigrationImpactCounter(

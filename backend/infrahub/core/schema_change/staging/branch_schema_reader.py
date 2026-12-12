@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.protocols import BranchSchemaStateReader
@@ -10,6 +10,13 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+    from infrahub.lock import InfrahubLockRegistry
+
+
+class BranchRegistryReloader(Protocol):
+    """Loads the stored schema of a branch into the registry of this worker, with the branch and its GraphQL schema."""
+
+    async def __call__(self, db: InfrahubDatabase, branch: Branch) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -18,29 +25,39 @@ class BranchSchemaState:
 
     schema: SchemaBranch
     schema_hash: str
-    """The hash that the database holds for the schema of the branch."""
+    """The hash of `schema`."""
 
 
 class BranchSchemaReader(BranchSchemaStateReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
-    def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager) -> None:
+    def __init__(
+        self,
+        db: InfrahubDatabase,
+        schema_manager: SchemaManager,
+        lock_registry: InfrahubLockRegistry,
+        registry_reloader: BranchRegistryReloader,
+    ) -> None:
         self.db = db
         self.schema_manager = schema_manager
+        self.lock_registry = lock_registry
+        self.registry_reloader = registry_reloader
 
     async def read(self, *, branch: Branch) -> BranchSchemaState:
-        """Return the schema of the branch, loaded from the database into the registry when the registry holds another one.
+        """Return the schema of the branch, reloaded from the database when the registry holds another one.
 
         The registry follows the database through a broadcast, and a worker that missed it holds an older schema.
-        Only the schema of the branch is loaded: the branch that the registry caches is left as it is.
+        A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
+        schema lock of this worker, so that no reader pairs the new schema with the older hash.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
 
         """
-        stored_branch = await Branch.get_by_name(db=self.db, name=branch.name)
-        stored_hash = stored_branch.active_schema_hash.main
-        schema = self.schema_manager.get_schema_branch(name=branch.name)
-        if schema.get_hash() != stored_hash:
-            schema = await self.schema_manager.load_schema(db=self.db, branch=stored_branch)
-        return BranchSchemaState(schema=schema, schema_hash=stored_hash)
+        async with self.lock_registry.local_schema_lock():
+            stored_branch = await Branch.get_by_name(db=self.db, name=branch.name)
+            schema = self.schema_manager.get_schema_branch(name=branch.name)
+            if schema.get_hash() != stored_branch.active_schema_hash.main:
+                await self.registry_reloader(db=self.db, branch=stored_branch)
+                schema = self.schema_manager.get_schema_branch(name=branch.name)
+            return BranchSchemaState(schema=schema, schema_hash=schema.get_hash())
