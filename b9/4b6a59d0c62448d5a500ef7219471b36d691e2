@@ -1,0 +1,39 @@
+backend/infrahub/graphql/types/schema_change.py
+  s_ab7ffbe9780059::t_6b799d2fd08a71 5,22,25-29,42,44-47,152-153,159,163,166,189-231,301-311,328-334,535-536,581,650-753,809-824
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_ab7ffbe9780059::t_04a50deb4a14fa 9,17,22,25,31-32,35,37-42,49-50,53,55,68,82
+  s_ab7ffbe9780059::t_f637408d7720cd 2886-3661
+backend/infrahub/core/schema_change/enums.py
+  s_ab7ffbe9780059::t_53508d5147878b 65-67
+dev/knowledge/backend/schema-changes.md
+  s_ab7ffbe9780059::t_0800b100e2f94b 182-183,189-192,627-632,634-637,644-651,653-664,673-675
+  s_ab7ffbe9780059::t_8cd84336fb275d 652
+backend/infrahub/graphql/loaders/schema_change.py
+  s_ab7ffbe9780059::t_3af1b7c608b988 10-13,31,45-52,101-131,164-166,174-177,252-253,257,281-291,309-312
+  s_ab7ffbe9780059::t_4d7b4c258a47f0 1
+backend/tests/unit/graphql/resolvers/test_schema_change.py
+  s_ab7ffbe9780059::t_67f197da635bbb 101
+  s_ab7ffbe9780059::t_69f5e86d3606fe 8-13,15-16,18-24,31-34,99-100,102-214
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_ab7ffbe9780059::t_6b799d2fd08a71 307,310-330,343-344,346-349,365,370-385,530-576,618
+  s_ab7ffbe9780059::t_f510902c83342b 1,22-27,31,37,48,54,202-205,261-306,308-309,577-617,619-625,688,690,702-704
+backend/infrahub/core/schema_change/history_reader.py
+  s_ab7ffbe9780059::t_53508d5147878b 401-440,780-787
+  s_ab7ffbe9780059::t_724a097209c9de 400,788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b94b6a59d0c62448d5a500ef7219471b36d691e2",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
