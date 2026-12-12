@@ -47,3 +47,15 @@ class RecordingAutoCreateEventEmitter(AutoCreateEventEmitter):
 
     async def cap_breached(self, *, cap_value: int, dropped_claims: list[str]) -> None:
         self.cap_values.append(cap_value)
+
+
+class ForwardingInfrahubEvent(MemoryInfrahubEvent):
+    """Records each event, then sends it through the event service that it stands in for."""
+
+    def __init__(self, delegate: InfrahubEventService) -> None:
+        super().__init__()
+        self.delegate = delegate
+
+    async def send(self, event: InfrahubEvent) -> None:
+        await super().send(event=event)
+        await self.delegate.send(event=event)
