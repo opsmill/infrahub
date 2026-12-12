@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -36,10 +37,10 @@ from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema import save_schema
-from tests.helpers.schema_load import build_schema_file, load_schema_on_branch
+from tests.helpers.schema_load import build_schema_file, load_schema_on_branch, store_default_branch_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from fast_depends import Provider
 
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
 
-WIDGET_KIND = "TestingWidget"
+WIDGET_NAMESPACE = "Testing"
 STORED_REGEX = "^[a-z]+$"
 MAIN_REGEX = "^[a-z0-9]+$"
 REJECTED_BY_STORED_REGEX = "ABC"
@@ -102,10 +103,10 @@ class PastSchemaUnavailableOnceSchemaManager(SharedRegistrySchemaManager):
         return await super().load_schema_from_db(*args, **kwargs)
 
 
-def _widget_schema() -> NodeSchema:
+def _widget_schema(name: str) -> NodeSchema:
     return NodeSchema(
-        name="Widget",
-        namespace="Testing",
+        name=name,
+        namespace=WIDGET_NAMESPACE,
         default_filter="name__value",
         generate_profile=True,
         attributes=[
@@ -115,28 +116,39 @@ def _widget_schema() -> NodeSchema:
     )
 
 
+@pytest.fixture(scope="class")
+async def widget_numbers(
+    db: InfrahubDatabase, default_branch_scope_class: Branch, register_core_models_schema_scope_class: SchemaBranch
+) -> Iterator[int]:
+    """Store the core schema once for the tests of a class, which each create a widget kind and branches of their own."""
+    await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
+    return itertools.count(start=1)
+
+
 @pytest.fixture
-async def widget_schema(db: InfrahubDatabase, default_branch: Branch, register_core_schema_db: None) -> None:
-    await save_schema(db=db, schema=SchemaRoot(nodes=[_widget_schema()]))
+async def widget_kind(db: InfrahubDatabase, widget_numbers: Iterator[int]) -> str:
+    widget = _widget_schema(name=f"Widget{next(widget_numbers)}")
+    await save_schema(db=db, schema=SchemaRoot(nodes=[widget]))
+    return widget.kind
 
 
-def _code_attribute(branch_name: str) -> AttributeSchema:
-    return (
-        registry.schema.get_schema_branch(name=branch_name).get(name=WIDGET_KIND, duplicate=False).get_attribute("code")
-    )
+def _branch_name(prefix: str, kind: str) -> str:
+    return f"{prefix}-{kind.lower()}"
+
+
+def _code_attribute(branch_name: str, kind: str) -> AttributeSchema:
+    return registry.schema.get_schema_branch(name=branch_name).get(name=kind, duplicate=False).get_attribute("code")
 
 
 async def _change_code_attribute(
-    db: InfrahubDatabase, branch: Branch, change: Callable[[AttributeSchema], None]
+    db: InfrahubDatabase, branch: Branch, kind: str, change: Callable[[AttributeSchema], None]
 ) -> None:
     schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate()
-    widget = schema_branch.get(name=WIDGET_KIND)
+    widget = schema_branch.get(name=kind)
     change(widget.get_attribute("code"))
-    schema_branch.set(name=WIDGET_KIND, schema=widget)
+    schema_branch.set(name=kind, schema=widget)
     schema_branch.process()
-    await registry.schema.update_schema_branch(
-        db=db, branch=branch, schema=schema_branch, limit=[WIDGET_KIND], update_db=True
-    )
+    await registry.schema.update_schema_branch(db=db, branch=branch, schema=schema_branch, limit=[kind], update_db=True)
     branch.update_schema_hash()
     await branch.save(db=db)
 
@@ -160,10 +172,12 @@ def _change_label(attribute: AttributeSchema) -> None:
     attribute.label = "Product code"
 
 
-async def _branch_with_cleared_regex(db: InfrahubDatabase, name: str = "clear-regex") -> Branch:
+async def _branch_with_cleared_regex(db: InfrahubDatabase, kind: str) -> Branch:
     """Create a branch that clears the regex of the code attribute with a schema load, which records its schema change."""
-    branch = await create_branch(db=db, branch_name=name)
-    payload = build_schema_file(schema_root=SchemaRoot(nodes=[_widget_schema()]))
+    branch = await create_branch(db=db, branch_name=_branch_name(prefix="clear-regex", kind=kind))
+    payload = build_schema_file(
+        schema_root=SchemaRoot(nodes=[_widget_schema(name=kind.removeprefix(WIDGET_NAMESPACE))])
+    )
     code = next(attribute for attribute in payload["nodes"][0]["attributes"] if attribute["name"] == "code")
     del code["parameters"]
     schema = SchemaRoot.model_validate(payload)
@@ -171,19 +185,19 @@ async def _branch_with_cleared_regex(db: InfrahubDatabase, name: str = "clear-re
     await load_schema_on_branch(
         db=db, branch=branch, schema=schema, clears=SchemaFieldClearsReader().read(payloads=[payload])
     )
-    assert _code_attribute(branch_name=branch.name).parameters.regex is None
+    assert _code_attribute(branch_name=branch.name, kind=kind).parameters.regex is None
     return branch
 
 
-async def _create_widget(db: InfrahubDatabase, branch: Branch, name: str, code: str) -> None:
-    widget = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
+async def _create_widget(db: InfrahubDatabase, branch: Branch, kind: str, name: str, code: str) -> None:
+    widget = await Node.init(db=db, schema=kind, branch=branch)
     await widget.new(db=db, name=name, code=code)
     await widget.save(db=db)
 
 
-async def _create_widget_on_main_without_its_regex(db: InfrahubDatabase, default_branch: Branch) -> None:
+async def _create_widget_on_main_without_its_regex(db: InfrahubDatabase, default_branch: Branch, kind: str) -> None:
     """Write a widget on the default branch that the default branch's schema would refuse."""
-    widget_schema = registry.schema.get_schema_branch(name=default_branch.name).get(name=WIDGET_KIND)
+    widget_schema = registry.schema.get_schema_branch(name=default_branch.name).get(name=kind)
     _clear_regex(widget_schema.get_attribute("code"))
     widget = await Node.init(db=db, schema=widget_schema, branch=default_branch)
     await widget.new(db=db, name="main-widget", code=REJECTED_BY_STORED_REGEX)
@@ -262,62 +276,92 @@ async def _schema_analyzer(
     )
 
 
-@pytest.mark.usefixtures("widget_schema")
 class TestMergeOfAClearedRegex:
     async def test_merge_accepts_a_branch_node_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget(db=db, branch=branch, name="branch-widget", code=REJECTED_BY_STORED_REGEX)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget(
+            db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
+        )
 
         await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
 
-        assert _code_attribute(branch_name=default_branch.name).parameters.regex is None
+        assert _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex is None
 
     async def test_merge_accepts_a_main_node_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget_on_main_without_its_regex(db=db, default_branch=default_branch)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget_on_main_without_its_regex(
+            db=db, default_branch=default_branch_scope_class, kind=widget_kind
+        )
 
         await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
 
-        assert _code_attribute(branch_name=default_branch.name).parameters.regex is None
+        assert _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex is None
 
     async def test_merge_ignores_an_unrelated_change_on_main(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget(db=db, branch=branch, name="branch-widget", code=REJECTED_BY_STORED_REGEX)
-        await _change_code_attribute(db=db, branch=default_branch, change=_change_label)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget(
+            db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
+        )
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_change_label)
 
         await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
 
-        main_code = _code_attribute(branch_name=default_branch.name)
+        main_code = _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind)
         assert (main_code.parameters.regex, main_code.label) == (None, "Product code")
 
     async def test_merge_is_blocked_by_a_regex_changed_on_both_branches_until_the_conflict_is_resolved(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
+        dependency_provider: Provider,
+        memory_cache: MemoryCache,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget(db=db, branch=branch, name="branch-widget", code=ACCEPTED_BY_MAIN_REGEX)
-        await _change_code_attribute(db=db, branch=default_branch, change=_set_main_regex)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget(db=db, branch=branch, kind=widget_kind, name="branch-widget", code=ACCEPTED_BY_MAIN_REGEX)
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_set_main_regex)
 
-        conflict_paths = await _conflict_paths(db=db, default_branch=default_branch, branch=branch)
+        conflict_paths = await _conflict_paths(db=db, default_branch=default_branch_scope_class, branch=branch)
         with pytest.raises(
             MergeSchemaChangesRefusedError,
-            match=rf"^{
-                re.escape(
-                    "Schema change 'testingwidget_code_update_and_1_more' (version 1): The conflict on the property "
-                    "'parameters' of the attribute 'code' of 'TestingWidget' is not resolved. Select the branch to keep "
-                    'for this conflict in a proposed change, and merge the proposed change.'
+            match=(
+                rf"^{re.escape(f"Schema change '{widget_kind.lower()}_code_update_and_1_more' (version ")}\d+"
+                + re.escape(
+                    f"): The conflict on the property 'parameters' of the attribute 'code' of '{widget_kind}' is not "
+                    "resolved. Select the branch to keep for this conflict in a proposed change, and merge the proposed "
+                    "change."
                 )
-            }$",
+                + "$"
+            ),
         ):
             await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-        assert _code_attribute(branch_name=default_branch.name).parameters.regex == MAIN_REGEX
+        assert (
+            _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex
+            == MAIN_REGEX
+        )
         await _conflict_paths(
-            db=db, default_branch=default_branch, branch=branch, selection=ConflictSelection.BASE_BRANCH
+            db=db, default_branch=default_branch_scope_class, branch=branch, selection=ConflictSelection.BASE_BRANCH
         )
         await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
 
@@ -325,97 +369,106 @@ class TestMergeOfAClearedRegex:
             ["parameters", "value"],
             ["regex", "value"],
         ]
-        assert _code_attribute(branch_name=default_branch.name).parameters.regex == MAIN_REGEX
+        assert (
+            _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex
+            == MAIN_REGEX
+        )
 
     async def test_a_cleared_regex_conflicts_with_a_max_length_changed_on_main(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _change_code_attribute(db=db, branch=default_branch, change=_set_max_length)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_set_max_length)
 
-        conflict_paths = await _conflict_paths(db=db, default_branch=default_branch, branch=branch)
+        conflict_paths = await _conflict_paths(db=db, default_branch=default_branch_scope_class, branch=branch)
 
         assert [path.rsplit("/", 2)[-2:] for path in conflict_paths] == [["parameters", "value"]]
 
 
-@pytest.mark.usefixtures("widget_schema")
 class TestRebaseOfAClearedRegex:
     async def test_rebase_accepts_a_branch_node_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str, dependency_provider: Provider
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget(db=db, branch=branch, name="branch-widget", code=REJECTED_BY_STORED_REGEX)
-        await _change_code_attribute(db=db, branch=default_branch, change=_change_label)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget(
+            db=db, branch=branch, kind=widget_kind, name="branch-widget", code=REJECTED_BY_STORED_REGEX
+        )
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_change_label)
 
-        await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+        await _rebase(
+            db=db, default_branch=default_branch_scope_class, branch=branch, dependency_provider=dependency_provider
+        )
 
-        branch_code = _code_attribute(branch_name=branch.name)
+        branch_code = _code_attribute(branch_name=branch.name, kind=widget_kind)
         assert (branch_code.parameters.regex, branch_code.label) == (None, "Product code")
 
     async def test_rebase_accepts_a_main_node_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str, dependency_provider: Provider
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        await _create_widget_on_main_without_its_regex(db=db, default_branch=default_branch)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
+        await _create_widget_on_main_without_its_regex(
+            db=db, default_branch=default_branch_scope_class, kind=widget_kind
+        )
 
-        await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+        await _rebase(
+            db=db, default_branch=default_branch_scope_class, branch=branch, dependency_provider=dependency_provider
+        )
 
-        assert _code_attribute(branch_name=branch.name).parameters.regex is None
+        assert _code_attribute(branch_name=branch.name, kind=widget_kind).parameters.regex is None
 
 
-@pytest.mark.usefixtures("widget_schema")
 class TestCandidateSchemaOfAClearedRegex:
     async def test_schemas_that_do_not_differ_load_no_past_schema(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await create_branch(db=db, branch_name="unchanged")
+        branch = await create_branch(db=db, branch_name=_branch_name(prefix="unchanged", kind=widget_kind))
         schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
         analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch, schema_manager=schema_manager
+            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
         )
 
         candidate = await analyzer.get_candidate_schema()
 
         assert schema_manager.loaded_at == []
-        assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex == STORED_REGEX
+        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
 
     async def test_a_branch_that_changed_no_schema_loads_no_past_schema_after_main_changed_its_schema(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await create_branch(db=db, branch_name="data-only")
-        await _change_code_attribute(db=db, branch=default_branch, change=_set_main_regex)
+        branch = await create_branch(db=db, branch_name=_branch_name(prefix="data-only", kind=widget_kind))
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_set_main_regex)
         schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
         analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch, schema_manager=schema_manager
+            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
         )
 
         candidate = await analyzer.get_candidate_schema()
 
         assert schema_manager.loaded_at == []
-        assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex == STORED_REGEX
+        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
 
     async def test_schemas_that_differ_load_the_schema_at_the_branch_creation(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         schema_manager = RecordingSchemaManager(registry_schema=registry.schema)
         analyzer = await _schema_analyzer(
-            db=db, branch=branch, default_branch=default_branch, schema_manager=schema_manager
+            db=db, branch=branch, default_branch=default_branch_scope_class, schema_manager=schema_manager
         )
 
         candidate = await analyzer.get_candidate_schema()
 
         assert [str(at) for at in schema_manager.loaded_at] == [str(Timestamp(branch.branched_from))]
-        assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex is None
+        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex is None
 
     async def test_an_unavailable_past_schema_stops_the_candidate_schema(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         analyzer = await _schema_analyzer(
             db=db,
             branch=branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             schema_manager=PastSchemaUnavailableSchemaManager(registry_schema=registry.schema),
         )
 
@@ -423,71 +476,79 @@ class TestCandidateSchemaOfAClearedRegex:
             await analyzer.get_candidate_schema()
 
     async def test_an_unavailable_past_schema_keeps_the_destination_value_for_a_check(
-        self, db: InfrahubDatabase, default_branch: Branch
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, widget_kind: str
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         analyzer = await _schema_analyzer(
             db=db,
             branch=branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             schema_manager=PastSchemaUnavailableSchemaManager(registry_schema=registry.schema),
         )
 
         with capture_logs() as records:
             candidate = await analyzer.get_candidate_schema_for_check()
 
-        assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex == STORED_REGEX
+        assert candidate.get(name=widget_kind).get_attribute("code").parameters.regex == STORED_REGEX
         warnings = [record["event"] for record in records if record["log_level"] == "warning"]
         assert warnings == [
-            f"Unable to read the schema changes of branch '{branch.name}' or the schema of '{default_branch.name}' "
+            f"Unable to read the schema changes of branch '{branch.name}' or the schema of '{default_branch_scope_class.name}' "
             "at its creation, the candidate schema keeps the destination's value of each field the branch cleared"
         ]
 
     async def test_merge_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         monkeypatch.setattr(registry, "schema", PastSchemaUnavailableOnceSchemaManager(registry_schema=registry.schema))
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-        assert _code_attribute(branch_name=default_branch.name).parameters.regex == STORED_REGEX
+        assert (
+            _code_attribute(branch_name=default_branch_scope_class.name, kind=widget_kind).parameters.regex
+            == STORED_REGEX
+        )
 
     async def test_merge_of_a_branch_that_changed_no_schema_does_not_load_the_past_schema(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
         dependency_provider: Provider,
         memory_cache: MemoryCache,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        branch = await create_branch(db=db, branch_name="data-only-merge")
-        await _create_widget(db=db, branch=branch, name="branch-widget", code="abc")
-        await _change_code_attribute(db=db, branch=default_branch, change=_change_label)
+        branch = await create_branch(db=db, branch_name=_branch_name(prefix="data-only-merge", kind=widget_kind))
+        await _create_widget(db=db, branch=branch, kind=widget_kind, name="branch-widget", code="abc")
+        await _change_code_attribute(db=db, branch=default_branch_scope_class, kind=widget_kind, change=_change_label)
         monkeypatch.setattr(registry, "schema", PastSchemaUnavailableSchemaManager(registry_schema=registry.schema))
 
         await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
 
         widgets = await NodeManager.query(
-            db=db, schema=WIDGET_KIND, branch=default_branch, filters={"name__value": "branch-widget"}
+            db=db, schema=widget_kind, branch=default_branch_scope_class, filters={"name__value": "branch-widget"}
         )
         assert [widget.code.value for widget in widgets] == ["abc"]
 
     async def test_rebase_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
+        default_branch_scope_class: Branch,
+        widget_kind: str,
         dependency_provider: Provider,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
+        branch = await _branch_with_cleared_regex(db=db, kind=widget_kind)
         monkeypatch.setattr(registry, "schema", PastSchemaUnavailableOnceSchemaManager(registry_schema=registry.schema))
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
-            await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
-        assert _code_attribute(branch_name=branch.name).parameters.regex is None
+            await _rebase(
+                db=db, default_branch=default_branch_scope_class, branch=branch, dependency_provider=dependency_provider
+            )
+        assert _code_attribute(branch_name=branch.name, kind=widget_kind).parameters.regex is None
