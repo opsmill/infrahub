@@ -1,0 +1,36 @@
+backend/infrahub/events/schema_change_action.py
+  s_ab7ffbe9780059::t_5bcebc59446b8c 9,23,29
+  s_ab7ffbe9780059::t_75e239dab315c8 1-8,10-22,24-28,30-32
+backend/infrahub/exceptions.py
+  s_ab7ffbe9780059::t_91953f5ce24236 599
+  s_ab7ffbe9780059::t_5bcebc59446b8c 596-598,600-606
+backend/infrahub/task_manager/event/query.py
+  s_ab7ffbe9780059::t_5bcebc59446b8c 18,183-185,365-366
+backend/tests/unit/core/schema/fixtures/processed_internal_and_core_schema.json
+  s_ab7ffbe9780059::t_128b36450d0f66 30,48,86
+backend/infrahub/core/constants/__init__.py
+  s_ab7ffbe9780059::t_128b36450d0f66 82-83
+backend/infrahub/events/__init__.py
+  s_ab7ffbe9780059::t_5bcebc59446b8c 25,58-59
+backend/tests/unit/events/test_schema_change_action.py
+  s_ab7ffbe9780059::t_eaa6bb537a85a9 42
+  s_ab7ffbe9780059::t_64af2282469ade 1-41,43-96
+backend/infrahub/graphql/types/event.py
+  s_ab7ffbe9780059::t_5bcebc59446b8c 306-317,351-352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06080362feb43dd87eb2e655f68f177baa1597be",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
