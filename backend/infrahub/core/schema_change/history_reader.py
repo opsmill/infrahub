@@ -398,6 +398,47 @@ class SchemaChangeFailingNodesQuery(Query):
 
 
 @dataclass(frozen=True)
+class SchemaChangeImpactRecordKindsQueryResult:
+    impact_id: str
+    kinds: tuple[str, ...]
+
+
+class SchemaChangeImpactRecordKindsQuery(Query):
+    """Return, for each impact of a set, the kinds that the migration and validation records of its steps name."""
+
+    name = "schema-change-impact-record-kinds"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, impact_ids: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["impact_ids"] = list(impact_ids)
+        query = (
+            """
+        MATCH (impact:%(impact_label)s)
+        WHERE impact.uuid IN $impact_ids
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_step)s]->(:%(step_label)s)
+                -[:%(step_has_migration)s|%(step_has_validation)s]->(record)
+            RETURN collect(DISTINCT record.schema_kind) AS kinds
+        }
+        RETURN impact.uuid AS impact_id, kinds
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["impact_id", "kinds"]
+
+    def get_data(self) -> Generator[SchemaChangeImpactRecordKindsQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeImpactRecordKindsQueryResult(
+                impact_id=result.get_as_type(label="impact_id", return_type=str),
+                kinds=tuple(result.get_as_list_of_type(label="kinds", return_type=str)),
+            )
+
+
+@dataclass(frozen=True)
 class SchemaChangeStepSchemaChangeQueryResult:
     step_id: str
     schema_change: StoredProperties
@@ -735,6 +776,15 @@ class SchemaChangeHistoryReader:
             )
             for row in query.get_data()
         }
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        """Return the kinds that the migration and validation records of each impact name, in alphabetical order.
+
+        An impact that is stored has a key, with no kind when it has no record.
+        """
+        query = SchemaChangeImpactRecordKindsQuery(impact_ids=impact_ids)
+        await query.execute(db=self.db)
+        return {row.impact_id: tuple(sorted(row.kinds)) for row in query.get_data()}
 
     async def list_step_schema_changes(self, *, step_ids: Sequence[str]) -> dict[str, SchemaChange]:
         """Return the schema change that each step is linked to, by the ID of the step; a step linked to none has no key."""

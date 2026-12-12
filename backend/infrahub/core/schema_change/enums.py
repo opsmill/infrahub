@@ -62,6 +62,9 @@ APPLICATION_STEP_STATUSES = (
 )
 """The statuses that a step of an application can have."""
 
+STAGED_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
+"""The statuses that the step of the impact of a staged schema change can have."""
+
 
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"

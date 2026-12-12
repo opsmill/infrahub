@@ -179,14 +179,17 @@ again, because a failed statement aborts the transaction and only its owner can 
 operations, the steps of a schema change with their applications, the steps of an application, the
 steps of an impact, the migration records, the validation records of a step, and those of an
 application),
-`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`, and
+`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
+`SchemaChangeImpactRecordKindsQuery`, and
 `SchemaOperationMigrationPageQuery`, which `list_operation_migrations` runs for the migration records
 that operations caused. An operation has no ID of its own in these reads: `SchemaOperationKey` is the
 ID of its schema change and its position. `list_impact_steps` returns a page of the steps of each
 impact with their count; an impact without a step has a count of 0, and an impact that is not stored
 has no key. `list_validations` takes an optional `constraint_name`: with it, the page and the count
-of each step hold only the validation records of that constraint. `core/schema_change/factory.py`
-builds the repositories and the reader.
+of each step hold only the validation records of that constraint. `list_impact_record_kinds`
+returns, for each impact, the kinds that the migration and validation records of its steps name
+(`schema_kind`), in alphabetical order; an impact without a record has no kind.
+`core/schema_change/factory.py` builds the repositories and the reader.
 
 ## The staged schema change and its impact
 
@@ -621,17 +624,43 @@ records:
   its `uuid`, then the position of the step: default 10, maximum 50. A merge of several schema
   changes gives each schema change its own step only. The steps of an impact are left out;
 - `steps` of an application, by position: default 10, maximum 50;
-- a step gives its `application`, its `schema_change` (after a merge, the copy for a
-  `branch_on_default` step; none for a skipped step whose branch was deleted) and its
-  `left_out_operations` with their reasons. Its `status` is one of the statuses of a step of an
-  application; the GraphQL enumeration does not hold the statuses of a step of an impact;
+- a step gives its `application` (null for a step of an impact), its `schema_change` (after a
+  merge, the copy for a `branch_on_default` step; none for a skipped step whose branch was deleted)
+  and its `left_out_operations` with their reasons. Its `status` is one of the statuses of a step
+  of an application (`enums.py::APPLICATION_STEP_STATUSES`), or `PASSES` or `WOULD_FAIL` for the
+  step of the impact of a staged schema change (`STAGED_IMPACT_STEP_STATUSES`); the GraphQL
+  enumeration does not hold `conflict` and `not_checked`;
 - `migrations` of a step, and `validations` of a step or `final_validations` of an application, by
-  position: default 50, maximum 500. A page of validation records leaves out their failing nodes;
+  position: default 50, maximum 500. A page of validation records leaves out their failing nodes.
+  `validations` of a step takes `constraint_name`, and then pages and counts only the records of
+  that constraint. A planned migration gives its `kind_counts`; a migration that ran gives an empty
+  list;
 - `failing_nodes` of a validation record: default 10, maximum 100;
 - `migrations` of an operation, by the `at` of the application, then its `uuid`, then the position
   of the step, then the position of the migration: default 50, maximum 500. Each edge holds the
   `cause`, `STATED` or `DERIVED`. It reads only the records under a step of an application. A
   migration with no recorded cause is listed under its step only.
+
+A staged schema change also gives its `impact` and its `expected_version`; both are null for every
+other schema change, and the resolvers read nothing for them.
+
+- `impact` comes from one loader for all the schema changes of the page
+  (`SchemaChangeImpactRepository.get_schema_change_impacts`). It returns the stored fields, and
+  `steps` by position (default 10, maximum 50), whose migrations, validations and failing nodes
+  resolve as those of a step of an application.
+- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
+  read with no lock.
+- `out_of_date` reads the branch from the database, not from the registry of the worker, and is
+  true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
+  stores (`resolvers/schema_change.py::is_impact_out_of_date`). It is null for a `running` or
+  `failed` impact.
+- `data_changes` reads the kinds of `list_impact_record_kinds`, then counts with
+  `StagedDataChangeCounter` the nodes of each kind that the impact's branch or the global branch
+  changed after `calculated_at`. Every kind has an entry, with 0 when none of its nodes changed.
+  When the count reached `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT`, `more` is true on every
+  entry. A `running` or `failed` impact has no record, so the list is empty and nothing is read.
+  These two fields run their queries for one impact: a branch holds one staged schema change, and
+  the query returns the schema changes of one branch.
 
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each
 node that the viewer can view, `total` (which can exceed the number stored), `count` and
@@ -641,7 +670,9 @@ a merge deletes from the default branch the nodes that the merged branch created
 that was deleted is not read. The viewer needs the view permission on the kind on the default
 branch, on the branch of the application and on the branch that holds the node. So for a merge, a
 node that the default branch holds needs the permission on the default branch only, and a node
-that only the merged branch holds needs it on the merged branch too. Every other stored node, on a
+that only the merged branch holds needs it on the merged branch too. A failing node of a staged
+impact is read on the impact's branch only, and the viewer needs the view permission on that branch
+(`SchemaChangeImpactNodeValue.failing_node_scope`). Every other stored node, on a
 kind that the viewer cannot view or on no branch that is read, is counted in `hidden_count` and
 not returned. `FailingNodeViewFilter` (`core/schema_change/failing_node_filter.py`) applies this
 rule; the resolver only pages its result. One loader reads the failing nodes of every validation of

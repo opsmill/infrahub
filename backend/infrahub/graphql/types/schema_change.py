@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from graphene import ID, DateTime, Enum, Field, Int, List, NonNull, ObjectType, String
+from graphene import ID, Boolean, DateTime, Enum, Field, Int, List, NonNull, ObjectType, String
 from graphene.types.generic import GenericScalar
 
 from infrahub.core.constants import SchemaOperationCause as SchemaOperationCauseEnum
@@ -19,9 +19,14 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import APPLICATION_STEP_STATUSES
+from infrahub.core.schema_change.enums import APPLICATION_STEP_STATUSES, STAGED_IMPACT_STEP_STATUSES
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus as SchemaChangeApplicationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType as SchemaChangeApplicationTypeEnum
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus as SchemaChangeImpactStatusEnum
+from infrahub.core.schema_change.enums import SchemaChangeImpactType as SchemaChangeImpactTypeEnum
+from infrahub.core.schema_change.enums import (
+    SchemaChangeInvalidOperationReason as SchemaChangeInvalidOperationReasonEnum,
+)
 from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason as SchemaChangeLeftOutReasonEnum
 from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus as SchemaChangeMigrationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeSource as SchemaChangeSourceEnum
@@ -34,7 +39,12 @@ from infrahub.core.schema_change.enums import SchemaOperationSection as SchemaOp
 from infrahub.core.schema_change.enums import SchemaOperationType as SchemaOperationTypeEnum
 from infrahub.graphql.resolvers.schema_change import (
     schema_change_application_steps_resolver,
+    schema_change_expected_version_resolver,
     schema_change_final_validations_resolver,
+    schema_change_impact_data_changes_resolver,
+    schema_change_impact_out_of_date_resolver,
+    schema_change_impact_resolver,
+    schema_change_impact_steps_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
@@ -139,19 +149,21 @@ _STEP_STATUS_DESCRIPTIONS = {
     SchemaChangeStepStatusEnum.ROLLED_BACK.name: "The step was applied, and a later step of the same merge failed.",
     SchemaChangeStepStatusEnum.SKIPPED.name: "Every operation of the step was left out.",
     SchemaChangeStepStatusEnum.NOT_REACHED.name: "The merge was refused, or failed before this step started.",
+    SchemaChangeStepStatusEnum.PASSES.name: "A step of an impact whose validations all passed.",
+    SchemaChangeStepStatusEnum.WOULD_FAIL.name: "A step of an impact with a validation that failed or could not run.",
 }
 
 
 def _describe_step_status(value: PyEnum | None) -> str | None:
     if value is None:
-        return "Status of a step of an application."
+        return "Status of a step of an application or of an impact."
     return _STEP_STATUS_DESCRIPTIONS.get(value.name)
 
 
-# The stored enumeration also holds the statuses of a step of an impact, which no field returns.
+# The stored enumeration also holds statuses of a step of an impact that no field returns.
 SchemaChangeStepStatus = Enum(
     "SchemaChangeStepStatus",
-    [(status.name, status.value) for status in APPLICATION_STEP_STATUSES],
+    [(status.name, status.value) for status in (*APPLICATION_STEP_STATUSES, *STAGED_IMPACT_STEP_STATUSES)],
     description=_describe_step_status,
 )
 
@@ -169,6 +181,49 @@ SchemaChangeLeftOutReason = Enum.from_enum(
             SchemaChangeLeftOutReasonEnum.INCLUDED_IN_ADDITION: (
                 "The same side added the element with a name that the other side has, then renamed it; the addition "
                 "is applied with the last name."
+            ),
+        },
+    ),
+)
+
+SchemaChangeImpactType = Enum.from_enum(
+    SchemaChangeImpactTypeEnum,
+    description=_describe_values(
+        description="What an impact describes.",
+        values={
+            SchemaChangeImpactTypeEnum.BEFORE_MERGE: (
+                "What a merge of the branch would run on the default branch. No query returns it yet."
+            ),
+            SchemaChangeImpactTypeEnum.STAGED: (
+                "The impact of the staged schema change of a branch on that branch's data."
+            ),
+        },
+    ),
+)
+
+SchemaChangeImpactStatus = Enum.from_enum(
+    SchemaChangeImpactStatusEnum,
+    description=(
+        "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, "
+        "the time to live of the calculation lock, did not finish and can be recalculated."
+    ),
+)
+
+SchemaChangeInvalidOperationReason = Enum.from_enum(
+    SchemaChangeInvalidOperationReasonEnum,
+    description=_describe_values(
+        description="Why an operation of a staged schema change no longer fits the branch's current schema.",
+        values={
+            SchemaChangeInvalidOperationReasonEnum.ELEMENT_REMOVED: (
+                "The branch's current schema no longer has the kind, attribute or relationship that the operation "
+                "changes."
+            ),
+            SchemaChangeInvalidOperationReasonEnum.VALUE_CHANGED: (
+                "The current value of the property differs from the previous value stored in the operation."
+            ),
+            SchemaChangeInvalidOperationReasonEnum.ELEMENT_EXISTS: (
+                "The branch's current schema already has the kind, attribute or relationship that the operation "
+                "adds, or the name that it renames a kind to."
             ),
         },
     ),
@@ -243,6 +298,17 @@ class InfrahubSchemaChangeParent(ObjectType):
     branch = String(required=True)
 
 
+class InfrahubSchemaChangeMigrationKindCount(ObjectType):
+    kind = String(required=True)
+    node_count = Int(required=True, description="The number of nodes of this kind that the migration would change.")
+    deleted_count = Int(
+        required=True,
+        description=(
+            "The number of values that the migration would delete on these nodes: nodes, attribute values, or peers."
+        ),
+    )
+
+
 class InfrahubSchemaChangeMigration(ObjectType):
     """One migration that a step runs on the data of a branch."""
 
@@ -259,6 +325,13 @@ class InfrahubSchemaChangeMigration(ObjectType):
     status = Field(SchemaChangeMigrationStatus, required=True)
     errors = List(of_type=NonNull(String), required=True)
     updated_at = DateTime(required=True, description="Time of the last status change.")
+    kind_counts = List(
+        of_type=NonNull(InfrahubSchemaChangeMigrationKindCount),
+        required=True,
+        description=(
+            "For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran."
+        ),
+    )
 
 
 class InfrahubSchemaChangeOperationMigrationEdge(ObjectType):
@@ -459,8 +532,8 @@ class InfrahubSchemaChangeStep(ObjectType):
     )
     application = Field(
         lambda: InfrahubSchemaChangeApplication,
-        required=True,
-        description="The load, merge or rebase that holds the step.",
+        required=False,
+        description="The load, merge, rebase or apply that holds the step. Null for a step of an impact.",
     )
     summary = String(required=True, description="Summary of the schema change. Kept when the schema change is deleted.")
     schema_change = Field(
@@ -505,6 +578,7 @@ class InfrahubSchemaChangeStep(ObjectType):
             )
         ),
         offset=Int(description="Number of validation records to skip. Minimum 0."),
+        constraint_name=String(),
         resolver=schema_change_step_validations_resolver,
     )
 
@@ -573,6 +647,110 @@ class InfrahubSchemaChangeApplication(ObjectType):
     )
 
 
+class InfrahubSchemaChangeDataChange(ObjectType):
+    kind = String(required=True)
+    count = Int(required=True)
+    more = Boolean(
+        required=True,
+        description="True when the count stopped at its limit: at least count nodes of this kind changed.",
+    )
+
+
+class InfrahubSchemaChangeInvalidOperation(ObjectType):
+    position = Int(required=True, description="The position of the operation in its schema change.")
+    reason = Field(SchemaChangeInvalidOperationReason, required=True)
+    current_value = GenericScalar(
+        required=False,
+        description=(
+            "The branch's current value, as JSON. Null for ELEMENT_REMOVED; the definition of the element on the "
+            "branch for ELEMENT_EXISTS."
+        ),
+    )
+
+
+class InfrahubSchemaChangeImpact(ObjectType):
+    """What a staged schema change would run on its branch, calculated without applying it."""
+
+    id = String(required=True)
+    impact_type = Field(SchemaChangeImpactType, required=True)
+    status = Field(
+        SchemaChangeImpactStatus,
+        required=True,
+        description=(
+            "RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run "
+            "SchemaChangeStagedImpactCalculate to replace it."
+        ),
+    )
+    calculated_at = String(
+        required=True,
+        description=(
+            "The time the calculation started reading the branch, or the time it was requested while it runs."
+        ),
+    )
+    calculated_by = String(required=True)
+    task_id = String(
+        required=False,
+        description="The ID of the task that calculates this impact. Its log holds the details of a failed calculation.",
+    )
+    error = String(
+        required=False,
+        description="The stage at which the calculation failed. The log of the task task_id holds the details.",
+    )
+    out_of_date = Boolean(
+        required=False,
+        description=(
+            "True when the branch's schema or branched_from changed after the calculation. Null while the calculation "
+            "runs or when it failed."
+        ),
+        resolver=schema_change_impact_out_of_date_resolver,
+    )
+    data_changes = List(
+        of_type=NonNull(InfrahubSchemaChangeDataChange),
+        required=True,
+        description=(
+            "For each kind that a migration or validation of this impact names, the number of nodes of that kind, or "
+            "of a kind that inherits from it, created, changed or deleted after the calculation on this branch and on "
+            "the global branch. A constraint that involves a peer of another kind is not covered. When more is true, "
+            "the count stopped at its limit and the number is at least the one returned."
+        ),
+        resolver=schema_change_impact_data_changes_resolver,
+    )
+    invalid_operations = List(
+        of_type=NonNull(InfrahubSchemaChangeInvalidOperation),
+        required=True,
+        description=(
+            "The operations that no longer fit the branch's current schema. The staged schema change cannot be "
+            "applied while this list is not empty."
+        ),
+    )
+    schema_error = String(
+        required=False,
+        description=(
+            "When every operation fits, the error of the schema they produce when that schema is not valid. The "
+            "staged schema change cannot be applied while it is set."
+        ),
+    )
+    diff = GenericScalar(
+        required=False,
+        description=(
+            "The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when "
+            "the staged schema change is invalid."
+        ),
+    )
+    steps = Field(
+        InfrahubSchemaChangeSteps,
+        required=True,
+        limit=Int(
+            description=(
+                f"Number of steps to return. Default {SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_STEPS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of steps to skip. Minimum 0."),
+        resolver=schema_change_impact_steps_resolver,
+    )
+
+
 class InfrahubSchemaChangeNode(ObjectType):
     """One change to the schema of a branch, made of one or more operations."""
 
@@ -627,6 +805,22 @@ class InfrahubSchemaChangeNode(ObjectType):
         ),
         offset=Int(description="Number of steps to skip. Minimum 0."),
         resolver=schema_change_steps_resolver,
+    )
+    impact = Field(
+        InfrahubSchemaChangeImpact,
+        required=False,
+        description=(
+            "The impact of this schema change, or null when it has none. Only a staged schema change has an impact."
+        ),
+        resolver=schema_change_impact_resolver,
+    )
+    expected_version = Int(
+        required=False,
+        description=(
+            "The version an apply would assign when this field is read: the branch's highest applied version plus "
+            "one. Null when the schema change is not staged."
+        ),
+        resolver=schema_change_expected_version_resolver,
     )
 
 
