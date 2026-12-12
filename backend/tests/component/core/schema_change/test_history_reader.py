@@ -294,6 +294,7 @@ class BranchMergeAndImpact:
 
     merge_at: Timestamp
     impact: SeededStepParent
+    """Its three steps are created out of the order of their position."""
 
 
 @pytest.fixture(scope="class")
@@ -350,16 +351,19 @@ async def branch_merge_and_impact(
         steps=[
             StepSeed(
                 direction="branch_on_default",
-                status="passes",
-                schema_change_id=applied_4.id,
-                migrations=[MigrationRecordSeed(field_name="planned", status="planned", causes=((0, "stated"),))],
+                status="skipped",
+                schema_change_id=applied_5.id,
+                position=1,
+                left_out_operations=LEFT_OUT_OPERATIONS,
             ),
             StepSeed(
                 direction="branch_on_default",
-                status="skipped",
-                schema_change_id=applied_5.id,
-                left_out_operations=LEFT_OUT_OPERATIONS,
+                status="passes",
+                schema_change_id=applied_4.id,
+                position=0,
+                migrations=[MigrationRecordSeed(field_name="planned", status="planned", causes=((0, "stated"),))],
             ),
+            StepSeed(direction="default_on_branch", status="not_checked", schema_change_id=main_change.id, position=2),
         ],
     )
     return BranchMergeAndImpact(merge=merge, merge_at=merge_at, impact=impact)
@@ -919,6 +923,36 @@ class TestSchemaChangeHistoryReader:
         }
         assert [link.migration.uuid for link in pages[key].links] == merge_steps[1].migration_ids
 
+    async def test_steps_of_an_impact_come_in_pages_in_the_order_of_position_with_their_count(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        main_change = seeded_history.applied_on_branch(MAIN)[1]
+        _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+        impact = branch_merge_and_impact.impact
+        impact_step_ids = {step.position: step.id for step in impact.steps}
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_impact_steps(impact_ids=[impact.id], limit=2, offset=0)
+        second_pages = await reader.list_impact_steps(impact_ids=[impact.id], limit=2, offset=2)
+
+        assert {key: _describe_impact_steps(page) for key, page in first_pages.items()} == {
+            impact.id: (
+                3,
+                [
+                    (0, "branch_on_default", "passes", None, SEEDED_SUMMARY, applied_4.id),
+                    (1, "branch_on_default", "skipped", None, SEEDED_SUMMARY, applied_5.id),
+                ],
+            )
+        }
+        assert {key: _describe_impact_steps(page) for key, page in second_pages.items()} == {
+            impact.id: (3, [(2, "default_on_branch", "not_checked", None, SEEDED_SUMMARY, main_change.id)])
+        }
+        assert [step.uuid for step in first_pages[impact.id].steps] == [impact_step_ids[0], impact_step_ids[1]]
+        assert [step.uuid for step in second_pages[impact.id].steps] == [impact_step_ids[2]]
+
     async def test_schema_change_of_each_step_comes_from_one_call_and_a_step_linked_to_none_has_no_key(
         self,
         db: InfrahubDatabase,
@@ -929,7 +963,7 @@ class TestSchemaChangeHistoryReader:
         main_change = seeded_history.applied_on_branch(MAIN)[1]
         _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
         merge_step_ids = {step.position: step.id for step in branch_merge_and_impact.merge.steps}
-        first_impact_step, second_impact_step = branch_merge_and_impact.impact.steps
+        impact_step_ids = {step.position: step.id for step in branch_merge_and_impact.impact.steps}
         application_of_deleted_branch = await seed_application_with_steps(
             db=db,
             branch=MAIN,
@@ -953,8 +987,9 @@ class TestSchemaChangeHistoryReader:
                 merge_step_ids[0],
                 merge_step_ids[1],
                 merge_step_ids[2],
-                first_impact_step.id,
-                second_impact_step.id,
+                impact_step_ids[0],
+                impact_step_ids[1],
+                impact_step_ids[2],
                 step_without_schema_change.id,
                 UNKNOWN_STEP_ID,
             ]
@@ -967,8 +1002,9 @@ class TestSchemaChangeHistoryReader:
             merge_step_ids[0]: (main_change.id, MAIN, 2, "applied"),
             merge_step_ids[1]: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
             merge_step_ids[2]: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
-            first_impact_step.id: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
-            second_impact_step.id: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+            impact_step_ids[0]: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
+            impact_step_ids[1]: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+            impact_step_ids[2]: (main_change.id, MAIN, 2, "applied"),
         }
 
     async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
