@@ -15,6 +15,7 @@ from infrahub.exceptions import (
     SchemaNotFoundError,
     SchemaOperationTargetExistsError,
     SchemaOperationTargetNotFoundError,
+    ValidationError,
 )
 
 if TYPE_CHECKING:
@@ -53,13 +54,17 @@ class StagedOperationChecker(StagedOperationFitChecker):
     ) -> StagedOperationCheck:
         """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce.
 
-        The schema is not valid when processing it raises a `ValueError` or finds a kind missing; the error is the text
-        that a schema load shows for it. Each operation is compared with the schema after the operations before it, so an operation that an earlier
-        one makes valid is not reported. An operation whose previous value differs is still applied, and one whose
-        target is missing or already exists is not. `branch_schema` is unchanged.
+        Each operation is compared with the schema after the operations before it, so an operation that an earlier
+        one makes valid is not reported. `branch_schema` is unchanged.
 
         Args:
             operations: The operations in their stored order, so that the index of each is its stored position.
+
+        Returns:
+            The problems, where an operation whose previous value differs is still applied and one whose target is
+            missing or already exists is not. When every operation fits and processing the schema raises a
+            `ValueError`, a `ValidationError` or a `SchemaNotFoundError`, the schema error is the text that a
+            schema load shows for it.
 
         """
         application = self.applier.start(target_schema=branch_schema)
@@ -84,7 +89,7 @@ class StagedOperationChecker(StagedOperationFitChecker):
         except SchemaOperationTargetExistsError as exc:
             problem = self._existing(application=application, branch_schema=branch_schema, error=exc)
             return StagedOperationCheck(problems=(problem,), schema_error=None)
-        except SchemaNotFoundError as exc:
+        except (SchemaNotFoundError, ValidationError) as exc:
             return StagedOperationCheck(problems=(), schema_error=exc.message)
         except ValueError as exc:
             return StagedOperationCheck(problems=(), schema_error=str(exc))

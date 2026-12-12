@@ -50,9 +50,12 @@ class AppliedSchema:
         return [*self.rewrite_derivations, *self.processing_derivations]
 
 
-@dataclass(frozen=True)
+@dataclass
 class PartialSchemaApplication:
-    """A copy of a schema that operations are applied to one at a time, which is not processed yet."""
+    """A copy of a schema that operations are applied to one at a time, which is not processed yet.
+
+    Applying an operation changes `schema` and `field_name_changes` in place.
+    """
 
     schema: SchemaBranch
     field_name_changes: dict[str, FieldNameChanges]
@@ -136,6 +139,8 @@ class SchemaChangeApplier:
             SchemaOperationTargetExistsError: When a rename leaves two attributes or relationships of a kind with
                 the same name.
             ValueError: When the schema that the operations produce is not valid.
+            ValidationError: When the schema that the operations produce breaks a rule that is checked with this
+                error, for example a number pool attribute that is optional.
             SchemaNotFoundError: When the schema that the operations produce names a kind that it does not have.
 
         """

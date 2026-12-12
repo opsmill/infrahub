@@ -298,6 +298,22 @@ def test_added_kind_that_the_schema_has_is_reported_with_the_definition_of_the_b
     ]
     definition = result.problems[0].current_value
     assert isinstance(definition, dict)
+    # The definition of a kind holds each of its attributes in full, so its keys and its names are compared.
+    assert set(definition) == {
+        "id",
+        "name",
+        "namespace",
+        "label",
+        "default_filter",
+        "human_friendly_id",
+        "display_label",
+        "include_in_menu",
+        "order_by",
+        "uniqueness_constraints",
+        "attributes",
+        "generate_profile",
+    }
+    assert definition["id"] == equivalence_base_schema.get(name=TestKind.TAG, duplicate=False).id
     assert (definition["namespace"], definition["name"], definition["label"]) == ("Testing", "Tag", "Tag")
     attributes = definition["attributes"]
     assert isinstance(attributes, list)
@@ -319,15 +335,68 @@ def test_kind_renamed_to_a_name_that_the_schema_has_is_reported_with_the_definit
     ]
     definition = result.problems[0].current_value
     assert isinstance(definition, dict)
+    # The definition of a kind holds each of its attributes and relationships in full, so its keys are compared.
+    assert set(definition) == {
+        "id",
+        "name",
+        "namespace",
+        "label",
+        "human_friendly_id",
+        "include_in_menu",
+        "uniqueness_constraints",
+        "attributes",
+        "relationships",
+    }
+    assert definition["id"] == equivalence_base_schema.get(name=TestKind.SFP, duplicate=False).id
     assert (definition["namespace"], definition["name"], definition["label"]) == ("Testing", "Sfp", "SFP")
+
+
+PART_NUMBER_DEFINITION: dict[str, JsonValue] = {
+    "state": "present",
+    "name": "part_number",
+    "kind": "Text",
+    "enum": None,
+    "computed_attribute": None,
+    "choices": None,
+    "regex": None,
+    "max_length": None,
+    "min_length": None,
+    "label": "Part Number",
+    "description": None,
+    "read_only": False,
+    "unique": False,
+    "optional": True,
+    "branch": "aware",
+    "order_weight": 6000,
+    "ordered": True,
+    "default_value": None,
+    "inherited": False,
+    "allow_override": "any",
+    "parameters": {"id": None, "state": "present"},
+    "deprecation": None,
+    "display": "default",
+}
+SPARE_SFPS_DEFINITION: dict[str, JsonValue] = {
+    "name": "spare_sfps",
+    "peer": TestKind.SFP,
+    "kind": "Generic",
+    "label": "Spare Sfps",
+    "identifier": "testingdevice__testingsfp",
+    "cardinality": "many",
+    "order_weight": 7000,
+    "optional": True,
+    "branch": "aware",
+    "on_delete": "no-action",
+}
 
 
 @dataclass(frozen=True)
 class ExistingElementCase:
     name: str
     operation: SchemaOperation
+    section: SchemaOperationSection
     definition: dict[str, JsonValue]
-    """The properties that the definition of the branch holds, among others."""
+    """The definition of the branch, without the ID that the schema gives the element."""
 
 
 EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
@@ -340,7 +409,8 @@ EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
             element_name="part_number",
             value={"name": "part_number", "kind": "Number"},
         ),
-        definition={"name": "part_number", "kind": "Text", "optional": True},
+        section=ATTRIBUTES,
+        definition=PART_NUMBER_DEFINITION,
     ),
     ExistingElementCase(
         name="added_relationship",
@@ -351,7 +421,8 @@ EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
             element_name="spare_sfps",
             value={"name": "spare_sfps", "peer": TestKind.TAG, "cardinality": "one"},
         ),
-        definition={"name": "spare_sfps", "peer": TestKind.SFP, "cardinality": "many"},
+        section=RELATIONSHIPS,
+        definition=SPARE_SFPS_DEFINITION,
     ),
     ExistingElementCase(
         name="attribute_renamed_to_the_name_of_another",
@@ -362,7 +433,8 @@ EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
             value="part_number",
             previous="manufacturer",
         ),
-        definition={"name": "part_number", "kind": "Text", "optional": True},
+        section=ATTRIBUTES,
+        definition=PART_NUMBER_DEFINITION,
     ),
 ]
 
@@ -377,9 +449,10 @@ def test_element_that_the_kind_has_is_reported_with_the_definition_of_the_branch
     assert [(problem.position, problem.reason) for problem in result.problems] == [
         (1, SchemaChangeInvalidOperationReason.ELEMENT_EXISTS)
     ]
-    definition = result.problems[0].current_value
-    assert isinstance(definition, dict)
-    assert {name: definition[name] for name in case.definition} == case.definition
+    device = equivalence_base_schema.get(name=TestKind.DEVICE, duplicate=False)
+    elements = device.attributes if case.section == ATTRIBUTES else device.relationships
+    (element_id,) = [element.id for element in elements if element.name == case.definition["name"]]
+    assert result.problems[0].current_value == {"id": element_id, **case.definition}
 
 
 def test_operation_that_an_earlier_operation_of_the_change_makes_valid_is_not_reported(
@@ -482,6 +555,27 @@ def test_operations_that_fit_a_schema_with_an_order_on_a_missing_attribute_retur
     assert result == StagedOperationCheck(
         problems=(),
         schema_error="TestingTag.order_by: attribute 'color' not defined on this schema (entry: 'color__value').",
+    )
+
+
+def test_operations_that_fit_a_schema_with_an_optional_number_pool_return_the_error_of_the_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    result = check(
+        equivalence_base_schema,
+        [
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.TAG,
+                section=ATTRIBUTES,
+                element_name="sequence",
+                value={"name": "sequence", "kind": "NumberPool", "optional": True},
+            )
+        ],
+    )
+
+    assert result == StagedOperationCheck(
+        problems=(), schema_error="TestingTag.sequence is a NumberPool it can't be optional"
     )
 
 
