@@ -110,14 +110,14 @@ class SchemaChangeStagedDiscard(Mutation):
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         repository = build_schema_change_repository(db=graphql_context.db)
-        staged = await repository.get_staged_schema_change(branch=branch.name)
-        if staged is None or not await repository.discard_staged_schema_change(branch=branch.name):
+        discarded_id = await repository.discard_staged_schema_change(branch=branch.name)
+        if discarded_id is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
 
         await graphql_context.active_service.event.send(
             event=SchemaChangeDiscardedEvent(
                 branch_name=branch.name,
-                schema_change_id=str(staged.schema_change.uuid),
+                schema_change_id=discarded_id,
                 meta=EventMeta(
                     initiator_id=WORKER_IDENTITY,
                     request_id=get_log_data().get("request_id", ""),

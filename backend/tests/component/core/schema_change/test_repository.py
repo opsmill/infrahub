@@ -1578,7 +1578,7 @@ async def test_discard_deletes_the_staged_change_with_its_operations_its_impact_
 
     discarded = await repository.discard_staged_schema_change(branch=BRANCH_NAME)
 
-    assert discarded is True
+    assert discarded == staged.schema_change_id
     assert len(discarded_ids) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_SEEDED_APPLY
     assert await read_schema_change_records(db=db) == kept_before
     assert sorted(
@@ -1588,7 +1588,7 @@ async def test_discard_deletes_the_staged_change_with_its_operations_its_impact_
     ) == [(BRANCH_NAME, "applied"), (OTHER_BRANCH_NAME, "staged")]
 
 
-async def test_discard_of_a_branch_without_a_staged_change_returns_false_and_deletes_nothing(
+async def test_discard_of_a_branch_without_a_staged_change_returns_no_id_and_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     repository = build_schema_change_repository(db=db)
@@ -1599,11 +1599,11 @@ async def test_discard_of_a_branch_without_a_staged_change_returns_false_and_del
 
     discarded = await repository.discard_staged_schema_change(branch=BRANCH_NAME)
 
-    assert discarded is False
+    assert discarded is None
     assert await read_schema_change_records(db=db) == before
 
 
-async def test_discard_while_an_apply_of_the_staged_change_is_running_returns_false_and_deletes_nothing(
+async def test_discard_while_an_apply_of_the_staged_change_is_running_returns_no_id_and_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
@@ -1616,7 +1616,7 @@ async def test_discard_while_an_apply_of_the_staged_change_is_running_returns_fa
 
     discarded = await build_schema_change_repository(db=db).discard_staged_schema_change(branch=BRANCH_NAME)
 
-    assert discarded is False
+    assert discarded is None
     assert len(before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + 2 * NBR_RECORDS_OF_A_SEEDED_APPLY
     assert await read_schema_change_records(db=db) == before
 
@@ -1638,11 +1638,11 @@ async def test_discard_that_waits_for_the_completion_of_the_impact_deletes_its_s
             await wait_for_a_blocked_transaction(db=db)
         discarded = await waiting
 
-    assert (completed, discarded) == (True, True)
+    assert (completed, discarded) == (True, staged.schema_change_id)
     assert await read_schema_change_records(db=db) == {}
 
 
-async def test_discard_that_waits_for_the_staged_change_to_be_applied_returns_false_and_deletes_nothing(
+async def test_discard_that_waits_for_the_staged_change_to_be_applied_returns_no_id_and_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
@@ -1670,7 +1670,7 @@ async def test_discard_that_waits_for_the_staged_change_to_be_applied_returns_fa
         discarded = await waiting
 
     records = await read_schema_change_records(db=db)
-    assert (applied, discarded) == (True, False)
+    assert (applied, discarded) == (True, None)
     assert sorted(records) == sorted(before)
     assert records[staged.schema_change_id].properties["status"] == "applied"
 

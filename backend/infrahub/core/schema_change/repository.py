@@ -979,17 +979,19 @@ class SchemaChangeStagedDiscardQuery(Query):
             DETACH DELETE operation
         }
         DETACH DELETE schema_change
-        RETURN count(*) AS nbr_discarded
+        RETURN locked_id AS discarded_id
         """
             % CYPHER_NAMES
         )
         self.add_to_query(query)
-        self.return_labels = ["nbr_discarded"]
+        self.return_labels = ["discarded_id"]
 
-    def get_data(self) -> bool:
-        """Return whether a staged schema change was deleted."""
+    def get_data(self) -> str | None:
+        """Return the ID of the staged schema change that was deleted, or None when none was."""
         result = self.get_result()
-        return result is not None and result.get_as_type(label="nbr_discarded", return_type=int) > 0
+        if result is None:
+            return None
+        return result.get_as_type(label="discarded_id", return_type=str)
 
 
 @dataclass(frozen=True)
@@ -1211,14 +1213,14 @@ class SchemaChangeRepository:
             else None,
         )
 
-    async def discard_staged_schema_change(self, *, branch: str) -> bool:
+    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
         """Delete the staged schema change of a branch with its operations and its impact, in one statement.
 
         The applications of an apply of the staged schema change are deleted too, with their steps and records.
 
         Returns:
-            Whether a staged schema change was deleted; False when the branch holds none, or when an apply of it is
-            running, and then nothing is deleted.
+            The ID of the staged schema change that was deleted; None when the branch holds none, or when an apply of
+            it is running, and then nothing is deleted.
 
         """
         query = SchemaChangeStagedDiscardQuery(branch_name=branch)
