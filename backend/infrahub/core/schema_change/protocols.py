@@ -13,6 +13,9 @@ if TYPE_CHECKING:
         TrackingId,
     )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+    from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
@@ -190,4 +193,49 @@ class StagedImpactStore(Protocol):
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         """Set a running impact to failed with the error, and return whether it was written."""
+        ...
+
+
+class StepValidator(Protocol):
+    """Validates the constraints of a schema validation on the nodes of a branch; it stores nothing."""
+
+    async def run(
+        self,
+        *,
+        branch: Branch,
+        schema: SchemaBranch,
+        validation: SchemaUpdateValidationResult,
+        skip: frozenset[SchemaPath],
+        is_isolated: bool,
+    ) -> list[ValidationOutcome]:
+        """Return the outcome of each constraint of `validation` whose path is not in `skip`.
+
+        Args:
+            schema: The schema that the constraints are checked against.
+            is_isolated: Whether to read the default branch as it was when the branch was created or last rebased.
+
+        """
+        ...
+
+
+class MigrationCounter(Protocol):
+    """Counts what the migrations of a schema update would change on a branch, without a write."""
+
+    async def count(
+        self,
+        *,
+        branch: Branch,
+        previous_schema: SchemaBranch,
+        new_schema: SchemaBranch,
+        migrations: Sequence[SchemaUpdateMigrationInfo],
+        at: Timestamp,
+    ) -> list[tuple[MigrationKindCount, ...]]:
+        """Return, for each migration in the order given, one entry for each kind that has a node it would change.
+
+        Args:
+            previous_schema: The schema of the branch before the update.
+            new_schema: The schema of the branch after the update.
+            at: The time at which the nodes are read.
+
+        """
         ...

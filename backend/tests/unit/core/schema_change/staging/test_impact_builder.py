@@ -1,0 +1,290 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.core.branch import Branch
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.enums import (
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
+    SchemaOperationSection,
+)
+from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+from infrahub.core.schema_change.staging.impact_builder import (
+    ImpactMigrationCountError,
+    ImpactValidationError,
+    SchemaChangeImpactBuilder,
+)
+from infrahub.core.timestamp import Timestamp
+from tests.constants import TestKind
+from tests.unit.core.schema_change.helpers import stated
+from tests.unit.core.schema_change.replay.helpers import (
+    add_element,
+    remove_element,
+    set_element_property,
+    set_kind_property,
+    stored_schema_change,
+)
+from tests.unit.core.schema_change.staging.helpers import (
+    MigrationCountCall,
+    RecordingMigrationCounter,
+    RecordingStepValidator,
+    StepValidationCall,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.replay.planner import PlannedStep
+
+ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
+CALCULATED_AT = Timestamp("2026-03-02T10:00:00Z")
+ATTRIBUTE_ADD = "node.attribute.add"
+ATTRIBUTE_REMOVE = "node.attribute.remove"
+OPTIONAL_UPDATE = "attribute.optional.update"
+REMOVE_WEIGHT = remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="weight")
+REQUIRE_PART_NUMBER = set_element_property(
+    kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", property_name="optional", value=False
+)
+ADD_SERIAL = add_element(
+    kind=TestKind.DEVICE, section=ATTRIBUTES, definition={"name": "serial", "kind": "Text", "optional": True}
+)
+LABEL_TAG = set_kind_property(kind=TestKind.TAG, property_name="label", value="Label")
+PART_NUMBER_OPTIONAL_PATH = SchemaPath(
+    path_type=SchemaPathType.ATTRIBUTE,
+    schema_kind=TestKind.DEVICE,
+    field_name="part_number",
+    property_name="optional",
+)
+WEIGHT_COUNTS = (
+    MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=12),
+    MigrationKindCount(kind=f"Template{TestKind.DEVICE}", node_count=2, deleted_count=1),
+)
+SERIAL_COUNTS = (MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=0),)
+ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
+DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+
+
+def build_default_branch() -> Branch:
+    return Branch(name="main", is_default=True)
+
+
+def plan_directly(schema: SchemaBranch, *operations_by_schema_change: Sequence[SchemaOperation]) -> list[PlannedStep]:
+    """Return the steps that apply these schema changes to the schema, one for each, as a staged schema change is planned."""
+    steps = build_schema_replay_planner().plan_direction(
+        direction=SchemaChangeStepDirection.DIRECT,
+        saves_schema=True,
+        base_schema=schema,
+        target_schema=schema,
+        target_changes=[],
+        changes=[
+            stored_schema_change(version=version, operations=operations)
+            for version, operations in enumerate(operations_by_schema_change, start=1)
+        ],
+        resolutions=SchemaConflictResolutions(),
+    )
+    return list(steps)
+
+
+def outcome(
+    result: SchemaChangeValidationResult, *, error: str | None = None, failing_node_ids: tuple[str, ...] = ()
+) -> ValidationOutcome:
+    return ValidationOutcome(
+        constraint_name=OPTIONAL_UPDATE,
+        schema_path=PART_NUMBER_OPTIONAL_PATH,
+        result=result,
+        error=error,
+        failing_nodes_total=len(failing_node_ids),
+        failing_node_ids=failing_node_ids,
+        failing_node_details=tuple("The node has no part number" for _ in failing_node_ids),
+        causes=(stated(position=1),),
+    )
+
+
+PASSED = outcome(SchemaChangeValidationResult.PASSED)
+FAILED = outcome(SchemaChangeValidationResult.FAILED, failing_node_ids=(ATLANTA_ID,))
+NOT_RUN = outcome(SchemaChangeValidationResult.ERROR, error="The checker could not read the nodes")
+
+
+async def test_one_direct_step_is_built_with_its_counted_migrations_and_its_validations(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    (step,) = plan_directly(equivalence_base_schema, [REMOVE_WEIGHT, REQUIRE_PART_NUMBER, ADD_SERIAL])
+    assert step.candidate is not None
+    branch = build_default_branch()
+    validator = RecordingStepValidator(outcomes=[PASSED, FAILED])
+    counter = RecordingMigrationCounter(kind_counts={ATTRIBUTE_REMOVE: WEIGHT_COUNTS, ATTRIBUTE_ADD: SERIAL_COUNTS})
+    builder = SchemaChangeImpactBuilder(validation_runner=validator, migration_counter=counter)
+
+    built = await builder.build(steps=[step], branch=branch, is_isolated=True, at=CALCULATED_AT)
+
+    (built_step,) = built.steps
+    assert built_step.step is step
+    assert built_step.status is SchemaChangeStepStatus.WOULD_FAIL
+    assert built_step.validations == (PASSED, FAILED)
+    assert [
+        (planned.migration.migration_name, planned.migration.path.get_path(), planned.migration.causes)
+        for planned in built_step.migrations
+    ] == [
+        (ATTRIBUTE_ADD, "schema/TestingDevice/serial", [stated(position=2)]),
+        (ATTRIBUTE_REMOVE, "schema/TestingDevice/weight", [stated(position=0)]),
+        (OPTIONAL_UPDATE, "schema/TestingDevice/part_number/optional", [stated(position=1)]),
+    ]
+    assert [planned.kind_counts for planned in built_step.migrations] == [SERIAL_COUNTS, WEIGHT_COUNTS, ()]
+    assert [planned.migration for planned in built_step.migrations] == step.candidate.validation.migrations
+    assert built.schema_diff == step.candidate.validation.diff
+    assert sorted(built.schema_diff.all) == [TestKind.DEVICE]
+    assert validator.calls == [
+        StepValidationCall(
+            branch=branch,
+            schema=step.candidate.schema,
+            validation=step.candidate.validation,
+            skip=step.replaced_constraints,
+            is_isolated=True,
+        )
+    ]
+    assert counter.calls == [
+        MigrationCountCall(
+            branch=branch,
+            previous_schema=equivalence_base_schema,
+            new_schema=step.candidate.schema,
+            migrations=step.candidate.validation.migrations,
+            at=CALCULATED_AT,
+        )
+    ]
+
+
+@dataclass(frozen=True)
+class StepStatusCase:
+    name: str
+    outcomes: list[ValidationOutcome]
+    status: SchemaChangeStepStatus
+
+
+STEP_STATUS_CASES: list[StepStatusCase] = [
+    StepStatusCase(name="every_validation_passed", outcomes=[PASSED, PASSED], status=SchemaChangeStepStatus.PASSES),
+    StepStatusCase(name="no_validation", outcomes=[], status=SchemaChangeStepStatus.PASSES),
+    StepStatusCase(name="a_validation_failed", outcomes=[PASSED, FAILED], status=SchemaChangeStepStatus.WOULD_FAIL),
+    StepStatusCase(
+        name="a_validation_could_not_run", outcomes=[NOT_RUN, PASSED], status=SchemaChangeStepStatus.WOULD_FAIL
+    ),
+]
+
+
+@pytest.mark.parametrize("case", STEP_STATUS_CASES, ids=lambda case: case.name)
+async def test_step_passes_only_when_every_validation_passed(
+    equivalence_base_schema: SchemaBranch, case: StepStatusCase
+) -> None:
+    steps = plan_directly(equivalence_base_schema, [REQUIRE_PART_NUMBER])
+    builder = SchemaChangeImpactBuilder(
+        validation_runner=RecordingStepValidator(outcomes=case.outcomes),
+        migration_counter=RecordingMigrationCounter(),
+    )
+
+    built = await builder.build(steps=steps, branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
+
+    assert [(built_step.status, list(built_step.validations)) for built_step in built.steps] == [
+        (case.status, case.outcomes)
+    ]
+
+
+async def test_validations_read_the_branch_view_that_the_caller_asks_for(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    steps = plan_directly(equivalence_base_schema, [REQUIRE_PART_NUMBER])
+    validator = RecordingStepValidator(outcomes=[PASSED])
+    builder = SchemaChangeImpactBuilder(validation_runner=validator, migration_counter=RecordingMigrationCounter())
+
+    await builder.build(steps=steps, branch=build_default_branch(), is_isolated=False, at=CALCULATED_AT)
+
+    assert [call.is_isolated for call in validator.calls] == [False]
+
+
+async def test_each_step_is_built_from_the_schema_that_it_starts_from(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    first, second = plan_directly(equivalence_base_schema, [REMOVE_WEIGHT], [LABEL_TAG, ADD_SERIAL])
+    assert first.candidate is not None
+    assert second.candidate is not None
+    counter = RecordingMigrationCounter(kind_counts={ATTRIBUTE_REMOVE: WEIGHT_COUNTS, ATTRIBUTE_ADD: SERIAL_COUNTS})
+    builder = SchemaChangeImpactBuilder(validation_runner=RecordingStepValidator(), migration_counter=counter)
+
+    built = await builder.build(
+        steps=[first, second], branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT
+    )
+
+    assert [built_step.step for built_step in built.steps] == [first, second]
+    assert [
+        [(planned.migration.migration_name, planned.kind_counts) for planned in built_step.migrations]
+        for built_step in built.steps
+    ] == [[(ATTRIBUTE_REMOVE, WEIGHT_COUNTS)], [(ATTRIBUTE_ADD, SERIAL_COUNTS)]]
+    assert [(call.previous_schema.get_hash(), call.new_schema.get_hash()) for call in counter.calls] == [
+        (equivalence_base_schema.get_hash(), first.candidate.schema.get_hash()),
+        (first.candidate.schema.get_hash(), second.candidate.schema.get_hash()),
+    ]
+    assert sorted(built.schema_diff.all) == [TestKind.DEVICE, TestKind.TAG]
+
+
+async def test_step_without_a_candidate_is_refused(equivalence_base_schema: SchemaBranch) -> None:
+    label_missing_attribute = set_element_property(
+        kind=TestKind.DEVICE, section=ATTRIBUTES, name="asset_tag", property_name="label", value="Asset tag"
+    )
+    (refused,) = plan_directly(equivalence_base_schema, [label_missing_attribute])
+    assert refused.candidate is None
+    validator = RecordingStepValidator()
+    counter = RecordingMigrationCounter()
+    builder = SchemaChangeImpactBuilder(validation_runner=validator, migration_counter=counter)
+
+    with pytest.raises(
+        ValueError, match=r"^The step of the schema change schema-change-1 has no candidate to build an impact from$"
+    ):
+        await builder.build(steps=[refused], branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
+
+    assert (validator.calls, counter.calls) == ([], [])
+
+
+async def test_validations_that_raise_are_reported_as_the_validations_of_the_schema_change(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    steps = plan_directly(equivalence_base_schema, [REQUIRE_PART_NUMBER])
+    error = RuntimeError(DATABASE_ERROR)
+    counter = RecordingMigrationCounter()
+    builder = SchemaChangeImpactBuilder(
+        validation_runner=RecordingStepValidator(error=error), migration_counter=counter
+    )
+
+    with pytest.raises(
+        ImpactValidationError, match=r"^The validations of the schema change schema-change-1 could not run$"
+    ) as raised:
+        await builder.build(steps=steps, branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
+
+    assert raised.value.__cause__ is error
+    assert counter.calls == []
+
+
+async def test_migration_count_that_raises_is_reported_as_the_count_of_the_schema_change(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    steps = plan_directly(equivalence_base_schema, [REMOVE_WEIGHT])
+    error = RuntimeError(DATABASE_ERROR)
+    builder = SchemaChangeImpactBuilder(
+        validation_runner=RecordingStepValidator(), migration_counter=RecordingMigrationCounter(error=error)
+    )
+
+    with pytest.raises(
+        ImpactMigrationCountError,
+        match=r"^The migrations of the schema change schema-change-1 could not be counted$",
+    ) as raised:
+        await builder.build(steps=steps, branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
+
+    assert raised.value.__cause__ is error
