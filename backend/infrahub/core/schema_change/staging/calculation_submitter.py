@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
 from infrahub.log import get_logger
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
@@ -25,13 +26,24 @@ class StagedImpactCalculationSubmitter:
     async def submit(self, *, branch_name: str, impact_id: str, context: InfrahubContext) -> WorkflowInfo:
         """Submit the calculation of the running impact of the schema change that is staged on a branch.
 
+        A cancellation of the caller does not stop the submission, so the impact either has a task or is failed.
+
         Returns:
             The task of the calculation.
 
         Raises:
             Exception: The error of the submission, after the impact is set to failed.
+            CancelledError: When the caller is cancelled, after the submission ended.
 
         """
+        return await finish_despite_cancellation(
+            self._submit(branch_name=branch_name, impact_id=impact_id, context=context),
+            failure_event="schema_change_staged_impact_submission_failed_after_cancellation",
+            branch=branch_name,
+            impact_id=impact_id,
+        )
+
+    async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> WorkflowInfo:
         try:
             return await self.workflow.submit_workflow(
                 workflow=SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
@@ -41,5 +53,9 @@ class StagedImpactCalculationSubmitter:
         # Every error leaves a running impact that no task calculates, whatever the workflow adapter raised.
         except Exception:
             log.exception("schema_change_staged_impact_not_submitted", branch=branch_name, impact_id=impact_id)
-            await self.impacts.fail_impact(impact_id=impact_id, error=SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR)
+            try:
+                await self.impacts.fail_impact(impact_id=impact_id, error=SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR)
+            # The caller must receive the error of the submission, whatever the store raised.
+            except Exception:
+                log.exception("schema_change_staged_impact_not_failed", branch=branch_name, impact_id=impact_id)
             raise

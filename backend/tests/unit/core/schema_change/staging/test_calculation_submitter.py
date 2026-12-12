@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.auth.session import AccountSession
+from infrahub.auth.types import AuthType
+from infrahub.context import InfrahubContext
+from infrahub.core.branch import Branch
+from infrahub.core.schema_change.impact_repository import build_running_staged_impact
+from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
+from infrahub.core.timestamp import Timestamp
+from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
+from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
+from tests.unit.core.schema_change.staging.helpers import ImpactFailure, ImpactStoreErrors, RecordingImpactStore
+
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.models import SchemaChangeImpact
+
+BRANCH_NAME = "device-serials"
+USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+NOT_STARTED_ERROR = "The calculation could not be started."
+TASK_SERVER_ERROR = "The task server did not answer"
+DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+
+
+@dataclass
+class Submission:
+    """A submitter of the calculation of a running impact, with the doubles that it submits to and writes to."""
+
+    submitter: StagedImpactCalculationSubmitter
+    impact: SchemaChangeImpact
+    store: RecordingImpactStore
+    context: InfrahubContext
+
+    async def run(self) -> str:
+        """Submit the calculation, and return the ID of its task."""
+        workflow = await self.submitter.submit(
+            branch_name=BRANCH_NAME, impact_id=self.impact.uuid, context=self.context
+        )
+        return str(workflow.id)
+
+
+def build_submission(workflow: ContextRecordingWorkflow, store_errors: ImpactStoreErrors | None = None) -> Submission:
+    impact = build_running_staged_impact(
+        branch=BRANCH_NAME, at=Timestamp("2026-03-02T09:00:00.000000Z"), user_id=USER_ID
+    )
+    store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
+    return Submission(
+        submitter=StagedImpactCalculationSubmitter(workflow=workflow, impacts=store),
+        impact=impact,
+        store=store,
+        context=InfrahubContext.init(
+            branch=Branch(name=BRANCH_NAME),
+            account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID),
+        ),
+    )
+
+
+async def test_submission_returns_the_task_of_the_calculation_of_the_impact_and_leaves_the_impact_running() -> None:
+    workflow = ContextRecordingWorkflow()
+    submission = build_submission(workflow=workflow)
+
+    task_id = await submission.run()
+
+    assert [task_id] == workflow.task_ids
+    assert [(call["workflow"], call["parameters"]) for call in workflow.submit_calls] == [
+        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid})
+    ]
+    assert workflow.contexts == [submission.context]
+    assert submission.store.failures == []
+
+
+async def test_submission_that_raises_sets_the_impact_to_failed_and_raises_its_error() -> None:
+    workflow = ContextRecordingWorkflow()
+    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    submission = build_submission(workflow=workflow)
+
+    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
+        await submission.run()
+
+    assert submission.store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
+    assert workflow.submit_calls == []
+
+
+async def test_submission_that_raises_still_raises_its_error_when_the_impact_cannot_be_set_to_failed() -> None:
+    workflow = ContextRecordingWorkflow()
+    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    submission = build_submission(
+        workflow=workflow, store_errors=ImpactStoreErrors(failure=ConnectionError(DATABASE_ERROR))
+    )
+
+    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
+        await submission.run()
+
+    assert submission.store.failures == []
+
+
+async def test_request_cancelled_during_the_submission_still_submits_the_calculation_then_is_cancelled() -> None:
+    workflow = HeldSubmissionWorkflow()
+    submission = build_submission(workflow=workflow)
+    request = asyncio.create_task(submission.run())
+    await workflow.waiting.wait()
+
+    request.cancel()
+    workflow.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    assert [call["parameters"] for call in workflow.submit_calls] == [
+        {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
+    ]
+    assert submission.store.failures == []
+
+
+async def test_request_cancelled_during_a_submission_that_raises_still_sets_the_impact_to_failed() -> None:
+    workflow = HeldSubmissionWorkflow()
+    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    submission = build_submission(workflow=workflow)
+    request = asyncio.create_task(submission.run())
+    await workflow.waiting.wait()
+
+    request.cancel()
+    workflow.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    assert workflow.submit_calls == []
+    assert submission.store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from infrahub.api.schema import build_candidate_from_schemas
@@ -9,6 +10,7 @@ from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
+from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
 from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
 from infrahub.core.timestamp import Timestamp
@@ -18,6 +20,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
@@ -28,6 +31,38 @@ def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
         migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+    )
+
+
+class OperationDroppingCandidateBuilder(SchemaCandidateBuilder):
+    """Builds the candidate of a schema file as its parent does, then drops its operations and keeps its diff."""
+
+    def from_schema_root(
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        schema_root: SchemaRoot,
+        default_branch_schema: SchemaBranch,
+        enforce_update_support: bool = True,
+        clears: SchemaFieldClears,
+    ) -> SchemaCandidate:
+        candidate = super().from_schema_root(
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            default_branch_schema=default_branch_schema,
+            enforce_update_support=enforce_update_support,
+            clears=clears,
+        )
+        return replace(candidate, operations=[])
+
+
+def build_operation_dropping_candidate_builder() -> OperationDroppingCandidateBuilder:
+    builder = build_schema_candidate_builder()
+    return OperationDroppingCandidateBuilder(
+        operation_builder=builder.operation_builder,
+        applier=builder.applier,
+        comparer=builder.comparer,
+        linker=builder.linker,
     )
 
 

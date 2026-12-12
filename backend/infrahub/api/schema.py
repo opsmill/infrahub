@@ -54,12 +54,15 @@ from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
+from infrahub.core.schema_change.candidate import SchemaCandidateBuilder  # noqa: TC001
 from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_application_runner,
     build_schema_change_repository,
     build_staged_impact_calculation_submitter,
 )
+from infrahub.core.schema_change.repository import SchemaChangeRepository  # noqa: TC001
+from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
@@ -88,7 +91,7 @@ if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
     from infrahub.context import InfrahubContext
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
+    from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
     from infrahub.services.adapters.workflow import InfrahubWorkflow
@@ -259,6 +262,41 @@ def build_candidate_from_schemas(
         raise SchemaNotValidError(message=", ".join([error.to_string() for error in candidate.validation.errors]))
 
     return candidate
+
+
+@dataclass(frozen=True)
+class SubmittedSchemaFiles:
+    schemas: list[SchemaRoot]
+    """The schema of each file, in the order of the files."""
+
+    warnings: list[SchemaWarning]
+    clears: SchemaFieldClears
+    """The fields that the files set to null."""
+
+
+def read_submitted_schema_files(
+    *, schemas: SchemasLoadAPI, clears_reader: SchemaFieldClearsReader
+) -> SubmittedSchemaFiles:
+    """Check each schema file of a request on its own, and read its warnings and the fields that it sets to null.
+
+    Raises:
+        SchemaNotValidError: When a file uses a reserved name.
+
+    """
+    errors: list[str] = []
+    warnings: list[SchemaWarning] = []
+    schema_roots: list[SchemaRoot] = []
+    for schema in schemas.schemas:
+        internal_schema = schema.internal_schema
+        schema_roots.append(internal_schema)
+        errors += internal_schema.validate_reserved_names()
+        warnings += internal_schema.gather_warnings()
+        warnings += schema.contract_warnings
+
+    if errors:
+        raise SchemaNotValidError(message=", ".join(errors))
+    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    return SubmittedSchemaFiles(schemas=schema_roots, warnings=warnings, clears=clears)
 
 
 @dataclass(frozen=True)
@@ -513,19 +551,8 @@ async def load_schema(
     )
     log.info("schema_load_request", branch=branch.name)
 
-    errors: list[str] = []
-    warnings: list[SchemaWarning] = []
-    candidate_schemas: list[SchemaRoot] = []
-    for schema in schemas.schemas:
-        internal_schema = schema.internal_schema
-        candidate_schemas.append(internal_schema)
-        errors += internal_schema.validate_reserved_names()
-        warnings += internal_schema.gather_warnings()
-        warnings += schema.contract_warnings
-
-    if errors:
-        raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    files = read_submitted_schema_files(schemas=schemas, clears_reader=clears_reader)
+    warnings = list(files.warnings)
 
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
@@ -541,8 +568,8 @@ async def load_schema(
             candidate_builder=candidate_builder,
             branch_schema=branch_schema,
             default_branch_schema=default_branch_schema,
-            schemas=candidate_schemas,
-            clears=clears,
+            schemas=files.schemas,
+            clears=files.clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
@@ -582,6 +609,16 @@ async def load_schema(
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
 
+def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
+    return build_schema_change_repository(db=db)
+
+
+def get_staged_impact_calculation_submitter(
+    request: Request, db: InfrahubDatabase = Depends(get_db)
+) -> StagedImpactCalculationSubmitter:
+    return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
+
+
 @router.post("/stage", status_code=202)
 async def stage_schema(
     request: Request,
@@ -591,6 +628,9 @@ async def stage_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    candidate_builder: SchemaCandidateBuilder = Depends(build_schema_candidate_builder),
+    repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
+    submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
 ) -> SchemaStageResponse:
     service: InfrahubServices = request.app.state.service
     branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
@@ -609,25 +649,11 @@ async def stage_schema(
             ),
         )
 
-    candidate_builder = build_schema_candidate_builder()
     clears_reader = SchemaFieldClearsReader()
-    repository = build_schema_change_repository(db=db)
-    submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
     log.info("schema_stage_request", branch=branch.name)
 
-    errors: list[str] = []
-    warnings: list[SchemaWarning] = []
-    candidate_schemas: list[SchemaRoot] = []
-    for schema in schemas.schemas:
-        internal_schema = schema.internal_schema
-        candidate_schemas.append(internal_schema)
-        errors += internal_schema.validate_reserved_names()
-        warnings += internal_schema.gather_warnings()
-        warnings += schema.contract_warnings
-
-    if errors:
-        raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    files = read_submitted_schema_files(schemas=schemas, clears_reader=clears_reader)
+    warnings = list(files.warnings)
 
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this request waited for the lock, so it is read again and used from here on.
@@ -639,8 +665,8 @@ async def stage_schema(
             candidate_builder=candidate_builder,
             branch_schema=registry.schema.get_schema_branch(name=branch.name),
             default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
-            schemas=candidate_schemas,
-            clears=clears,
+            schemas=files.schemas,
+            clears=files.clears,
         )
         candidate = submitted.candidate
         diff = candidate.validation.diff
@@ -650,6 +676,15 @@ async def stage_schema(
         if not diff.all:
             return SchemaStageResponse(schema_change_id=None, task_id=None, diff=diff, warnings=warnings)
 
+        if not candidate.operations:
+            # A schema change needs an operation, and staging must not fail because its operations missed a change.
+            log.warning(
+                "Staging no schema change for files whose changes gave no operation",
+                branch=stored_branch.name,
+                diff=diff.all,
+            )
+            return SchemaStageResponse(schema_change_id=None, task_id=None, diff=diff, warnings=warnings)
+
         staged = await repository.stage_schema_change(
             branch=stored_branch.name,
             operations=candidate.operations,
@@ -657,7 +692,7 @@ async def stage_schema(
             user_id=account_session.account_id,
         )
 
-    workflow = await submitter.submit(branch_name=stored_branch.name, impact_id=staged.impact_id, context=context)
+    # The event tells that the schema change is stored, so it is sent whether or not the calculation then starts.
     await service.event.send(
         event=SchemaChangeStagedEvent(
             branch_name=stored_branch.name,
@@ -671,6 +706,7 @@ async def stage_schema(
             ),
         )
     )
+    workflow = await submitter.submit(branch_name=stored_branch.name, impact_id=staged.impact_id, context=context)
     return SchemaStageResponse(
         schema_change_id=staged.schema_change_id, task_id=str(workflow.id), diff=diff, warnings=warnings
     )
@@ -691,27 +727,16 @@ async def check_schema(
     migration_validator = SchemaMigrationValidator(workflow=service.workflow, renderer=ValidationRefusalRenderer())
     log.info("schema_check_request", branch=branch.name)
 
-    errors: list[str] = []
-    warnings: list[SchemaWarning] = []
-    candidate_schemas: list[SchemaRoot] = []
-    for schema in schemas.schemas:
-        internal_schema = schema.internal_schema
-        candidate_schemas.append(internal_schema)
-        errors += internal_schema.validate_reserved_names()
-        warnings += internal_schema.gather_warnings()
-        warnings += schema.contract_warnings
-
-    if errors:
-        raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    files = read_submitted_schema_files(schemas=schemas, clears_reader=clears_reader)
+    warnings = list(files.warnings)
 
     submitted = await build_candidate_from_submitted_schemas(
         db=db,
         candidate_builder=candidate_builder,
         branch_schema=registry.schema.get_schema_branch(name=branch.name),
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
-        schemas=candidate_schemas,
-        clears=clears,
+        schemas=files.schemas,
+        clears=files.clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
