@@ -1,0 +1,54 @@
+backend/infrahub/core/migrations/shared.py
+  s_ab7ffbe9780059::t_987dc4b82db61d 24
+  s_ab7ffbe9780059::t_ce7aa6dedc2da2 273
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 248-272,274-279
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_ab7ffbe9780059::t_51caa01bf4d2db 393,439
+backend/infrahub/core/migrations/query/attribute_remove.py
+  s_ab7ffbe9780059::t_987dc4b82db61d 20
+backend/infrahub/core/migrations/schema/node_remove.py
+  s_ab7ffbe9780059::t_987dc4b82db61d 238
+backend/tests/component/core/migrations/schema/test_migration_selection_count.py
+  s_ab7ffbe9780059::t_51caa01bf4d2db 41,116,153,170,187,229,461-464,472,488,502,519,522-523,531,539,547,555,563,571,588
+backend/infrahub/core/migrations/schema/node_relationship_remove.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 3,306-326,341-342
+  s_ab7ffbe9780059::t_987dc4b82db61d 65
+backend/infrahub/core/migrations/schema/attribute_supports_generated_schema.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 117-118,122,154-162
+backend/infrahub/core/migrations/schema/node_kind_update.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 74-93,103-104
+backend/infrahub/core/migrations/schema/node_uniqueness_constraints_update.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 35-36,38,40,51-66,68-83,85
+backend/tests/component/core/migrations/schema/selection_dataset.py
+  s_ab7ffbe9780059::t_51caa01bf4d2db 366-382,392,399-401,406,410-411,422-431,436
+  s_ab7ffbe9780059::t_ce7aa6dedc2da2 419-421
+backend/infrahub/core/migrations/query/selection.py
+  s_ab7ffbe9780059::t_987dc4b82db61d 3,14-25,34-35,81-82,84-85,88-92,96-102
+backend/tests/component/core/migrations/schema/test_migration_count_changes.py
+  s_ab7ffbe9780059::t_99e6756f1be0a8 147
+  s_ab7ffbe9780059::t_f73d2a52444d26 15,260
+  s_ab7ffbe9780059::t_3c474049eb235f 231,248,252,255
+  s_ab7ffbe9780059::t_cc0de43fb2f8a1 1-14,16-22,24-29,32-146,148-230,232-247,249-251,253-254,256-259,261-346,350-361,363-367,369-427
+  s_ab7ffbe9780059::t_fd1af45ad03843 23,30,362,368,428-461
+  s_ab7ffbe9780059::t_7b38afa6a09808 31,347-349
+backend/infrahub/core/migrations/schema/node_attribute_add.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 76-84,91
+backend/infrahub/core/migrations/schema/attribute_kind_update.py
+  s_ab7ffbe9780059::t_aaaa8f6b37b666 294,296-303,310-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae8b049f5b4e3c6e474b67147fbf18d3d0e195c1",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
