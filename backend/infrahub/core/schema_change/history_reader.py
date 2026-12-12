@@ -243,6 +243,29 @@ class SchemaChangeStepPageQuery(RecordPageQuery):
         """
 
 
+class SchemaChangeImpactStepPageQuery(RecordPageQuery):
+    """Return one page of the steps of each impact of a set, in the order of position."""
+
+    name = "schema-change-impact-step-page"
+    cypher = """
+        MATCH (impact:%(impact_label)s)
+        WHERE impact.uuid IN $parent_ids
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_step)s]->(counted:%(step_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_step)s]->(step:%(step_label)s)
+            WITH step
+            ORDER BY step.position, step.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(step {.*}) AS records
+        }
+        RETURN impact.uuid AS parent_id, count, records
+        """
+
+
 class SchemaChangeMigrationPageQuery(RecordPageQuery):
     """Return one page of the migration records of each step of a set, in the order of position."""
 
@@ -270,7 +293,8 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
     """Return one page of the validation records of each step of a set, in the order of position.
 
     The records are returned with their total of failing nodes and without the properties that store their failing
-    nodes, so that a page does not read the stored IDs and details of every record.
+    nodes, so that a page does not read the stored IDs and details of every record. With a constraint name, the page
+    and the count read only the records of that constraint.
     """
 
     name = "schema-change-step-validation-page"
@@ -279,10 +303,12 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
         WHERE step.uuid IN $parent_ids
         CALL (step) {
             MATCH (step)-[:%(step_has_validation)s]->(counted:%(validation_label)s)
+            WHERE $constraint_name IS NULL OR counted.constraint_name = $constraint_name
             RETURN count(counted) AS count
         }
         CALL (step) {
             MATCH (step)-[:%(step_has_validation)s]->(record:%(validation_label)s)
+            WHERE $constraint_name IS NULL OR record.constraint_name = $constraint_name
             WITH record
             ORDER BY record.position, record.uuid
             SKIP $page_offset
@@ -294,6 +320,10 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
         }
         RETURN step.uuid AS parent_id, count, records
         """
+
+    def __init__(self, parent_ids: Sequence[str], limit: int, constraint_name: str | None, **kwargs: Any) -> None:
+        super().__init__(parent_ids=parent_ids, limit=limit, **kwargs)
+        self.params["constraint_name"] = constraint_name
 
 
 class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
@@ -534,7 +564,7 @@ class SchemaChangeStepWithApplicationPage:
 @dataclass(frozen=True)
 class SchemaChangeStepPage:
     count: int
-    """The number of steps of the application, on all pages."""
+    """The number of steps of the application or of the impact, on all pages."""
 
     steps: list[SchemaChangeStep]
 
@@ -690,6 +720,22 @@ class SchemaChangeHistoryReader:
             for row in query.get_data()
         }
 
+    async def list_impact_steps(
+        self, *, impact_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeStepPage]:
+        """Return one page of the steps of each impact, in the order of position."""
+        query = await SchemaChangeImpactStepPageQuery.init(
+            db=self.db, parent_ids=impact_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return {
+            row.parent_id: SchemaChangeStepPage(
+                count=row.count,
+                steps=[self.serializer.step_from_properties(properties=properties) for properties in row.records],
+            )
+            for row in query.get_data()
+        }
+
     async def list_step_schema_changes(self, *, step_ids: Sequence[str]) -> dict[str, SchemaChange]:
         """Return the schema change that each step is linked to, by the ID of the step; a step linked to none has no key."""
         query = SchemaChangeStepSchemaChangeQuery(step_ids=step_ids)
@@ -716,11 +762,16 @@ class SchemaChangeHistoryReader:
         }
 
     async def list_validations(
-        self, *, step_ids: Sequence[str], limit: int, offset: int
+        self, *, step_ids: Sequence[str], limit: int, offset: int, constraint_name: str | None = None
     ) -> dict[str, SchemaChangeValidationPage]:
-        """Return one page of the validation records of each step, in the order of position, without their failing nodes."""
+        """Return one page of the validation records of each step, in the order of position, without their failing nodes.
+
+        Args:
+            constraint_name: When given, the page and the count hold only the records of this constraint.
+
+        """
         query = await SchemaChangeStepValidationPageQuery.init(
-            db=self.db, parent_ids=step_ids, limit=limit, offset=offset
+            db=self.db, parent_ids=step_ids, limit=limit, offset=offset, constraint_name=constraint_name
         )
         await query.execute(db=self.db)
         return self._validation_pages(query=query)

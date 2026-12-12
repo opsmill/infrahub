@@ -14,19 +14,24 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_history_reader
+from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.history_reader import SchemaOperationKey
 from infrahub.core.schema_change.models import StoredLeftOutOperation
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
+    BUILT_IMPACT_NBR_OPERATIONS,
+    BUILT_IMPACT_SUMMARY,
     SEEDED_FAILING_NODE_DETAIL,
     SEEDED_FAILING_NODE_ID,
+    STAGING_USER_ID,
     MigrationRecordSeed,
     StepSeed,
     ValidationRecordSeed,
     read_load_step_id,
     seed_application_with_steps,
     seed_impact_with_steps,
+    stage_with_completed_impact,
 )
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
@@ -35,6 +40,7 @@ from tests.helpers.schema_change import (
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    build_seeded_operations,
     derived_cause,
     seed_schema_change_history,
     seeded_operation_value,
@@ -50,7 +56,7 @@ if TYPE_CHECKING:
         SchemaChangeValidationPage,
         SchemaOperationMigrationPage,
     )
-    from infrahub.core.timestamp import Timestamp
+    from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.database import InfrahubDatabase
     from tests.component.core.schema_change.helpers import SeededStepParent
 
@@ -63,6 +69,8 @@ OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
 UNKNOWN_STEP_ID = "7a1d4c9e-2b6f-4e83-a5c0-9d3f1b8e6a24"
+UNKNOWN_IMPACT_ID = "9b2e6d1c-3f5a-4d78-b0c4-6e1a2f3d4c5b"
+BRANCH_WITH_RUNNING_IMPACT = "branch-with-running-impact"
 UNKNOWN_VALIDATION_ID = "c5e8a2f1-4b7d-4a39-8e60-1f2d3c4b5a69"
 VALIDATION_ERROR = "The validation could not read the nodes"
 FIRST_FAILING_NODE = ("18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d", "The value red is duplicated")
@@ -1154,4 +1162,128 @@ class TestSchemaChangeValidationReader:
             passed_of_step: (0, (), ()),
             error_of_step: (0, (), ()),
             failed_of_merge: (1, (SEEDED_FAILING_NODE_ID,), (SEEDED_FAILING_NODE_DETAIL,)),
+        }
+
+
+@dataclass(frozen=True)
+class StagedChangesWithImpacts:
+    staged: StagedSchemaChange
+    """Its impact is completed with one step, which holds two validation records of different constraints."""
+
+    other_staged: StagedSchemaChange
+    """A staged schema change of another branch, whose impact is completed in the same way."""
+
+    running: StagedSchemaChange
+    """A staged schema change of a third branch, whose impact is still running and has no step."""
+
+
+@pytest.fixture(scope="class")
+async def staged_changes_with_impacts(
+    db: InfrahubDatabase, empty_database_scope_class: None
+) -> StagedChangesWithImpacts:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_CHANGES, operations=operations)
+    other_staged = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_RUNNING_CHANGE, operations=operations)
+    running = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=BRANCH_WITH_RUNNING_IMPACT, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+    )
+    return StagedChangesWithImpacts(staged=staged, other_staged=other_staged, running=running)
+
+
+def _describe_impact_steps(
+    page: SchemaChangeStepPage,
+) -> tuple[int, list[tuple[int, str, str, str | None, str, str]]]:
+    return page.count, [
+        (step.position, step.direction.value, step.status.value, step.at, step.summary, step.source_schema_change_id)
+        for step in page.steps
+    ]
+
+
+def _describe_constraints(page: SchemaChangeValidationPage) -> tuple[int, list[tuple[int, str, str | None, str]]]:
+    return page.count, [
+        (validation.position, validation.constraint_name, validation.field_name, validation.result.value)
+        for validation in page.validations
+    ]
+
+
+class TestSchemaChangeImpactReader:
+    async def test_steps_of_impacts_come_in_pages_with_the_count_of_each_impact(
+        self, db: InfrahubDatabase, staged_changes_with_impacts: StagedChangesWithImpacts
+    ) -> None:
+        staged = staged_changes_with_impacts.staged
+        other_staged = staged_changes_with_impacts.other_staged
+        running = staged_changes_with_impacts.running
+        impact_ids = [staged.impact_id, other_staged.impact_id, running.impact_id, UNKNOWN_IMPACT_ID]
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_impact_steps(impact_ids=impact_ids, limit=1, offset=0)
+        pages_past_the_end = await reader.list_impact_steps(impact_ids=impact_ids, limit=1, offset=1)
+
+        assert {key: _describe_impact_steps(page) for key, page in first_pages.items()} == {
+            staged.impact_id: (1, [(0, "direct", "would_fail", None, BUILT_IMPACT_SUMMARY, staged.schema_change_id)]),
+            other_staged.impact_id: (
+                1,
+                [(0, "direct", "would_fail", None, BUILT_IMPACT_SUMMARY, other_staged.schema_change_id)],
+            ),
+            running.impact_id: (0, []),
+        }
+        assert {key: _describe_impact_steps(page) for key, page in pages_past_the_end.items()} == {
+            staged.impact_id: (1, []),
+            other_staged.impact_id: (1, []),
+            running.impact_id: (0, []),
+        }
+        (step,) = first_pages[staged.impact_id].steps
+        (other_step,) = first_pages[other_staged.impact_id].steps
+        linked = await reader.list_step_schema_changes(step_ids=[step.uuid, other_step.uuid])
+        assert {step_id: schema_change.uuid for step_id, schema_change in linked.items()} == {
+            step.uuid: staged.schema_change_id,
+            other_step.uuid: other_staged.schema_change_id,
+        }
+
+    async def test_validations_of_a_step_with_a_constraint_name_are_those_of_that_constraint_with_their_count(
+        self, db: InfrahubDatabase, staged_changes_with_impacts: StagedChangesWithImpacts
+    ) -> None:
+        staged = staged_changes_with_impacts.staged
+        other_staged = staged_changes_with_impacts.other_staged
+        reader = build_schema_change_history_reader(db=db)
+        steps = await reader.list_impact_steps(impact_ids=[staged.impact_id, other_staged.impact_id], limit=1, offset=0)
+        (step,) = steps[staged.impact_id].steps
+        (other_step,) = steps[other_staged.impact_id].steps
+        step_ids = [step.uuid, other_step.uuid, UNKNOWN_STEP_ID]
+
+        every_validation = await reader.list_validations(step_ids=step_ids, limit=10, offset=0)
+        of_optional = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="attribute.optional.update"
+        )
+        of_kind = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="attribute.kind.update"
+        )
+        of_kind_past_the_end = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=1, constraint_name="attribute.kind.update"
+        )
+        of_no_record = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="node.parent.update"
+        )
+
+        optional_validation = (0, "attribute.optional.update", "color", "failed")
+        kind_validation = (1, "attribute.kind.update", "name", "passed")
+        assert {key: _describe_constraints(page) for key, page in every_validation.items()} == {
+            step.uuid: (2, [optional_validation, kind_validation]),
+            other_step.uuid: (2, [optional_validation, kind_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_optional.items()} == {
+            step.uuid: (1, [optional_validation]),
+            other_step.uuid: (1, [optional_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_kind.items()} == {
+            step.uuid: (1, [kind_validation]),
+            other_step.uuid: (1, [kind_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_kind_past_the_end.items()} == {
+            step.uuid: (1, []),
+            other_step.uuid: (1, []),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_no_record.items()} == {
+            step.uuid: (0, []),
+            other_step.uuid: (0, []),
         }
