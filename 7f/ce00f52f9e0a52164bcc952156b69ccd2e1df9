@@ -1,0 +1,40 @@
+backend/infrahub/core/schema_change/factory.py
+  s_ab7ffbe9780059::t_7dbe741ca98845 50,71,254-259
+backend/tests/adapters/workflow.py
+  s_ab7ffbe9780059::t_6bb10d3f13e9c6 133-134,141,154,157-158
+backend/tests/unit/graphql/test_middleware.py
+  s_ab7ffbe9780059::t_8d5699d50519a9 1,7-13,73-105
+backend/infrahub/graphql/mutations/schema_change.py
+  s_ab7ffbe9780059::t_7dbe741ca98845 1-2,4-130
+  s_ab7ffbe9780059::t_eaa6bb537a85a9 3
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_ab7ffbe9780059::t_eaa6bb537a85a9 189-191,308-311
+  s_ab7ffbe9780059::t_0825461e1e6204 388,394-396,406-410
+  s_ab7ffbe9780059::t_a008995cffc6da 1-188,192-307,312-387,389-393,397-405,411-426
+backend/infrahub/api/schema.py
+  s_ab7ffbe9780059::t_13144f9266c115 57-62,70-71,80,200-212,585-676
+  s_ab7ffbe9780059::t_eaa6bb537a85a9 64
+  s_ab7ffbe9780059::t_7fdbe8c67133a5 677-678
+backend/infrahub/graphql/schema.py
+  s_ab7ffbe9780059::t_805182468d1f70 44,186-191
+backend/infrahub/graphql/middleware.py
+  s_ab7ffbe9780059::t_7dbe741ca98845 10-16,19
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_ab7ffbe9780059::t_7dbe741ca98845 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7fce00f52f9e0a52164bcc952156b69ccd2e1df9",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
