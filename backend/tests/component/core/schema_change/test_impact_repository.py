@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 BRANCH_NAME = "staging-branch"
 OTHER_BRANCH_NAME = "other-branch"
 RECALCULATING_USER_ID = "a1b2c3d4-0000-4000-8000-000000000002"
+TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
 MISSING_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 NBR_FAILING_NODES = SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES + 1
 FAILING_NODE_IDS = tuple(f"node-{index:04d}" for index in range(NBR_FAILING_NODES))
@@ -556,6 +557,39 @@ async def test_failure_sets_the_running_impact_to_failed_with_the_error(
     assert (before.status, before.error) == (SchemaChangeImpactStatus.RUNNING, None)
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, CALCULATION_ERROR)
     assert (impact.calculated_at, impact.schema_hash, impact.schema_diff) == (before.calculated_at, None, None)
+
+
+async def test_task_of_a_calculation_is_stored_on_the_running_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+    repository = build_schema_change_impact_repository(db=db)
+    before = await repository.get_impact(impact_id=staged.impact_id)
+
+    stored = await repository.set_impact_task_id(impact_id=staged.impact_id, task_id=TASK_ID)
+
+    impact = await repository.get_impact(impact_id=staged.impact_id)
+    assert stored is True
+    assert before is not None
+    assert before.task_id is None
+    assert impact == replace(before, task_id=TASK_ID)
+
+
+async def test_task_of_a_calculation_is_not_stored_on_an_impact_that_is_gone_or_no_longer_running(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    replaced = await _stage(db=db)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=_operations())
+    repository = build_schema_change_impact_repository(db=db)
+    before = await read_schema_change_records(db=db)
+
+    stored_on_replaced = await repository.set_impact_task_id(impact_id=replaced.impact_id, task_id=TASK_ID)
+    stored_on_done = await repository.set_impact_task_id(impact_id=staged.impact_id, task_id=TASK_ID)
+
+    assert (stored_on_replaced, stored_on_done) == (False, False)
+    assert replaced.impact_id not in before
+    assert staged.impact_id in before
+    assert await read_schema_change_records(db=db) == before
 
 
 async def test_an_impact_that_is_no_longer_running_is_not_completed_or_failed_again(

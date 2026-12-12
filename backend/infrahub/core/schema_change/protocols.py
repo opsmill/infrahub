@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
+    from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
@@ -29,10 +29,14 @@ if TYPE_CHECKING:
         SchemaChangeMigration,
         StagedOperationProblem,
     )
-    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+    from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
+    from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.timestamp import Timestamp
 
 
@@ -170,6 +174,16 @@ class StagedImpactStore(Protocol):
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None: ...
 
+    async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        """Store the ID of the task that calculates a running impact.
+
+        Returns:
+            Whether the impact was written; False when it is no longer running, or it or its staged schema change
+            is no longer stored.
+
+        """
+        ...
+
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change."""
         ...
@@ -193,6 +207,57 @@ class StagedImpactStore(Protocol):
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         """Set a running impact to failed with the error, and return whether it was written."""
+        ...
+
+
+class BranchStateReader(Protocol):
+    """Reads a branch as the database holds it."""
+
+    async def get_branch(self, *, name: str) -> Branch:
+        """Return the branch with this name.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
+
+
+class BranchSchemaStateReader(Protocol):
+    """Reads the schema of a branch as the database holds it, with its hash."""
+
+    async def read(self, *, branch: Branch) -> BranchSchemaState: ...
+
+
+class StagedOperationFitChecker(Protocol):
+    """Checks whether the operations of a staged schema change still fit the schema of their branch."""
+
+    def check(
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        default_branch_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+    ) -> StagedOperationCheck:
+        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce."""
+        ...
+
+
+class SchemaChangeStepPlanner(Protocol):
+    """Plans the steps that apply schema changes to a schema; it changes no schema that it receives."""
+
+    def plan_direction(
+        self,
+        *,
+        direction: SchemaChangeStepDirection,
+        saves_schema: bool,
+        base_schema: SchemaBranch,
+        target_schema: SchemaBranch,
+        target_changes: Sequence[StoredSchemaChange],
+        changes: Sequence[StoredSchemaChange],
+        resolutions: SchemaConflictResolutions,
+    ) -> tuple[PlannedStep, ...]:
+        """Return one step for each schema change of `changes`, in version order."""
         ...
 
 

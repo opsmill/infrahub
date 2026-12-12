@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.branch import Branch
+from infrahub.core.schema_change.protocols import BranchSchemaStateReader
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -20,7 +21,7 @@ class BranchSchemaState:
     """The hash that the database holds for the schema of the branch."""
 
 
-class BranchSchemaReader:
+class BranchSchemaReader(BranchSchemaStateReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
     def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager) -> None:

@@ -9,6 +9,7 @@ from infrahub.core.schema.basenode_schema import BaseNodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeInvalidOperationReason, SchemaOperationType
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import PROPERTY_OPERATION_TYPES, KindName, read_kind_name
+from infrahub.core.schema_change.protocols import StagedOperationFitChecker
 from infrahub.core.schema_change.schema_elements import find_element, read_property, section_elements
 from infrahub.exceptions import (
     SchemaNotFoundError,
@@ -37,7 +38,7 @@ class StagedOperationCheck:
     """Why the schema that the operations produce is not valid; set only when every operation fits."""
 
 
-class StagedOperationChecker:
+class StagedOperationChecker(StagedOperationFitChecker):
     """Compares the stored operations of a staged schema change with the schema of its branch, in memory."""
 
     def __init__(self, applier: SchemaChangeApplier) -> None:

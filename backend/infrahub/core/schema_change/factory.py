@@ -12,6 +12,7 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT,
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
@@ -44,16 +45,27 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
+from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
+from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
-    from infrahub.core.schema_change.protocols import BranchDiffReader, StoredSchemaReader
+    from infrahub.core.schema_change.protocols import (
+        BranchDiffReader,
+        MigrationCounter,
+        StepValidator,
+        StoredSchemaReader,
+    )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.database import InfrahubDatabase
+    from infrahub.lock import InfrahubLockRegistry
 
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
@@ -187,3 +199,42 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
 
 def build_staged_data_change_counter(db: InfrahubDatabase) -> StagedDataChangeCounter:
     return StagedDataChangeCounter(db=db, scan_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
+
+
+def build_branch_schema_reader(db: InfrahubDatabase, schema_manager: SchemaManager) -> BranchSchemaReader:
+    return BranchSchemaReader(db=db, schema_manager=schema_manager)
+
+
+def build_staged_operation_checker() -> StagedOperationChecker:
+    return StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
+
+
+def build_schema_change_impact_builder(
+    validation_runner: StepValidator, migration_counter: MigrationCounter
+) -> SchemaChangeImpactBuilder:
+    return SchemaChangeImpactBuilder(validation_runner=validation_runner, migration_counter=migration_counter)
+
+
+def build_staged_impact_calculator(
+    *,
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    default_branch_name: str,
+    validation_runner: StepValidator,
+    migration_counter: MigrationCounter,
+) -> StagedImpactCalculator:
+    return StagedImpactCalculator(
+        impacts=build_schema_change_impact_repository(db=db),
+        schema_changes=build_schema_change_repository(db=db),
+        branch_reader=StoredBranchReader(db=db),
+        schema_reader=build_branch_schema_reader(db=db, schema_manager=schema_manager),
+        operation_checker=build_staged_operation_checker(),
+        planner=build_schema_replay_planner(),
+        impact_builder=build_schema_change_impact_builder(
+            validation_runner=validation_runner, migration_counter=migration_counter
+        ),
+        lock_registry=lock_registry,
+        lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
+        default_branch_name=default_branch_name,
+    )

@@ -47,6 +47,9 @@ SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT = 100_000
 """How many changed edges the count of the data changes since an impact calculation reads at most."""
 
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
+SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (
+    "The calculation failed while reading the branch and its schema. The log of its task holds the details."
+)
 SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR = (
     "The calculation failed while checking the operations. The log of its task holds the details."
 )

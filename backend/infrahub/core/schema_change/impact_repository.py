@@ -301,6 +301,45 @@ class SchemaChangeImpactCompleteQuery(Query):
         return self.get_result() is not None
 
 
+class SchemaChangeImpactTaskQuery(Query):
+    """Store the ID of the task that calculates a running impact.
+
+    An impact that is not stored, that is not running or that is linked to no schema change gives no row.
+    """
+
+    name = "schema-change-impact-task"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, impact_id: str, task_id: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["impact_id"] = impact_id
+        self.params["task_id"] = task_id
+        self.params["running_status"] = SchemaChangeImpactStatus.RUNNING.value
+        # The status is read after a write took the lock of the impact, so the second of two statements on one impact
+        # reads the status that the first one committed.
+        query = (
+            """
+        MATCH (impact:%(impact_label)s {uuid: $impact_id})
+            -[:%(impact_has_schema_change)s]->(:%(schema_change_label)s)
+        SET impact._write_lock = true
+        REMOVE impact._write_lock
+        WITH impact
+        WHERE impact.status = $running_status
+        SET impact.task_id = $task_id
+        RETURN impact.uuid AS impact_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["impact_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the task ID was stored."""
+        return self.get_result() is not None
+
+
 class SchemaChangeImpactFailQuery(Query):
     """Set a running impact to failed with an error.
 
@@ -397,6 +436,18 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         if properties is None:
             return None
         return self.serializer.impact_from_properties(properties=properties)
+
+    async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        """Store the ID of the task that calculates a running impact.
+
+        Returns:
+            Whether the impact was written; False when the impact is not stored, is no longer running, or its staged
+            schema change is not stored.
+
+        """
+        query = SchemaChangeImpactTaskQuery(impact_id=impact_id, task_id=task_id)
+        await self._write(query=query)
+        return query.get_data()
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change.

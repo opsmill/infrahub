@@ -3,7 +3,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.protocols import MigrationCounter, StepValidator
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.protocols import (
+    BranchSchemaStateReader,
+    BranchStateReader,
+    MigrationCounter,
+    SchemaChangeStepPlanner,
+    StagedImpactStore,
+    StagedOperationFitChecker,
+    StagedSchemaChangeReader,
+    StepValidator,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -13,7 +23,16 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+    from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+    from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
+    from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.timestamp import Timestamp
 
 
@@ -97,3 +116,177 @@ class RecordingMigrationCounter(MigrationCounter):
         if self.error is not None:
             raise self.error
         return [self.kind_counts.get(migration.migration_name, ()) for migration in migrations]
+
+
+@dataclass(frozen=True)
+class ImpactCompletion:
+    impact_id: str
+    built: BuiltImpact | None
+    facts: ImpactCalculationFacts
+    invalid_operations: tuple[StagedOperationProblem, ...]
+    schema_error: str | None
+
+
+@dataclass(frozen=True)
+class ImpactFailure:
+    impact_id: str
+    error: str
+
+
+STORE_TASK_ID = "store_task_id"
+READ_BRANCH = "read_branch"
+READ_SCHEMA = "read_schema"
+
+
+class RecordingImpactStore(StagedImpactStore):
+    """Holds one impact, or none, and keeps what a calculation writes to it.
+
+    A write to an impact that it does not hold, or that is not running, writes nothing. With an error, a completion
+    raises it instead.
+    """
+
+    def __init__(
+        self,
+        *,
+        impact: SchemaChangeImpact | None,
+        journal: list[str],
+        completion_error: Exception | None = None,
+    ) -> None:
+        self.impact = impact
+        self.journal = journal
+        self.completion_error = completion_error
+        self.task_ids: list[str] = []
+        self.completions: list[ImpactCompletion] = []
+        self.failures: list[ImpactFailure] = []
+
+    def _is_running(self, impact_id: str) -> bool:
+        return (
+            self.impact is not None
+            and self.impact.uuid == impact_id
+            and self.impact.status is SchemaChangeImpactStatus.RUNNING
+            and not self.completions
+            and not self.failures
+        )
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        raise NotImplementedError
+
+    async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
+        if self.impact is None or self.impact.uuid != impact_id:
+            return None
+        return self.impact
+
+    async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        if not self._is_running(impact_id=impact_id):
+            return False
+        self.journal.append(STORE_TASK_ID)
+        self.task_ids.append(task_id)
+        return True
+
+    async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
+        raise NotImplementedError
+
+    async def complete_impact(
+        self,
+        *,
+        impact_id: str,
+        built: BuiltImpact | None,
+        facts: ImpactCalculationFacts,
+        invalid_operations: Sequence[StagedOperationProblem],
+        schema_error: str | None,
+    ) -> bool:
+        if self.completion_error is not None:
+            raise self.completion_error
+        if not self._is_running(impact_id=impact_id):
+            return False
+        self.completions.append(
+            ImpactCompletion(
+                impact_id=impact_id,
+                built=built,
+                facts=facts,
+                invalid_operations=tuple(invalid_operations),
+                schema_error=schema_error,
+            )
+        )
+        return True
+
+    async def fail_impact(self, *, impact_id: str, error: str) -> bool:
+        if not self._is_running(impact_id=impact_id):
+            return False
+        self.failures.append(ImpactFailure(impact_id=impact_id, error=error))
+        return True
+
+
+class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
+    """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold."""
+
+    def __init__(self, *, staged: Mapping[str, StagedSchemaChangeState]) -> None:
+        self.staged = dict(staged)
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        return self.staged.get(branch)
+
+
+class FixedBranchReader(BranchStateReader):
+    """Returns the branches it was built with, by name, or raises the error it was built with."""
+
+    def __init__(self, *, branches: Sequence[Branch], journal: list[str], error: Exception | None = None) -> None:
+        self.branches = {branch.name: branch for branch in branches}
+        self.journal = journal
+        self.error = error
+
+    async def get_branch(self, *, name: str) -> Branch:
+        self.journal.append(READ_BRANCH)
+        if self.error is not None:
+            raise self.error
+        return self.branches[name]
+
+
+class FixedBranchSchemaReader(BranchSchemaStateReader):
+    """Returns the schema and the hash it was built with for each branch, by name."""
+
+    def __init__(self, *, states: Mapping[str, BranchSchemaState], journal: list[str]) -> None:
+        self.states = dict(states)
+        self.journal = journal
+
+    async def read(self, *, branch: Branch) -> BranchSchemaState:
+        self.journal.append(READ_SCHEMA)
+        return self.states[branch.name]
+
+
+class RaisingOperationChecker(StagedOperationFitChecker):
+    """Raises the error it was built with for every check."""
+
+    def __init__(self, *, error: Exception) -> None:
+        self.error = error
+
+    def check(
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        default_branch_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+    ) -> StagedOperationCheck:
+        raise self.error
+
+
+class RaisingStepPlanner(SchemaChangeStepPlanner):
+    """Raises the error it was built with for every plan."""
+
+    def __init__(self, *, error: Exception) -> None:
+        self.error = error
+
+    def plan_direction(  # noqa: PLR0913  the signature of the protocol
+        self,
+        *,
+        direction: SchemaChangeStepDirection,
+        saves_schema: bool,
+        base_schema: SchemaBranch,
+        target_schema: SchemaBranch,
+        target_changes: Sequence[StoredSchemaChange],
+        changes: Sequence[StoredSchemaChange],
+        resolutions: SchemaConflictResolutions,
+    ) -> tuple[PlannedStep, ...]:
+        raise self.error

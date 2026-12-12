@@ -111,7 +111,8 @@ graph migration.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
   of a branch.
-- `SchemaChangeImpact(uuid)`: the read, the completion, and the failure of one impact, and the pages
+- `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
+  impact, and the pages
   of its steps.
 - `SchemaChangeMigration(uuid)`: no query starts from it yet.
 
@@ -187,8 +188,10 @@ builds the repositories and the reader.
 
 A staged schema change is a `SchemaChange` with the status `staged`: its operations are stored, and
 nothing is applied to the branch. Its impact is a `SchemaChangeImpact` of type `staged`, linked to it
-by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. The repositories below write and read both. No API, flow, or
-command calls them yet.
+by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. The repositories below write and read both. The flow
+`schema-change-staged-impact-calculate` calculates the impact
+([How the impact of a staged schema change is calculated](#how-the-impact-of-a-staged-schema-change-is-calculated));
+no API or command submits it yet.
 
 `SchemaChangeRepository` (`StagedSchemaChangeReader` is the protocol of the read):
 
@@ -219,22 +222,24 @@ command calls them yet.
   not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
   it stores them, and no step and no `schema_diff`.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
+- `set_impact_task_id` (`SchemaChangeImpactTaskQuery`): stores the ID of the task that calculates
+  the impact as `task_id`.
 - `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
   change of a set by the ID of the schema change.
 
 A new impact holds `calculated_at` (the time it was requested), `calculated_by`, the hash of no
-conflict resolution as `resolutions_hash`, and no refusal. No statement sets `task_id`.
+conflict resolution as `resolutions_hash`, no refusal, and no `task_id`.
 `invalid_operations` is JSON text, `[]` when none: each entry holds the `position` of the operation
 in the staged schema change, the `reason` (`element_removed`, `value_changed`, or `element_exists`),
 and `current_value`. `schema_diff` is JSON text and is not set on a record without one.
 
-`complete_impact` and `fail_impact` write only to an impact that is `running` and still linked to a
-schema change, and return whether they wrote. Otherwise they write nothing: a calculation that ends
+`complete_impact`, `fail_impact`, and `set_impact_task_id` write only to an impact that is `running`
+and still linked to a schema change, and return whether they wrote. Otherwise they write nothing: a calculation that ends
 after its staged schema change or its impact was replaced, or after another statement closed the
 impact, does not change the records.
 
-The statements of `stage_schema_change`, `replace_staged_impact`, `complete_impact`, and
-`fail_impact` first set and remove a property on the impact, which takes the write lock of the
+The statements of `stage_schema_change`, `replace_staged_impact`, `complete_impact`,
+`fail_impact`, and `set_impact_task_id` first set and remove a property on the impact, which takes the write lock of the
 vertex, and read the status or the steps of the impact only after that. Two statements on one
 impact therefore run one after the other, and the second reads what the first committed: a
 completion that waits behind a failure finds the impact `failed` and writes nothing, and a
@@ -258,6 +263,41 @@ produces:
 `complete_impact` raises `ValueError` before any write when it is given a built impact together with
 invalid operations or a schema error, none of the three, a schema error together with invalid
 operations, or a built impact that does not hold exactly one step.
+
+### How the impact of a staged schema change is calculated
+
+The flow `core/schema_change/staging/tasks.py::calculate_staged_impact`
+(`schema-change-staged-impact-calculate`) takes a branch name and an impact ID, builds
+`staging/calculator.py::StagedImpactCalculator` with `build_staged_impact_calculator`, and calls
+`calculate` with the ID of its flow run as the task ID. `calculate` changes neither the schema nor
+the data of the branch:
+
+1. It takes the lock of the branch in the namespace `schema-change-staged-impact`, with a time to
+   live of `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, so one calculation runs on a branch at a
+   time.
+2. It reads the impact and the staged schema change of the branch, and stores the task ID with
+   `set_impact_task_id`. When the impact or the staged schema change is not stored, or the impact is
+   no longer `running`, it stops and stores nothing.
+3. It takes the time that becomes `calculated_at`, then reads the branch from the database
+   (`StoredBranchReader`) for `branched_from`, and the schema of the branch and of the default
+   branch with `BranchSchemaReader`, which gives the stored hash of the schema of the branch.
+4. `StagedOperationChecker.check` compares the operations with the schema of the branch. With an
+   operation that no longer fits, or a schema that is not valid, `complete_impact` stores the
+   invalid operations or the schema error, and no step.
+5. `SchemaReplayPlanner.plan_direction` plans one step: direction `direct`, the schema of the branch
+   as the base and the target, the staged schema change as the one schema change, with the version
+   0, and no conflict resolution. A step with a refusal sets the impact to `failed` with the text of
+   the refusal.
+6. `SchemaChangeImpactBuilder.build` runs the validations of the step on the branch as it was
+   isolated, and counts its migrations at `calculated_at`. `complete_impact` stores the result.
+
+When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
+log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
+reading the branch and its schema, checking the operations, planning, running the validations,
+counting the migrations, or storing the impact (the `SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants
+of `core/schema_change/constants.py`). The impact never stores the text of the exception. `calculate`
+returns a `StagedImpactOutcome`: whether the impact was written, the invalid operations, the schema
+error, the validation outcomes, the planned step, and the error of a failed calculation.
 
 ## How a load records its schema change
 
