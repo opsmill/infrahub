@@ -2,7 +2,7 @@
 title: Merge a branch
 ---
 
-When the changes on a branch are complete, you merge them into the default branch through a [Proposed Change](../proposed-changes/overview.mdx), where the checks run and reviewers approve the change before the merge. You can also merge a branch directly, with **Merge** on the branch details page or the `BranchMerge` mutation. A direct merge runs the same conflict and constraint checks and skips the Proposed Change pipeline.
+When the changes on a branch are complete, you merge them into the default branch through a [Proposed Change](../proposed-changes/overview.mdx), where the checks run and reviewers approve the change before the merge. You can also merge a branch directly, with **Merge** on the branch details page or the `BranchMerge` mutation. A direct merge skips the Proposed Change pipeline and runs the same schema and constraint checks. It cannot record which branch you selected for a conflict, so it refuses a branch that has any conflict with the default branch, resolved or not.
 
 The merge process creates a permanent record in the commit history that documents what changed and why.
 
@@ -10,17 +10,76 @@ The merge process creates a permanent record in the commit history that document
 
 Infrahub implements a **"latest-value wins"** merge strategy that optimizes for clarity and efficiency. During a merge, only the most recent value for each changed attribute transfers to the destination branch. The complete change history within the branch doesn't carry over — instead, the final state becomes a single change at the merge point.
 
-When a merge starts, Infrahub blocks writes to the branch and to the default branch, then takes the global graph lock. It refreshes the branch's diff and checks conflicts and constraints again against the current default branch, because another branch may have merged after the Proposed Change ran its checks. Infrahub stops the merge if it finds any of these:
+When a merge starts, Infrahub blocks writes to the branch and to the default branch, takes the global graph lock and sets the branch status to `MERGING`. It refreshes the branch's diff and checks the merge again against the current default branch, because another branch may have merged after the Proposed Change ran its checks. These checks run before Infrahub changes the schema or the data of the default branch, in this order, and the first one that fails refuses the merge:
 
-- A conflict with no resolution selected
-- A delete-versus-modify conflict, which no choice of side can clear
-- A constraint violation, such as a duplicate value in a unique attribute, or an object on the default branch that does not comply with a schema change made on the branch; see [Schema changes on the branch that the default branch's data breaks](#schema-changes-on-the-branch-that-the-default-branchs-data-breaks)
+1. Each schema change made on the branch or on the default branch since the branch was created or last rebased can be applied to the schema of the other branch; see [Schema changes that a merge refuses](#schema-changes-that-a-merge-refuses).
+2. Neither branch changed a value of an attribute or a relationship that the other branch renamed; see [Values changed on a renamed attribute or relationship](#values-changed-on-a-renamed-attribute-or-relationship). Neither branch changed an object of a kind that the other branch renamed in a way that the merge cannot apply to the renamed kind; see [Objects changed of a renamed kind](#objects-changed-of-a-renamed-kind).
+3. No conflict blocks the merge. For a Proposed Change, a conflict blocks it when no branch is selected for it, or when it is a delete-versus-modify conflict, which no choice of side can clear. For a direct merge, every conflict blocks it.
+4. The objects that the merge would produce comply with each schema change made on the branch; see [Objects that do not comply with a schema change of the branch](#objects-that-do-not-comply-with-a-schema-change-of-the-branch).
+5. The data changes of the branch comply with the constraints of the schema, for example no duplicate value in a unique attribute.
 
-A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
+A refused merge returns the branch to `OPEN`. The schema and the data of both branches are unchanged.
 
-## Schema changes on the branch that the default branch's data breaks
+A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, or cannot be rolled back, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
 
-When the branch changed the schema since it was created or last rebased, Infrahub checks each of those schema changes against the data that the merge would produce: the current data of the default branch, with the changes of the branch taking precedence. Infrahub refuses the merge when an object does not comply with one of these schema changes made on the branch:
+## Schema changes at merge
+
+Infrahub records each schema load, and each change to the choices of a dropdown or enum attribute, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
+
+After it writes the data changes of the branch to the default branch, Infrahub:
+
+1. Runs the data migrations of each schema change of the default branch on the objects that the branch created or changed.
+2. Saves each schema change of the branch to the schema of the default branch, and runs its data migrations on the objects created on the default branch since the branch was created or last rebased.
+3. Checks every object of the default branch against the schema changes of both branches together.
+4. Records on the default branch a copy of each schema change of the branch that it applied, numbered after the last schema change of the default branch.
+
+A schema change can hold an operation that the merge does not apply, because the other branch already made it, for example when both branches removed the same attribute. The [merge application](#view-what-a-merge-ran) lists each of these operations with the reason.
+
+### Schema changes that a merge refuses
+
+Some schema changes cannot be applied after the schema changes of the other branch. Infrahub then refuses the merge before it changes the schema or the data of the default branch. The message has one line for each schema change that cannot be applied: it names the schema change by its summary and its version, says what the two branches did, and ends with what to do:
+
+```text
+Schema change 'infrainterface_description_update' (version 4): Both branches renamed the attribute 'description' of 'InfraInterface': the branch to 'comment', the default branch to 'notes'. Make the branch's changes again on a new branch without the rename.
+```
+
+| What the two branches did | What the message tells you to do |
+|---|---|
+| Both renamed the same kind, or the same attribute or relationship of a kind | Make the branch's changes again on a new branch without the rename |
+| Both added an attribute or a relationship with the same name to the same kind | Remove it on the branch. For an attribute, you can also rename it on the branch |
+| Both added a kind with the same name and different values of some of its properties | Set the same values on the branch, or rename the kind on the branch |
+| One renamed an attribute or a relationship to a name that the other gave another attribute or relationship of the kind | Make the branch's changes again on a new branch without the rename. When the branch added the attribute or relationship instead of renaming it, remove it or rename it on the branch |
+| One added a kind, an attribute or a relationship that the other also added, then renamed it to the name of another kind, attribute or relationship that it renamed or removed only after the addition | When the branch made these changes, make them again on a new branch, and rename or remove the other kind, attribute or relationship before the addition. When the default branch made them, remove or rename the addition on the branch |
+| The default branch removed a kind, an attribute or a relationship that the branch changed | Remove it on the branch as well |
+| The branch removed a kind, an attribute or a relationship that the default branch changed | Remove it on the default branch as well, or make the branch's changes again on a new branch without the removal |
+| One renamed an attribute or a relationship of a kind that the other renamed, or of a generic that such a kind inherits from | Make the branch's changes again on a new branch without the rename |
+| One renamed a kind, and the other set a reference to that kind under its old name, for example as the peer of a relationship | When the branch renamed the kind, make the branch's changes again on a new branch without the rename. When the default branch renamed it, rebase the branch |
+| One added a `NumberPool` attribute to a kind that the other renamed, or to a generic that such a kind inherits from | Rebase the branch |
+| Both changed the same property of the same schema element, and no branch is selected for this conflict | Select the branch to keep for this conflict in a Proposed Change, and merge the Proposed Change |
+
+A schema change that cannot be applied to the schema of the other branch for another reason refuses the merge with the error of that schema change.
+
+### Values changed on a renamed attribute or relationship
+
+When one branch renamed an attribute or a relationship and the other branch changed its value on an object, the merge would lose that value. Infrahub refuses the merge before it writes, in two cases:
+
+- The default branch renamed the attribute or relationship, and the branch changed its value on an object that the branch did not create. The message tells you to rebase the branch, then set the value again under the new name.
+- The branch renamed the attribute or relationship, and the default branch changed its value on an object where the diff holds a conflict on it. The message tells you to set the value on the default branch back to its value when the branch was created, then set it under the new name on the branch.
+
+The message names the attribute or relationship, the number of objects, and the IDs of the first 10 of them.
+
+### Objects changed of a renamed kind
+
+When one branch renamed a kind, the merge moves each object of that kind to the new kind. Some changes that the other branch made after the branch was created, to an object that existed when the branch was created, would then be lost or wrong. Infrahub refuses the merge before it writes, in two cases:
+
+- The branch renamed the kind, and the default branch deleted the object, added an attribute to it, or added or removed one of its peers. The message tells you to make the branch's changes again on a new branch without the rename.
+- The default branch renamed the kind, and the branch added an attribute to the object, for example by adding an attribute to the kind. The message tells you to make the branch's changes again on a new branch created after the rename.
+
+A new value of an attribute that the kind had when the branch was created does not refuse the merge, whichever branch set it. Nor does an attribute that the default branch removed from the kind: the merge removes it from the objects of the new kind too. The message names the kind, its new name, the number of objects, and the IDs of the first 10 of them.
+
+### Objects that do not comply with a schema change of the branch
+
+Before it writes, Infrahub validates each schema change of the branch against every object of its kind in the data that the merge would produce: the current data of the default branch, with the changes of the branch taking precedence. Infrahub refuses the merge when an object does not comply with one of these schema changes made on the branch:
 
 - An attribute made unique, or a uniqueness constraint added
 - An attribute made mandatory
@@ -31,22 +90,92 @@ When the branch changed the schema since it was created or last rebased, Infrahu
 - Profiles turned off for a kind (`generate_profile` set to `false`) while Profiles of that kind exist
 - An element of a number pool's allocation scope removed or made optional while the pool exists; see [Schema changes refused while a pool uses an element](../resource-manager/allocate-numbers-per-scope.mdx#schema-changes-refused-while-a-pool-uses-an-element)
 
-The error message lists each violation. It names the kind, each object that does not comply and, for a check that reads a value, the value:
+The message has one line for each validation that fails. The line names the schema change, the validation, the attribute or relationship that it checks, the number of objects that fail and the change that caused the validation. A last line tells you to fix the objects and merge again:
 
 ```text
-Attribute-level 'enum' constraint violation on schema 'InfraInterface'. Node (InfraInterface: <id>) is not compliant. The error relates to field speed='fast'.
+Schema change 'infrainterface_speed_update' (version 3): The validation attribute.enum.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. Cause: the change of 'enum' on the attribute 'speed' of 'InfraInterface'.
+Fix the nodes that fail these validations, and merge again.
 ```
 
-A refused merge changes nothing: the branch stays open, and the schema and data of both branches are unchanged. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.
+The message does not list the objects or their values, and the merge application of a refused merge stores this message without the objects. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.
 
-These checks have limits:
+The schema changes of the default branch are not validated before the merge writes. Infrahub checks them after the last schema change, with the schema changes of the branch.
 
-- A dropdown choice removed on the branch is not checked against the objects created on the default branch after the branch was created or last rebased.
-- A schema change made on the default branch after the branch was created or last rebased is not always checked against the objects of the branch.
-- When the branch and the default branch both changed the same attribute after the branch was created or last rebased, the checks can refuse a merge that would be valid. The checks use the branch's value for each property of that attribute, so a property that only the default branch changed is checked with its value from before that change.
-- When the branch renamed an attribute, the checks of that attribute do not read the objects created on the default branch after the branch was created or last rebased, because those objects store the value under the old name. For example, a regular expression added to the renamed attribute, or the renamed attribute made mandatory, is not checked against those objects.
-- When the only schema changes on the branch are changes to generics, for example a uniqueness constraint added to a generic, the merge does not check them. A rebase checks them, so rebase the branch before you merge it.
-- The **Schema Integrity** check of a Proposed Change reads the default branch as it was when the branch was created or last rebased, so it can pass while the merge is refused.
+### When the merge fails after its first write
+
+When the save or a data migration of a schema change fails, or when the check after the last schema change finds an object that does not comply, Infrahub rolls the merge back. The branch returns to `OPEN`, and the schema and the data of the default branch are as they were before the merge. The message names what failed and ends with what to do:
+
+```text
+Failed to merge branch 'add-interface-speed': the final check failed. The validation attribute.optional.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.
+```
+
+For a failed schema change, the message names the schema change by its summary and its version, and the part that failed, for example the save of the schema, or a data migration and its schema path. When the write of the data changes of the branch fails, the message says that the merge of the branch's data failed and that the task log of the merge holds its error, because the error can hold a value of an object or a message of the database.
+
+When the rollback does not complete, Infrahub marks the branch `MERGE_FAILED`, and the message ends with ``The merge could not be rolled back. An administrator runs `infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover.`` instead; see [Recovering the failed merge](#recovering-the-failed-merge).
+
+### View what a merge ran
+
+Infrahub stores what each merge with schema changes ran as a merge application on the default branch: its status, one step for each schema change, and the result of the check after the last schema change. Query the latest merge application of a branch with `InfrahubSchemaChangeMergeApplication`. The query needs an authenticated account, and it returns the merge application of a merged branch after the branch is deleted:
+
+```graphql title="View the merge of a branch"
+query MergeOfBranch {
+  InfrahubSchemaChangeMergeApplication(source_branch: "add-interface-speed") {
+    status
+    error
+    at
+    steps(limit: 50) {
+      count
+      edges {
+        node {
+          position
+          direction
+          status
+          summary
+          error
+          left_out_operations {
+            reason
+            operation {
+              kind
+              element_name
+            }
+          }
+        }
+      }
+    }
+    final_validations {
+      count
+      edges {
+        node {
+          constraint_name
+          path
+          result
+          failing_nodes(limit: 10) {
+            total
+            hidden_count
+            edges {
+              node {
+                id
+                kind
+                display_label
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED_BACK` or `APPLIED`, and `error` holds the reason of a refused, failed or rolled-back merge. Each step applies one schema change. Its `direction` is `DEFAULT_ON_BRANCH` for a schema change of the default branch, run on the objects that came from the branch, and `BRANCH_ON_DEFAULT` for a schema change of the branch, run on the objects of the default branch. A step of a refused merge is `NOT_REACHED`, and a step whose operations the merge did not apply is `SKIPPED`.
+
+`final_validations` lists the validations of the check after the last schema change, with the objects that fail each one. It is empty for a merge that did not reach that check, such as a refused merge. `failing_nodes` lists only the objects of the kinds that you can view on the default branch. An object that only the merged branch holds, such as an object that the branch created when the merge was rolled back, is listed only when you can also view its kind on the merged branch. `hidden_count` counts the others, including the objects that neither branch holds.
+
+The query returns `null` when the branch has no merge application, for example because neither branch changed the schema. A merge refused by a conflict stores no merge application.
+
+### Limits of the schema checks at merge
+
+- The **Schema Integrity** check of a Proposed Change does not run the checks of the merge. It combines the schema of the branch with the schema of the default branch, and checks it against the default branch as it was when the branch was created or last rebased. So the check can fail while the merge succeeds, and pass while the merge is refused, for example when both branches added the same attribute, with the same definition, to a kind.
 
 ## Before the merge starts: repository imports
 
@@ -75,7 +204,8 @@ While a merge is running, Infrahub temporarily blocks writes to keep the data co
 - **The source branch** (the branch being merged) rejects all modifications. It transitions to the frozen state once the merge completes.
 - **The default branch** (the merge target) rejects modifications until the merge finishes, then becomes writable again.
 - **All other branches** remain fully writable.
-- Creating a new branch, or deleting a branch that is not involved in the merge, is always allowed.
+- Deleting a branch that is not involved in the merge is allowed.
+- Creating a branch is allowed, except while the merge applies schema changes, that is when the branch or the default branch changed the schema since the branch was created or last rebased. A new branch would then start from a schema that holds only some of those schema changes. Infrahub refuses the creation with `MERGE_IN_PROGRESS` and the message `A merge is currently in progress; writes are temporarily blocked. Please retry shortly.` Create the branch after the merge finishes. Infrahub refuses the creation in the same way when it cannot tell whether the merge applies schema changes: when the cache was cleared or restarted during the merge, and when Infrahub cannot read the cache.
 - Starting another merge or rebase is rejected while a merge is in progress. The error that `BranchRebase` returns depends on where you send it. Sent to `/graphql`, as the web interface sends it, `BranchRebase` fails with `MERGE_IN_PROGRESS`. Sent to the endpoint of a branch that is not part of the merge, it fails with the code `UNDEFINED_ERROR` and the message `Cannot rebase a branch while a merge is in progress.`, so automation that posts there has to match the message.
 
 ```mermaid
@@ -90,7 +220,8 @@ allowed"]
 of any branch
 refused"]
   MB --> BC["Create a branch
-allowed"]
+allowed, unless the merge
+applies schema changes"]
 ```
 
 A blocked write on the default branch fails with the message `A merge is currently in progress; writes are temporarily blocked. Please retry shortly.` A blocked write on the branch being merged fails with `Branch '<name>' is being merged and is read-only. No modifications are allowed.` Both GraphQL errors include the structured code `MERGE_IN_PROGRESS` (HTTP status 423) in their `extensions`, along with the branch being written and the branch being merged:
@@ -128,7 +259,7 @@ The merged source branch can be deleted manually or automatically — see [Delet
 
 ## When a merge fails
 
-A merge is not a single write and it can be too large to be wrapped in a transaction. While the write protection described above is in place, the merge copies the data into the default branch and, when the source branch changed the schema, applies the schema migrations that follow from it. Only once all of that has succeeded does the merge reach its point of no return, where the source branch becomes frozen and the write protection lifts. All of that work runs on one worker, and that worker can disappear part-way through — the process crashes or is killed, its container is restarted, or the database becomes unreachable while the merge is mid-flight.
+A merge is not a single write and it can be too large to be wrapped in a transaction. While the write protection described above is in place, the merge copies the data into the default branch and, when the branch or the default branch changed the schema, applies those schema changes in order with their data migrations. Only once all of that has succeeded does the merge reach its point of no return, where the source branch becomes frozen and the write protection lifts. All of that work runs on one worker, and that worker can disappear part-way through — the process crashes or is killed, its container is restarted, or the database becomes unreachable while the merge is mid-flight.
 
 Infrahub is designed so that this leaves a *recoverable* state rather than a silently half-merged default branch. The write protection is not lifted on failure: it stays in place, so nothing writes on top of a partial merge, and the branch keeps its merge status until an administrator recovers it. The trade-off is deliberate — the default branch rejects writes for longer in exchange for never presenting a partially merged graph as if the merge had succeeded.
 
@@ -144,7 +275,7 @@ A merge whose worker is still alive is never flagged, however long it runs.
 
 ### The error clients see
 
-Once the merge is flagged as failed, writes to the default branch and to the merge source branch are rejected with the structured code `MERGE_RECOVERY_REQUIRED` (HTTP status 423):
+Once the merge is flagged as failed, writes to the default branch and to the merge source branch, and the creation of any branch, are rejected with the structured code `MERGE_RECOVERY_REQUIRED` (HTTP status 423):
 
 ```json
 {

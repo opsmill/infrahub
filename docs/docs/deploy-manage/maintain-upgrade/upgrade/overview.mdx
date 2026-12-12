@@ -84,6 +84,8 @@ Upgrade complete SUCCESS
 
 Lines such as `Cleaning up …`, `Recomputing HFID/display_label …`, `Normalized N HFID value(s) …`, and `Rewrote … → …` are migration progress messages, not errors. They tell you which data the current migration is about to touch and are expected output.
 
+When a database migration fails, the command prints `Applying <migration>... FAILED` with the errors of that migration, then `Upgrade cancelled due to migration failure. FAILED`, and stops before Step 2/6. Without `--verbose`, it also prints the command that runs the failed migration again with the internal logs: `infrahub db migrate --migration-number <number> --verbose`. The migrations applied before the failed one stay applied, so the next `infrahub upgrade` starts with the failed migration. When the pending migrations fail a check before any of them runs, the command prints the errors of that check instead of a failed migration.
+
 When the core schema update cannot be applied, Step 3/6 prints `Unable to update the schema` and stops before it changes the core schema:
 
 - when the update cannot be built from the core schema files, the line is followed by the traceback, and `infrahub upgrade --check` prints the same error;
@@ -91,6 +93,15 @@ When the core schema update cannot be applied, Step 3/6 prints `Unable to update
 - when existing data fails a constraint of the new core schema, the line ends with `due to failed validations` and is followed by the constraint violations. `infrahub upgrade --check` does not check the data, so it does not report these.
 
 When applying the update fails, for example in a data migration, Step 3/6 prints `Schema update failed` with the error, and the update is rolled back.
+
+`infrahub upgrade` exits with code 1 in these cases, so a script or job that runs the command detects the failure:
+
+- the database prerequisite check before Step 1/6 fails;
+- a database migration fails in Step 1/6;
+- the core schema update fails in Step 3/6;
+- any other error stops the command, including a rebase error other than the failures described below.
+
+With `--rebase-branches`, when the rebase of a branch fails a validation or a migration in Step 6/6, the command prints `Rebased branch '<name>' (ID: ...) FAILED`, continues with the next branch, prints `Upgrade complete SUCCESS` and exits with code 0.
 
 ### What `--verbose` does
 
@@ -101,7 +112,7 @@ When applying the update fails, for example in a data migration, Step 3/6 prints
 :::note
 You do not need any of the `infrahub db` commands for day-to-day upgrades — `infrahub upgrade` takes care of everything. However, `infrahub db showmigrations` is a useful verification step after an upgrade, while the remaining commands are intended for advanced debugging: previewing what would run, or applying the migration step in isolation when investigating a failure.
 :::
-`infrahub db migrate` runs the same code path as **Step 1/6 of `infrahub upgrade`**, with identical formatting. Use it only when you specifically want the migration step in isolation — for example, to reproduce a migration failure outside the full upgrade pipeline.
+`infrahub db migrate` runs the same code path as **Step 1/6 of `infrahub upgrade`**, with identical formatting. Use it only when you specifically want the migration step in isolation — for example, to reproduce a migration failure outside the full upgrade pipeline. Like `infrahub upgrade`, it exits with code 1 when a migration fails.
 
 ### Listing migrations
 
@@ -133,7 +144,7 @@ The third column of `showmigrations` reports the migration's class. The four typ
 - **ArbitraryMigration**: runs arbitrary Python logic. May print its own progress messages while it works.
 - **MigrationRequiringRebase**: Infrahub applies it to an open branch only after you rebase that branch. Rebasing runs the pending migrations on it; see `infrahub upgrade --rebase-branches`.
 
-After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses).
+After any upgrade that changes the graph version, Infrahub marks every open branch on the older graph version as `NEED_UPGRADE_REBASE`, whatever types of migration ran. You can keep writing to such a branch, but you cannot merge it until you rebase it. For what each branch status blocks, see [Branch statuses](../../../branches/overview.mdx#branch-statuses). For a branch created on a version of Infrahub that did not store schema changes, that rebase also builds the schema changes of the branch from its schema, which a later merge applies; see [How rebase works](../../../branches/rebase.mdx#how-rebase-works).
 
 ### Inspecting a single migration
 

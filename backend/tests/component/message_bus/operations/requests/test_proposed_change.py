@@ -15,6 +15,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import RelationshipSchema
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.database import InfrahubDatabase
@@ -169,6 +170,49 @@ async def test_get_proposed_change_schema_integrity_constraints(
             name_changed,
         ),
     }
+
+
+async def test_get_proposed_change_schema_integrity_constraints_leaves_out_the_nodes_of_the_schema_kinds(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    car_person_schema: SchemaBranch,
+    schema_integrity_01: RequestProposedChangeSchemaIntegrity,
+    branch_diff_01_summary: list[NodeDiff],
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    schema_nodes: list[NodeDiff] = [
+        {
+            "branch": "branch2",
+            "action": "added",
+            "kind": schema_kind,
+            "id": f"33333333-3333-3333-3333-33333333333{index}",
+            "display_label": "",
+            "elements": [
+                {
+                    "name": "name",
+                    "element_type": DiffElementType.ATTRIBUTE.name,
+                    "action": DiffAction.ADDED.value,
+                    "summary": {"added": 1, "updated": 0, "removed": 0},
+                }
+            ],
+        }
+        for index, schema_kind in enumerate(INTERNAL_SCHEMA_NODE_KINDS)
+    ]
+
+    constraints = await _get_proposed_change_schema_integrity_constraints(
+        db=db, schema=schema, diff_summary=[*branch_diff_01_summary, *schema_nodes], branch=default_branch
+    )
+    constraints_of_schema_nodes_alone = await _get_proposed_change_schema_integrity_constraints(
+        db=db, schema=schema, diff_summary=schema_nodes, branch=default_branch
+    )
+
+    assert {schema_kind: schema.has(name=schema_kind) for schema_kind in ("SchemaAttribute", "TestPerson")} == {
+        "SchemaAttribute": True,
+        "TestPerson": True,
+    }
+    assert len(constraints) == 11
+    assert {constraint.path.schema_kind for constraint in constraints} == {"TestPerson"}
+    assert constraints_of_schema_nodes_alone == []
 
 
 async def test_schema_integrity(

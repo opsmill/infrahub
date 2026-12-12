@@ -9,6 +9,7 @@ from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     BranchSupportType,
     DiffAction,
+    PathResourceType,
     RelationshipCardinality,
     RelationshipDirection,
     RelationshipStatus,
@@ -181,6 +182,31 @@ class ConflictLevel(Enum):
     ATTRIBUTE_PROPERTY = "attribute_property"
     RELATIONSHIP_ELEMENT = "relationship_element"
     RELATIONSHIP_PROPERTY = "relationship_property"
+
+
+CONFLICT_PATH_SEPARATOR = "/"
+CONFLICT_PATH_NODE_ID_INDEX = 1
+CONFLICT_PATH_FIELD_INDEX = 2
+
+
+@dataclass(frozen=True)
+class DataConflictPath:
+    """The node, and the attribute or relationship of the node, that a conflict path `data/<node>/<field>/...` names."""
+
+    node_id: str
+    field_name: str | None
+    """`None` for a conflict on the node itself."""
+
+    @classmethod
+    def parse(cls, path: str) -> DataConflictPath | None:
+        """Return the node and the field that `path` names, or `None` when the path is not the path of a node."""
+        parts = path.split(CONFLICT_PATH_SEPARATOR)
+        if len(parts) <= CONFLICT_PATH_NODE_ID_INDEX or parts[0] != PathResourceType.DATA.value:
+            return None
+        return cls(
+            node_id=parts[CONFLICT_PATH_NODE_ID_INDEX],
+            field_name=parts[CONFLICT_PATH_FIELD_INDEX] if len(parts) > CONFLICT_PATH_FIELD_INDEX else None,
+        )
 
 
 @dataclass

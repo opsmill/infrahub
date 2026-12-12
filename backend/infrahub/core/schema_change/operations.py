@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
-from infrahub.core.constants.schema import SCHEMA_KIND_NAME_PROPERTIES
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_NAME_VERSION_DIGITS
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 
@@ -82,6 +82,14 @@ class SchemaOperation(BaseModel):
     @property
     def has_previous_value(self) -> bool:
         return "previous_value" in self.model_fields_set
+
+    @property
+    def is_rename(self) -> bool:
+        """Whether the operation renames a kind, an attribute or a relationship."""
+        return self.operation_type == SchemaOperationType.NODE_RENAME or (
+            self.operation_type == SchemaOperationType.ELEMENT_PROPERTY
+            and self.property_name == SCHEMA_ELEMENT_NAME_PROPERTY
+        )
 
     @model_validator(mode="after")
     def validate_target_fields_match_operation_type(self) -> Self:

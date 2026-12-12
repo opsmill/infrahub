@@ -13,14 +13,14 @@ from infrahub.core.merge.write_blocker import (
 from tests.adapters.cache import MemoryCache
 
 
-@dataclass
+@dataclass(frozen=True)
 class ParseCase:
     name: str
     value: str | None
     expected: MergeProtection | None
 
 
-PARSE_CASES = [
+PARSE_CASES: list[ParseCase] = [
     ParseCase(
         name="merging",
         value="feature-branch::MERGING",
@@ -36,7 +36,7 @@ PARSE_CASES = [
 ]
 
 
-@dataclass
+@dataclass(frozen=True)
 class MalformedCase:
     name: str
     value: str
@@ -44,14 +44,14 @@ class MalformedCase:
 
 # A present-but-unparseable value must fail closed (raise) rather than read as "no merge in
 # progress", which would lift the write block while a merge is still underway.
-MALFORMED_CASES = [
+MALFORMED_CASES: list[MalformedCase] = [
     MalformedCase(name="no_separator", value="feature-branch"),
     MalformedCase(name="unknown_state", value="feature-branch::BOGUS"),
     MalformedCase(name="missing_branch", value="::MERGING"),
 ]
 
 
-@pytest.mark.parametrize("case", PARSE_CASES, ids=[c.name for c in PARSE_CASES])
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PARSE_CASES])
 async def test_get_parses_cache_value(case: ParseCase) -> None:
     cache = MemoryCache()
     if case.value is not None:
@@ -59,7 +59,7 @@ async def test_get_parses_cache_value(case: ParseCase) -> None:
     assert await MergeWriteBlocker(cache=cache).get() == case.expected
 
 
-@pytest.mark.parametrize("case", MALFORMED_CASES, ids=[c.name for c in MALFORMED_CASES])
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in MALFORMED_CASES])
 async def test_get_fails_closed_on_malformed_value(case: MalformedCase) -> None:
     cache = MemoryCache()
     await cache.set(MERGE_PROTECTED_CACHE_KEY, case.value)

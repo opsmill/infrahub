@@ -492,8 +492,10 @@ class AttributeDBNodeType(Flag):
     IPNETWORK = DEFAULT | INDEX_ONLY | IPNETWORK_ONLY
 
 
+NUMBER_POOL_ATTRIBUTE_KIND = "NumberPool"
+
 # The attribute kinds a number pool can track, which report the pool as their GraphQL `source`
-POOL_TRACKED_ATTRIBUTE_KINDS = frozenset({"Number", "NumberPool"})
+POOL_TRACKED_ATTRIBUTE_KINDS = frozenset({"Number", NUMBER_POOL_ATTRIBUTE_KIND})
 
 
 class MetadataOptions(Flag):

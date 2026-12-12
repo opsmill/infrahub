@@ -61,6 +61,7 @@ class MainRecords:
     schema_changes: list[StoredSchemaChangeRecord]
     operations: list[StoredSchemaChangeRecord]
     applications: list[StoredSchemaChangeRecord]
+    steps: list[StoredSchemaChangeRecord]
     migrations: list[StoredSchemaChangeRecord]
 
 
@@ -74,6 +75,7 @@ async def _read_main_records(db: InfrahubDatabase) -> MainRecords:
         schema_changes=with_label(SchemaChangeRecordLabel.SCHEMA_CHANGE),
         operations=with_label(SchemaChangeRecordLabel.OPERATION),
         applications=with_label(SchemaChangeRecordLabel.APPLICATION),
+        steps=with_label(SchemaChangeRecordLabel.STEP),
         migrations=with_label(SchemaChangeRecordLabel.MIGRATION),
     )
 
@@ -305,14 +307,8 @@ class TestCoreSchemaUpdate:
         }
         assert by_status["failed"].properties.get("version") is None
         assert applied.properties["created_at"] == applied.properties["applied_at"]
-        assert [edge for edge in applied.edges if edge[0] == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value] == [
-            (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, older_database.user_change_id)
-        ]
-        applied_operation_ids = {
-            peer_id
-            for edge_type, peer_id in applied.edges
-            if edge_type == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value
-        }
+        assert applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [older_database.user_change_id]
+        applied_operation_ids = set(applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value))
         applied_operations = sorted(
             (record for record in records.operations if record.properties["uuid"] in applied_operation_ids),
             key=lambda record: int(str(record.properties["position"])),
@@ -327,20 +323,18 @@ class TestCoreSchemaUpdate:
             for record in applied_operations
         ] == [("node_property", TAG_KIND, "branch", None), ("element_add", TAG_KIND, None, ADDED_ATTRIBUTE)]
         assert applied_operations[0].properties["value"] == '"aware"'
-        [applied_application_id] = [
-            peer_id
-            for edge_type, peer_id in applied.edges
-            if edge_type == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value
-        ]
+        [applied_step_id] = applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value)
+        [applied_step] = [record for record in records.steps if record.properties["uuid"] == applied_step_id]
         [applied_application] = [
-            record for record in records.applications if record.properties["uuid"] == applied_application_id
+            record
+            for record in records.applications
+            if applied_step_id in record.peers(SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_STEP.value)
         ]
-        assert applied_application.properties["status"] == "applied"
+        assert (applied_application.properties["status"], applied_step.properties["status"]) == ("applied", "applied")
         applied_migrations = [
             record
             for record in records.migrations
-            if (SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value, record.properties["uuid"])
-            in applied_application.edges
+            if record.properties["uuid"] in applied_step.peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
         ]
         assert [
             (

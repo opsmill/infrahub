@@ -9,17 +9,45 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
+from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
+from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.recorder import SchemaChangeRecorder
+from infrahub.core.schema_change.replay.deciders.addition import AdditionDecider
+from infrahub.core.schema_change.replay.deciders.conflict import ConflictDecider
+from infrahub.core.schema_change.replay.deciders.kind_reference import KindReferenceDecider
+from infrahub.core.schema_change.replay.deciders.number_pool import NumberPoolDecider
+from infrahub.core.schema_change.replay.deciders.removal import RemovalDecider
+from infrahub.core.schema_change.replay.deciders.rename import RenameDecider
+from infrahub.core.schema_change.replay.deciders.renamed_kind_field import RenamedKindFieldDecider
+from infrahub.core.schema_change.replay.deciders.taken_name import TakenNameDecider
+from infrahub.core.schema_change.replay.kind_renames import PlannedKindRenames
+from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
+from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
+from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
+from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
+from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
+from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
+from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
+from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
+    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
+    from infrahub.core.schema_change.protocols import BranchDiffReader, StoredSchemaReader
+    from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.database import InfrahubDatabase
 
 
@@ -33,8 +61,92 @@ def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     )
 
 
+def build_schema_replay_planner() -> SchemaReplayPlanner:
+    candidate_builder = build_schema_candidate_builder()
+    target_namer = SchemaReplayTargetNamer(name_mover=SchemaOperationNameMover())
+    refusal_writer = ReplayRefusalWriter()
+    return SchemaReplayPlanner(
+        side_reader=SchemaReplaySideReader(lineage_builder=SchemaNameLineageBuilder()),
+        # An earlier decider wins where two decide the same operation or schema change.
+        deciders=[
+            AdditionDecider(
+                candidate_builder=candidate_builder,
+                target_namer=target_namer,
+                refusal_writer=refusal_writer,
+            ),
+            RemovalDecider(),
+            RenameDecider(),
+            TakenNameDecider(refusal_writer=refusal_writer),
+            ConflictDecider(),
+            NumberPoolDecider(),
+            KindReferenceDecider(),
+            RenamedKindFieldDecider(),
+        ],
+        step_builder=SchemaReplayStepBuilder(
+            candidate_builder=candidate_builder, target_namer=target_namer, refusal_writer=refusal_writer
+        ),
+    )
+
+
+def build_renamed_field_change_detector(diff_reader: BranchDiffReader) -> RenamedFieldChangeDetector:
+    return RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
+
+
+def build_planned_kind_renames() -> PlannedKindRenames:
+    return PlannedKindRenames(lineage_builder=SchemaNameLineageBuilder())
+
+
+def build_renamed_kind_node_change_detector(
+    db: InfrahubDatabase, default_branch_name: str
+) -> RenamedKindNodeChangeDetector:
+    return RenamedKindNodeChangeDetector(
+        node_change_reader=KindNodeChangeRepository(db=db, default_branch=default_branch_name),
+        kind_renames=build_planned_kind_renames(),
+    )
+
+
+def build_schema_replay_step_runner(
+    db: InfrahubDatabase,
+    executor: StepSchemaUpdateExecutor,
+    migration_runner: SchemaUpdateMigrationRunner,
+    schema_manager: SchemaManager,
+) -> SchemaReplayStepRunner:
+    return SchemaReplayStepRunner(
+        candidate_builder=build_schema_candidate_builder(),
+        executor=executor,
+        migration_runner=migration_runner,
+        step_records=build_merge_application_repository(db=db),
+        schema_manager=schema_manager,
+    )
+
+
 def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeRepository:
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_merge_application_repository(db: InfrahubDatabase) -> MergeApplicationRepository:
+    return MergeApplicationRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_name: str) -> SchemaChangeVersionResolver:
+    return SchemaChangeVersionResolver(
+        repository=build_schema_change_repository(db=db), default_branch_name=default_branch_name
+    )
+
+
+def build_rebase_schema_change_updater(
+    db: InfrahubDatabase, default_branch_name: str, schema_reader: StoredSchemaReader
+) -> RebaseSchemaChangeUpdater:
+    repository = build_schema_change_repository(db=db)
+    return RebaseSchemaChangeUpdater(
+        store=repository,
+        version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
+        schema_reader=schema_reader,
+        name_mover=SchemaOperationNameMover(),
+        lineage_builder=SchemaNameLineageBuilder(),
+        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
+        records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    )
 
 
 def build_schema_change_history_reader(db: InfrahubDatabase) -> SchemaChangeHistoryReader:
@@ -57,7 +169,7 @@ def build_schema_change_application_runner(
     )
 
 
-def build_migration_recorder(db: InfrahubDatabase, application_id: str | None) -> MigrationRecorder:
-    if application_id is None:
+def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> MigrationRecorder:
+    if step_id is None:
         return NoRecordMigrationRecorder()
-    return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), application_id=application_id)
+    return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)

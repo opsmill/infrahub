@@ -19,13 +19,13 @@ log = get_logger()
 
 class MigrationRecordStore(Protocol):
     async def create_migration_records(
-        self, *, application_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
+        self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
     ) -> None: ...
 
     async def set_migration_records_status(
         self,
         *,
-        application_id: str,
+        step_id: str,
         positions: Sequence[int],
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
@@ -34,14 +34,14 @@ class MigrationRecordStore(Protocol):
 
 
 class ApplicationMigrationRecorder(MigrationRecorder):
-    """Keep one migration record for each migration of a schema application, identified by its position.
+    """Keep one migration record for each migration of a step of a schema application, identified by its position.
 
     A record that cannot be written is logged and keeps its earlier status, so the migrations go on.
     """
 
-    def __init__(self, store: MigrationRecordStore, application_id: str) -> None:
+    def __init__(self, store: MigrationRecordStore, step_id: str) -> None:
         self.store = store
-        self.application_id = application_id
+        self.step_id = step_id
         self._recorded_positions: frozenset[int] = frozenset()
         # The migrations run concurrently, and the store's database session runs one query at a time.
         self._write_lock = asyncio.Lock()
@@ -49,11 +49,11 @@ class ApplicationMigrationRecorder(MigrationRecorder):
     async def register(self, *, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
         try:
             async with self._write_lock:
-                await self.store.create_migration_records(application_id=self.application_id, migrations=migrations)
+                await self.store.create_migration_records(step_id=self.step_id, migrations=migrations)
         except RECORD_WRITE_ERRORS:
             log.warning(
-                "Could not create the migration records of an application",
-                application_id=self.application_id,
+                "Could not create the migration records of a step",
+                step_id=self.step_id,
                 exc_info=True,
             )
         else:
@@ -65,7 +65,7 @@ class ApplicationMigrationRecorder(MigrationRecorder):
         try:
             async with self._write_lock:
                 await self.store.set_migration_records_status(
-                    application_id=self.application_id,
+                    step_id=self.step_id,
                     positions=[position],
                     status=SchemaChangeMigrationStatus.RUNNING,
                     nbr_migrations_executed=None,
@@ -74,7 +74,7 @@ class ApplicationMigrationRecorder(MigrationRecorder):
         except RECORD_WRITE_ERRORS:
             log.warning(
                 "Could not set the migration record of a migration to running",
-                application_id=self.application_id,
+                step_id=self.step_id,
                 position=position,
                 exc_info=True,
             )
@@ -86,7 +86,7 @@ class ApplicationMigrationRecorder(MigrationRecorder):
         try:
             async with self._write_lock:
                 await self.store.set_migration_records_status(
-                    application_id=self.application_id,
+                    step_id=self.step_id,
                     positions=[position],
                     status=status,
                     nbr_migrations_executed=result.nbr_migrations_executed,
@@ -95,7 +95,7 @@ class ApplicationMigrationRecorder(MigrationRecorder):
         except RECORD_WRITE_ERRORS:
             log.warning(
                 "Could not update the migration record of a migration",
-                application_id=self.application_id,
+                step_id=self.step_id,
                 position=position,
                 exc_info=True,
             )

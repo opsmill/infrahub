@@ -23,9 +23,9 @@ from tests.unit.core.schema_change.helpers import (
     TransientFailingDatabase,
 )
 
-APPLICATION_ID = "18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10"
+STEP_ID = "18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
-REGISTER_FAILURE_EVENT = "Could not create the migration records of an application"
+REGISTER_FAILURE_EVENT = "Could not create the migration records of a step"
 STARTED_FAILURE_EVENT = "Could not set the migration record of a migration to running"
 MIGRATION_FAILURE_EVENT = "Could not update the migration record of a migration"
 
@@ -41,7 +41,7 @@ MIGRATIONS = [
 ]
 
 CREATE_CALL = MigrationRecordStoreCall(
-    method=CREATE_MIGRATION_RECORDS, arguments={"application_id": APPLICATION_ID, "migrations": MIGRATIONS}
+    method=CREATE_MIGRATION_RECORDS, arguments={"step_id": STEP_ID, "migrations": MIGRATIONS}
 )
 
 
@@ -54,8 +54,8 @@ class StoreErrorCase:
 STORE_ERROR_CASES = [
     StoreErrorCase(name="database_error", error=DatabaseError(message=FAILING_STORE_ERROR)),
     StoreErrorCase(
-        name="query_error_when_the_application_is_missing",
-        error=QueryError(query="MATCH (application) RETURN application", params={}),
+        name="query_error_when_the_step_is_missing",
+        error=QueryError(query="MATCH (step) RETURN step", params={}),
     ),
 ]
 
@@ -65,13 +65,13 @@ async def test_register_logs_a_failure_to_create_the_records_and_does_not_raise(
     test_case: StoreErrorCase, caplog: pytest.LogCaptureFixture
 ) -> None:
     store = FailingMigrationRecordStore(error=test_case.error)
-    recorder = ApplicationMigrationRecorder(store=store, application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
 
     with caplog.at_level(logging.WARNING, logger="infrahub"):
         await recorder.register(migrations=MIGRATIONS)
 
     assert store.calls == [CREATE_CALL]
-    failures = find_logged_events(caplog, event=REGISTER_FAILURE_EVENT, application_id=APPLICATION_ID)
+    failures = find_logged_events(caplog, event=REGISTER_FAILURE_EVENT, step_id=STEP_ID)
     assert len(failures) == 1
     assert failures[0]["exc_info"]
 
@@ -80,7 +80,7 @@ async def test_migration_started_logs_a_failure_to_update_the_record_and_does_no
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     store = FailingMigrationRecordStore(failing_methods=frozenset({SET_MIGRATION_RECORDS_STATUS}))
-    recorder = ApplicationMigrationRecorder(store=store, application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
     await recorder.register(migrations=MIGRATIONS)
 
     with caplog.at_level(logging.WARNING, logger="infrahub"):
@@ -91,7 +91,7 @@ async def test_migration_started_logs_a_failure_to_update_the_record_and_does_no
         MigrationRecordStoreCall(
             method=SET_MIGRATION_RECORDS_STATUS,
             arguments={
-                "application_id": APPLICATION_ID,
+                "step_id": STEP_ID,
                 "positions": [1],
                 "status": SchemaChangeMigrationStatus.RUNNING,
                 "nbr_migrations_executed": None,
@@ -99,7 +99,7 @@ async def test_migration_started_logs_a_failure_to_update_the_record_and_does_no
             },
         ),
     ]
-    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, application_id=APPLICATION_ID, position=1)
+    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, step_id=STEP_ID, position=1)
     assert len(failures) == 1
     assert failures[0]["exc_info"]
 
@@ -108,7 +108,7 @@ async def test_migration_ended_logs_a_failure_to_update_the_record_and_does_not_
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     store = FailingMigrationRecordStore(failing_methods=frozenset({SET_MIGRATION_RECORDS_STATUS}))
-    recorder = ApplicationMigrationRecorder(store=store, application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
     await recorder.register(migrations=MIGRATIONS)
     result = SchemaMigrationPathResponseData(
         migration_name=MIGRATIONS[1].migration_name,
@@ -125,7 +125,7 @@ async def test_migration_ended_logs_a_failure_to_update_the_record_and_does_not_
         MigrationRecordStoreCall(
             method=SET_MIGRATION_RECORDS_STATUS,
             arguments={
-                "application_id": APPLICATION_ID,
+                "step_id": STEP_ID,
                 "positions": [1],
                 "status": SchemaChangeMigrationStatus.FAILED,
                 "nbr_migrations_executed": 2,
@@ -133,7 +133,7 @@ async def test_migration_ended_logs_a_failure_to_update_the_record_and_does_not_
             },
         ),
     ]
-    failures = find_logged_events(caplog, event=MIGRATION_FAILURE_EVENT, application_id=APPLICATION_ID, position=1)
+    failures = find_logged_events(caplog, event=MIGRATION_FAILURE_EVENT, step_id=STEP_ID, position=1)
     assert len(failures) == 1
     assert failures[0]["exc_info"]
 
@@ -162,7 +162,7 @@ MIGRATION_ENDED_CASES = [
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATION_ENDED_CASES])
 async def test_migration_ended_sets_the_status_from_the_errors_of_the_result(test_case: MigrationEndedCase) -> None:
     store = FailingMigrationRecordStore(failing_methods=frozenset())
-    recorder = ApplicationMigrationRecorder(store=store, application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
     await recorder.register(migrations=MIGRATIONS)
     result = SchemaMigrationPathResponseData(
         migration_name=MIGRATIONS[1].migration_name,
@@ -178,7 +178,7 @@ async def test_migration_ended_sets_the_status_from_the_errors_of_the_result(tes
         MigrationRecordStoreCall(
             method=SET_MIGRATION_RECORDS_STATUS,
             arguments={
-                "application_id": APPLICATION_ID,
+                "step_id": STEP_ID,
                 "positions": [1],
                 "status": test_case.expected_status,
                 "nbr_migrations_executed": 0,
@@ -190,7 +190,7 @@ async def test_migration_ended_sets_the_status_from_the_errors_of_the_result(tes
 
 async def test_migrations_whose_records_were_not_created_write_nothing() -> None:
     store = FailingMigrationRecordStore(failing_methods=frozenset({CREATE_MIGRATION_RECORDS}))
-    recorder = ApplicationMigrationRecorder(store=store, application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
     await recorder.register(migrations=MIGRATIONS)
     result = SchemaMigrationPathResponseData(
         migration_name=MIGRATIONS[0].migration_name, schema_path=MIGRATIONS[0].path, nbr_migrations_executed=1
@@ -204,7 +204,7 @@ async def test_migrations_whose_records_were_not_created_write_nothing() -> None
 
 async def test_recorder_without_application_writes_nothing() -> None:
     db = TransientFailingDatabase(failing_query_name=CREATE_QUERY_NAME, nbr_failures=0)
-    recorder = build_migration_recorder(db=db, application_id=None)
+    recorder = build_migration_recorder(db=db, step_id=None)
     result = SchemaMigrationPathResponseData(
         migration_name=MIGRATIONS[0].migration_name, schema_path=MIGRATIONS[0].path, nbr_migrations_executed=1
     )
@@ -247,12 +247,12 @@ async def test_migration_started_retries_a_transient_error_then_logs_the_failure
     test_case: TransientWriteCase, caplog: pytest.LogCaptureFixture
 ) -> None:
     db = TransientFailingDatabase(failing_query_name=STATUS_QUERY_NAME, nbr_failures=test_case.nbr_failures)
-    recorder = ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), application_id=APPLICATION_ID)
+    recorder = ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=STEP_ID)
     await recorder.register(migrations=MIGRATIONS)
 
     with caplog.at_level(logging.WARNING, logger="infrahub"):
         await recorder.migration_started(position=0)
 
     assert db.write_names == [CREATE_QUERY_NAME] + [STATUS_QUERY_NAME] * test_case.expected_nbr_status_writes
-    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, application_id=APPLICATION_ID, position=0)
+    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, step_id=STEP_ID, position=0)
     assert len(failures) == test_case.expected_nbr_logged_failures

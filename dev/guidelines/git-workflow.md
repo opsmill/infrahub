@@ -144,13 +144,7 @@ Add changelog fragments to `changelog/` using Towncrier. Use the `creating-chang
 
 ## Pull Requests
 
-**PR title pattern:** `<type>: <short description> [<issue reference>]`
-
-**PR description should include:**
-
-- What was changed and why
-- Any notable implementation details
-- Testing performed
+Write the title and description as [Pull Request Descriptions](pull-requests.md) describes.
 
 Before resolving conflicts, fetch the PR's current target branch and verify that the local base
 ref matches the remote tip. A limited fetch configuration can leave a remote-tracking ref stale.

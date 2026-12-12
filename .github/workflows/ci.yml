@@ -497,7 +497,7 @@ jobs:
           - "3.13"
           - "3.14"
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       # Coverage times out on 3.13; remove this condition when 3.13 is dropped.
       MEASURE_COVERAGE: ${{ matrix.python-version >= '3.14' }}

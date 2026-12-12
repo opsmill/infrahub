@@ -18,8 +18,10 @@ from infrahub.exceptions import (
     GraphQLQueryError,
     MergeConflictsUnresolvedError,
     MergeConstraintsViolatedError,
+    MergeFailedError,
     MergeRefusedError,
     MergeRepositoryImportError,
+    MergeSchemaChangesRefusedError,
     PropagatedFromWorkerError,
     RepositoryCredentialsRefusedError,
     RepositoryFileNotFoundError,
@@ -107,6 +109,14 @@ ERROR_PICKLE_CASES = [
     ErrorPickleCase(
         name="merge_refused",
         error=MergeRefusedError("Cannot merge a branch while a merge is in progress."),
+    ),
+    ErrorPickleCase(
+        name="merge_refused_by_schema_changes",
+        error=MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
+    ),
+    ErrorPickleCase(
+        name="merge_failed_with_a_reason",
+        error=MergeFailedError(branch_name="branch-c", reason="the final check failed"),
     ),
     ErrorPickleCase(
         name="push_rejection_with_its_reason_and_remote_lines",
@@ -429,6 +439,10 @@ MERGE_REFUSAL_CASES = [
     MergeRefusalCase(
         name="refused",
         build=lambda: MergeRefusedError("Cannot merge a branch while a merge is in progress."),
+    ),
+    MergeRefusalCase(
+        name="refused_by_schema_changes",
+        build=lambda: MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
     ),
     MergeRefusalCase(
         name="repository_import_failed",

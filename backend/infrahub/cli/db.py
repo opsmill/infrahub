@@ -62,6 +62,7 @@ from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.enums import SchemaChangeSource
@@ -158,7 +159,7 @@ async def do_migrate(
     check: bool = False,
     migration_number: int | None = None,
     verbose: bool = False,
-) -> None:
+) -> bool:
     """Core migration logic that can be called independently of CLI.
 
     Args:
@@ -169,31 +170,33 @@ async def do_migrate(
         verbose: If True, leave the internal infrahub/prefect loggers unsuppressed.
             Per-migration progress is printed either way.
 
+    Returns:
+        False if a migration failed, True otherwise, including when no migration ran.
+
     """
     migrations = await detect_migration_to_run(
         current_graph_version=root_node.graph_version, migration_number=migration_number
     )
 
     if check or not migrations:
-        return
+        return True
 
     if verbose:
-        await migrate_database(
+        return await migrate_database(
             db=db,
             migrations=migrations,
             initialize=True,
             update_graph_version=(migration_number is None),
             verbose=verbose,
         )
-    else:
-        with suppress_internal_logs():
-            await migrate_database(
-                db=db,
-                migrations=migrations,
-                initialize=True,
-                update_graph_version=(migration_number is None),
-                verbose=verbose,
-            )
+    with suppress_internal_logs():
+        return await migrate_database(
+            db=db,
+            migrations=migrations,
+            initialize=True,
+            update_graph_version=(migration_number is None),
+            verbose=verbose,
+        )
 
 
 @app.command(name="migrate")
@@ -215,7 +218,12 @@ async def migrate_cmd(
         None, help="Apply a specific migration by number, regardless of current database version"
     ),
 ) -> None:
-    """Check the current format of the internal graph and apply the necessary migrations."""
+    """Check the current format of the internal graph and apply the necessary migrations.
+
+    Raises:
+        typer.Exit: If a migration fails.
+
+    """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
     logging.getLogger("neo4j").setLevel(logging.ERROR)
     logging.getLogger("prefect").setLevel(logging.ERROR)
@@ -236,9 +244,15 @@ async def migrate_cmd(
         await dbdriver.close()
         return
 
-    await do_migrate(db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose)
+    try:
+        migrated = await do_migrate(
+            db=dbdriver, root_node=root_node, check=False, migration_number=migration_number, verbose=verbose
+        )
+    finally:
+        await dbdriver.close()
 
-    await dbdriver.close()
+    if not migrated:
+        raise typer.Exit(1)
 
 
 def display_migration_plan(migrations: Sequence[BaseMigration]) -> None:
@@ -1122,7 +1136,7 @@ async def update_core_schema(
         is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
-    error_messages = [violation.message for response in responses for violation in response.violations]
+    error_messages = [message for response in responses for message in response.get_messages()]
     if error_messages:
         get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
         for message in error_messages:
@@ -1143,6 +1157,7 @@ async def update_core_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch
