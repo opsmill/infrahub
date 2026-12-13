@@ -1,0 +1,57 @@
+backend/infrahub/exceptions.py
+  s_ab7ffbe9780059::t_e9f9b77228b9bd 689-693
+backend/infrahub/core/schema_change/staging/recorder.py
+  s_ab7ffbe9780059::t_67e115e0345eee 1-124
+backend/tests/component/core/schema_change/staging/test_recorder.py
+  s_ab7ffbe9780059::t_d7d9718b3d7c20 1-104,109-121
+  s_ab7ffbe9780059::t_ef2e5feb91ca51 105-108
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_ab7ffbe9780059::t_b664b36a7e082f 12-13
+  s_ab7ffbe9780059::t_e9f9b77228b9bd 7,10-11,14,16,18,20-21,23,50-105
+backend/infrahub/core/schema_change/staging/applier.py
+  s_ab7ffbe9780059::t_ebdd041df6dc01 128-135,268,287-288,292,297-301,303-309,311,314,316-328,333,338-339
+  s_ab7ffbe9780059::t_b7dc3e51d12139 1-26,28-127,136-196,200-206,211-212,214,222-223,225,227,230-241,245,255-267,269-286,289-291,293-296,302,310,312-313,315,329-332,334-337,340-351,354-387,392-420
+  s_ab7ffbe9780059::t_19dc2619ed6cbb 27,197-199,207-210,213,215-221,224,226,228-229,242-244,246-254,352-353,388-391,421-424
+backend/AGENTS.md
+  s_ab7ffbe9780059::t_7d711de9e591f3 135
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_ab7ffbe9780059::t_df0eae0517cfc5 3,11,13,17-18,31,42,46,152,161,171-172,201-207,399-554
+  s_ab7ffbe9780059::t_c9312957004d89 40
+backend/infrahub/core/schema_change/history_reader.py
+  s_ab7ffbe9780059::t_ef2e5feb91ca51 52-55,82,87,676-679
+backend/infrahub/core/schema_change/constants.py
+  s_ab7ffbe9780059::t_b7dc3e51d12139 53-54
+backend/infrahub/workflows/catalogue.py
+  s_ab7ffbe9780059::t_e9f9b77228b9bd 78-85,834
+dev/knowledge/backend/schema-change-staging.md
+  s_ab7ffbe9780059::t_e19a683af120d3 200-233,235-241
+  s_ab7ffbe9780059::t_7d711de9e591f3 11-12,234
+dev/knowledge/backend/schema-changes.md
+  s_ab7ffbe9780059::t_7d711de9e591f3 366-367,621-627
+  s_ab7ffbe9780059::t_606a85f76c659a 329-330
+backend/infrahub/core/schema_change/protocols.py
+  s_ab7ffbe9780059::t_67e115e0345eee 17,36-37,39,44,327-394
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_ab7ffbe9780059::t_19dc2619ed6cbb 6,457-459,534,542-546,566-567,574,586-590,644-675,794,812-813
+  s_ab7ffbe9780059::t_7cf52f9aac33ff 426,433
+  s_ab7ffbe9780059::t_ce98e0a7b2b95e 1-5,7-425,427-432,434-456,460-465,471-476,482-486,494-533,535-541,547-565,568-573,575-585,591-643,676-793,795-811,814-830
+  s_ab7ffbe9780059::t_7b27da2aea14a8 466-470,477-481,487-493
+backend/infrahub/core/schema_change/factory.py
+  s_ab7ffbe9780059::t_e9f9b77228b9bd 5,49-50,59,68,70,78-79,81,282-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b83714f881d6ffaf725693af5d282345e0c985e6",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
