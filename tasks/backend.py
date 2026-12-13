@@ -38,7 +38,7 @@ COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
 # Other repositories reuse these shards: announce any shard change to the Infrahub Enterprise maintainers.
 COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
     "graphql": ["graphql", "pools"],
-    "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing"],
+    "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing", "api"],
     "core-schema": [
         "core/schema",
         "core/schema_manager",
@@ -50,7 +50,6 @@ COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
         "core/hierarchy",
         "core/graph",
         "core/merge",
-        "api",
         "computed_attribute",
     ],
     "resource-manager-git": ["core/resource_manager", "graphql/resource_manager", "git"],

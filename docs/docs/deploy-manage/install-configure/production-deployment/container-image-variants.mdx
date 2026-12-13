@@ -1,0 +1,168 @@
+---
+title: Container image variants
+---
+
+import EnterpriseBadge from "../../../../src/components/EnterpriseBadge";
+
+# Container image variants <EnterpriseBadge />
+
+Infrahub Enterprise has two container images:
+
+- The **default image**, built on Debian.
+- The **hardened image**, built on [Wolfi](https://github.com/wolfi-dev), a minimal Linux distribution designed for containers.
+
+Both images run the same Infrahub version with the same Python dependencies. Only the operating system differs.
+
+## Choose the image
+
+Use the Debian image when your deployment or your custom images depend on Debian tools, such as `apt-get` or Debian system groups.
+
+Use the hardened image when a security policy or a registry scan blocks the Debian image. A vulnerability scanner reports far fewer OS vulnerabilities for the hardened image. To compare the two images against your policy, scan both images of the same version with your scanner.
+
+The hardened image is opt-in. The Debian image stays the default, and `latest` points to it. Both images are signed and published with an SBOM; see [Image signing and SBOM](../../../development-resources/sbom.mdx).
+
+## What the two images share
+
+- The same Infrahub application and the same Python dependencies, installed in `/.venv`.
+- The same entrypoint, `tini -g --`.
+- The same data and configuration. Switching image keeps your schema, database, and settings.
+- Both Enterprise images run as non-root. The default user is `infrahub` (uid 1000). The image also supports running as an arbitrary uid in group 0, which OpenShift can assign. OpenShift is not tested on a real cluster.
+
+## Differences between the images
+
+| Aspect | Debian image | Hardened image |
+| --- | --- | --- |
+| Base operating system | Debian (`python:3.14.10-slim`) | Wolfi (`wolfi-base`, glibc) |
+| Package manager | `apt`, `apt-get`, `dpkg` | `apk` |
+| Python | System Python and `pip` under `/usr/local/bin` | Python under `/usr/bin`; no system `pip`; use the bundled `uv` |
+| OS package vulnerabilities | More findings | Far fewer findings |
+| OS packages | Debian slim base, about 120 packages | Wolfi base, about 70 packages |
+| Image tags | `<version>`, `<major.minor>`, `stable`, `preview`, `latest` | The same tags with a `-hardened` suffix; never `latest` |
+
+Both images have the same findings for Infrahub's Python dependencies. Counts change with the scanner, its database, and the scan date.
+
+## Use the hardened image
+
+The hardened image uses the same repository as the Debian image, `registry.opsmill.io/opsmill/infrahub-enterprise`, with a `-hardened` tag suffix.
+
+### Docker Compose
+
+The compose file served from [infrahub.opsmill.io/enterprise](https://infrahub.opsmill.io/enterprise) selects the image with the `INFRAHUB_DOCKER_IMAGE` and `VERSION` variables. Set `VERSION` to a hardened tag in your `.env` file:
+
+```shell title=".env"
+VERSION=stable-hardened
+```
+
+### Docker
+
+```shell
+docker pull registry.opsmill.io/opsmill/infrahub-enterprise:stable-hardened
+```
+
+### Helm
+
+Set two values: `infrahubImageFlavor` for the Infrahub server and the task workers, and `prefectTag` for the Prefect server. The Prefect server comes from a separate chart, which does not read `infrahubImageFlavor`. Without `prefectTag`, it runs the Debian image.
+
+```yaml title="values.yaml"
+infrahub:
+  global:
+    infrahubImageFlavor: hardened
+  prefect-server:
+    global:
+      prefect:
+        image:
+          prefectTag: <version>-hardened
+```
+
+Replace `<version>` with the Infrahub version that the chart deploys, its `appVersion`. `infrahubImageFlavor` follows the chart version, but `prefectTag` does not: update it at each chart upgrade.
+
+For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
+
+### Tags
+
+Each stable release publishes the full version, its major and minor version, and the `stable` tag. The hardened image has the same tags with a `-hardened` suffix:
+
+| Variant | Release tags | Example |
+| --- | --- | --- |
+| Debian | `<version>`, `<major.minor>`, `stable` or `preview`, `latest` | `1.12.5`, `1.12`, `stable`, `latest` |
+| Hardened | `<version>-hardened`, `<major.minor>-hardened`, `stable-hardened` or `preview-hardened` | `1.12.5-hardened`, `1.12-hardened`, `stable-hardened` |
+| Debian with AVD | `<version>-avd`, `<major.minor>-avd`, `stable-avd` or `preview-avd` | `1.12.5-avd`, `1.12-avd`, `stable-avd` |
+| Hardened with AVD | `<version>-avd-hardened`, `<major.minor>-avd-hardened`, `stable-avd-hardened` or `preview-avd-hardened` | `1.12.5-avd-hardened`, `1.12-avd-hardened`, `stable-avd-hardened` |
+
+A pre-release publishes the full version and `preview` instead of `stable`, with the same `-hardened` and `-avd` suffixes, and does not publish the `<major.minor>` tags.
+
+## Extend the hardened image
+
+The package manager and the Python layout differ from the Debian image. Apply the following changes to a Dockerfile that extends the hardened image.
+
+### Install system packages
+
+Use `apk`, and search with `apk search cmd:` when you know a command but not the package that provides it:
+
+```dockerfile
+RUN apk add --no-cache jq && \
+    apk search cmd:ssh
+```
+
+### Install Python packages
+
+There is no system `pip`. Install packages into the existing virtual environment with the bundled `uv`, as root, then return to the `infrahub` user:
+
+```dockerfile
+USER root
+RUN uv pip install --python /.venv/bin/python confluent-kafka
+USER infrahub
+```
+
+To compile a Python package against a system library, install the Python headers that match the interpreter in the image:
+
+```dockerfile
+USER root
+RUN pyapk="$(apk info -e -v python-3.14 | sed 's/^python-3.14-//')" && \
+    apk add --no-cache "python-3.14-dev=${pyapk}"
+USER infrahub
+```
+
+On the Debian image, the same rule applies: start extension steps with `USER root` and return to `USER infrahub` afterwards. The `apk` and `python-3.14-dev` steps above apply only to the hardened image.
+
+### Commands that are not available
+
+The hardened image omits commands the Infrahub application does not use. A `RUN` step that calls one of them fails at build time.
+
+- `openssl`, `perl` (and so `shasum`), `getent`, `ldd`, `iconv`, `getconf`, `locale`, `localedef`, `runuser`, `zdump`, `tzselect`, `useradd`, `usermod`, `groupadd`, `groupmod`, and `userdel` are absent. Use `sha256sum` for checksums and the BusyBox `adduser` and `addgroup` for user and group management.
+- `sed`, `tar`, and `awk` are BusyBox versions. GNU-only options such as `sed -z` and `tar --transform` fail. GNU `coreutils`, `grep`, and `findutils` are included.
+- Debian groups such as `www-data`, `users`, `staff`, and `sudo` do not exist, and `nogroup` has the ID 65533 instead of 65534.
+
+## Compatibility changes
+
+The operating system change affects some connections and tools. Test these before you switch a production deployment.
+
+### TLS
+
+The hardened image allows TLS 1.2 only with ECDHE key exchange and AES-GCM or ChaCha20 ciphers. TLS 1.0 and 1.1 are not available. Git, LDAP, and `curl` follow this policy. As a result, they cannot connect to a TLS 1.2 server that offers only DHE, only RSA key exchange, or only CBC ciphers. Python HTTP clients use their own cipher list, so only DHE is unavailable to them.
+
+Older Git servers and directory servers are the most likely to be affected. Test Git repository sync and LDAP login against your servers before you switch.
+
+### Certificates
+
+The hardened image trusts fewer public root certificate authorities than the Debian image. Roots such as DigiCert Global Root CA, Baltimore CyberTrust Root and GlobalSign Root CA are absent. If a server's certificate chains only to one of these roots, add that root to a CA bundle, as described in [Trust a private CA](./private-ca.mdx).
+
+Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx).
+
+`update-ca-certificates` works on both images.
+
+Do not point a client at the `/etc/ssl/certs` directory: the hardened image has the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory fails verification.
+
+### Python hashes
+
+The hardened image's Python cannot compute `ripemd160`, `sm3`, `md5-sha1`, or `sha512_224`. Infrahub and its dependencies do not use them, so this affects only custom Generators or Transformations that call those algorithms.
+
+### Kernel
+
+The hardened image's C library declares Linux 4.9 as the minimum kernel. Running the image on an older kernel has not been tested.
+
+## Related resources
+
+- [Install Infrahub Enterprise](../install/enterprise.mdx): Deployment methods for both images
+- [Trust a private CA](./private-ca.mdx): Configure trust for outbound TLS connections
+- [Image signing and SBOM](../../../development-resources/sbom.mdx): Verify either image and retrieve its SBOM

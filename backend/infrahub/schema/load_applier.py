@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+from infrahub.cancellation import finish_despite_cancellation
+from infrahub.core.schema_change.enums import SchemaChangeSource
+from infrahub.core.timestamp import Timestamp
+from infrahub.events import EventMeta
+from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
+from infrahub.worker import WORKER_IDENTITY
+
+if TYPE_CHECKING:
+    from infrahub.context import InfrahubContext
+    from infrahub.core.branch import Branch
+    from infrahub.core.registry import Registry
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema.update_coordinator import MigrationsRun
+    from infrahub.core.schema_change.candidate import SchemaCandidate
+    from infrahub.services.adapters.event import InfrahubEventService
+
+
+class SchemaLoadRunner(Protocol):
+    async def run(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        candidate: SchemaCandidate,
+        at: Timestamp,
+        user_id: str,
+        source: SchemaChangeSource,
+        migrations_run: MigrationsRun,
+    ) -> str: ...
+
+
+class SchemaHashRefresher(Protocol):
+    async def refresh_schema_hash(self, branches: list[str] | None = None) -> None: ...
+
+
+class SchemaLoadApplier:
+    """Applies the schema load of a user, then refreshes this worker's cached branch and schema hash and sends the event."""
+
+    def __init__(
+        self,
+        *,
+        runner: SchemaLoadRunner,
+        branch_registry: Registry,
+        schema_hash_refresher: SchemaHashRefresher,
+        event_service: InfrahubEventService,
+    ) -> None:
+        self.runner = runner
+        self.branch_registry = branch_registry
+        self.schema_hash_refresher = schema_hash_refresher
+        self.event_service = event_service
+
+    async def apply(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        candidate: SchemaCandidate,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+        migrations_run: MigrationsRun,
+    ) -> str:
+        """Apply the candidate to the branch and return the schema hash of the branch after the load.
+
+        A cancellation of the caller does not stop the load or the work after it: both run to their end, then the
+        cancellation is raised, and an error that they raised is logged.
+
+        Raises:
+            CancelledError: When the caller is cancelled.
+
+        """
+        return await finish_despite_cancellation(
+            self._apply(
+                branch=branch,
+                origin_schema=origin_schema,
+                candidate=candidate,
+                account_id=account_id,
+                context=context,
+                request_id=request_id,
+                migrations_run=migrations_run,
+            ),
+            failure_event="The schema load failed after its request was cancelled",
+            branch=branch.name,
+        )
+
+    async def _apply(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        candidate: SchemaCandidate,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+        migrations_run: MigrationsRun,
+    ) -> str:
+        updated_hash = await self.runner.run(
+            branch=branch,
+            origin_schema=origin_schema,
+            candidate=candidate,
+            at=Timestamp(),
+            user_id=account_id,
+            source=SchemaChangeSource.USER,
+            migrations_run=migrations_run,
+        )
+        self.branch_registry.refresh_cached_branch(branch)
+        await self.schema_hash_refresher.refresh_schema_hash(branches=[branch.name])
+        await self.event_service.send(
+            event=SchemaUpdatedEvent(
+                branch_name=branch.name,
+                schema_hash=branch.active_schema_hash.main,
+                changed_elements=build_changed_elements_payload(candidate.validation.diff),
+                meta=EventMeta(
+                    initiator_id=WORKER_IDENTITY,
+                    request_id=request_id,
+                    account_id=account_id,
+                    branch=branch,
+                    context=context.to_event_context(),
+                ),
+            )
+        )
+        return updated_hash

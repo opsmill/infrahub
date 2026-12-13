@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Sequence
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.diff.model.path import (
+        DataConflictPath,
+        EnrichedDiffConflict,
+        NodeDiffFieldSummary,
+        TrackingId,
+    )
+    from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
+    from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
+    from infrahub.core.schema_change.merge_application_repository import (
+        CreatedMergeApplication,
+        MergeApplicationRecord,
+        SchemaChangeCopy,
+    )
+    from infrahub.core.schema_change.models import SchemaChangeMigration
+    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.timestamp import Timestamp
+
+
+class BranchDiffReader(Protocol):
+    """Reads the stored diff of a branch against the default branch."""
+
+    def get_all_conflicts_for_diff(
+        self, *, diff_branch_name: str, tracking_id: TrackingId
+    ) -> AsyncGenerator[tuple[str, EnrichedDiffConflict]]:
+        """Yield the path and the conflict of each conflict of the diff."""
+        ...
+
+    def get_data_conflicts_for_diff(
+        self, *, diff_branch_name: str, tracking_id: TrackingId
+    ) -> AsyncGenerator[tuple[DataConflictPath, EnrichedDiffConflict]]:
+        """Yield the node and the field of each conflict of the diff that is on a node, with the conflict."""
+        ...
+
+    async def get_node_field_summaries(
+        self, *, diff_branch_name: str, tracking_id: TrackingId
+    ) -> list[NodeDiffFieldSummary]: ...
+
+    async def get_created_node_uuids(
+        self, *, diff_branch_name: str, tracking_id: TrackingId, node_ids: Sequence[str]
+    ) -> list[str]:
+        """Return the UUIDs among `node_ids` of the nodes that the branch created: the diff holds them with the action added only."""
+        ...
+
+
+class RenamedKindNodeChangeReader(Protocol):
+    """Reads the nodes of the kinds that one side of a merge renamed, which the other side changed after `branched_from`.
+
+    Only nodes that were on the default branch at `branched_from` count; each read returns one entry for each kind that
+    has such a node, with the first `max_listed` nodes in the order of their IDs and their total.
+    """
+
+    async def get_nodes_changed_on_default_branch(
+        self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes that the default branch deleted, gave an attribute or gave a peer; a peer that it removed is not read."""
+        ...
+
+    async def get_nodes_given_an_attribute_on_branch(
+        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes to which the branch added an attribute."""
+        ...
+
+
+class StoredSchemaReader(Protocol):
+    """Reads the schema of a branch that the database holds."""
+
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        """Return the schema that the database holds for `branch` at `at`, or now when `at` is not given."""
+        ...
+
+
+class MergeSchemaPlanSource(Protocol):
+    """Plans the steps that the merge of a branch into the default branch applies; it writes nothing."""
+
+    async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan: ...
+
+
+class MergeApplicationStore(Protocol):
+    """Writes and reads the application of a merge, which records the steps of the merge and what they ran."""
+
+    async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:
+        """Delete the applications of the merges of a branch that are not applied, and return how many were deleted."""
+        ...
+
+    async def create_merge_application(
+        self, *, branch: str, source_branch: str, at: Timestamp, steps: Sequence[PlannedStep], user_id: str
+    ) -> CreatedMergeApplication:
+        """Create the running application of the merge at `at`, with one step for each planned step, in their order."""
+        ...
+
+    async def close_merge_application(
+        self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
+    ) -> bool:
+        """Set the application to refused, failed or rolled back with its error, and return whether it is stored."""
+        ...
+
+    async def create_final_validation_records(
+        self, *, application_id: str, validations: Sequence[ValidationOutcome]
+    ) -> None:
+        """Create one validation record under the application for each outcome, in their order."""
+        ...
+
+    async def complete_merge_application(
+        self,
+        *,
+        application_id: str,
+        default_branch: str,
+        copies: Sequence[SchemaChangeCopy],
+        parent_id: str | None,
+        user_id: str,
+    ) -> bool:
+        """Set the application to applied and write the copies on the default branch, and return whether it is stored."""
+        ...
+
+    async def get_failed_migration(self, *, step_id: str) -> SchemaChangeMigration | None:
+        """Return the first migration record of the step that failed or did not end, or none."""
+        ...
+
+    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+        """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
+        ...
+
+    async def undo_merge_completion(self, *, application_id: str) -> bool:
+        """Delete the schema changes that the completion wrote on the default branch, and return whether the application is stored."""
+        ...

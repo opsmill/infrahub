@@ -8,9 +8,15 @@ import pytest
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
+    SchemaChangeImpactType,
+    SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
     SchemaOperationNodeType,
     SchemaOperationSection,
     SchemaOperationType,
@@ -18,8 +24,13 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
+    SchemaChangeImpact,
     SchemaChangeMigration,
     SchemaChangeOperation,
+    SchemaChangeStep,
+    SchemaChangeValidation,
+    SchemaChangeValidationSummary,
+    StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
@@ -28,9 +39,29 @@ if TYPE_CHECKING:
     from infrahub.core.query import CypherValue
 
 UUID = "18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10"
+SCHEMA_CHANGE_ID = "18a2cd5b-9c1e-4f7a-8b2d-5e6f7a8b9c0d"
 CREATED_AT = "2026-11-18T10:00:00.000000Z"
 UPDATED_AT = "2026-11-18T10:05:00.000000Z"
+BRANCHED_FROM = "2026-11-17T08:00:00.000000Z"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+FIRST_FAILING_NODE_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
+SECOND_FAILING_NODE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+LEFT_OUT_OPERATIONS = (
+    '[{"position": 1, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
+    '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
+)
+LEFT_OUT_OPERATION_RECORDS = (
+    StoredLeftOutOperation(
+        position=1,
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind="TestCar",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="color",
+        ),
+        reason=SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
+    ),
+)
 
 RUNNING_SCHEMA_CHANGE = SchemaChange(
     uuid=UUID,
@@ -236,6 +267,7 @@ APPLICATION_CASES = [
         record=SchemaChangeApplication(
             uuid=UUID,
             branch="branch1",
+            application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.APPLIED,
             at=CREATED_AT,
             created_at=CREATED_AT,
@@ -243,13 +275,14 @@ APPLICATION_CASES = [
             updated_at=UPDATED_AT,
             updated_by=USER_ID,
         ),
-        properties={**APPLICATION_PROPERTIES, "status": "applied"},
+        properties={**APPLICATION_PROPERTIES, "application_type": "load", "status": "applied"},
     ),
     ApplicationCase(
         name="with_the_text_null_as_error",
         record=SchemaChangeApplication(
             uuid=UUID,
             branch="branch1",
+            application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.FAILED,
             at=CREATED_AT,
             created_at=CREATED_AT,
@@ -258,7 +291,52 @@ APPLICATION_CASES = [
             updated_by=USER_ID,
             error="NULL",
         ),
-        properties={**APPLICATION_PROPERTIES, "status": "failed", "error": "NULL"},
+        properties={**APPLICATION_PROPERTIES, "application_type": "load", "status": "failed", "error": "NULL"},
+    ),
+    ApplicationCase(
+        name="refused_merge_with_its_source_branch",
+        record=SchemaChangeApplication(
+            uuid=UUID,
+            branch="main",
+            application_type=SchemaChangeApplicationType.MERGE,
+            source_branch="branch1",
+            status=SchemaChangeApplicationStatus.REFUSED,
+            at=CREATED_AT,
+            created_at=CREATED_AT,
+            created_by=USER_ID,
+            updated_at=UPDATED_AT,
+            updated_by=USER_ID,
+            error="The schema change 00002_testcar_color_update cannot be applied",
+        ),
+        properties={
+            **APPLICATION_PROPERTIES,
+            "branch": "main",
+            "application_type": "merge",
+            "source_branch": "branch1",
+            "status": "refused",
+            "error": "The schema change 00002_testcar_color_update cannot be applied",
+        },
+    ),
+    ApplicationCase(
+        name="rebase_with_the_branched_from_before_it",
+        record=SchemaChangeApplication(
+            uuid=UUID,
+            branch="branch1",
+            application_type=SchemaChangeApplicationType.REBASE,
+            branched_from=BRANCHED_FROM,
+            status=SchemaChangeApplicationStatus.RUNNING,
+            at=CREATED_AT,
+            created_at=CREATED_AT,
+            created_by=USER_ID,
+            updated_at=UPDATED_AT,
+            updated_by=USER_ID,
+        ),
+        properties={
+            **APPLICATION_PROPERTIES,
+            "application_type": "rebase",
+            "branched_from": BRANCHED_FROM,
+            "status": "running",
+        },
     ),
 ]
 
@@ -269,6 +347,507 @@ def test_application_round_trips_through_its_properties(test_case: ApplicationCa
 
     assert serializer.application_to_properties(record=test_case.record) == test_case.properties
     assert serializer.application_from_properties(properties=test_case.properties) == test_case.record
+
+
+@dataclass(frozen=True)
+class InvalidPropertiesCase:
+    name: str
+    properties: dict[str, CypherValue]
+    error: str
+
+
+@dataclass(frozen=True)
+class StepCase:
+    name: str
+    record: SchemaChangeStep
+    properties: dict[str, CypherValue]
+
+
+STEP_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "summary": "testcar_color_update",
+    "source_schema_change_id": SCHEMA_CHANGE_ID,
+    "created_at": CREATED_AT,
+    "updated_at": UPDATED_AT,
+}
+
+STEP_CASES: list[StepCase] = [
+    StepCase(
+        name="running_step_of_a_load_with_its_timestamp",
+        record=SchemaChangeStep(
+            uuid=UUID,
+            position=0,
+            direction=SchemaChangeStepDirection.DIRECT,
+            status=SchemaChangeStepStatus.RUNNING,
+            at=CREATED_AT,
+            summary="testcar_color_update",
+            source_schema_change_id=SCHEMA_CHANGE_ID,
+            left_out_operations=(),
+            created_at=CREATED_AT,
+            updated_at=UPDATED_AT,
+        ),
+        properties={
+            **STEP_PROPERTIES,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "at": CREATED_AT,
+            "left_out_operations": "[]",
+        },
+    ),
+    StepCase(
+        name="waiting_step_without_timestamp",
+        record=SchemaChangeStep(
+            uuid=UUID,
+            position=3,
+            direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH,
+            status=SchemaChangeStepStatus.WAITING,
+            summary="testcar_color_update",
+            source_schema_change_id=SCHEMA_CHANGE_ID,
+            left_out_operations=(),
+            created_at=CREATED_AT,
+            updated_at=UPDATED_AT,
+        ),
+        properties={
+            **STEP_PROPERTIES,
+            "position": 3,
+            "direction": "default_on_branch",
+            "status": "waiting",
+            "left_out_operations": "[]",
+        },
+    ),
+    StepCase(
+        name="step_that_cannot_be_applied_with_the_text_null_as_error",
+        record=SchemaChangeStep(
+            uuid=UUID,
+            position=1,
+            direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+            status=SchemaChangeStepStatus.CONFLICT,
+            summary="testcar_color_update",
+            source_schema_change_id=SCHEMA_CHANGE_ID,
+            left_out_operations=(),
+            error="NULL",
+            created_at=CREATED_AT,
+            updated_at=UPDATED_AT,
+        ),
+        properties={
+            **STEP_PROPERTIES,
+            "position": 1,
+            "direction": "branch_on_default",
+            "status": "conflict",
+            "left_out_operations": "[]",
+            "error": "NULL",
+        },
+    ),
+    StepCase(
+        name="skipped_step_with_its_left_out_operations_stored_as_one_json_text",
+        record=SchemaChangeStep(
+            uuid=UUID,
+            position=2,
+            direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+            status=SchemaChangeStepStatus.SKIPPED,
+            summary="testcar_color_update",
+            source_schema_change_id=SCHEMA_CHANGE_ID,
+            left_out_operations=LEFT_OUT_OPERATION_RECORDS,
+            created_at=CREATED_AT,
+            updated_at=UPDATED_AT,
+        ),
+        properties={
+            **STEP_PROPERTIES,
+            "position": 2,
+            "direction": "branch_on_default",
+            "status": "skipped",
+            "left_out_operations": LEFT_OUT_OPERATIONS,
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STEP_CASES])
+def test_step_round_trips_through_its_properties(test_case: StepCase) -> None:
+    serializer = SchemaChangeRecordSerializer()
+
+    assert serializer.step_to_properties(record=test_case.record) == test_case.properties
+    assert serializer.step_from_properties(properties=test_case.properties) == test_case.record
+
+
+INVALID_STEP_CASES: list[InvalidPropertiesCase] = [
+    InvalidPropertiesCase(
+        name="left_out_operations_not_set",
+        properties={
+            **STEP_PROPERTIES,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+        },
+        error=r"^The property left_out_operations of a SchemaChangeStep is not set$",
+    ),
+    InvalidPropertiesCase(
+        name="left_out_operations_that_are_a_list",
+        properties={
+            **STEP_PROPERTIES,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "left_out_operations": [],
+        },
+        error=r"^The property left_out_operations of a SchemaChangeStep is not a text$",
+    ),
+    InvalidPropertiesCase(
+        name="left_out_operations_whose_text_is_not_a_json_list",
+        properties={
+            **STEP_PROPERTIES,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "left_out_operations": "{}",
+        },
+        error=r"^The left-out operations of a SchemaChangeStep are not a list$",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_STEP_CASES])
+def test_step_from_invalid_properties_raises(test_case: InvalidPropertiesCase) -> None:
+    with pytest.raises(ValueError, match=test_case.error):
+        SchemaChangeRecordSerializer().step_from_properties(properties=test_case.properties)
+
+
+@dataclass(frozen=True)
+class LeftOutOperationsCase:
+    name: str
+    text: str
+    expected: tuple[StoredLeftOutOperation, ...]
+
+
+LEFT_OUT_OPERATIONS_CASES: list[LeftOutOperationsCase] = [
+    LeftOutOperationsCase(name="step_that_applies_every_operation", text="[]", expected=()),
+    LeftOutOperationsCase(
+        name="operation_without_value", text=LEFT_OUT_OPERATIONS, expected=LEFT_OUT_OPERATION_RECORDS
+    ),
+    LeftOutOperationsCase(
+        name="operations_with_a_text_a_null_and_a_definition_as_values_in_the_stored_order",
+        text=(
+            '[{"position": 3, "operation": {"operation_type": "element_property", "kind": "TestCar", '
+            '"section": "attributes", "element_name": "color", "property_name": "label", "value": "NULL", '
+            '"previous_value": null}, "reason": "conflict_resolved_for_branch"}, '
+            '{"position": 0, "operation": {"operation_type": "node_add", "kind": "TestBoat", "node_type": "node", '
+            '"value": {"name": "Boat", "namespace": "Test"}}, '
+            '"reason": "already_exists_on_branch"}]'
+        ),
+        expected=(
+            StoredLeftOutOperation(
+                position=3,
+                operation=SchemaOperation(
+                    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                    kind="TestCar",
+                    section=SchemaOperationSection.ATTRIBUTES,
+                    element_name="color",
+                    property_name="label",
+                    value="NULL",
+                    previous_value=None,
+                ),
+                reason=SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_BRANCH,
+            ),
+            StoredLeftOutOperation(
+                position=0,
+                operation=SchemaOperation(
+                    operation_type=SchemaOperationType.NODE_ADD,
+                    kind="TestBoat",
+                    node_type=SchemaOperationNodeType.NODE,
+                    value={"name": "Boat", "namespace": "Test"},
+                ),
+                reason=SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH,
+            ),
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_are_read_from_the_json_text_of_a_step(test_case: LeftOutOperationsCase) -> None:
+    assert SchemaChangeRecordSerializer().left_out_operations_from_text(text=test_case.text) == test_case.expected
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_are_written_as_the_json_text_that_a_step_stores(test_case: LeftOutOperationsCase) -> None:
+    assert SchemaChangeRecordSerializer().left_out_operations_to_text(left_out=test_case.expected) == test_case.text
+
+
+@dataclass(frozen=True)
+class InvalidLeftOutOperationsCase:
+    name: str
+    text: str
+    error: str
+
+
+INVALID_LEFT_OUT_OPERATIONS_CASES: list[InvalidLeftOutOperationsCase] = [
+    InvalidLeftOutOperationsCase(
+        name="text_that_is_not_a_list",
+        text='{"position": 0}',
+        error=r"^The left-out operations of a SchemaChangeStep are not a list$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_that_is_not_a_mapping",
+        text='["already_exists_on_branch"]',
+        error=r"^A left-out operation of a SchemaChangeStep is not a mapping$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_position",
+        text='[{"operation": {"operation_type": "node_remove", "kind": "TestCar"}, "reason": "removed_on_branch"}]',
+        error=r"^The position of a left-out operation of a SchemaChangeStep is not an integer$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_operation",
+        text='[{"position": 0, "reason": "removed_on_branch"}]',
+        error=r"^The operation of a left-out operation of a SchemaChangeStep is not a mapping$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_reason",
+        text='[{"position": 0, "operation": {"operation_type": "node_remove", "kind": "TestCar"}}]',
+        error=r"^The reason of a left-out operation of a SchemaChangeStep is not a text$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="operation_without_the_field_that_its_type_requires",
+        text=(
+            '[{"position": 0, "operation": {"operation_type": "node_property", "kind": "TestCar"}, '
+            '"reason": "removed_on_branch"}]'
+        ),
+        error=r"Operation node_property requires 'property_name'",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="reason_that_is_not_a_left_out_reason",
+        text='[{"position": 0, "operation": {"operation_type": "node_remove", "kind": "TestCar"}, "reason": "lost"}]',
+        error=r"^'lost' is not a valid SchemaChangeLeftOutReason$",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_from_invalid_text_raise(test_case: InvalidLeftOutOperationsCase) -> None:
+    with pytest.raises(ValueError, match=test_case.error):
+        SchemaChangeRecordSerializer().left_out_operations_from_text(text=test_case.text)
+
+
+@dataclass(frozen=True)
+class ValidationCase:
+    name: str
+    record: SchemaChangeValidation
+    properties: dict[str, CypherValue]
+    summary: SchemaChangeValidationSummary
+
+
+VALIDATION_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "position": 2,
+    "constraint_name": "attribute.optional.update",
+    "path_type": "attribute",
+    "schema_kind": "TestCar",
+    "field_name": "color",
+    "property_name": "optional",
+    "created_at": CREATED_AT,
+}
+FAILING_NODE_PROPERTIES = ("failing_node_ids", "failing_node_details")
+
+VALIDATION_CASES: list[ValidationCase] = [
+    ValidationCase(
+        name="passed_validation_with_a_total_of_zero_and_two_empty_lists",
+        record=SchemaChangeValidation(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.PASSED,
+            failing_nodes_total=0,
+            failing_node_ids=(),
+            failing_node_details=(),
+            created_at=CREATED_AT,
+        ),
+        properties={
+            **VALIDATION_PROPERTIES,
+            "result": "passed",
+            "failing_nodes_total": 0,
+            "failing_node_ids": [],
+            "failing_node_details": [],
+        },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.PASSED,
+            failing_nodes_total=0,
+            created_at=CREATED_AT,
+        ),
+    ),
+    ValidationCase(
+        name="failed_validation_with_more_failing_nodes_than_stored_and_an_empty_detail",
+        record=SchemaChangeValidation(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.FAILED,
+            failing_nodes_total=3,
+            failing_node_ids=(FIRST_FAILING_NODE_ID, SECOND_FAILING_NODE_ID),
+            failing_node_details=("The attribute color has no value", ""),
+            created_at=CREATED_AT,
+        ),
+        properties={
+            **VALIDATION_PROPERTIES,
+            "result": "failed",
+            "failing_nodes_total": 3,
+            "failing_node_ids": [FIRST_FAILING_NODE_ID, SECOND_FAILING_NODE_ID],
+            "failing_node_details": ["The attribute color has no value", ""],
+        },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.FAILED,
+            failing_nodes_total=3,
+            created_at=CREATED_AT,
+        ),
+    ),
+    ValidationCase(
+        name="validation_that_could_not_run_with_the_text_null_as_error",
+        record=SchemaChangeValidation(
+            uuid=UUID,
+            position=0,
+            constraint_name="node.uniqueness_constraints.update",
+            path_type=SchemaPathType.NODE,
+            schema_kind="TestCar",
+            result=SchemaChangeValidationResult.ERROR,
+            error="NULL",
+            failing_nodes_total=0,
+            failing_node_ids=(),
+            failing_node_details=(),
+            created_at=CREATED_AT,
+        ),
+        properties={
+            "uuid": UUID,
+            "position": 0,
+            "constraint_name": "node.uniqueness_constraints.update",
+            "path_type": "node",
+            "schema_kind": "TestCar",
+            "result": "error",
+            "error": "NULL",
+            "failing_nodes_total": 0,
+            "failing_node_ids": [],
+            "failing_node_details": [],
+            "created_at": CREATED_AT,
+        },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=0,
+            constraint_name="node.uniqueness_constraints.update",
+            path_type=SchemaPathType.NODE,
+            schema_kind="TestCar",
+            result=SchemaChangeValidationResult.ERROR,
+            error="NULL",
+            failing_nodes_total=0,
+            created_at=CREATED_AT,
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in VALIDATION_CASES])
+def test_validation_is_stored_as_its_properties(test_case: ValidationCase) -> None:
+    serializer = SchemaChangeRecordSerializer()
+
+    assert serializer.validation_to_properties(record=test_case.record) == test_case.properties
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in VALIDATION_CASES])
+def test_validation_summary_is_read_from_the_properties_without_the_failing_nodes(test_case: ValidationCase) -> None:
+    properties = {key: value for key, value in test_case.properties.items() if key not in FAILING_NODE_PROPERTIES}
+
+    summary = SchemaChangeRecordSerializer().validation_summary_from_properties(properties=properties)
+
+    assert summary == test_case.summary
+
+
+def test_validation_summary_without_its_total_of_failing_nodes_raises() -> None:
+    properties: dict[str, CypherValue] = {**VALIDATION_PROPERTIES, "result": "failed"}
+
+    with pytest.raises(ValueError, match=r"^The property failing_nodes_total of a SchemaChangeValidation is not set$"):
+        SchemaChangeRecordSerializer().validation_summary_from_properties(properties=properties)
+
+
+@dataclass(frozen=True)
+class ImpactCase:
+    name: str
+    record: SchemaChangeImpact
+    properties: dict[str, CypherValue]
+
+
+IMPACT_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "impact_type": "before_merge",
+    "branch": "branch1",
+    "calculated_at": CREATED_AT,
+    "calculated_by": USER_ID,
+    "branched_from": BRANCHED_FROM,
+    "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
+}
+
+IMPACT_CASES: list[ImpactCase] = [
+    ImpactCase(
+        name="with_the_version_of_both_branches_and_no_refusal",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+            branch="branch1",
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            branch_version=4,
+            default_branch_version=3,
+            branched_from=BRANCHED_FROM,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=(),
+        ),
+        properties={**IMPACT_PROPERTIES, "branch_version": 4, "default_branch_version": 3, "refusals": []},
+    ),
+    ImpactCase(
+        name="without_version_and_with_the_refusals_in_order",
+        record=SchemaChangeImpact(
+            uuid=UUID,
+            impact_type=SchemaChangeImpactType.BEFORE_MERGE,
+            branch="branch1",
+            calculated_at=CREATED_AT,
+            calculated_by=USER_ID,
+            branched_from=BRANCHED_FROM,
+            resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+            refusals=("The branch changed a value of the renamed attribute color", "NULL"),
+        ),
+        properties={
+            **IMPACT_PROPERTIES,
+            "refusals": ["The branch changed a value of the renamed attribute color", "NULL"],
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in IMPACT_CASES])
+def test_impact_round_trips_through_its_properties(test_case: ImpactCase) -> None:
+    serializer = SchemaChangeRecordSerializer()
+
+    assert serializer.impact_to_properties(record=test_case.record) == test_case.properties
+    assert serializer.impact_from_properties(properties=test_case.properties) == test_case.record
 
 
 def test_waiting_migration_has_no_count_and_no_property_name_property() -> None:
@@ -333,13 +912,6 @@ def test_failed_migration_keeps_its_count_of_zero_and_its_errors() -> None:
         updated_at=UPDATED_AT,
     )
     assert serializer.migration_to_properties(record=record) == properties
-
-
-@dataclass(frozen=True)
-class InvalidPropertiesCase:
-    name: str
-    properties: dict[str, CypherValue]
-    error: str
 
 
 INVALID_SCHEMA_CHANGE_CASES = [

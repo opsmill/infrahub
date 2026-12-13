@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.exceptions import Error
 from infrahub.log import get_logger
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema.update_coordinator import MigrationExecutor, MigrationsRun, SchemaUpdateFinalStep
+    from infrahub.core.schema.update_coordinator import MigrationsRun, SchemaUpdateFinalStep
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.enums import SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
 
 log = get_logger()
-
-LOAD_CANCELLED_ERROR = "The schema load was cancelled before it completed"
 
 
 class ApplicationRecorder(Protocol):
@@ -41,8 +39,6 @@ class ApplicationRecorder(Protocol):
 
     async def fail(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool: ...
 
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool: ...
-
 
 class SchemaUpdateExecutor(Protocol):
     async def execute(
@@ -54,12 +50,11 @@ class SchemaUpdateExecutor(Protocol):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str: ...
 
@@ -95,8 +90,8 @@ class SchemaChangeApplicationRunner:
         The schema change is recorded as applied as the last step of the update, so a failure to record it rolls the
         update back. When the update raises, the schema change is recorded as failed with the text of the error, and
         the same exception is raised again; a failure to record that is logged. When the load is cancelled after the
-        schema change is created, a schema change that is still running is recorded as failed in a write that the
-        cancellation does not stop, then the cancellation goes on; one already recorded as applied keeps that status.
+        schema change is created, the update and the record of its result run to their end, the cancellation is raised
+        afterwards, and an error of the update is logged.
 
         A candidate without operations is applied without storing a schema change, and a warning names the branch.
         Once the schema change is stored, a warning names each migration that has no cause, with the schema change ID.
@@ -122,7 +117,7 @@ class SchemaChangeApplicationRunner:
                 at=at,
                 migrations_run=migrations_run,
                 user_id=user_id,
-                application_id=None,
+                step_id=None,
                 final_step=None,
             )
 
@@ -133,6 +128,33 @@ class SchemaChangeApplicationRunner:
             branch=branch, candidate=candidate, schema_change_id=recording.schema_change_id
         )
 
+        # A cancelled load must still end as applied or rolled back, because a merge replays only applied changes.
+        return await finish_despite_cancellation(
+            self._apply_recorded(
+                branch=branch,
+                origin_schema=origin_schema,
+                candidate=candidate,
+                at=at,
+                migrations_run=migrations_run,
+                user_id=user_id,
+                recording=recording,
+            ),
+            failure_event="The schema load failed after it was cancelled",
+            schema_change_id=recording.schema_change_id,
+            step_id=recording.step_id,
+        )
+
+    async def _apply_recorded(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        candidate: SchemaCandidate,
+        at: Timestamp,
+        migrations_run: MigrationsRun,
+        user_id: str,
+        recording: SchemaChangeRecording,
+    ) -> str:
         async def record_completion() -> None:
             await self.recorder.complete(recording=recording, branch=branch, user_id=user_id)
 
@@ -144,12 +166,9 @@ class SchemaChangeApplicationRunner:
                 at=at,
                 migrations_run=migrations_run,
                 user_id=user_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
                 final_step=record_completion,
             )
-        except asyncio.CancelledError:
-            await asyncio.shield(self._record_cancellation(recording=recording, user_id=user_id))
-            raise
         except Exception as exc:
             await self._record_failure(recording=recording, error=error_text(exc), user_id=user_id)
             raise
@@ -176,7 +195,7 @@ class SchemaChangeApplicationRunner:
         at: Timestamp,
         migrations_run: MigrationsRun,
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         return await self.executor.execute(
@@ -186,35 +205,13 @@ class SchemaChangeApplicationRunner:
             candidate_schema=candidate.schema,
             at=at,
             context=migrations_run.context,
-            migration_executor=migrations_run.migration_executor,
             diff=candidate.validation.diff,
             migrations=candidate.validation.migrations,
             limit=candidate.validation.diff.all,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=final_step,
         )
-
-    async def _record_cancellation(self, *, recording: SchemaChangeRecording, user_id: str) -> None:
-        # The cancellation can arrive after the schema change was recorded as applied, and a cancelled load does not
-        # roll back the schema, so only a schema change that is still running is recorded as failed.
-        try:
-            recorded = await self.recorder.fail_if_running(
-                recording=recording, error=LOAD_CANCELLED_ERROR, user_id=user_id
-            )
-        except RECORD_WRITE_ERRORS:
-            log.exception(
-                "Could not record the failure of a schema change",
-                schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
-            )
-            return
-        if not recorded:
-            log.warning(
-                "The schema load was cancelled after its schema change stopped running, so its status is kept",
-                schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
-            )
 
     async def _record_failure(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> None:
         try:
@@ -223,12 +220,12 @@ class SchemaChangeApplicationRunner:
             log.exception(
                 "Could not record the failure of a schema change",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )
             return
         if not recorded:
             log.warning(
                 "The records of the schema change were deleted before its failure could be recorded",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )
