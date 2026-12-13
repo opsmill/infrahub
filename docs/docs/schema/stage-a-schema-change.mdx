@@ -1,0 +1,305 @@
+---
+title: Stage a schema change
+---
+
+# Stage a schema change
+
+A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of nodes each migration would change, and the nodes that would fail a validation.
+
+Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time.
+
+To stage, recalculate, or discard, your account needs the `manage_schema` permission, and also `edit_default_branch` when the branch is the default branch. See [Permissions](../reference/permissions).
+
+## Stage a schema file
+
+Send the schema files to `POST /api/schema/stage`, with the branch as the `branch` parameter. The body has the same format as the body of a schema load: a `schemas` list with one entry for each [schema file](./create-and-load#schema-file), as JSON.
+
+In this example, the branch `add-serial` has 12 `InfraDevice` nodes, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
+
+```json title="stage.json"
+{
+  "schemas": [
+    {
+      "version": "1.0",
+      "nodes": [
+        {
+          "name": "Device",
+          "namespace": "Infra",
+          "attributes": [
+            { "name": "serial", "kind": "Text", "optional": false },
+            { "name": "asset_tag", "kind": "Text", "optional": true }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+```shell
+curl -X POST "http://localhost:8000/api/schema/stage?branch=add-serial" \
+  -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @stage.json
+```
+
+Infrahub compares the files with the schema of the branch, stores the differences as the operations of the staged schema change, and starts a task that calculates the impact. It answers with HTTP 202:
+
+```json
+{
+  "schema_change_id": "18a9c2f4-6d0b-7e31-9a52-c51ae276e246",
+  "task_id": "0c6d1b9e-52a7-4f3e-8d77-2b1f0a4c9e15",
+  "diff": {
+    "added": {},
+    "changed": {
+      "InfraDevice": {
+        "added": {},
+        "changed": {
+          "attributes": {
+            "added": { "asset_tag": null },
+            "changed": { "serial": { "added": {}, "changed": { "optional": null }, "removed": {} } },
+            "removed": {}
+          }
+        },
+        "removed": {}
+      }
+    },
+    "removed": {}
+  },
+  "warnings": []
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `schema_change_id` | ID of the staged schema change. `null` when the files change nothing on the branch |
+| `task_id` | ID of the task that calculates the impact. `null` when the files change nothing on the branch |
+| `diff` | Kinds, attributes, and relationships that the files add, change, or remove |
+| `warnings` | Warnings about the files, the same ones a schema load returns |
+
+Infrahub applies three rules to a staging request:
+
+- **Staging again replaces the staged schema change.** When the branch already holds a staged schema change, Infrahub deletes it with its impact and stores the new one.
+- **Files that change nothing store nothing.** When the files are equal to the schema of the branch, both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
+- **Files that are not valid are refused.** Infrahub answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
+
+Infrahub also answers with HTTP 422 when the branch does not accept a schema load: the branch is merged, the branch needs a rebase, or a merge is in progress.
+
+## View the impact
+
+The `InfrahubSchemaChange` query returns the schema changes of the branch of the request. Filter on the status `STAGED` and send the query to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`:
+
+```graphql
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        id
+        operations {
+          edges { node { position operation_type kind element_name property_name value previous_value } }
+        }
+        impact {
+          status
+          error
+          task_id
+          out_of_date
+          invalid_operations { position reason current_value }
+          schema_error
+          data_changes { kind count more }
+          steps {
+            edges {
+              node {
+                status
+                migrations {
+                  edges { node { migration_name path kind_counts { kind node_count deleted_count } } }
+                }
+                validations {
+                  edges {
+                    node {
+                      constraint_name
+                      path
+                      result
+                      failing_nodes { total hidden_count edges { node { id kind display_label } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The query needs an authenticated account. Infrahub refuses it for an anonymous user, also when anonymous read access is on.
+
+### Wait for the calculation
+
+Read `impact.status` to know whether the numbers are ready:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `RUNNING` | The task `task_id` is calculating the impact | Query again. An impact that is `RUNNING` for longer than 30 minutes did not finish: [recalculate it](#recalculate-the-impact) |
+| `DONE` | The calculation finished | Read the rest of the impact |
+| `FAILED` | The calculation stopped on an error | Read `error`, which names the stage that failed, and the log of the task `task_id` for the details, then [recalculate](#recalculate-the-impact) |
+
+### Read the migrations and the validations
+
+A `DONE` impact of a valid staged schema change has one step. Its `status` is `PASSES` when every validation passed, and `WOULD_FAIL` when a validation failed or could not run.
+
+For the example, the step is `WOULD_FAIL`:
+
+```json
+{
+  "status": "WOULD_FAIL",
+  "migrations": {
+    "edges": [
+      {
+        "node": {
+          "migration_name": "node.attribute.add",
+          "path": "schema/InfraDevice/asset_tag",
+          "kind_counts": [{ "kind": "InfraDevice", "node_count": 12, "deleted_count": 0 }]
+        }
+      },
+      {
+        "node": {
+          "migration_name": "attribute.optional.update",
+          "path": "schema/InfraDevice/serial/optional",
+          "kind_counts": []
+        }
+      }
+    ]
+  },
+  "validations": {
+    "edges": [
+      {
+        "node": {
+          "constraint_name": "node.attribute.add",
+          "path": "schema/InfraDevice/asset_tag",
+          "result": "PASSED",
+          "failing_nodes": { "total": 0, "hidden_count": 0, "edges": [] }
+        }
+      },
+      {
+        "node": {
+          "constraint_name": "attribute.optional.update",
+          "path": "schema/InfraDevice/serial/optional",
+          "result": "FAILED",
+          "failing_nodes": {
+            "total": 12,
+            "hidden_count": 0,
+            "edges": [
+              { "node": { "id": "18a9c2e1-0f4a-7b10-8c3d-9e5f6a7b8c9d", "kind": "InfraDevice", "display_label": "atl1-edge1" } }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+The example output shows one of the 12 failing nodes.
+
+- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing.
+- **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
+- **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out because your account cannot view their kind on the branch. Here, the 12 devices fail because they have no serial.
+
+To make a failed validation pass, change the failing nodes on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
+
+## Check that the impact is still current
+
+Infrahub calculates the impact once, and the branch can change afterwards. Read two fields of the impact to compare it with the branch as it is at the time of the query. Both are empty while the impact is `RUNNING` or `FAILED`: `out_of_date` is `null` and `data_changes` is an empty list.
+
+`out_of_date` is `true` when the schema of the branch changed after the calculation, or when the branch was rebased. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
+
+`data_changes` has one entry for each kind that a migration or a validation of the impact names:
+
+| Field | Content |
+| --- | --- |
+| `kind` | The kind, with the name that the staged schema change gives it when the staged schema change renames it |
+| `count` | Number of nodes of this kind, or of a kind that inherits from it, that were created, changed, or deleted on the branch after the calculation |
+| `more` | `true` when Infrahub stopped counting at its limit. `count` is then a minimum |
+
+In the example, setting a serial on 4 devices on `add-serial` after the calculation gives `{ "kind": "InfraDevice", "count": 4, "more": false }`. The impact still lists 12 failing nodes until you recalculate it.
+
+`data_changes` counts the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, a change made on the default branch is not counted. A change to a peer of another kind is not counted either, although a constraint can involve that peer.
+
+When `out_of_date` is `true` or a `count` is above 0, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
+
+## Recalculate the impact
+
+The `SchemaChangeStagedImpactCalculate` mutation replaces the impact of the staged schema change with a new one. Send it to the GraphQL endpoint of the branch:
+
+```graphql
+mutation {
+  SchemaChangeStagedImpactCalculate {
+    ok
+    task {
+      id
+    }
+  }
+}
+```
+
+Infrahub deletes the stored impact, creates one with the status `RUNNING`, and returns the task that calculates it. The staged schema change and its operations stay as they are. [Wait for the calculation](#wait-for-the-calculation) as after staging.
+
+Infrahub refuses the mutation on the branches that refuse a staging request: a merged branch, a branch that needs a rebase, and a branch involved in a merge in progress.
+
+## Find the operations that no longer fit the schema
+
+A staged schema change holds operations, such as "change `optional` of the attribute `serial` from `true` to `false`". When the schema of the branch changes after staging, through a schema load, a rebase, or a merge into the branch, an operation can no longer fit the schema. In each calculation, Infrahub first compares the operations with the schema of the branch, and calculates no migration and no validation when an operation no longer fits.
+
+The impact is then `DONE` with no step, and `invalid_operations` has one entry for each operation that no longer fits:
+
+| `reason` | Situation | `current_value` |
+| --- | --- | --- |
+| `ELEMENT_REMOVED` | The kind, attribute, or relationship that the operation changes is no longer in the schema of the branch | `null` |
+| `VALUE_CHANGED` | The property that the operation changes, or the name of the kind that it renames, has another value on the branch than at staging | The value on the branch |
+| `ELEMENT_EXISTS` | The kind, attribute, or relationship that the operation adds, or the new name of a kind, is already in the schema of the branch | The definition of the element on the branch |
+
+`position` is the position of the operation in the `operations` of the staged schema change. For example, operation 0 changes the label of `serial` from `Serial` to `Serial number`, and a schema load on the branch then sets the label to `S/N`. After a recalculation, the impact has this entry:
+
+```json
+{ "position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N" }
+```
+
+`schema_error` is set when every operation fits and the schema that the operations produce is still not valid. For example, the staged schema change adds a relationship to the kind `InfraVendor`, and a schema load on the branch then removes that kind:
+
+```text
+Unable to find the schema 'InfraVendor' in the registry
+```
+
+In both cases, stage the file again so that Infrahub builds the operations from the schema that the branch has now, or [discard the staged schema change](#discard-the-staged-schema-change). A recalculation alone gives the same result until the schema of the branch changes again.
+
+## Discard the staged schema change
+
+The `SchemaChangeStagedDiscard` mutation deletes the staged schema change of the branch and its impact. Send it to the GraphQL endpoint of the branch:
+
+```graphql
+mutation {
+  SchemaChangeStagedDiscard {
+    ok
+  }
+}
+```
+
+The schema and the data of the branch stay as they are, as they did while the schema change was staged. A calculation that is still running stores nothing.
+
+Unlike staging and recalculating, discarding is allowed on a branch that needs a rebase and while a merge is in progress. Infrahub refuses it on a merged branch.
+
+When the branch holds no staged schema change, this mutation and `SchemaChangeStagedImpactCalculate` return the error `No schema change is staged on branch '<branch>'.`
+
+## Known limitations
+
+- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. When a staged schema change renames a kind or an attribute and also changes it in another way, the second migration selects nodes by the new name, which no node has yet. Its `kind_counts` is then empty, although the migration would change nodes.
+- **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.
+
+## Related concepts
+
+- [Create and load schema](./create-and-load): the schema file format, and how to check and load a schema file with `infrahubctl`
+- [Schema migration](./migration): the validations and migrations that a change to the schema runs, and how to remove or rename an element
+- [Branch-agnostic data](../branches/branch-agnostic-data.mdx): the attributes and relationships whose values every branch shares
+- [Tasks](../deploy-manage/run-observe/tasks): where to view a task and its log
