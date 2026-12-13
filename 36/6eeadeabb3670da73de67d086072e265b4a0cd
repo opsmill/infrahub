@@ -1,0 +1,25 @@
+dev/specs/ifc-3623-replay-migrations-on-merge/plan.md
+  s_bb03df1ea6a7f6::t_162ca5271174d1 359,417,453,495
+dev/specs/ifc-3623-replay-migrations-on-merge/research.md
+  s_bb03df1ea6a7f6::t_1f9230dfb3733b 2413
+dev/specs/ifc-3623-replay-migrations-on-merge/spec.md
+  s_bb03df1ea6a7f6::t_3f161b802ee622 102,318,613,1497,1501
+dev/specs/ifc-3623-replay-migrations-on-merge/tasks.md
+  s_bb03df1ea6a7f6::t_f03d55a0f3f61d 317,365,383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "366eeadeabb3670da73de67d086072e265b4a0cd",
+  "prompts": {},
+  "sessions": {
+    "s_bb03df1ea6a7f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38a8659e-8c5b-4b94-9feb-a49521c9f707",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

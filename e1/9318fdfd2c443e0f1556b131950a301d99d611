@@ -1,0 +1,19 @@
+changelog/+schema-change-merge-application-query.added.md
+  s_e76953468a0a75::t_30a4ae22c30615 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e19318fdfd2c443e0f1556b131950a301d99d611",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

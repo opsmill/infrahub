@@ -1,0 +1,23 @@
+backend/tests/component/core/merge/test_schema_vertex_metadata.py
+  s_a52b20b1117238::t_2ee5d5b4916ce0 3-4,186-187,274-289,291-294,296-297,312,314
+backend/tests/component/proposed_change/test_merge_refused_by_schema_changes.py
+  s_a52b20b1117238::t_122096bef06024 40
+backend/tests/unit/core/migrations/schema/test_models.py
+  s_a52b20b1117238::t_b46bfd24cbcbaf 18-19,68-87,99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8b9cc6f6e5841ef5fbd75fcf8f7e1eda14c7c05",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

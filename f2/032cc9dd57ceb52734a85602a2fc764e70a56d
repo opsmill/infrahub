@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_a52b20b1117238::t_7457ebd95891c2 29,704
+backend/infrahub/core/schema_change/kind_node_change_repository.py
+  s_a52b20b1117238::t_7457ebd95891c2 9,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2032cc9dd57ceb52734a85602a2fc764e70a56d",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

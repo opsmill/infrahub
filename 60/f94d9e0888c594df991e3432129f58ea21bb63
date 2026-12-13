@@ -1,0 +1,40 @@
+backend/infrahub/core/migrations/schema/runner.py
+  s_e4be6c60570a18::t_8545a1ecc434af 15,23-32,43,50,63,70,91-95
+  s_e4be6c60570a18::t_36b00e4607169c 105
+backend/tests/component/core/migrations/schema/test_runner.py
+  s_e4be6c60570a18::t_15530fa5336e0a 31,700-767
+dev/knowledge/backend/merge-failure-recovery.md
+  s_e4be6c60570a18::t_746fd8f16032c4 112-116
+  s_e4be6c60570a18::t_85929dc5fef7ab 110-111,139-141
+backend/tests/unit/core/migrations/schema/test_runner.py
+  s_e4be6c60570a18::t_36b00e4607169c 11,29,80-82,89,97,103,323-363
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_e4be6c60570a18::t_8143b37676669b 18-24,68,913-999
+  s_e4be6c60570a18::t_62a6fe37cacdb3 56
+backend/tests/component/core/migrations/schema/schema_load_helpers.py
+  s_e4be6c60570a18::t_8143b37676669b 25,67,69-72,88
+  s_e4be6c60570a18::t_36b00e4607169c 9-11,14,35,37-42
+backend/tests/unit/core/migrations/schema/helpers.py
+  s_e4be6c60570a18::t_36b00e4607169c 6,84,87,90,110,117-129
+backend/infrahub/core/migrations/schema/tasks.py
+  s_e4be6c60570a18::t_6e98b85cc2b16e 145,147-148,152,154-156,174,190,199,219
+  s_e4be6c60570a18::t_4cb0a3c8ea41e1 142-143,146,149-151,153
+  s_e4be6c60570a18::t_879dc88ed3d99a 8,11-13,15,73,75,78,94-99,115-116,128-130,133,135,175,181-183,218
+  s_e4be6c60570a18::t_a6a8f73f2c9e0e 144,184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60f94d9e0888c594df991e3432129f58ea21bb63",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

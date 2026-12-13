@@ -1,0 +1,42 @@
+dev/knowledge/backend/schema-changes.md
+  s_6eb09acdd0bdbf::t_f3c3ce0cb6bdb6 150-156
+  s_6eb09acdd0bdbf::t_3da23cc781c8d4 92-93
+  s_6eb09acdd0bdbf::t_f2cf2771049017 247-248,252,284,291,305-308,344-346
+  s_6eb09acdd0bdbf::t_be9ea8dbc57861 352,366-368
+  s_6eb09acdd0bdbf::t_1ac1b7910e1e8e 10,14-15
+  s_6eb09acdd0bdbf::t_3a4c8ba7ed8e99 11-13
+  s_6eb09acdd0bdbf::t_7647d75f51c081 105-108,114-116,120-131,133,135-139
+  s_6eb09acdd0bdbf::t_51abfc5ca78e96 19,22,27-32,34,39-43,47-70,82,86-89,95-96
+  s_6eb09acdd0bdbf::t_821d118b7acb03 164-168,170-171,176,188-191,213,217-218
+  s_6eb09acdd0bdbf::t_d2b43e8b46ceb9 348-351,353-365,374-391,397-409,414-420,423-430,432-451,454-461
+  s_6eb09acdd0bdbf::t_51ffb6e0438d80 90-91
+  s_6eb09acdd0bdbf::t_fbf69bb43813cd 347
+dev/knowledge/backend/schema-change-merge.md
+  s_6eb09acdd0bdbf::t_ace78324eb1b21 104
+  s_6eb09acdd0bdbf::t_2e0c7a0d31298d 1-33,35-103,105-212,215-221
+  s_6eb09acdd0bdbf::t_15f981bb79e0dd 213-214
+  s_6eb09acdd0bdbf::t_179e274f8ce088 34
+backend/AGENTS.md
+  s_6eb09acdd0bdbf::t_3c25fcc3804ef3 130-132
+dev/knowledge/backend/schema-change-candidates.md
+  s_6eb09acdd0bdbf::t_1ab2f0eee8e28e 59
+  s_6eb09acdd0bdbf::t_3a4c8ba7ed8e99 1-58,60-134
+dev/knowledge/backend/schema-change-causes.md
+  s_6eb09acdd0bdbf::t_94e0bd1889d88a 3,14,16-17,137-138,141-145,234-236,275-280,282-289,303-304,306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a510093e817fa838f9a693b26a7731b57b4e595e",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

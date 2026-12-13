@@ -1,0 +1,21 @@
+backend/tests/component/core/merge/helpers.py
+  s_a52b20b1117238::t_b7bd2ad0a3bbd3 230-232
+backend/tests/component/core/merge/test_schema_plan_builder.py
+  s_a52b20b1117238::t_b7bd2ad0a3bbd3 123,129,243,246,248-249,278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2478a47300aee2b122502f129aa8c3d838522737",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

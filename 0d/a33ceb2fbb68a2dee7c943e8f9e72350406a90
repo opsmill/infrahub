@@ -1,0 +1,35 @@
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_a52b20b1117238::t_7aea29d1dbb7da 268,293-295,297-298
+backend/infrahub/core/schema_change/protocols.py
+  s_a52b20b1117238::t_81b2a2c840563a 49-52
+backend/infrahub/core/diff/query/created_node_uuids.py
+  s_a52b20b1117238::t_81b2a2c840563a 10,19,29,34,43
+backend/infrahub/core/diff/repository/repository.py
+  s_a52b20b1117238::t_81b2a2c840563a 681-684,688-690
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_a52b20b1117238::t_81b2a2c840563a 96-100
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_a52b20b1117238::t_7aea29d1dbb7da 136-149
+backend/infrahub/core/schema_change/repository.py
+  s_a52b20b1117238::t_81b2a2c840563a 1163
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_a52b20b1117238::t_e177be9c3cd01a 297-299,302,316
+backend/tests/component/core/diff/repository/test_diff_created_node_uuids.py
+  s_a52b20b1117238::t_e177be9c3cd01a 46-57,174-176,179-190,196-198,208-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0da33ceb2fbb68a2dee7c943e8f9e72350406a90",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+backend/infrahub/core/validators/aggregated_checker.py
+  s_a52b20b1117238::t_5435bbe2520377 106
+backend/tests/unit/core/validators/test_model.py
+  s_a52b20b1117238::t_5435bbe2520377 87-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d126f58fd904e408d0c1c5fbc8de8eddf67b2aab",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

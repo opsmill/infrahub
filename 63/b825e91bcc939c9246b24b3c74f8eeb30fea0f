@@ -1,0 +1,22 @@
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_a52b20b1117238::t_8968d452fa6ca0 268-269
+  s_a52b20b1117238::t_9766c79121f866 8,61-65
+  s_a52b20b1117238::t_7112c4f263f40d 248,260,267,271-272,274-279,282-290,292
+  s_a52b20b1117238::t_c3e9aec6b395d4 270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63b825e91bcc939c9246b24b3c74f8eeb30fea0f",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

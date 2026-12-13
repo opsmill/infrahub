@@ -1,0 +1,24 @@
+backend/infrahub/core/branch/tasks.py
+  s_a52b20b1117238::t_c3776ea99dca53 76
+  s_a52b20b1117238::t_634f3ad18b22d8 46,261,267
+backend/tests/unit/core/branch/test_tasks.py
+  s_a52b20b1117238::t_f4d2854c82556b 68-70,105
+backend/infrahub/core/merge/constraints.py
+  s_a52b20b1117238::t_634f3ad18b22d8 61-74,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0818cfbc5a4b46089d0043e41c651a26a8c2ec4e",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/failing_node_filter.py
+  s_a52b20b1117238::t_36ed95f86dc310 146
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_a52b20b1117238::t_36ed95f86dc310 2161-2174,2495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "971071592144a2bec8810c3ee35c64e72781eac1",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

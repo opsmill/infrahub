@@ -1,0 +1,55 @@
+.github/file-filters.yml
+  s_a914801e52a98e::t_693257f6e22329 5
+changelog/+node-list-kind-scan.changed.md
+  s_a914801e52a98e::t_693257f6e22329 1
+backend/tests/benchmark/test_schemabranch_process.py
+  s_a914801e52a98e::t_693257f6e22329 1
+backend/tests/benchmark/test_nodeschema_duplicate.py
+  s_a914801e52a98e::t_693257f6e22329 1
+backend/tests/benchmark/README.md
+  s_a914801e52a98e::t_693257f6e22329 1,3-4,7,10-12
+backend/infrahub/core/query/node.py
+  s_a914801e52a98e::t_693257f6e22329 2125-2126,2129,2136
+dev/constitution.md
+  s_a914801e52a98e::t_693257f6e22329 214
+backend/tests/benchmark/test_graphql_generate_schema.py
+  s_a914801e52a98e::t_693257f6e22329 2,20,22
+dev/knowledge/backend/testing.md
+  s_a914801e52a98e::t_693257f6e22329 46-47,95,99,101,103-104
+.github/workflows/ci.yml
+  s_a914801e52a98e::t_693257f6e22329 491-502,547-551,554-567,669,671-682,685-689,744,746-757,760-764,801,803-814,817-821,888,891-900,1010,1012-1031,1033,1035-1038,1041-1045,1359,1365,1368-1377,1527-1528,1536-1537
+backend/infrahub/cli/db.py
+  s_a914801e52a98e::t_693257f6e22329 970-972,977-979
+changelog/11890.fixed.md
+  s_a914801e52a98e::t_693257f6e22329 1
+backend/tests/benchmark/test_schemabranch_duplicate.py
+  s_a914801e52a98e::t_693257f6e22329 1
+backend/tests/component/cli/test_mark_branches_needing_rebase.py
+  s_a914801e52a98e::t_693257f6e22329 1,37-50
+pyproject.toml
+  s_a914801e52a98e::t_693257f6e22329 104
+.github/codecov.yaml
+  s_a914801e52a98e::t_693257f6e22329 1-45
+backend/tests/benchmark/conftest.py
+  s_a914801e52a98e::t_693257f6e22329 7
+tasks/backend.py
+  s_a914801e52a98e::t_693257f6e22329 37-38
+uv.lock
+  s_a914801e52a98e::t_4364f5e7c21ae2 1536,3200,3206,3208,3219-3233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85c92a9b14ad528e8d6d1c19d51b9a07d96bb131",
+  "prompts": {},
+  "sessions": {
+    "s_a914801e52a98e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d69f169-8489-4ab9-a491-ab21b51e9cb3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_6eb09acdd0bdbf::t_82636e52b4a148 369,376,378,389,395
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 372
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_6eb09acdd0bdbf::t_e2ed4f7635f824 25,39,143-158,181
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 125,134,140,167,186,193
+  s_6eb09acdd0bdbf::t_e6fd10fa1b52c4 141-142
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 230,234,237,252-254
+  s_6eb09acdd0bdbf::t_2bc69ff5ea0b7f 223
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_6eb09acdd0bdbf::t_fe87daec095a77 98
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 102
+  s_6eb09acdd0bdbf::t_2bc69ff5ea0b7f 99,101,105,107
+  s_6eb09acdd0bdbf::t_995153bfad56c0 75-76
+backend/infrahub/core/diff/repository/repository.py
+  s_6eb09acdd0bdbf::t_514c974053633c 37
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 680,686
+  s_6eb09acdd0bdbf::t_2bc69ff5ea0b7f 681,683-684
+backend/infrahub/core/schema_change/protocols.py
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 36
+  s_6eb09acdd0bdbf::t_c70e5ff6eeb552 37
+backend/infrahub/core/diff/query/added_node_uuids.py
+  s_6eb09acdd0bdbf::t_5889545fc996a0 19,21-22,35,44-45
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 14,18,25,52,54
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_6eb09acdd0bdbf::t_ab9755bedb742c 387-390
+  s_6eb09acdd0bdbf::t_10e3bbd25d94e8 357-386,391
+backend/tests/component/core/diff/repository/test_diff_added_node_uuids.py
+  s_6eb09acdd0bdbf::t_89951c9f8e2524 2-28,30-157,159-164,166,168-175,177-195
+  s_6eb09acdd0bdbf::t_82636e52b4a148 1,29,158,165,167,176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e52487a97c91314faba2f966c5ea0e90f88be54d",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

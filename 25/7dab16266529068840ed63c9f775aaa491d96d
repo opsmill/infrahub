@@ -1,0 +1,51 @@
+backend/tests/unit/core/schema_change/test_record_serializer.py
+  s_ab7ffbe9780059::t_62ab23ae02635a 856-864,928,942,946-969,972-994,999,1004,1009-1011,1014-1017,1019,1022-1035,1086-1095
+backend/infrahub/core/schema_change/repository.py
+  s_ab7ffbe9780059::t_14a3b54df61bc7 21,659,661-663,673,677,749-750,769,781-783,794-808,875-877,1079
+  s_ab7ffbe9780059::t_5459086f30909c 773-774
+backend/infrahub/core/schema_change/impact_repository.py
+  s_ab7ffbe9780059::t_7e77d1bd1e78b9 50-63,101-103,241-243,320-322,371,464-466
+  s_ab7ffbe9780059::t_77510170163ab4 456
+  s_ab7ffbe9780059::t_cad25fe954edb3 433-434,442-443
+  s_ab7ffbe9780059::t_5459086f30909c 92-93,233-234,314-315
+backend/infrahub/core/schema_change/models.py
+  s_ab7ffbe9780059::t_55f1268147eee4 6-7,258-268
+  s_ab7ffbe9780059::t_62ad067ff5b16b 269
+backend/tests/component/core/schema_change/test_repository.py
+  s_ab7ffbe9780059::t_15c6681786415c 1524-1540,1542-1548,1555-1587
+  s_ab7ffbe9780059::t_167ef0a8ad14ef 34,1549
+  s_ab7ffbe9780059::t_77510170163ab4 38,1541,1550-1554
+  s_ab7ffbe9780059::t_15c46331c94330 21,33,35-36,1339,1359,1517
+backend/tests/unit/core/schema_change/test_models.py
+  s_ab7ffbe9780059::t_29741a8fd612ba 3,26-30,37,43,49,55,61-62,68-69,75-76,94-98
+  s_ab7ffbe9780059::t_62ab23ae02635a 1-2,4-25,31-36,38-42,44-48,50-54,56-60,63-67,70-74,77-93,99
+backend/tests/component/core/schema_change/helpers.py
+  s_ab7ffbe9780059::t_167ef0a8ad14ef 694-697
+  s_ab7ffbe9780059::t_67ac322e6e65cc 720-723,725-731,742
+  s_ab7ffbe9780059::t_15c6681786415c 3,58-61,557-563,692-693,698-719,724,732-741,743
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_ab7ffbe9780059::t_15c6681786415c 3-4,27-30,35,176,191,291,408,578-582,585-610,613-638,641-676,679-701,705-708,713-716,718-744,756,761,763,766
+  s_ab7ffbe9780059::t_4cd3eb467190a4 583-584,611-612,639-640,677-678
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_ab7ffbe9780059::t_5459086f30909c 659
+  s_ab7ffbe9780059::t_15c6681786415c 672-674,676-678,688,690-691
+  s_ab7ffbe9780059::t_77510170163ab4 27,698-700
+  s_ab7ffbe9780059::t_167ef0a8ad14ef 22,706
+  s_ab7ffbe9780059::t_489b4b58024a7e 20-21,670
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "257dab16266529068840ed63c9f775aaa491d96d",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

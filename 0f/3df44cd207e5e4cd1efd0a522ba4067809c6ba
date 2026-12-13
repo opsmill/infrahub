@@ -1,0 +1,58 @@
+backend/tests/unit/core/schema_change/test_validation_refusal.py
+  s_e4be6c60570a18::t_a1420908b96604 557-571
+  s_e4be6c60570a18::t_eb6a957b7a4e64 556
+backend/tests/component/core/test_branch_rebase.py
+  s_e4be6c60570a18::t_8bd0aa549fffcf 15-16,22,24,37,716-740
+backend/tests/unit/core/validators/models/test_validate_migration.py
+  s_e4be6c60570a18::t_bd9da1cd3ea305 1,4-6,11-15,58-134
+backend/infrahub/core/validators/tasks.py
+  s_e4be6c60570a18::t_1b20c963912236 15,92-93,95-96
+backend/tests/unit/core/merge/test_constraints.py
+  s_e4be6c60570a18::t_5635f6d6dcc2ea 1-118
+backend/tests/component/core/constraint_validators/helpers.py
+  s_e4be6c60570a18::t_4452e67acfa78b 1-2,7-8,11,13-31,37-42
+  s_e4be6c60570a18::t_1e579699190392 6,9,32-36
+  s_e4be6c60570a18::t_3438011c1fca94 3-5,10,12,43-53
+backend/infrahub/core/validators/aggregated_checker.py
+  s_e4be6c60570a18::t_1b20c963912236 70,96-98,100-113
+backend/infrahub/core/merge/constraints.py
+  s_e4be6c60570a18::t_5fe366dc36e15b 8-9,67-68,73-85
+backend/tests/unit/core/validators/test_model.py
+  s_e4be6c60570a18::t_c52d81726931b7 23-25
+  s_e4be6c60570a18::t_6b10a7c63fd0d6 1-22,26-126
+backend/tests/component/core/constraint_validators/test_task_schema_validate_migrations.py
+  s_e4be6c60570a18::t_044e46992a71fd 7-10,16-17,47-52,54-66,77-86
+  s_e4be6c60570a18::t_3438011c1fca94 13,67-76
+  s_e4be6c60570a18::t_f26c06d6b4f39e 53
+backend/infrahub/api/schema.py
+  s_e4be6c60570a18::t_b0c6451f163458 435
+backend/infrahub/core/validators/model.py
+  s_e4be6c60570a18::t_1b20c963912236 55-56
+dev/knowledge/backend/schema-change-causes.md
+  s_e4be6c60570a18::t_9d3feb9ec12468 228-231,238-240
+backend/infrahub/cli/db.py
+  s_e4be6c60570a18::t_5fe366dc36e15b 1120
+backend/infrahub/core/branch/tasks.py
+  s_e4be6c60570a18::t_4d829126288e6e 70,235,248-259
+backend/infrahub/core/schema_change/validation_refusal.py
+  s_e4be6c60570a18::t_5fe366dc36e15b 46,57
+backend/infrahub/core/validators/models/validate_migration.py
+  s_e4be6c60570a18::t_b0c6451f163458 43
+  s_e4be6c60570a18::t_1b20c963912236 1,3,42,44-45,50-68,71-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f3df44cd207e5e4cd1efd0a522ba4067809c6ba",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

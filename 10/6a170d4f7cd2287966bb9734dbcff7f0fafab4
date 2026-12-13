@@ -1,0 +1,37 @@
+backend/tests/unit/core/schema_change/test_rebase_updater.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 405
+docs/docs/branches/rebase.mdx
+  s_a52b20b1117238::t_0d4c232716e1d8 112
+backend/infrahub/core/schema/schema_branch.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 236-238,250,661-662,733-740,779
+  s_a52b20b1117238::t_c89f4412d6ce2f 235
+backend/infrahub/core/schema_change/candidate.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 293
+backend/infrahub/core/schema_change/rebase_updater.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 29,32
+  s_a52b20b1117238::t_03cf968bd938ef 30
+dev/knowledge/backend/schema-changes.md
+  s_a52b20b1117238::t_03cf968bd938ef 382,384
+backend/tests/unit/core/schema/test_schema_branch_lookups.py
+  s_a52b20b1117238::t_3a59280375ea7a 15,30-33,98,200-203
+backend/infrahub/core/schema_change/difference_builder.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 198
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_a52b20b1117238::t_868b2d03ccc5ad 329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "106a170d4f7cd2287966bb9734dbcff7f0fafab4",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

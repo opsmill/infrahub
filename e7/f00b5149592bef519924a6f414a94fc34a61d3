@@ -1,0 +1,21 @@
+changelog/+constraint-violation-empty-value-detail.fixed.md
+  s_a52b20b1117238::t_c1dab3a8718c11 1
+changelog/+merge-rollback-incomplete-status.fixed.md
+  s_a52b20b1117238::t_ffdd272ee7d0c0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7f00b5149592bef519924a6f414a94fc34a61d3",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

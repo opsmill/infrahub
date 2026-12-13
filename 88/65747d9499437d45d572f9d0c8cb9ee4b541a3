@@ -1,0 +1,25 @@
+backend/tests/unit/core/schema_change/test_difference_builder.py
+  s_a52b20b1117238::t_cbdaefe05319e4 5,13,32,428-538
+dev/knowledge/backend/schema-changes.md
+  s_a52b20b1117238::t_c5f283d039b399 372,375-376,380-381
+  s_a52b20b1117238::t_bc1344c19991d4 373-374
+backend/infrahub/core/schema_change/difference_builder.py
+  s_a52b20b1117238::t_ef69a9b5ed9611 27,66,84-86,91,135,139,141-147,175-176,178-183,267,272-273,324-331
+  s_a52b20b1117238::t_c5f283d039b399 62,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8865747d9499437d45d572f9d0c8cb9ee4b541a3",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

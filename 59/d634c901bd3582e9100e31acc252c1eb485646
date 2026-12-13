@@ -1,0 +1,19 @@
+backend/infrahub/graphql/node_reader.py
+  s_93115f408b0b41::t_abd14d5f45690a 1-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "59d634c901bd3582e9100e31acc252c1eb485646",
+  "prompts": {},
+  "sessions": {
+    "s_93115f408b0b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68b35138-7f25-44bc-9897-37eff46f7b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

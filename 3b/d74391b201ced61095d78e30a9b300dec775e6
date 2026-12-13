@@ -1,0 +1,37 @@
+backend/infrahub/core/schema_change/staging/impact_builder.py
+  s_ab7ffbe9780059::t_4af30fb10a89ad 6-8,10-12,14-15,67-158
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_ab7ffbe9780059::t_8af052a3c56ea4 1-46,48-99
+  s_ab7ffbe9780059::t_e04098bf3f3cd8 47
+backend/infrahub/core/schema_change/constants.py
+  s_ab7ffbe9780059::t_97b98625f9c24f 36-64
+backend/infrahub/core/schema_change/protocols.py
+  s_ab7ffbe9780059::t_4af30fb10a89ad 16-18,197-241
+backend/infrahub/core/schema_change/staging/migration_counter.py
+  s_ab7ffbe9780059::t_18c2d19c5f2f38 21,29-31
+  s_ab7ffbe9780059::t_e03f6b0043b32c 1-20,22-28,32-92
+backend/tests/unit/core/schema_change/staging/test_impact_builder.py
+  s_ab7ffbe9780059::t_fe584b7263219c 140,143
+  s_ab7ffbe9780059::t_8af052a3c56ea4 1-53,55-102,104-139,142,144-290
+  s_ab7ffbe9780059::t_9ca23c015ea041 54,103,141
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_ab7ffbe9780059::t_bfec7a70d55068 165
+  s_ab7ffbe9780059::t_e04098bf3f3cd8 100,161-163,201,205-206
+  s_ab7ffbe9780059::t_e03f6b0043b32c 1-99,101-160,164,166-200,202-204,207-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bd74391b201ced61095d78e30a9b300dec775e6",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

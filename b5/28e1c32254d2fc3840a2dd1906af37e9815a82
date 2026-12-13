@@ -1,0 +1,55 @@
+backend/infrahub/core/schema_change/replay/renamed_kind_node_detector.py
+  s_a52b20b1117238::t_d2b5ab34dcacdf 3,17-18,48,50,58-59
+backend/infrahub/core/merge/graph_merger.py
+  s_a52b20b1117238::t_432012967de8db 22,89,99,103,107
+backend/tests/component/core/diff/test_coordinator_lock.py
+  s_a52b20b1117238::t_891893c0c0c8e8 30
+  s_a52b20b1117238::t_8e5d821989372a 132
+backend/infrahub/core/schema_change/replay/kind_renames.py
+  s_a52b20b1117238::t_a35f57842406c6 1-46
+backend/tests/unit/core/schema_change/replay/test_renamed_kind_node_detector.py
+  s_a52b20b1117238::t_255c049399e423 55
+  s_a52b20b1117238::t_36a3a66bc403d2 6
+backend/infrahub/core/merge/constraints.py
+  s_a52b20b1117238::t_432012967de8db 3,18-19,136,143,145-146,149-152,154-156,158
+  s_a52b20b1117238::t_cd131fe189c682 160
+  s_a52b20b1117238::t_b877f62cc6fa30 157
+backend/infrahub/core/schema_change/factory.py
+  s_a52b20b1117238::t_255c049399e423 30,97-100,106
+backend/infrahub/core/merge/builder.py
+  s_a52b20b1117238::t_891893c0c0c8e8 25
+  s_a52b20b1117238::t_8e5d821989372a 202
+backend/tests/unit/core/merge/test_graph_merger.py
+  s_a52b20b1117238::t_58bcdddfde78d6 139,147-148
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_a52b20b1117238::t_36a3a66bc403d2 181
+  s_a52b20b1117238::t_255c049399e423 15
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+  s_a52b20b1117238::t_b877f62cc6fa30 83,89,94
+  s_a52b20b1117238::t_36a3a66bc403d2 72-74,76-80
+  s_a52b20b1117238::t_94083e89ea93f4 84-88,90-93,95-97
+  s_a52b20b1117238::t_71ae310ddf9d70 1-71,75,81-82,98-99
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_a52b20b1117238::t_0f69bdcb9711bb 14-15,23,30-31,66-82,107,110,136,139,159-191
+dev/knowledge/backend/merge-schema-checks.md
+  s_a52b20b1117238::t_24e338d41c6cdb 61-63
+backend/tests/unit/core/merge/helpers.py
+  s_a52b20b1117238::t_736b2d6a45de76 44
+  s_a52b20b1117238::t_58bcdddfde78d6 342,348,351,354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b528e1c32254d2fc3840a2dd1906af37e9815a82",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

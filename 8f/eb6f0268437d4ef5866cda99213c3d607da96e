@@ -1,0 +1,21 @@
+backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+  s_dc4d31c8fd0678::t_89528de8ae56d5 72
+backend/tests/functional/schemas/test_load_on_branch_and_main.py
+  s_dc4d31c8fd0678::t_89528de8ae56d5 177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8feb6f0268437d4ef5866cda99213c3d607da96e",
+  "prompts": {},
+  "sessions": {
+    "s_dc4d31c8fd0678": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84b965da-9475-4a1f-a54d-dc1994976b88",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

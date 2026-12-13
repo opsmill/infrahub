@@ -1,0 +1,24 @@
+backend/infrahub/core/merge/schema_vertex_metadata.py
+  s_e4be6c60570a18::t_68b056f8f1f8ab 1-67
+  s_e4be6c60570a18::t_39ef90385a5add 68-71
+backend/tests/component/core/merge/test_schema_vertex_metadata.py
+  s_e4be6c60570a18::t_b137f7d1203b76 39,169-170,195,238,273,337-341
+  s_e4be6c60570a18::t_6adc298b51ec24 285-287
+  s_e4be6c60570a18::t_68b056f8f1f8ab 1-38,40-168,171-194,196-237,239-272,274-284,288-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "235a0c684cd01a316588d31a4f0f84ce7c689bb0",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

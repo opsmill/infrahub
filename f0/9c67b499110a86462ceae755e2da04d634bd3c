@@ -1,0 +1,21 @@
+docs/docs/branches/merge.mdx
+  s_a52b20b1117238::t_780820daeed150 172
+dev/knowledge/backend/schema-changes.md
+  s_a52b20b1117238::t_10f93aeaab06d3 471-476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f09c67b499110a86462ceae755e2da04d634bd3c",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

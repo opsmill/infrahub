@@ -1,0 +1,36 @@
+backend/infrahub/core/diff/merger/merger.py
+  s_e4be6c60570a18::t_fdc6e97a2dc410 24-25,66-74,77-80,93,96-97,110-118,149-157
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_e4be6c60570a18::t_3314f067b6f181 227-230
+  s_e4be6c60570a18::t_ce99dbc6786894 29-30,219-223,306-307,324-331,389-397,399
+  s_e4be6c60570a18::t_8de630fdc40739 126,128-129,131,136-146,151,372-378,380-382
+  s_e4be6c60570a18::t_9f08b462783bcb 1-28,31-125,127,130,132-135,147-150,152-218,224-226,231-305,308-323,332-371,379,383-388,398,400-449
+backend/infrahub/core/diff/query/node_uuids_by_kind.py
+  s_e4be6c60570a18::t_f2c2c6a0f89b0d 1-44
+backend/infrahub/core/diff/merger/exclusion_plan.py
+  s_e4be6c60570a18::t_fdc6e97a2dc410 1,101-107,110-112
+backend/infrahub/core/diff/repository/repository.py
+  s_e4be6c60570a18::t_48d5d668e10a1a 51,667-677
+  s_e4be6c60570a18::t_963dc6a06ce085 678
+backend/tests/component/core/diff/merge/helpers.py
+  s_e4be6c60570a18::t_ce99dbc6786894 1-52
+backend/tests/unit/core/diff/merger/test_exclusion_plan.py
+  s_e4be6c60570a18::t_0f0044442de3dc 1-11,13-23,26-48,51-53,55-60,63-65,67-75,78-83,85,88,90-92,96-99,103-105
+  s_e4be6c60570a18::t_83d548bba5ce74 12,24-25,49-50,54,61-62,66,76-77,84,86-87,89,93-95,100-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47e58a3b59e331e6790a91fafacad310d85ef8f4",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

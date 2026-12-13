@@ -1,0 +1,24 @@
+backend/tests/component/core/merge/test_merge_migration_scope.py
+  s_e76953468a0a75::t_ee244c605565e2 237,254-259
+  s_e76953468a0a75::t_d586308885f1ac 18-23
+  s_e76953468a0a75::t_672ace7eff32c5 43,220-236,239-253
+  s_e76953468a0a75::t_83dccada9193ce 238
+backend/tests/component/core/merge/helpers.py
+  s_e76953468a0a75::t_267048e48a9e2d 213-226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0cddd5058dc0fbb8c8af0aa7f4107aa7785c29ae",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

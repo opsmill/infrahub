@@ -1,0 +1,25 @@
+backend/infrahub/core/merge/constraints.py
+  s_804886ab4e6fd6::t_62457d741382d7 3-4,140-146
+backend/infrahub/core/merge/schema_change_applier.py
+  s_804886ab4e6fd6::t_6f91e39419a7ee 121-130
+backend/infrahub/graphql/mutations/tasks.py
+  s_804886ab4e6fd6::t_6d9ca6bd929a21 9-10,32-40,43-45
+tests/prototype_stack/test_ordered_merge.py
+  s_804886ab4e6fd6::t_7820243f17952b 313-314,317-321,328-332,339-340,344,346,353-354,461,465,468,471,478,490,561,564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40293975d6cd0fffeb014d2353ea75dbc896112f",
+  "prompts": {},
+  "sessions": {
+    "s_804886ab4e6fd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b209cbc8-5521-4574-9b2a-4b5218bb8411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

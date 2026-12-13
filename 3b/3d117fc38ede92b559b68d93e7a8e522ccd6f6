@@ -1,0 +1,21 @@
+dev/knowledge/backend/merge-failure-recovery.md
+  s_6eb09acdd0bdbf::t_1863a1ce3f0dde 87-89
+  s_6eb09acdd0bdbf::t_4f8266792bd892 86,145-147
+  s_6eb09acdd0bdbf::t_0d82e1b7426b00 3,22-25,27-30,70-85,90-102,139-144,148-150,189-190,192-200,233-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b3d117fc38ede92b559b68d93e7a8e522ccd6f6",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

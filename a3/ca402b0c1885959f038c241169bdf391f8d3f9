@@ -1,0 +1,24 @@
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_e76953468a0a75::t_3b7feccf0f7f91 4,490,494,497-498,502
+  s_e76953468a0a75::t_1e29c4042bfe81 37,42,45,52-55,59-89,491-493,496
+  s_e76953468a0a75::t_e0b15a77ba1d6a 18
+  s_e76953468a0a75::t_cb6a1cdeca83b4 501
+  s_e76953468a0a75::t_b2f83d6c784b96 43-44,48
+  s_e76953468a0a75::t_5670b3e8f13be9 90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3ca402b0c1885959f038c241169bdf391f8d3f9",
+  "prompts": {},
+  "sessions": {
+    "s_e76953468a0a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28a21d28-be34-4399-85a0-323c8a39f21b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

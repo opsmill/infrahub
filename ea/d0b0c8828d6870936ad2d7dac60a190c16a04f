@@ -1,0 +1,223 @@
+frontend/app/src/entities/diff/ui/checks/data-conflict.tsx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 78,88
+dev/specs/008-menu-collapsed-default/tasks.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-120
+.github/codecov.yaml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-41
+frontend/biome.jsonc
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 111-121
+backend/infrahub/redis_connection.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 16,63-96,107-116,119-120,122-139,204-212
+backend/tests/unit/test_redis_connection.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 18,21-22,42,273-378
+  s_f4f14b43a616bf::t_af957d589646fa 379-380
+schema/schema.graphql
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 4637-4643,4675-4681,4719-4722,4759-4762,4795-4798,4831-4834,21556-21560,21621-21626,21710-21714,21820-21824,21885-21890,21974-21978
+backend/tests/unit/conftest.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 28-33
+  s_f4f14b43a616bf::t_c8e223a5524488 27
+backend/infrahub/services/adapters/message_bus/redis.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-1130
+backend/tests/unit/services/adapters/message_bus/test_redis.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-84
+tasks/backend.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 37-38
+backend/tests/integration/services/adapters/message_bus/test_redis_sentinel.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-274
+dev/specs/008-menu-collapsed-default/opsmill-implement-report.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-99
+backend/tests/integration/services/adapters/message_bus/test_redis.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-1407
+backend/infrahub/config.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 51,173,180-181,188-189,637-648,652-664,671-684,701,718-749,753-754,851,862,865,868,2460-2463
+backend/tests/component/menu/test_legacy_schema.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-34
+dev/specs/008-menu-collapsed-default/research.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-42
+development/docker-compose.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 41
+dev/specs/008-menu-collapsed-default/data-model.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-31
+frontend/app/src/entities/ipam/ip-namespaces/ui/ip-namespace-card.tsx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 19
+backend/tests/unit/config/test_tls_settings.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 317-331
+dev/knowledge/backend/message-bus.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 5,37-38,170-198,208
+frontend/app/AGENTS.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 51
+backend/tests/conftest.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 82,477
+dev/specs/008-menu-collapsed-default/spec.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-116
+dev/specs/008-menu-collapsed-default/contracts/menu-file-and-api.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-59
+changelog/11890.fixed.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+backend/tests/protocols.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 179
+docs/docs/menu/nested-menus.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 149,155-182
+  s_f4f14b43a616bf::t_a9c7bfa5cf1c64 183
+schema/openapi.json
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 6941-6946
+dev/specs/008-menu-collapsed-default/quickstart.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-30
+python_testcontainers/infrahub_testcontainers/docker-compose-cluster.test.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 35,290,316-317,348
+backend/infrahub/services/adapters/message_bus/__init__.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 3,6-7,9-13,19-20,26-46,65-69,116-162
+  s_f4f14b43a616bf::t_8b7012b5e6614c 163
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.test.tsx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 2,11,32,36,141-398
+docs/docs/reference/menu.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 39-45
+backend/tests/unit/config/test_config.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 14-15,608-690
+changelog/+node-list-kind-scan.changed.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 110-112
+backend/infrahub/core/query/node.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 2125-2126,2129,2136
+changelog/+redis-message-bus.added.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+changelog/+testcontainers-broker-driver.added.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+backend/tests/benchmark/test_graphql_generate_schema.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 2,20,22
+backend/infrahub/actions/tasks.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 227,229
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 9498-9499,9533-9537,9606-9610,9679-9683,9822-9823,9857-9861,9930-9934,10003-10007,10150-10151,10190-10191,10225-10226,10260-10261,33505-33509,33570-33575,33649-33653,33761-33765,33826-33831,33905-33909
+docs/docs/reference/dotinfrahub.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 39
+.github/workflows/ci.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 28,491-502,531-532,550,557-568,571-575,677,679-690,693-697,752,754-756,759-772,809,811-813,816-829,896,899-908,1018,1020-1039,1041,1043-1046,1049-1053,1367,1373,1376-1385,1535-1536,1544-1545
+backend/infrahub/services/adapters/message_bus/rabbitmq.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 12-13,16,175,226-228,232-240
+  s_f4f14b43a616bf::t_7a9bc55fa75eaf 241
+changelog/+menu-collapsed.added.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+dev/guides/frontend/writing-component-tests.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 346,496
+dev/specs/008-menu-collapsed-default/checklists/requirements.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-36
+backend/tests/benchmark/test_schemabranch_process.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+backend/infrahub/core/schema/definitions/core/menu.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 73-79
+tests/e2e/README.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 62-65
+backend/tests/benchmark/conftest.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 7
+python_testcontainers/tests/test_container.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 5,11,83-172
+python_testcontainers/infrahub_testcontainers/docker-compose.test.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 14,220,244-245,282
+backend/tests/component/menu/test_repository.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1,6-7,9,83-144
+docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 29
+AGENTS.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 143
+backend/tests/benchmark/test_schema_candidate_builder.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 2
+backend/tests/unit/services/adapters/message_bus/test_topic_matches.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-49
+backend/infrahub/core/protocols.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 179
+backend/infrahub/menu/models.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 85-89,103,133,152,214,239,257,274
+dev/guidelines/constants.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 10-15
+docker-compose.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 60
+backend/tests/unit/menu/test_models.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 52-87
+backend/tests/adapters/log.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 7,19
+backend/tests/benchmark/test_schemabranch_duplicate.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+.github/file-filters.yml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 5
+backend/tests/unit/actions/test_tasks.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-58
+backend/infrahub/cli/events.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 11,16-17,29-31,34
+dev/guides/frontend/writing-unit-tests.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 307,386
+backend/tests/benchmark/README.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1,3-4,7,10-12
+dev/guidelines/backend/testing.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 85-88,250-251
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.tsx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 11,30-42,44-54,165
+frontend/pnpm-workspace.yaml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 35-36
+python_testcontainers/infrahub_testcontainers/container.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 27-28,63,221-225,227,373-374,377-382
+  s_f4f14b43a616bf::t_31a514edf32337 383
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 354-355,357,360,362,364
+backend/tests/helpers/constants.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 16
+dev/knowledge/backend/testing.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 46-47,95,99,101,103-104
+dev/guidelines/frontend/url-construction.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 67-84
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+backend/tests/unit/event/test_limits.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 6,104-136
+dev/specs/008-menu-collapsed-default/plan.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-98
+backend/tests/component/cli/test_mark_branches_needing_rebase.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1,37-50
+.agents/rules/testing-python.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 78
+dev/constitution.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 214
+docs/docs/development-resources/testcontainers.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 168
+docs/docs/reference/configuration.mdx
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 155,159-160,169
+frontend/app/tests/fake/menu.ts
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 19
+pyproject.toml
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 104
+backend/tests/benchmark/test_nodeschema_duplicate.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1
+backend/infrahub/cli/db.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 971-973,978-980
+dev/specs/008-menu-collapsed-default/critiques/critique-20261127.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 1-136
+backend/tests/integration/services/adapters/message_bus/test_rabbitmq.py
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 622-664
+dev/guidelines/frontend/styling.md
+  s_f4f14b43a616bf::t_0ed8d23e2d7994 120-122
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_f4f14b43a616bf::t_821908de664aeb 2447-2452
+frontend/pnpm-lock.yaml
+  s_f4f14b43a616bf::t_5a64d9a305a1a3 53,4796-4797,11517,12791
+python_sdk
+  s_f4f14b43a616bf::t_6e4b8c9e831fe0 1
+uv.lock
+  s_f4f14b43a616bf::t_ca80192155efbb 2,1536,3200,3206-3217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ead0b0c8828d6870936ad2d7dac60a190c16a04f",
+  "prompts": {},
+  "sessions": {
+    "s_f4f14b43a616bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7343b14a-8c22-442e-9a09-942a98fa5d56",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+dev/specs/ifc-3623-replay-migrations-on-merge/checklists/requirements.md
+  s_f7a6e6cfd19e66::t_47c5262efa0659 1-68
+dev/specs/ifc-3623-replay-migrations-on-merge/contracts/internal-interfaces.md
+  s_f7a6e6cfd19e66::t_d85f8182806c99 1-1912
+dev/specs/ifc-3623-replay-migrations-on-merge/contracts/schema-change-merge.graphql
+  s_f7a6e6cfd19e66::t_0ec39cada74f67 1-416
+dev/specs/ifc-3623-replay-migrations-on-merge/data-model.md
+  s_f7a6e6cfd19e66::t_9e9bf58a6d2602 1-364
+dev/specs/ifc-3623-replay-migrations-on-merge/plan.md
+  s_f7a6e6cfd19e66::t_6e9abf5332bdbe 1-542
+dev/specs/ifc-3623-replay-migrations-on-merge/quickstart.md
+  s_f7a6e6cfd19e66::t_e36137a29e656f 1-217
+dev/specs/ifc-3623-replay-migrations-on-merge/research.md
+  s_f7a6e6cfd19e66::t_c2291bb0d322be 1-2566
+dev/specs/ifc-3623-replay-migrations-on-merge/spec.md
+  s_f7a6e6cfd19e66::t_37548f650e4e95 1-1504
+dev/specs/ifc-3623-replay-migrations-on-merge/tasks.md
+  s_f7a6e6cfd19e66::t_66af72d299602f 1-618
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b033211b8417f91efe2dd92c72a07459a90ec40",
+  "prompts": {},
+  "sessions": {
+    "s_f7a6e6cfd19e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c321ee9-3299-4aee-bd07-41d6d2c34e6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

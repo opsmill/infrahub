@@ -1,0 +1,37 @@
+backend/infrahub/core/merge/conflict_gate.py
+  s_e4be6c60570a18::t_529f73def7807f 1-14
+backend/infrahub/core/schema_change/factory.py
+  s_e4be6c60570a18::t_6b094c87442d0f 24,34,56-57
+  s_e4be6c60570a18::t_c04de3c6c879c3 58-59
+backend/tests/unit/core/merge/helpers.py
+  s_e4be6c60570a18::t_3514d399befdc4 4,7-17,20,22-28,34-45,65-214
+backend/infrahub/core/schema_change/constants.py
+  s_e4be6c60570a18::t_529f73def7807f 30-32
+backend/infrahub/core/merge/schema_gate.py
+  s_e4be6c60570a18::t_529f73def7807f 1-147
+backend/infrahub/core/schema_change/protocols.py
+  s_e4be6c60570a18::t_529f73def7807f 6,8,10-14,29-54
+backend/infrahub/core/merge/builder.py
+  s_e4be6c60570a18::t_6b094c87442d0f 22-26,53,68,73-75,97-114
+  s_e4be6c60570a18::t_34974030a80aae 115-117
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_e4be6c60570a18::t_9a714aa86c0cc8 45,397
+  s_e4be6c60570a18::t_eca70afb07d8c3 1-44,46-64,66-90,93-382,386-396,398
+  s_e4be6c60570a18::t_4c575821ee2e73 65,91-92,383-385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3f7743eb93a956051bb0ce98265ac6ab3cee58e",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

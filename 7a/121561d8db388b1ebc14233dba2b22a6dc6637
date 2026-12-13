@@ -1,0 +1,19 @@
+backend/tests/component/services/adapters/workflow/test_local_stamping.py
+  s_17b908f8ddb032::t_61ef2fb2cf6072 25,31,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a121561d8db388b1ebc14233dba2b22a6dc6637",
+  "prompts": {},
+  "sessions": {
+    "s_17b908f8ddb032": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2559b704-f79d-4cb7-8ec5-55f2d8ea9a70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+backend/tests/unit/core/merge/test_conflict_gate.py
+  s_e4be6c60570a18::t_ac10c0d476344a 1-109
+backend/infrahub/core/merge/conflict_gate.py
+  s_e4be6c60570a18::t_b87cbac51851ca 5-7,10,19-65
+backend/tests/unit/core/merge/helpers.py
+  s_e4be6c60570a18::t_ab2e8bd62b676d 24,38,42,445-468
+  s_e4be6c60570a18::t_5fbf4fee9fc65d 6,8-12,15-16,23,39-40,56,469-578
+  s_e4be6c60570a18::t_be4e55b4ce671c 46,70-71,177-185,223-224,266-276
+  s_e4be6c60570a18::t_5a1ee73796030a 277
+backend/infrahub/core/merge/orchestrator.py
+  s_e4be6c60570a18::t_ed5fa77a482eb0 11,40-41,48-49,76-82,106,114-115,132-133,182,190,199-201,203,205,221,269-271,274,280-293,295,299-357
+  s_e4be6c60570a18::t_590dbad6c2de62 206-208
+backend/tests/integration/schema_lifecycle/test_schema_duplicate_merge.py
+  s_e4be6c60570a18::t_582346d4a855e9 1,9-10,12,21-22,25,32,42,51-54,58-61,64-80
+  s_e4be6c60570a18::t_8d23df48c3d134 55-57
+backend/infrahub/core/merge/constraints.py
+  s_e4be6c60570a18::t_ae6401e1adf3f7 8,18,40,120,122-125,131,142-145,147-156,158,161-163,165
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_e4be6c60570a18::t_590dbad6c2de62 90-92
+  s_e4be6c60570a18::t_ab2e8bd62b676d 1-89,93-135
+backend/infrahub/core/merge/builder.py
+  s_e4be6c60570a18::t_671e32dc886540 20,25,29,153,159-163,192-200,215-216,218-230,232-233,265-266,280
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_e4be6c60570a18::t_70c89859cd4b5a 40,47
+backend/infrahub/core/changelog/builder.py
+  s_e4be6c60570a18::t_86f93c55e6ee80 16-17,41,43-48,56
+backend/infrahub/core/branch/tasks.py
+  s_e4be6c60570a18::t_d75e6a2e050344 45
+  s_e4be6c60570a18::t_590dbad6c2de62 117
+  s_e4be6c60570a18::t_671e32dc886540 607-613,620,651,656-660
+backend/tests/component/core/merge/test_merge_branch_cache.py
+  s_e4be6c60570a18::t_70c89859cd4b5a 19,23,97,99-102
+backend/infrahub/core/merge/graph_merger.py
+  s_e4be6c60570a18::t_7993dda32ba7ba 6-7,16-17,23,32,41,45-52,57-58,83,90,95,97-98,104
+  s_e4be6c60570a18::t_17723be2d8ebc5 56,84-87
+backend/infrahub/core/changelog/diff.py
+  s_e4be6c60570a18::t_86f93c55e6ee80 55,57-62,67,262-266
+backend/tests/unit/core/merge/test_graph_merger.py
+  s_e4be6c60570a18::t_7993dda32ba7ba 159
+  s_e4be6c60570a18::t_141f29700bd50e 1-158,166-228
+  s_e4be6c60570a18::t_590dbad6c2de62 160-165
+backend/tests/component/core/diff/test_coordinator_lock.py
+  s_e4be6c60570a18::t_70c89859cd4b5a 18-23,29,110,112-115
+backend/tests/component/core/merge/helpers.py
+  s_e4be6c60570a18::t_e2880c5f016785 6-11,14,16,44-90
+backend/tests/unit/core/merge/test_merge_wiring.py
+  s_e4be6c60570a18::t_34c697d17f9669 12,66
+  s_e4be6c60570a18::t_a61ac82574faa9 96
+  s_e4be6c60570a18::t_2de183e107146b 54,56-57
+  s_e4be6c60570a18::t_e287b90643bb4c 1-11,13-53,55,58-65,67-95,97-112
+backend/tests/component/core/merge/test_orchestrator.py
+  s_e4be6c60570a18::t_a607027dcd8407 10,1089-1092
+  s_e4be6c60570a18::t_e2880c5f016785 93,100,102,104,106,108,110-111,120,178,180-183,194-196,203-204,229,306-309,313-321,331-332
+  s_e4be6c60570a18::t_ec50f78d71f0c2 6,16,20,27-29,38,48,54-57,66,68-73,88,96,1057-1088,1093-1203,1209-1219
+  s_e4be6c60570a18::t_715bee8f5da35b 37,41-47,49-50,53,59,74-83,86,285,288,431,613-622,627-684,686-701,705-721,723-730,732-739,741-748,750-757,759-766,768-769,771-775,777-785,787-862,864-1056
+  s_e4be6c60570a18::t_29f07e23e83d2b 623-626,685,702-704,722,731,740,749,758,767,770,776,786,863
+  s_e4be6c60570a18::t_60941aaf939be0 1204-1208
+  s_e4be6c60570a18::t_113f217d0d8743 87
+backend/tests/integration/diff/test_merge_rollback.py
+  s_e4be6c60570a18::t_70c89859cd4b5a 30,66-67,69-72,83-84
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_e4be6c60570a18::t_039e741e735d14 1-110
+backend/tests/integration/schema_lifecycle/test_empty_main_merge.py
+  s_e4be6c60570a18::t_3697dec4436939 1,12,180-211,425,428-431
+  s_e4be6c60570a18::t_dcb7112cf45692 216-224
+  s_e4be6c60570a18::t_d9c831d1acc442 17,228,232-236
+backend/tests/functional/schemas/test_load_on_branch_and_main.py
+  s_e4be6c60570a18::t_511b213d84ed15 53-55,58-63,66-68,113,132-167,170-174
+  s_e4be6c60570a18::t_d9c831d1acc442 168-169
+  s_e4be6c60570a18::t_67590c4f4862c5 52
+backend/infrahub/core/schema_change/protocols.py
+  s_e4be6c60570a18::t_ed5fa77a482eb0 12-16,87-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aff092a008c191fccbf190dbac46da3af6c2d6f2",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

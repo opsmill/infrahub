@@ -1,0 +1,63 @@
+backend/tests/component/core/merge/test_orchestrator_step_failure.py
+  s_a52b20b1117238::t_051974b8622503 13,231,295
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_a52b20b1117238::t_051974b8622503 20,278,335,344,465,480
+  s_a52b20b1117238::t_0bfc17d115d3be 457-460
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_a52b20b1117238::t_051974b8622503 23,251,298,363
+backend/tests/component/proposed_change/test_merge_refused_by_schema_changes.py
+  s_a52b20b1117238::t_051974b8622503 20,422
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_a52b20b1117238::t_051974b8622503 16,295,324,358,397,433
+backend/tests/component/core/merge/test_merge_of_renames_that_reuse_a_name.py
+  s_a52b20b1117238::t_051974b8622503 14,179
+backend/tests/component/cli/test_core_schema_diff.py
+  s_a52b20b1117238::t_051974b8622503 6,45
+backend/tests/component/core/merge/test_schema_vertex_metadata.py
+  s_a52b20b1117238::t_051974b8622503 19,341
+backend/tests/component/core/schema_manager/test_schema_load_generic_attribute_rename.py
+  s_a52b20b1117238::t_051974b8622503 19,185
+backend/tests/component/core/merge/test_orchestrator.py
+  s_a52b20b1117238::t_051974b8622503 44,1466,1526
+backend/tests/component/message_bus/operations/requests/test_proposed_change.py
+  s_a52b20b1117238::t_051974b8622503 18,199
+backend/tests/functional/schema_change/test_merge_ordered_schema_changes.py
+  s_a52b20b1117238::t_051974b8622503 12,331,412,486,586,671,765,850,932,997,1090,1161,1244,1334
+backend/tests/functional/schema_change/test_merge_schema_property_conflicts.py
+  s_a52b20b1117238::t_051974b8622503 16,206,249,310,362
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_a52b20b1117238::t_051974b8622503 13,297,360,431,505
+backend/tests/component/core/diff/query/test_bulk_merge_query_plans.py
+  s_a52b20b1117238::t_0bfc17d115d3be 64-68
+  s_a52b20b1117238::t_051974b8622503 19,58,76,86
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_a52b20b1117238::t_051974b8622503 29,745
+backend/tests/component/core/schema_manager/test_step_schema_save.py
+  s_a52b20b1117238::t_051974b8622503 18,327,432,554,629
+backend/tests/functional/schema_change/test_merge_final_check.py
+  s_a52b20b1117238::t_051974b8622503 15,200,247,348,428,525,599,653,679
+backend/tests/component/core/constraint_validators/test_determiner.py
+  s_a52b20b1117238::t_051974b8622503 13,384
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_a52b20b1117238::t_051974b8622503 14,23,316,339,368
+backend/tests/functional/schema_change/test_merge_schema_change_bugs.py
+  s_a52b20b1117238::t_051974b8622503 11,141,240,326,381,436
+backend/tests/integration/schema_lifecycle/test_number_pool_branch_merge.py
+  s_a52b20b1117238::t_051974b8622503 16,905
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12974de13b214ed3a8975a7407535761b2ab1803",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

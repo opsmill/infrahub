@@ -1,0 +1,19 @@
+tests/prototype_stack/test_ordered_merge.py
+  s_804886ab4e6fd6::t_a2ccaf38c2b531 470-471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "316c6b954bb5ac7f9b5ea8ba4702bb7f09618ec2",
+  "prompts": {},
+  "sessions": {
+    "s_804886ab4e6fd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b209cbc8-5521-4574-9b2a-4b5218bb8411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+backend/tests/unit/core/migrations/schema/test_node_scope.py
+  s_e4be6c60570a18::t_84d66a6b31eb89 261,270,279
+  s_e4be6c60570a18::t_2aa377e96fdb94 2-111,114-124,126-132,135-260,262-269,271-278,280-283
+  s_e4be6c60570a18::t_e97af8883f0876 284-292
+  s_e4be6c60570a18::t_0059d06644aa00 1,112-113,125,133-134
+backend/infrahub/core/migrations/schema/node_scope.py
+  s_e4be6c60570a18::t_4ab29e383906c8 1-166,170,174-203
+  s_e4be6c60570a18::t_84d66a6b31eb89 167-169,171-173
+backend/infrahub/core/migrations/schema/models.py
+  s_e4be6c60570a18::t_84d66a6b31eb89 7,24-27,41-44,55-58
+  s_e4be6c60570a18::t_fc8ebd76c87fb3 59
+backend/tests/component/core/migrations/schema/test_migration_node_scope_resolver.py
+  s_e4be6c60570a18::t_97e9ab4129cb17 12-14,75-76,79-80,135,150,169,182,268-274,303,312
+  s_e4be6c60570a18::t_a2110652b6c21f 1-11,15-74,77-78,81-134,136-149,151-168,170-181,183-267,275-302,304-311,313-322
+backend/tests/unit/core/migrations/schema/test_models.py
+  s_e4be6c60570a18::t_e97af8883f0876 2-3,6-7,9,11,64-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b501bbaabf113bff1e80f45f21bdbfbcac6bef7",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

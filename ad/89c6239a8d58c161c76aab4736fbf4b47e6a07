@@ -1,0 +1,77 @@
+backend/infrahub/core/merge/builder.py
+  s_a52b20b1117238::t_b33748cc3b50e9 44,180,259,284
+backend/tests/unit/core/merge/test_failure_identifier.py
+  s_a52b20b1117238::t_ad9ba370647228 11,117
+backend/tests/component/core/merge/helpers.py
+  s_a52b20b1117238::t_9c38e082d090bc 55,392
+dev/knowledge/backend/schema-change-merge.md
+  s_a52b20b1117238::t_6305dcea94d05b 218-245,256
+backend/infrahub/core/merge/orchestrator.py
+  s_a52b20b1117238::t_40156a657084b4 25,84-87,280-282,301,311-313,317-321,339-359,361,363,368-372,374
+  s_a52b20b1117238::t_0bd8199185ba1b 362,364-365
+backend/tests/component/core/diff/test_merge_failure_rollback.py
+  s_a52b20b1117238::t_9c38e082d090bc 17,25,139,156
+backend/tests/unit/core/merge/test_application_closer.py
+  s_a52b20b1117238::t_d2110c71f30f9e 1-135
+backend/tests/component/core/merge/test_orchestrator.py
+  s_a52b20b1117238::t_2a46a821ec9298 90
+  s_a52b20b1117238::t_c92511efaf5cb1 15,73-74
+  s_a52b20b1117238::t_a2fb74294aaa5b 33
+  s_a52b20b1117238::t_27226d81dc7428 112
+  s_a52b20b1117238::t_b68fd5c8e05ec4 1298-1317,1351-1358,1360-1364,1366-1367,1370-1374,1376,1379-1388,1390-1394,1396-1407,1410,1412-1424,1429-1433,1435-1436,1439-1440,1442-1443,1446-1456
+  s_a52b20b1117238::t_fade6c4fc09402 76
+  s_a52b20b1117238::t_49f8f7cb6b14bf 30,217-220,232,238-244,370-373,840,848,1183-1184,1189,1218,1220,1259,1389
+  s_a52b20b1117238::t_3c93148d7631cd 1395
+  s_a52b20b1117238::t_5f6d037a7e0c84 1318-1319,1365,1375,1444
+  s_a52b20b1117238::t_fd882f88afa2d4 1320-1350,1425-1428,1434,1437-1438,1441,1445
+  s_a52b20b1117238::t_169e52c180dd01 1274,1288,1291,1294-1295,1297
+backend/tests/helpers/merge_application_doubles.py
+  s_a52b20b1117238::t_3f899c58db7866 30,48,74-76,80-81,167-168
+backend/infrahub/core/merge/failure_recoverer.py
+  s_a52b20b1117238::t_15f03a9671333a 36,85,97,324,326,328-329
+backend/infrahub/core/merge/application_closer.py
+  s_a52b20b1117238::t_50eaf5359eb438 1-41,43-73
+  s_a52b20b1117238::t_c977b20c3d8db9 42
+backend/infrahub/cli/recover.py
+  s_a52b20b1117238::t_5745b56120ea5e 15,108,130,145
+backend/tests/integration/diff/test_merge_rollback.py
+  s_a52b20b1117238::t_9c38e082d090bc 105,116
+  s_a52b20b1117238::t_1add593bb55247 30
+docs/docs/branches/overview.mdx
+  s_a52b20b1117238::t_b35f3379ce32d7 138-139
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_a52b20b1117238::t_9c38e082d090bc 10,16,110,130,157
+backend/infrahub/core/merge/rollback_handler.py
+  s_a52b20b1117238::t_89d4d65b82828a 9,24,49-50,66,76,84,87,89-91,96-97,112,115,117,139-168
+  s_a52b20b1117238::t_aeb218db4c9c23 169
+dev/knowledge/backend/merge-failure-recovery.md
+  s_a52b20b1117238::t_a7ff10dada798c 28-31,106-113,183-184,246-248
+backend/tests/component/core/merge/conftest.py
+  s_a52b20b1117238::t_ad9ba370647228 8,81,112
+backend/tests/unit/core/merge/test_merge_error_texts.py
+  s_a52b20b1117238::t_28d3e9956ec859 259-260,327-328
+backend/tests/component/core/merge/test_failure_detection.py
+  s_a52b20b1117238::t_ad9ba370647228 12,81,304,408
+dev/knowledge/backend/branch-status.md
+  s_a52b20b1117238::t_76fc7fa1477f26 18,23,59
+backend/infrahub/core/merge/failure_identifier.py
+  s_a52b20b1117238::t_15f03a9671333a 16,51,60,142,144-145,192,200-201
+docs/docs/branches/merge.mdx
+  s_a52b20b1117238::t_b35f3379ce32d7 23,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad89c6239a8d58c161c76aab4736fbf4b47e6a07",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

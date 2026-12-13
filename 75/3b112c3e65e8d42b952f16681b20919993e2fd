@@ -1,0 +1,57 @@
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_e4be6c60570a18::t_e5f344c7b2670f 14-15,18,42,58-61,929-1093
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_e4be6c60570a18::t_3418f8769918f8 18693-18694,18705-18711,18736-18764,18931-18932,18942-18948,18972-19011,26708-26709,39312-39316,40623-40631
+backend/infrahub/core/schema_change/history_reader.py
+  s_e4be6c60570a18::t_0df3b552c2b0d5 19,267-361,536-556,576-578,693-747
+  s_e4be6c60570a18::t_bbb589c1f550d7 748
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_e4be6c60570a18::t_d2e408875c78e8 1,8-10,12,16-17,24-25,31-34,37,43,50,52-57,216,249-251,255-257,268,273-464,525,550,553-556,560-656
+  s_e4be6c60570a18::t_7268f8a77599cf 657-658
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_e4be6c60570a18::t_3418f8769918f8 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+schema/schema.graphql
+  s_e4be6c60570a18::t_2db0ea8d42892d 9693-9703,9735-9770,9956-9966,9993-10031,27667-27673,29047-29053
+  s_e4be6c60570a18::t_d1621c24cdf25a 29054
+backend/infrahub/graphql/queries/__init__.py
+  s_e4be6c60570a18::t_34e90c6336b3c0 21,47
+backend/infrahub/graphql/queries/schema_change.py
+  s_e4be6c60570a18::t_34e90c6336b3c0 5,7,10-12,15-20,26,28,95-141,144-147
+  s_e4be6c60570a18::t_0866f6efacd5d3 142-143
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_e4be6c60570a18::t_8533513c5a21b6 2703-2723
+  s_e4be6c60570a18::t_c2c2101408b0b5 7-15,18-21,23-32,34,36,40-50,53-55,58,69-71,74,2812
+  s_e4be6c60570a18::t_89d379a2d3f5d4 1691
+  s_e4be6c60570a18::t_eea41f635641f4 17,38-39,1815-1817,2011-2016,2025-2046,2247-2301
+  s_e4be6c60570a18::t_0866f6efacd5d3 2315,2349,2416,2575
+  s_e4be6c60570a18::t_51a29d015b49d5 1598-1690,1692-1814,1818-2010,2017-2024,2047-2246,2302-2314,2316-2348,2350-2415,2417-2574,2576-2702,2724-2811,2813-2819
+backend/infrahub/graphql/schema.py
+  s_e4be6c60570a18::t_34e90c6336b3c0 66,89
+  s_e4be6c60570a18::t_0866f6efacd5d3 120
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_e4be6c60570a18::t_3418f8769918f8 767,771-773,785,789-791,1205,1263
+backend/tests/component/core/schema_change/helpers.py
+  s_e4be6c60570a18::t_c9f0c8580a92c6 49-54,470-476,487-488
+  s_e4be6c60570a18::t_0866f6efacd5d3 486
+backend/infrahub/graphql/loaders/schema_change.py
+  s_e4be6c60570a18::t_426ddeaf767187 1,15,19,38-54,132-194,227-229,267-292
+  s_e4be6c60570a18::t_d2e408875c78e8 25
+backend/infrahub/graphql/types/schema_change.py
+  s_e4be6c60570a18::t_34e90c6336b3c0 13-14,21-22,32,38,44,46,190-199,349-427,493-508,556-572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "753b112c3e65e8d42b952f16681b20919993e2fd",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+uv.lock
+  s_a914801e52a98e::t_f8e88e826ada1f 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54f7bc13d64b2e561a00bdc59afa5e01ae37b927",
+  "prompts": {},
+  "sessions": {
+    "s_a914801e52a98e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d69f169-8489-4ab9-a491-ab21b51e9cb3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

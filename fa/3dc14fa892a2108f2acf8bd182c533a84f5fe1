@@ -1,0 +1,23 @@
+backend/tests/unit/api/test_ldap_endpoint.py
+  s_a52b20b1117238::t_ec354ce90508b6 13
+backend/tests/helpers/unusable_database.py
+  s_a52b20b1117238::t_ec354ce90508b6 1-10
+backend/tests/unit/core/migrations/graph/test_m085_rebase_open_branches_for_schema_changes.py
+  s_a52b20b1117238::t_ec354ce90508b6 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa3dc14fa892a2108f2acf8bd182c533a84f5fe1",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

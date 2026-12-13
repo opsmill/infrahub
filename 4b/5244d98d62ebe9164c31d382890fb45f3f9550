@@ -1,0 +1,472 @@
+backend/tests/protocols.py
+  s_93115f408b0b41::t_c0d8677d5f426f 179
+backend/tests/benchmark/test_nodeschema_duplicate.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+changelog/+hierarchy-fields-batch.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+changelog/+node-list-kind-scan.changed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+backend/tests/component/core/constraint_validators/test_node_constraint_runner.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-59
+backend/tests/benchmark/test_schemabranch_duplicate.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/guidelines/frontend/styling.md
+  s_93115f408b0b41::t_c0d8677d5f426f 120-122
+dev/knowledge/backend/schema-definitions.md
+  s_93115f408b0b41::t_c0d8677d5f426f 16-17,105
+  s_93115f408b0b41::t_548aa836114f2f 106
+changelog/+prefix-utilization-at.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+backend/tests/unit/workers/test_infrahub_async.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-2,6-7,9,12-17,53-82
+changelog/+node-create-reads-peers-once.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+changelog/+graphql-request-span-name.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/specs/008-menu-collapsed-default/contracts/menu-file-and-api.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-59
+docs/docs/tutorials/getting-started/lineage-information.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 19-20,27
+backend/infrahub/cli/db.py
+  s_93115f408b0b41::t_c0d8677d5f426f 956-958,963-965
+backend/tests/benchmark/test_schemabranch_process.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+frontend/app/src/shared/components/editor/csv-table.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 14-19
+REVIEW.md
+  s_93115f408b0b41::t_c0d8677d5f426f 41-46
+dev/specs/infp-749-telemetry-usage-counts/research.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-311
+docs/docs/deploy-manage/run-observe/telemetry.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 95
+flake.nix
+  s_93115f408b0b41::t_c0d8677d5f426f 25
+backend/infrahub/workers/infrahub_async.py
+  s_93115f408b0b41::t_c0d8677d5f426f 62-63,165
+frontend/app/src/entities/events/ui/filters/global-branch-filter.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 1-65
+backend/infrahub/graphql/resolvers/resolver.py
+  s_93115f408b0b41::t_c0d8677d5f426f 17,28,385-387,390-420,436-454,460
+.github/secret_scanning.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 1-8
+backend/infrahub/graphql/resolvers/prefix_utilization.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-59
+frontend/app/tests/fake/proposed-change.ts
+  s_93115f408b0b41::t_c0d8677d5f426f 1-25
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 31-32
+tasks/backend.py
+  s_93115f408b0b41::t_c0d8677d5f426f 37-38
+docs/docs/media/instance-identity-colors.svg
+  s_93115f408b0b41::t_c0d8677d5f426f 1-5
+dev/specs/infp-749-telemetry-usage-counts/alignment-check.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-54
+changelog/+refuse-schema-write-during-merge.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+backend/infrahub/graphql/loaders/hierarchy.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-72
+docs/docs/deploy-manage/install-configure/production-deployment/non-root.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 20,28,57-65,158-208,214,225-226,235-246,252-260
+.agents/rules/testing-python.md
+  s_93115f408b0b41::t_c0d8677d5f426f 78
+backend/tests/component/core/merge/test_schema_realigner.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-32
+frontend/biome.jsonc
+  s_93115f408b0b41::t_c0d8677d5f426f 111-121
+schema/schema.graphql
+  s_93115f408b0b41::t_c0d8677d5f426f 4474-4480,4512-4518,4556-4559,4596-4599,4632-4635,4668-4671,20800-20804,20865-20870,20954-20958,21064-21068,21129-21134,21218-21222
+.github/codecov.yaml
+  s_93115f408b0b41::t_c0d8677d5f426f 1-45
+backend/tests/benchmark/conftest.py
+  s_93115f408b0b41::t_c0d8677d5f426f 7
+backend/tests/component/core/merge/conftest.py
+  s_93115f408b0b41::t_c0d8677d5f426f 10,28-29,35,39,50,85,87,102
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-160
+backend/tests/component/menu/test_legacy_schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-34
+backend/tests/integration/schema_lifecycle/test_schema_duplicate_merge.py
+  s_93115f408b0b41::t_c0d8677d5f426f 45-49
+CHANGELOG.md
+  s_93115f408b0b41::t_c0d8677d5f426f 14-43
+backend/tests/component/graphql/auth/query_permission_checker/test_merge_operation_checker.py
+  s_93115f408b0b41::t_c0d8677d5f426f 14-15,23,25,158,161-163
+backend/infrahub/core/merge/orchestrator.py
+  s_93115f408b0b41::t_c0d8677d5f426f 8,133,139-142,189-192,271-303
+  s_93115f408b0b41::t_450d94d5529706 304
+backend/tests/component/services/adapters/workflow/test_local_stamping.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-105
+changelog/+csv-preview-escaped-quotes.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/specs/008-menu-collapsed-default/plan.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-98
+dev/knowledge/backend/telemetry.md
+  s_93115f408b0b41::t_c0d8677d5f426f 40-41,43,54-86,124-126,191-194,216-221,225-226,237-262,269-274,282-303,309
+dev/specs/008-menu-collapsed-default/tasks.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-120
+tasks/docs.py
+  s_93115f408b0b41::t_c0d8677d5f426f 340
+dev/knowledge/backend/testing.md
+  s_93115f408b0b41::t_c0d8677d5f426f 46-47,95,99,101,103-104
+dev/knowledge/backend/database-indexes.md
+  s_93115f408b0b41::t_c0d8677d5f426f 60
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-392
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_93115f408b0b41::t_c0d8677d5f426f 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293
+backend/infrahub/graphql/initialization.py
+  s_93115f408b0b41::t_c0d8677d5f426f 12-13,18,21,49,52,153,156-158
+dev/knowledge/backend/merge-failure-recovery.md
+  s_93115f408b0b41::t_c0d8677d5f426f 100-129
+backend/infrahub/graphql/resolvers/hierarchy.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-19
+backend/infrahub/graphql/manager.py
+  s_93115f408b0b41::t_c0d8677d5f426f 50,733-734,736-739
+dev/guides/frontend/writing-component-tests.md
+  s_93115f408b0b41::t_c0d8677d5f426f 346,496
+frontend/app/AGENTS.md
+  s_93115f408b0b41::t_c0d8677d5f426f 44
+pyproject.toml
+  s_93115f408b0b41::t_c0d8677d5f426f 42,73,104
+changelog/+hierarchy-stored-hfid.changed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+backend/tests/component/telemetry/conftest.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-109
+dev/guides/frontend/writing-unit-tests.md
+  s_93115f408b0b41::t_c0d8677d5f426f 307,386
+changelog/+reachable-nodes-distinct-frontier.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/specs/008-menu-collapsed-default/critiques/critique-20261127.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-136
+backend/infrahub/core/merge/failure_recoverer.py
+  s_93115f408b0b41::t_c0d8677d5f426f 31,71,81,289-295
+dev/specs/infp-749-telemetry-usage-counts/contracts/telemetry-payload.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-139
+dev/specs/infp-749-telemetry-usage-counts/spec.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-278
+backend/infrahub/core/diff/merger/merger.py
+  s_93115f408b0b41::t_c0d8677d5f426f 64-68
+backend/infrahub/core/merge/rollback_handler.py
+  s_93115f408b0b41::t_c0d8677d5f426f 9,21,27,29-34,44-46,61,70,79-90,92,94-99,102-104,125-171
+backend/infrahub/telemetry/utils.py
+  s_93115f408b0b41::t_c0d8677d5f426f 22,25-26,32
+changelog/+prefix-utilization-batch.changed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_93115f408b0b41::t_c0d8677d5f426f 17-18,500,518
+backend/tests/component/graphql/auth/query_permission_checker/test_super_admin_checker.py
+  s_93115f408b0b41::t_c0d8677d5f426f 14-15,22,24,130,133-135
+dev/specs/008-menu-collapsed-default/data-model.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-31
+tasks/sdk.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-2,12
+dev/constitution.md
+  s_93115f408b0b41::t_c0d8677d5f426f 214
+dev/specs/008-menu-collapsed-default/opsmill-implement-report.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-99
+.github/workflows/trivy.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 59-62,70-71,77-79,81,90,98,106,109
+docs/docs/ipam/overview.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 46-47
+docker-compose.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 295,328,374
+backend/AGENTS.md
+  s_93115f408b0b41::t_c0d8677d5f426f 114,143
+backend/infrahub/core/merge/builder.py
+  s_93115f408b0b41::t_c0d8677d5f426f 43,142
+backend/infrahub/telemetry/models.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1,3-5,32-50,64-65,140
+dev/guidelines/constants.md
+  s_93115f408b0b41::t_c0d8677d5f426f 10-15
+dev/specs/infp-749-telemetry-usage-counts/checklists/requirements.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-38
+backend/tests/benchmark/README.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1,3-4,7,10-12
+docs/docs/reference/menu.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 39-45
+backend/infrahub/core/ipam/utilization_reader.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-33
+backend/infrahub/branch/tasks.py
+  s_93115f408b0b41::t_c0d8677d5f426f 32
+backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py
+  s_93115f408b0b41::t_c0d8677d5f426f 14-15,23,25,118,121-123,174,177-179,235,238-240,284,287-289,333,336-338
+backend/infrahub/telemetry/database.py
+  s_93115f408b0b41::t_c0d8677d5f426f 14,22-32,112-122,148-191,202,228-251
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 11,30-42,44-54,165
+backend/infrahub/graph_traversal/_cypher.py
+  s_93115f408b0b41::t_c0d8677d5f426f 17,252,855,865,873,923-924,927,930
+backend/tests/component/telemetry/test_tasks.py
+  s_93115f408b0b41::t_c0d8677d5f426f 7,11,19,48-49,53,61-64,83-121,187-190,233-234,241,264-350
+  s_93115f408b0b41::t_a3b90ef30e9ad1 351
+backend/infrahub/core/merge/schema_realigner.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-61
+backend/infrahub/server.py
+  s_93115f408b0b41::t_c0d8677d5f426f 159-160
+dev/guidelines/documentation.md
+  s_93115f408b0b41::t_c0d8677d5f426f 52-55,122,126
+dev/specs/infp-749-telemetry-usage-counts/plan.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-132
+.github/file-filters.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 5
+backend/tests/unit/telemetry/test_utils.py
+  s_93115f408b0b41::t_c0d8677d5f426f 11-15,18-20,26-29,39-48,52,58
+backend/tests/unit/telemetry/test_task_manager.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-225
+changelog/11820.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/specs/008-menu-collapsed-default/research.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-42
+dev/specs/infp-749-telemetry-usage-counts/quickstart.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-99
+dev/guidelines/frontend/url-construction.md
+  s_93115f408b0b41::t_c0d8677d5f426f 67-84
+docs/docs/release-notes/infrahub/release-1_12_5.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 1-50
+.github/workflows/chromatic.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 37,44
+backend/infrahub/trace.py
+  s_93115f408b0b41::t_c0d8677d5f426f 22,235-272,353,381-384,400,413
+backend/tests/component/graphql/queries/test_hierarchy_fields.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-59
+backend/tests/helpers/schema/wheeled_car.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-21
+changelog/+delete-check-reads-only-deleted-nodes.changed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+frontend/app/tests/fake/menu.ts
+  s_93115f408b0b41::t_c0d8677d5f426f 19
+.github/workflows/update-sdk-compatibility-docs.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 32
+backend/infrahub/core/query/relationship.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1129-1130,1133-1144,1147-1148,1157-1158,1176-1177,1179-1187,1189-1198,1211
+.agents/rules/backend-component-design.md
+  s_93115f408b0b41::t_c0d8677d5f426f 9,11
+changelog/+menu-collapsed.added.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+dev/specs/008-menu-collapsed-default/checklists/requirements.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-36
+docs/package.json
+  s_93115f408b0b41::t_c0d8677d5f426f 60,75-76
+dev/specs/infp-749-telemetry-usage-counts/critiques/critique-20261126-204717.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-392
+backend/tests/helpers/schema_lock.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-37
+backend/infrahub/graphql/mutations/schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 8,10,13,320-325,342-345,353,359
+backend/infrahub/telemetry/constants.py
+  s_93115f408b0b41::t_c0d8677d5f426f 20-28
+backend/tests/component/core/migrations/test_shared.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-211
+backend/tests/component/core/ipam/test_ipam_utilization.py
+  s_93115f408b0b41::t_c0d8677d5f426f 15-36,66,71,90,94,110,113,195,198
+backend/tests/component/telemetry/test_database.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-5,8,11,13,23-30,196-445
+dev/specs/008-menu-collapsed-default/quickstart.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-30
+backend/tests/unit/test_server.py
+  s_93115f408b0b41::t_c0d8677d5f426f 3,9-10,16,18-19,28-40,50,52,56-58,60,62-85,104-142
+backend/infrahub/core/constraint/node/runner.py
+  s_93115f408b0b41::t_c0d8677d5f426f 37-46,48
+frontend/app/src/entities/diff/ui/checks/data-conflict.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 1-42
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 2,11,32,36,141-398
+docs/docs/faq/faq.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 232-233,240-243
+frontend/app/src/entities/proposed-changes/ui/tabs/proposed-change-tabs.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 20-21
+backend/infrahub/api/schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 34,373-385,396-399,431-434,449,468,483,491,497
+dev/guidelines/frontend/naming-conventions.md
+  s_93115f408b0b41::t_c0d8677d5f426f 95-101,111
+  s_93115f408b0b41::t_57d86f51f42f7f 112
+backend/infrahub/core/relationship/model.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1166-1167,1169-1172,1174-1175,1179-1183,1187,1189-1190
+backend/infrahub/cli/recover.py
+  s_93115f408b0b41::t_c0d8677d5f426f 17,132
+backend/infrahub/core/query/node.py
+  s_93115f408b0b41::t_c0d8677d5f426f 2175-2176,2179,2186,2702-2703,2709-2716,2719,2731,2750-2752,2767,2772,2787,2913-2924
+  s_93115f408b0b41::t_f15f1bac0be7ae 2925
+.github/workflows/ci.yml
+  s_93115f408b0b41::t_c0d8677d5f426f 121,157,200,242,490-501,547-551,554-567,669,671-682,685-689,744,746-757,760-764,801,803-814,817-821,888,891-900,997,1010,1012-1031,1033,1035-1038,1041-1045,1145,1183,1359,1365,1368-1377,1524,1527-1528,1533,1536-1537
+backend/infrahub/core/manager.py
+  s_93115f408b0b41::t_c0d8677d5f426f 226,254,438-480
+  s_93115f408b0b41::t_5f03fec94b690d 481
+backend/tests/component/core/node/test_delete_validator.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-350
+dev/specs/infp-749-telemetry-usage-counts/data-model.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-121
+docs/AGENTS.md
+  s_93115f408b0b41::t_c0d8677d5f426f 150
+docs/docs/deploy-manage/user-management/managing-preferences.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 116-117,140
+  s_93115f408b0b41::t_1775bf9b64e118 141
+docs/docs/menu/nested-menus.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 149,155-182
+  s_93115f408b0b41::t_be07886fb9b835 183
+docs/docs/objects/metadata.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 20-21,31-33,37
+frontend/app/src/entities/branches/ui/branches-table/branches-table.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 139-153
+frontend/app/src/entities/diff/ui/checks/data-conflict.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 78,88
+docs/docs/media/instance-identity-tabs.svg
+  s_93115f408b0b41::t_c0d8677d5f426f 1-5
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 15-18,51-108
+  s_93115f408b0b41::t_d152d4fcab2673 109
+changelog/+fastapi-0-150.changed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+frontend/app/src/entities/ipam/ip-namespaces/ui/ip-namespace-card.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 19
+backend/tests/benchmark/test_graphql_generate_schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 2,20,22
+backend/tests/component/core/merge/test_orchestrator.py
+  s_93115f408b0b41::t_c0d8677d5f426f 3,9,13,38-39,42,63-93,146,148-153,155,261,265,299-316,341,350,356,386,399-531
+frontend/app/src/shared/components/data-viewer/data-viewer.test.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 11-26
+frontend/app/src/entities/role-manager/ui/role-management-tabs.tsx
+  s_93115f408b0b41::t_c0d8677d5f426f 60-61
+dev/specs/008-menu-collapsed-default/spec.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-116
+backend/tests/unit/menu/test_models.py
+  s_93115f408b0b41::t_c0d8677d5f426f 52-87
+AGENTS.md
+  s_93115f408b0b41::t_c0d8677d5f426f 140-141
+backend/tests/component/telemetry/test_resources.py
+  s_93115f408b0b41::t_c0d8677d5f426f 331-333
+backend/tests/component/core/test_relationship_query.py
+  s_93115f408b0b41::t_c0d8677d5f426f 32,1312-1377
+  s_93115f408b0b41::t_a82745e30ae686 1378-1379
+dev/knowledge/backend/observability.md
+  s_93115f408b0b41::t_c0d8677d5f426f 40-44,47-75,100-101,304
+dev/specs/infp-749-telemetry-usage-counts/tasks.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1-304
+docs/docs/deploy-manage/install-configure/install/community.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 196-197
+frontend/app/src/entities/branches/ui/branches-to-select-options.test.ts
+  s_93115f408b0b41::t_c0d8677d5f426f 1-36
+dev/guidelines/backend/testing.md
+  s_93115f408b0b41::t_c0d8677d5f426f 85-88,250-251
+frontend/pnpm-workspace.yaml
+  s_93115f408b0b41::t_c0d8677d5f426f 35-38
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_93115f408b0b41::t_c0d8677d5f426f 354-355,357,360,362,364
+backend/tests/component/cli/test_mark_branches_needing_rebase.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1,37-50
+backend/infrahub/core/node/delete_validator.py
+  s_93115f408b0b41::t_c0d8677d5f426f 145,148,151-178,189-193,195,201
+backend/tests/unit/test_trace.py
+  s_93115f408b0b41::t_c0d8677d5f426f 20-21,25,480-574
+  s_93115f408b0b41::t_9e70e5e453761f 575-576
+dev/guidelines/backend/exceptions.md
+  s_93115f408b0b41::t_c0d8677d5f426f 170-174
+dev/knowledge/backend/database-schema.md
+  s_93115f408b0b41::t_c0d8677d5f426f 163
+backend/infrahub/core/protocols.py
+  s_93115f408b0b41::t_c0d8677d5f426f 179
+docs/docs/profiles/overview.mdx
+  s_93115f408b0b41::t_c0d8677d5f426f 114
+backend/tests/component/api/test_40_schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 2,5,14,20,25,28,788-924
+backend/tests/component/telemetry/test_task_manager.py
+  s_93115f408b0b41::t_c0d8677d5f426f 6,11-12,19,21-23,31,34-39,44-61,105-177,220-222,225-226,243-246,254-258,268-286,386,401-402,404,415-534
+  s_93115f408b0b41::t_89cad43fc4ecbc 535-536
+backend/tests/unit/event/test_limits.py
+  s_93115f408b0b41::t_c0d8677d5f426f 6,104-136
+backend/infrahub/core/query/__init__.py
+  s_93115f408b0b41::t_c0d8677d5f426f 685,702-706
+backend/tests/helpers/db_query_failer.py
+  s_93115f408b0b41::t_c0d8677d5f426f 5-6,10,57-86
+backend/tests/component/api/test_trace_spans.py
+  s_93115f408b0b41::t_c0d8677d5f426f 59-60
+backend/infrahub/menu/models.py
+  s_93115f408b0b41::t_c0d8677d5f426f 85-89,103,133,152,214,239,257,274
+backend/tests/component/graph_traversal/test_reachable_nodes_query.py
+  s_93115f408b0b41::t_c0d8677d5f426f 5-6,19,437-493
+  s_93115f408b0b41::t_430613905e5a46 494-495
+backend/infrahub/telemetry/task_manager.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-3,19,29-39,41,46,54-101,103-104,106-121,124,153-155,161-173,175-177,182-186,188-198,205-210,212-213,244-347,349-355,365-366,376-377,380-381,399-414
+dev/guidelines/backend/component-design.md
+  s_93115f408b0b41::t_c0d8677d5f426f 5,85-95
+schema/openapi.json
+  s_93115f408b0b41::t_c0d8677d5f426f 5533-5538
+backend/infrahub/telemetry/queries.py
+  s_93115f408b0b41::t_c0d8677d5f426f 6,96-200
+  s_93115f408b0b41::t_ab8cc53016b97b 201-202
+backend/tests/unit/core/query/test_relationship.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-8
+backend/tests/component/menu/test_repository.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1,6-7,9,83-144
+backend/tests/component/graph_traversal/conftest.py
+  s_93115f408b0b41::t_c0d8677d5f426f 3,6,12,60-111
+  s_93115f408b0b41::t_65c1d4b6042efb 112-113
+backend/infrahub/graphql/loaders/prefix_utilization.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-23
+backend/tests/component/graphql/mutations/test_upsert_round_trips.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-196
+backend/tests/unit/telemetry/test_models.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-52
+backend/infrahub/core/schema/definitions/core/menu.py
+  s_93115f408b0b41::t_c0d8677d5f426f 73-79
+changelog/11890.fixed.md
+  s_93115f408b0b41::t_c0d8677d5f426f 1
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_93115f408b0b41::t_c0d8677d5f426f 20,110-112
+.agents/skills/reviewing-pull-requests/SKILL.md
+  s_93115f408b0b41::t_c0d8677d5f426f 29-37
+backend/infrahub/core/node/__init__.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1192-1222
+backend/tests/helpers/graph_traversal/builders.py
+  s_93115f408b0b41::t_c0d8677d5f426f 100-111
+backend/tests/helpers/schema_load.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1-36
+backend/tests/component/graphql/queries/test_ip_prefix_utilization.py
+  s_93115f408b0b41::t_c0d8677d5f426f 2,12,17-18,161-187,235-515
+backend/infrahub/telemetry/tasks.py
+  s_93115f408b0b41::t_c0d8677d5f426f 5,27,42-47,62,65,80-83,98-99,106-107,130-136,138-140,143,220-224,227-231,248,272
+backend/tests/integration/diff/test_merge_rollback.py
+  s_93115f408b0b41::t_c0d8677d5f426f 110-112,143-144
+backend/tests/component/graphql/mutations/test_schema.py
+  s_93115f408b0b41::t_c0d8677d5f426f 1,6,11-13,24,522-675
+.github/workflows/bug-agent-analyst.lock.yml
+  s_93115f408b0b41::t_70c8b2ad1f6511 622,1903
+.github/workflows/bug-agent-fix.lock.yml
+  s_93115f408b0b41::t_dc56a014a38293 688,734,2094
+.github/workflows/bug-agent-review.lock.yml
+  s_93115f408b0b41::t_0a7568cf04af90 609,1868
+.github/workflows/bug-agent-test.lock.yml
+  s_93115f408b0b41::t_115cdc0e25f91b 690,736,2111
+.github/workflows/issue-triage-labeler.lock.yml
+  s_93115f408b0b41::t_2d7696cb6cdf70 518,1445
+.github/workflows/issue-triage-sweep.lock.yml
+  s_93115f408b0b41::t_0851bc15a11fb8 504,1431
+docs/package-lock.json
+  s_93115f408b0b41::t_0ffbcdc85b3864 3793-3795,4609-4611,7373-7375,7505-7507,9325-9327,10652-10654,11121-11123,12658-12660,21245-21247,22439-22441,22519-22521,22526,22529,22533-22535,22538,22687-22689
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_93115f408b0b41::t_30f384879c0a0c 1922-1927
+frontend/packages/plugins/template/package-lock.json
+  s_93115f408b0b41::t_bb77fedae2bae2 401-434,2688-2690,3682-3684
+frontend/pnpm-lock.yaml
+  s_93115f408b0b41::t_43437cbe2651da 53-55,93,171,1100-1101,1104-1105,3800-3802,3853-3854,4347-4348,4600-4601,4796-4797,5032-5034,5112-5113,5250-5251,5268-5269,5852-5853,6053-6055,6809-6812,7323-7324,7987,7989,7993,8061,8063,8074,8076,8088,8090-8091,8105,8107,8113,8115,8144,8150,8358-8359,8361,8388,8390,8511,8514,8717,8869,9705,9707,9710,9895,9912,10400,10473-10474,10524,10792,10810,11138,11359,11517,11612,11623-11624,11631,11633,11649,11788,11793-11794,11852,11854,11887,11889-11893,11923,11945,11949,12028,12032,12045,12141,12143,12145,12147,12767,12770,12791,12798,13030,13074-13075,13806,13911-13912,14309
+python_sdk
+  s_93115f408b0b41::t_d68fb6bd306e15 1
+uv.lock
+  s_93115f408b0b41::t_5918bd1910031d 354,356-375,1040,1044,1050,1052,1597,1605,1661,3546,3552,3554-3566,4133,4135,4137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b5244d98d62ebe9164c31d382890fb45f3f9550",
+  "prompts": {},
+  "sessions": {
+    "s_93115f408b0b41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68b35138-7f25-44bc-9897-37eff46f7b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+backend/tests/component/core/merge/test_schema_after_failed_merge.py
+  s_e4be6c60570a18::t_7f64af34b20abc 317-318
+  s_e4be6c60570a18::t_6e76c42ddf1281 1-2,4-31,33-54,56-314,320-324,327-331,336-418,420-444
+  s_e4be6c60570a18::t_6d5f4e2302c688 3,32,55,315-316,319,325-326,332-335,419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c56947d7817b8e9c50804ae6226e788fd61742c",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

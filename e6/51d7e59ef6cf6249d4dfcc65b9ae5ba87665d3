@@ -1,0 +1,19 @@
+backend/tests/component/proposed_change/test_merge_refused_by_schema_changes.py
+  s_a52b20b1117238::t_08ba8e42f92954 483-490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e651d7e59ef6cf6249d4dfcc65b9ae5ba87665d3",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

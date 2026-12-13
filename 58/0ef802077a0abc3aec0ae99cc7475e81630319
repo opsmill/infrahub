@@ -1,0 +1,40 @@
+docs/docs/branches/merge.mdx
+  s_6eb09acdd0bdbf::t_ae22e2875f29d7 102
+changelog/+merge-failed-after-first-write-message.changed.md
+  s_6eb09acdd0bdbf::t_ae22e2875f29d7 1
+backend/infrahub/core/merge/graph_merger.py
+  s_6eb09acdd0bdbf::t_26d546633cf816 7-12
+  s_6eb09acdd0bdbf::t_8b1fd6e174b0d5 99
+backend/tests/unit/core/merge/test_merge_error_texts.py
+  s_6eb09acdd0bdbf::t_3a4d536c8f53e8 304-318,320-326,328-332,334,341,343
+  s_6eb09acdd0bdbf::t_114515ecf687c4 21
+  s_6eb09acdd0bdbf::t_f3401ceadad788 319,327,333,335-340,342,344-345
+backend/tests/component/core/merge/test_orchestrator_step_failure.py
+  s_6eb09acdd0bdbf::t_e9eaf8f328ef40 62-64
+backend/tests/component/core/merge/test_orchestrator.py
+  s_6eb09acdd0bdbf::t_263921bc5c6675 62,769,778,824-827,886-889,962,965,967,1047-1048
+backend/infrahub/exceptions.py
+  s_6eb09acdd0bdbf::t_8b1fd6e174b0d5 820,840
+dev/knowledge/backend/schema-change-merge.md
+  s_6eb09acdd0bdbf::t_ae22e2875f29d7 209-214
+backend/tests/unit/core/merge/test_graph_merger.py
+  s_6eb09acdd0bdbf::t_9fa0c9e48c0bfe 15,205-211,214
+backend/infrahub/core/merge/orchestrator.py
+  s_6eb09acdd0bdbf::t_a5e15d597eb5fc 85,93-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "580ef802077a0abc3aec0ae99cc7475e81630319",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

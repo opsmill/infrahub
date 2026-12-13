@@ -1,0 +1,25 @@
+backend/tests/functional/schema_change/shared.py
+  s_e4be6c60570a18::t_734f001cca5d43 140-152
+  s_e4be6c60570a18::t_4e0a4e2d378714 177-192
+  s_e4be6c60570a18::t_feb11f1ab03dc0 193-194
+backend/tests/functional/schema_change/test_merge_ordered_schema_changes.py
+  s_e4be6c60570a18::t_4e0a4e2d378714 37,41,46,1090-1125,1127-1128,1130-1139,1141-1145,1147-1202,1204-1205,1207-1216,1218-1222,1224-1275,1277-1278,1280-1293,1318-1333
+  s_e4be6c60570a18::t_428e4439ebcc8c 1294-1317
+  s_e4be6c60570a18::t_88f191a0cd59ce 1126,1129,1140,1146,1203,1206,1217,1223,1276,1279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02740bb063975afdf7ae80a1d9aa2e0f86cde960",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

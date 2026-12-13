@@ -1,0 +1,31 @@
+dev/knowledge/backend/schema-changes.md
+  s_6eb09acdd0bdbf::t_8810036b9f5c49 368-371
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_6eb09acdd0bdbf::t_24f2bd74ee237e 346
+backend/infrahub/core/schema_change/rebase_updater.py
+  s_6eb09acdd0bdbf::t_24f2bd74ee237e 28-30,33
+  s_6eb09acdd0bdbf::t_6d5c8acff2caac 31-32
+changelog/+upgrade-rebase-schema-changes.changed.md
+  s_6eb09acdd0bdbf::t_65a380a4b483cf 1
+docs/docs/branches/rebase.mdx
+  s_6eb09acdd0bdbf::t_8810036b9f5c49 112
+backend/tests/unit/core/schema_change/test_rebase_updater.py
+  s_6eb09acdd0bdbf::t_24f2bd74ee237e 362,365
+  s_6eb09acdd0bdbf::t_6d5c8acff2caac 363-364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9ad053330e0011ff6744763ae3850ea94d7f235",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

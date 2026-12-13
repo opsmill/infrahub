@@ -1,0 +1,42 @@
+changelog/+merge-schema-change-refusals.changed.md
+  s_6eb09acdd0bdbf::t_5862a8449ffdfd 1
+backend/infrahub/core/schema_change/replay/renamed_kind_node_detector.py
+  s_6eb09acdd0bdbf::t_3d689b9fcbb425 42-45,131
+backend/tests/unit/core/schema_change/replay/test_renamed_kind_node_detector.py
+  s_6eb09acdd0bdbf::t_bd289573a195ae 109
+backend/infrahub/core/schema_change/kind_node_change_repository.py
+  s_6eb09acdd0bdbf::t_04975a808d3071 11,16-20,24-26,43-44,60,71-73,87,117,123,136,147,158
+  s_6eb09acdd0bdbf::t_3d689b9fcbb425 21-22
+  s_6eb09acdd0bdbf::t_aff2220ebefbeb 23
+docs/docs/branches/merge.mdx
+  s_6eb09acdd0bdbf::t_5862a8449ffdfd 74,77
+backend/infrahub/core/schema_change/protocols.py
+  s_6eb09acdd0bdbf::t_3d689b9fcbb425 53
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_6eb09acdd0bdbf::t_bd289573a195ae 111
+dev/knowledge/backend/schema-change-merge.md
+  s_6eb09acdd0bdbf::t_5862a8449ffdfd 95-99
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_6eb09acdd0bdbf::t_bd289573a195ae 173
+  s_6eb09acdd0bdbf::t_447a7f2fc5cc04 19,154-157,254-259,261-266,268-269,273,339-362
+  s_6eb09acdd0bdbf::t_4a2030d01ef672 274,363-366
+  s_6eb09acdd0bdbf::t_4f517e392cd8fa 367
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_6eb09acdd0bdbf::t_bd289573a195ae 421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf1e69d0ec047859e9d3826d014bbe455413c63c",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+backend/tests/component/core/migrations/schema/test_migration_selection_count.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 221,561
+backend/infrahub/core/migrations/shared.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 134-146
+backend/infrahub/core/migrations/schema/node_attribute_add.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 111
+backend/tests/component/core/migrations/schema/test_migration_given_schema.py
+  s_e4be6c60570a18::t_12499c92b6e70e 108-109,194,212,376-378,433,488,490
+  s_e4be6c60570a18::t_ad6e059ede2e0e 1-28,30-35,38-107,110-136,140-193,195-211,213-219
+  s_e4be6c60570a18::t_7466cbee5028a3 600-664
+  s_e4be6c60570a18::t_8a2f17e274e5a1 36-37
+  s_e4be6c60570a18::t_a11ac393b629cf 29
+  s_e4be6c60570a18::t_2dbe8b19b67cd5 137-139,287,337-340,372,382,387,392
+  s_e4be6c60570a18::t_1f0da420a0135c 427-432,434-487,489,491-518
+  s_e4be6c60570a18::t_189a49721a4162 533,535-538,545-550,552-555,665-666,674,685-687,689,691-695,698-702
+  s_e4be6c60570a18::t_9ff37d513330e4 220-286,288-336,341-371,373-375,379-381,383-386,388-391,393-426,519-532,534,539-544,551,556-599
+  s_e4be6c60570a18::t_09f111d88217b4 667-673,675-684,688,690,696-697,703-704
+backend/tests/component/core/migrations/schema/test_agnostic_field_removal.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 120-122
+backend/tests/component/core/migrations/schema/second_run_helpers.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 10,110-112
+backend/tests/component/core/migrations/schema/selection_dataset.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 298,326
+backend/infrahub/core/migrations/schema/node_relationship_remove.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 254-255,272,290-291,313
+backend/tests/component/core/migrations/schema/test_node_attribute_add.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 601-606,676-681,719-724,751-756,797-802,914-917,1310-1315,1442,1451
+backend/infrahub/core/migrations/schema/tasks.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 20,117,177,181,186-187,195,225
+backend/infrahub/core/migrations/schema/attribute_supports_generated_schema.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 151,162-165
+backend/infrahub/core/migrations/schema/node_attribute_remove.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 4-5,9-10,12,16-30,39,42-54,57-59,63-88,94-110
+backend/tests/component/core/migrations/schema/test_node_kind_update.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 696-701
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 161,384-390,600-604,623-627,770-776,801-807
+backend/tests/component/core/migrations/schema/test_attribute_supports_generated_schema.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 387-392,440-445,567-572
+backend/tests/component/core/migrations/schema/test_all_migrations_rollback.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 159
+backend/infrahub/core/migrations/query/attribute_remove.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 12-13,25,30,64,77
+dev/guides/backend/creating-migrations.md
+  s_e4be6c60570a18::t_f1da97a205aeb5 37-38
+backend/tests/component/core/migrations/schema/test_node_relationship_remove.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 110-115,123-128,145-148,157-160,179-182,234-240
+backend/tests/component/core/migrations/schema/test_node_attribute_remove.py
+  s_e4be6c60570a18::t_f1da97a205aeb5 151-153,162-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31029b8a8c41554d7a4cc6719b1167f71efe0e7a",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

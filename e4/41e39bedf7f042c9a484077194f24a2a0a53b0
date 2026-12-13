@@ -1,0 +1,19 @@
+backend/tests/benchmark/test_schema_candidate_builder.py
+  s_a914801e52a98e::t_629f9b3a70e2b2 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e441e39bedf7f042c9a484077194f24a2a0a53b0",
+  "prompts": {},
+  "sessions": {
+    "s_a914801e52a98e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d69f169-8489-4ab9-a491-ab21b51e9cb3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+dev/knowledge/backend/task-workers.md
+  s_f814f3a78d307b::t_a63f292aa5f950 114-130
+changelog/11292.fixed.md
+  s_f814f3a78d307b::t_563fc7b7dea8dd 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90bcf6d7bc353094d7c1a46575f90501f37c97b7",
+  "prompts": {},
+  "sessions": {
+    "s_f814f3a78d307b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e53ad79-9fec-4a66-8772-2b57eb1c0c2f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+backend/infrahub/core/graph/index.py
+  s_e4be6c60570a18::t_82b34f44c017f9 40-56
+backend/infrahub/core/schema_change/history_reader.py
+  s_e4be6c60570a18::t_d0ee3b8dcc5603 18,130,192-196,203-205,208-210,220-221,223,228,232-255,262,266-302,331-333,358,363-366,424-431,435,459-461,522,537-559,561,563-564
+backend/infrahub/core/schema_change/enums.py
+  s_e4be6c60570a18::t_207333b45c8f4f 14-20,24-40,46-76,80,113,115-116,124-131,133-136
+backend/infrahub/core/schema_change/models.py
+  s_e4be6c60570a18::t_c5af252cde7576 10-11,15-17,68,72-74,77,83-113,119,135-181
+  s_e4be6c60570a18::t_4cc98582341585 182-183
+backend/infrahub/core/schema_change/cypher_names.py
+  s_e4be6c60570a18::t_207333b45c8f4f 7,9-10,13-18,20
+backend/infrahub/core/schema_change/constants.py
+  s_e4be6c60570a18::t_d000c543f5fdb8 6-8
+backend/infrahub/core/schema_change/repository.py
+  s_e4be6c60570a18::t_d000c543f5fdb8 13,17-24,44,55,62,69-71,86,88-89,97,99,107-108,110-111,115,121,126,130,138,147,157,170,180,190,198,204-205,220-222,252,264,270,282-283,297-301,312-313,413-422,424-425,438,441,444-495,497-507,536,546,576,606,608,614-625,634,637-639,645,651,654-655,661,671-672,674-675,678-679,685,695-696,708,718-719,721-723,726,750,761,772,801,803-804
+  s_e4be6c60570a18::t_60788c0004d22a 236
+  s_e4be6c60570a18::t_44e7892433d776 9
+  s_e4be6c60570a18::t_37192addd405cc 238-241
+backend/infrahub/core/schema_change/record_serializer.py
+  s_e4be6c60570a18::t_d1a670f5f5fd60 4,10,12-13,17-19,27,30-31,60-72,78,205-207,229-231,241-293,335-422,456-483
+  s_e4be6c60570a18::t_a4da1d537c712a 484-485
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6496f325e43ab1556d623357cfcc327ed3df11a",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

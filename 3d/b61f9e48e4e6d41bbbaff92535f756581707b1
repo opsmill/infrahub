@@ -1,0 +1,19 @@
+dev/knowledge/backend/schema-change-merge.md
+  s_dc4d31c8fd0678::t_e9edb819cf00d1 40-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3db61f9e48e4e6d41bbbaff92535f756581707b1",
+  "prompts": {},
+  "sessions": {
+    "s_dc4d31c8fd0678": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84b965da-9475-4a1f-a54d-dc1994976b88",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
