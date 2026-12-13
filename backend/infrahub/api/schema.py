@@ -77,7 +77,7 @@ from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
-from infrahub.schema.load_applier import SchemaLoadApplier
+from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
 from infrahub.worker import WORKER_IDENTITY
@@ -590,9 +590,9 @@ async def load_schema(
 
         applier = SchemaLoadApplier(
             runner=runner,
-            branch_registry=registry,
-            schema_hash_refresher=service.component,
-            event_service=service.event,
+            notifier=SchemaUpdateNotifier(
+                branch_registry=registry, schema_hash_refresher=service.component, event_service=service.event
+            ),
         )
         updated_hash = await applier.apply(
             branch=stored_branch,

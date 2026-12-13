@@ -19,9 +19,11 @@ from infrahub.core.schema_change.application_runner import SchemaChangeApplicati
 from infrahub.core.schema_change.candidate import SchemaCandidate
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.events.models import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent
+from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
 from infrahub.exceptions import MigrationError
-from infrahub.schema.load_applier import SchemaLoadApplier
+from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.log import find_logged_events
 from tests.unit.core.schema_change.helpers import (
@@ -37,6 +39,7 @@ ACCOUNT_ID = "6f2b8c1e-3d4a-4b5c-9e7f-0a1b2c3d4e5f"
 REQUEST_ID = "request-1"
 UPDATED_HASH = "c41d7e90a2b3f568"
 CHANGED_KIND = "TestCar"
+SCHEMA_CHANGE_ID = "18b6a0a2-5c7d-4d0f-9a35-1f2f1f0f7a11"
 MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
 CANCELLED_REQUEST_FAILURE_EVENT = "The schema load failed after its request was cancelled"
 
@@ -88,9 +91,9 @@ def _setup(error: Exception | None = None) -> LoadSetup:
     )
     applier = SchemaLoadApplier(
         runner=SchemaChangeApplicationRunner(recorder=RecordingApplicationRecorder(calls=calls), executor=executor),
-        branch_registry=branch_registry,
-        schema_hash_refresher=refresher,
-        event_service=events,
+        notifier=SchemaUpdateNotifier(
+            branch_registry=branch_registry, schema_hash_refresher=refresher, event_service=events
+        ),
     )
     return LoadSetup(
         branch=branch,
@@ -105,16 +108,20 @@ def _setup(error: Exception | None = None) -> LoadSetup:
     )
 
 
+def _context() -> InfrahubContext:
+    return InfrahubContext(
+        branch=BranchContext(name=BRANCH_NAME),
+        account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=ACCOUNT_ID),
+    )
+
+
 async def _apply(setup: LoadSetup) -> str:
     return await setup.applier.apply(
         branch=setup.branch,
         origin_schema=SchemaBranch(cache={}, name=BRANCH_NAME),
         candidate=setup.candidate,
         account_id=ACCOUNT_ID,
-        context=InfrahubContext(
-            branch=BranchContext(name=BRANCH_NAME),
-            account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=ACCOUNT_ID),
-        ),
+        context=_context(),
         request_id=REQUEST_ID,
         migrations_run=DirectMigrations(),
     )
@@ -136,6 +143,9 @@ def _assert_load_announced(setup: LoadSetup) -> None:
         REQUEST_ID,
         ACCOUNT_ID,
     )
+    assert (event.meta.parent, event.meta.level, event.meta.ancestors) == (None, 0, [])
+    assert event.changed_elements is not None
+    assert event.changed_elements.changed_fields == {CHANGED_KIND: ["color"]}
 
 
 async def test_apply_returns_the_hash_and_refreshes_the_cached_branch_and_the_schema_hash_and_sends_the_event() -> None:
@@ -198,3 +208,40 @@ async def test_a_load_cancelled_during_an_update_that_fails_sends_no_event_and_l
     failures = find_logged_events(caplog, event=CANCELLED_REQUEST_FAILURE_EVENT, branch=BRANCH_NAME)
     assert len(failures) == 1
     assert failures[0]["exc_info"]
+
+
+async def test_notifier_given_the_meta_of_a_parent_event_sends_the_schema_update_as_the_child_of_that_event() -> None:
+    branch = Branch(name=BRANCH_NAME, schema_hash=SchemaBranchHash(main=UPDATED_HASH))
+    cached_branch = Branch(name=BRANCH_NAME)
+    branch_registry = Registry(branch={BRANCH_NAME: cached_branch})
+    refresher = RecordingSchemaHashRefresher()
+    events = MemoryInfrahubEvent()
+    notifier = SchemaUpdateNotifier(
+        branch_registry=branch_registry, schema_hash_refresher=refresher, event_service=events
+    )
+    parent = SchemaChangeAppliedEvent(
+        meta=EventMeta(
+            branch=branch, account_id=ACCOUNT_ID, request_id=REQUEST_ID, context=_context().to_event_context()
+        ),
+        branch_name=BRANCH_NAME,
+        schema_change_id=SCHEMA_CHANGE_ID,
+        version=4,
+        schema_hash=UPDATED_HASH,
+    )
+
+    await notifier.notify(
+        branch=branch,
+        diff=SchemaDiff(changed={CHANGED_KIND: HashableModelDiff(added={"color": None})}),
+        meta=EventMeta.from_parent(parent=parent),
+    )
+
+    assert branch_registry.branch[BRANCH_NAME] is branch
+    assert refresher.refreshed == [[BRANCH_NAME]]
+    (event,) = events.events
+    assert isinstance(event, SchemaUpdatedEvent)
+    assert (event.branch_name, event.schema_hash) == (BRANCH_NAME, UPDATED_HASH)
+    assert (event.meta.parent, event.meta.level, event.meta.account_id) == (parent.meta.id, 1, ACCOUNT_ID)
+    assert [(ancestor.id, ancestor.name) for ancestor in event.meta.ancestors] == [
+        (parent.get_id(), "infrahub.schema_change.applied")
+    ]
+    assert parent.meta.has_children is True

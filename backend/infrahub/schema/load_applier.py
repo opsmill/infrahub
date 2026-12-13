@@ -12,6 +12,7 @@ from infrahub.worker import WORKER_IDENTITY
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.models import SchemaDiff
     from infrahub.core.registry import Registry
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationsRun
@@ -37,21 +38,47 @@ class SchemaHashRefresher(Protocol):
     async def refresh_schema_hash(self, branches: list[str] | None = None) -> None: ...
 
 
-class SchemaLoadApplier:
-    """Applies the schema load of a user, then refreshes this worker's cached branch and schema hash and sends the event."""
+class SchemaUpdateNotifier:
+    """Refreshes this worker's cached branch and schema hash after a schema update of a branch, and sends the event."""
 
     def __init__(
         self,
         *,
-        runner: SchemaLoadRunner,
         branch_registry: Registry,
         schema_hash_refresher: SchemaHashRefresher,
         event_service: InfrahubEventService,
     ) -> None:
-        self.runner = runner
         self.branch_registry = branch_registry
         self.schema_hash_refresher = schema_hash_refresher
         self.event_service = event_service
+
+    async def notify(self, *, branch: Branch, diff: SchemaDiff, meta: EventMeta) -> None:
+        """Replace the cached branch with `branch`, refresh the schema hash of the worker, and send the schema update event.
+
+        Args:
+            branch: The branch after the update, which holds its new schema hash.
+            diff: What the update changed in the schema, which the event names.
+            meta: The metadata of the event, which decides whether it is the child of another event.
+
+        """
+        self.branch_registry.refresh_cached_branch(branch)
+        await self.schema_hash_refresher.refresh_schema_hash(branches=[branch.name])
+        await self.event_service.send(
+            event=SchemaUpdatedEvent(
+                branch_name=branch.name,
+                schema_hash=branch.active_schema_hash.main,
+                changed_elements=build_changed_elements_payload(diff),
+                meta=meta,
+            )
+        )
+
+
+class SchemaLoadApplier:
+    """Applies the schema load of a user, then refreshes this worker's cached branch and schema hash and sends the event."""
+
+    def __init__(self, *, runner: SchemaLoadRunner, notifier: SchemaUpdateNotifier) -> None:
+        self.runner = runner
+        self.notifier = notifier
 
     async def apply(
         self,
@@ -107,20 +134,15 @@ class SchemaLoadApplier:
             source=SchemaChangeSource.USER,
             migrations_run=migrations_run,
         )
-        self.branch_registry.refresh_cached_branch(branch)
-        await self.schema_hash_refresher.refresh_schema_hash(branches=[branch.name])
-        await self.event_service.send(
-            event=SchemaUpdatedEvent(
-                branch_name=branch.name,
-                schema_hash=branch.active_schema_hash.main,
-                changed_elements=build_changed_elements_payload(candidate.validation.diff),
-                meta=EventMeta(
-                    initiator_id=WORKER_IDENTITY,
-                    request_id=request_id,
-                    account_id=account_id,
-                    branch=branch,
-                    context=context.to_event_context(),
-                ),
-            )
+        await self.notifier.notify(
+            branch=branch,
+            diff=candidate.validation.diff,
+            meta=EventMeta(
+                initiator_id=WORKER_IDENTITY,
+                request_id=request_id,
+                account_id=account_id,
+                branch=branch,
+                context=context.to_event_context(),
+            ),
         )
         return updated_hash
