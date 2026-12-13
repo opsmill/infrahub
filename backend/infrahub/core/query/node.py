@@ -280,17 +280,6 @@ class NodeCreateAllQuery(NodeQuery):
             "from_user_id": self.user_id,
         }
 
-        # A number pool's reservation record lives on the global branch.
-        global_branch = registry.get_global_branch()
-        self.params["pool_rel_prop"] = {
-            "branch": global_branch.name,
-            "branch_level": global_branch.hierarchy_level,
-            "status": RelationshipStatus.ACTIVE.value,
-            "from": at.to_string(),
-            "from_user_id": self.user_id,
-            "identifier": self.node.id,
-        }
-
         # set all the property strings that we reuse
         # include the create/updated_at/by metadata if on default or global branch
         attr_edge_prop_str = "{ branch: attr.branch, branch_level: attr.branch_level, status: attr.status, from: $at, from_user_id: $user_id }"
@@ -304,9 +293,26 @@ class NodeCreateAllQuery(NodeQuery):
             "{ branch: rel.branch, branch_level: rel.branch_level, "
             "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
         )
-        stamp_pool, stamp_params = stamp_vertex_metadata("pool", at=at, operation_ats=self.operation_ats)
-        self.params.update(stamp_params)
-        pool_reservation_subquery = """
+        has_pool_reservation = any(
+            attr.pool_prop for attr in attributes + attributes_indexed + attributes_iphost + attributes_ipnetwork
+        )
+        # The index hint of this step warns when the uuid index does not exist yet, as when a new database loads its
+        # first data, so a node without a pool reservation leaves the step out.
+        pool_reservation_subquery = ""
+        if has_pool_reservation:
+            # A number pool's reservation record lives on the global branch.
+            global_branch = registry.get_global_branch()
+            self.params["pool_rel_prop"] = {
+                "branch": global_branch.name,
+                "branch_level": global_branch.hierarchy_level,
+                "status": RelationshipStatus.ACTIVE.value,
+                "from": at.to_string(),
+                "from_user_id": self.user_id,
+                "identifier": self.node.id,
+            }
+            stamp_pool, stamp_params = stamp_vertex_metadata("pool", at=at, operation_ats=self.operation_ats)
+            self.params.update(stamp_params)
+            pool_reservation_subquery = """
             WITH *
             CALL (a, attr) {
                 UNWIND attr.pool_prop AS prop
@@ -740,6 +746,10 @@ class NodeCheckIDQuery(Query):
         self.return_labels = ["n"]
 
 
+GROUPED_ATTRIBUTE_FIELDS = frozenset({"id", "__typename", "value", "is_default", "is_from_profile", "is_protected"})
+"""Attribute fields that the attributes collected by a grouped read can serve."""
+
+
 class NodeListGetAttributeQuery(Query):
     name = "node_list_get_attribute"
     type = QueryType.READ
@@ -757,6 +767,7 @@ class NodeListGetAttributeQuery(Query):
         fields: dict | None = None,
         include_metadata: MetadataOptions = MetadataOptions.NONE,
         tracking_pool_attribute_names: Iterable[str] | None = None,
+        group_values: bool = False,
         **kwargs: Any,
     ) -> None:
         """Read the attributes of the nodes `ids` name.
@@ -767,10 +778,11 @@ class NodeListGetAttributeQuery(Query):
         self.ids = ids
         self.fields = fields
         self.include_metadata = include_metadata
+        self.group_values = group_values
         self.tracking_pool_attribute_names = (
             frozenset(tracking_pool_attribute_names) if tracking_pool_attribute_names is not None else None
         )
-        super().__init__(order_by=["n.uuid", "a.name"], **kwargs)
+        super().__init__(order_by=["node_uuid"] if group_values else ["n.uuid", "a.name"], **kwargs)
 
     @property
     def _include_source(self) -> bool:
@@ -990,8 +1002,21 @@ CALL (a) {
         """ % {"branch_filter": branch_filter}
         self.add_to_query(query)
 
-        self.return_labels.extend(["isp", "rel_isp"])
+        if self.group_values:
+            self.add_to_query("""
+WITH n.uuid AS node_uuid, collect({
+    name: a.name, attr_labels: labels(a), attr_id: elementId(a), attr_uuid: a.uuid,
+    attr_value_id: elementId(av), attr_value_uuid: av.uuid,
+    value: av.value, content: properties(av), is_default: av.is_default,
+    is_from_profile: coalesce(is_from_profile, false),
+    flag_properties: {is_protected: isp.value},
+    deleted: rel_isp.status = "deleted"
+}) AS attributes
+            """)
+            self.return_labels = ["node_uuid", "attributes"]
+            return
 
+        self.return_labels.extend(["isp", "rel_isp"])
         self._add_source_to_query(branch_filter_str=branch_filter)
         self._add_owner_to_query(branch_filter_str=branch_filter)
         self._add_tracking_pool_to_query()
@@ -1013,6 +1038,38 @@ CALL (a) {
             attrs_by_node[node_id].attrs[attr_name] = attr
 
         return attrs_by_node
+
+    def get_grouped_attribute_values(self) -> dict[str, dict[str, AttributeFromDB]] | None:
+        attributes_by_node: dict[str, dict[str, AttributeFromDB]] = {}
+
+        for result in self.results:
+            node_uuid = result.get_as_type(label="node_uuid", return_type=str)
+            node_attributes = attributes_by_node.setdefault(node_uuid, {})
+            seen: set[str] = set()
+            attributes: list[dict[str, Any]] = result.get_as_list_of_type(label="attributes", return_type=dict)
+            for attribute in attributes:
+                name = attribute["name"]
+                if not isinstance(name, str) or name in seen:
+                    return None
+                seen.add(name)
+                if attribute["deleted"]:
+                    continue
+                node_attributes[name] = AttributeFromDB(
+                    name=name,
+                    attr_labels=attribute["attr_labels"],
+                    attr_id=attribute["attr_id"],
+                    attr_uuid=attribute["attr_uuid"],
+                    attr_value_id=attribute["attr_value_id"],
+                    attr_value_uuid=attribute["attr_value_uuid"],
+                    value=attribute["value"],
+                    content=attribute["content"],
+                    branch=self.branch.name,
+                    is_default=attribute["is_default"],
+                    is_from_profile=attribute["is_from_profile"],
+                    flag_properties=attribute["flag_properties"],
+                )
+
+        return attributes_by_node
 
     def get_result_by_id_and_name(self, node_id: str, attr_name: str) -> tuple[AttributeFromDB, QueryResult]:
         for result in self.get_results_group_by(("n", "uuid"), ("a", "name")):

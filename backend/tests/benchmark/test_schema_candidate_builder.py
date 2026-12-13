@@ -2,6 +2,7 @@ import pytest
 from pytest_codspeed import BenchmarkFixture
 
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from tests.helpers.schema import DEVICE_SCHEMA
@@ -47,6 +48,7 @@ def test_candidate_of_device_schema(benchmark: BenchmarkFixture, internal_and_co
             branch_schema=internal_and_core_schema,
             schema_root=schema_root,
             default_branch_schema=internal_and_core_schema,
+            clears=SchemaFieldClears(),
         )
 
     benchmark.pedantic(load, setup=_new_device_schema_file, rounds=BENCHMARK_ROUNDS)

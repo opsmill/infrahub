@@ -8,7 +8,9 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionDecision
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.ipam.utilization_reader import PrefixUtilizationReader
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
@@ -119,6 +121,7 @@ class TestDefaultBranchPermission:
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )
@@ -174,6 +177,7 @@ class TestDefaultBranchPermission:
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )
@@ -234,6 +238,7 @@ class TestDefaultBranchPermission:
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )
@@ -282,6 +287,7 @@ class TestDefaultBranchPermission:
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )
@@ -330,6 +336,7 @@ class TestDefaultBranchPermission:
             prefix_utilization_resolver=PrefixUtilizationResolver(
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
+            grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
             account_session=session,
             permissions=permission_manager,
         )

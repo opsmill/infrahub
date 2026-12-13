@@ -7,10 +7,10 @@ from infrahub.core.graph.schema import GraphAttributeRelationships
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
-from infrahub.core.schema.generic_schema import GenericSchema
-from infrahub.core.schema.node_schema import NodeSchema
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.database import InfrahubDatabase
 
 
@@ -22,11 +22,12 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         self,
         attribute_name: str,
         node_kinds: list[str],
+        kinds_to_ignore: Sequence[str] = (),
         **kwargs: Any,
     ) -> None:
         self.attribute_name = attribute_name
         self.node_kinds = node_kinds
-        self.selection_kinds: list[str] = []
+        self.kinds_to_ignore = list(kinds_to_ignore)
         super().__init__(**kwargs)
 
     def render_selection(self) -> str:
@@ -60,7 +61,7 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         """ % {
             "node_match": self.render_node_match(
                 "node",
-                self.selection_kinds,
+                self.node_kinds,
                 conditions=[
                     "size($kinds_to_ignore) = 0 OR NOT any(l IN labels(node) WHERE l IN $kinds_to_ignore)",
                     "exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $attr_name }))",
@@ -73,30 +74,7 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
 
-        kinds_to_ignore: list[str] = []
-        profile_kinds_to_update = []
-        template_kinds_to_update = []
-
-        for node_kind in self.node_kinds:
-            new_schema = db.schema.get(name=node_kind, branch=self.branch, duplicate=False)
-
-            if isinstance(new_schema, NodeSchema):
-                profile_kinds_to_update.append(f"Profile{node_kind}")
-                template_kinds_to_update.append(f"Template{node_kind}")
-
-            if isinstance(new_schema, GenericSchema):
-                for inheriting_schema_kind in new_schema.used_by:
-                    node_schema = db.schema.get_node_schema(
-                        name=inheriting_schema_kind, branch=self.branch, duplicate=False
-                    )
-                    attr_schema = node_schema.get_attribute_or_none(name=self.attribute_name)
-                    if attr_schema and not attr_schema.inherited:
-                        kinds_to_ignore.extend((inheriting_schema_kind, f"Template{inheriting_schema_kind}"))
-                    else:
-                        profile_kinds_to_update.append(f"Profile{inheriting_schema_kind}")
-                        template_kinds_to_update.append(f"Template{inheriting_schema_kind}")
-
-        self.params["kinds_to_ignore"] = kinds_to_ignore
+        self.params["kinds_to_ignore"] = self.kinds_to_ignore
         self.params["attr_name"] = self.attribute_name
         self.params["at"] = self.at.to_string()
         self.params["branch_name"] = self.branch.name
@@ -117,7 +95,6 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
 
         self.params["attribute_edge_types"] = list(GraphAttributeRelationships.model_fields)
 
-        self.selection_kinds = self.node_kinds + profile_kinds_to_update + template_kinds_to_update
         self.add_to_query(self.render_selection())
         stamp_attr, stamp_params = stamp_vertex_metadata("active_attr", at=self.at, operation_ats=self.operation_ats)
         self.params.update(stamp_params)

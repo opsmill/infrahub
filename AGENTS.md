@@ -145,6 +145,7 @@ checkout.
 - Frontend: `frontend/app/AGENTS.md`
 - Docstrings and comments: `dev/guidelines/code-doc-style.md` — load before writing or reviewing a docstring or comment
 - Git workflow: `dev/guidelines/git-workflow.md`
+- Pull request title and description: `dev/guidelines/pull-requests.md` — load before writing or updating a PR description, by hand or with the `pr` skill; it takes precedence over a skill's own PR body template
 - Markdown formatting: `dev/guidelines/markdown.md`
 - Internal docs (`dev/`, the `AGENTS.md` files, `.agents/`): `dev/guidelines/documentation.md` — load *Writing Style → For Internal Docs* and the *Don't* list before writing, editing or reviewing one
 
@@ -164,7 +165,8 @@ checkout.
 Regenerate backend (offline): `uv run invoke backend.generate`
 Export GraphQL schema: `uv run invoke schema.generate-graphqlschema`
 Export OpenAPI schema: `uv run invoke schema.generate-jsonschema`
-Regenerate frontend types (offline, reads local schema files): `cd frontend/app && pnpm codegen`
+Regenerate frontend GraphQL types (offline, reads `schema/schema.graphql` and the `graphql()` queries in `frontend/app/src/`): `cd frontend/app && pnpm codegen && pnpm codegen:graphql` — `pnpm codegen` writes `frontend/app/src/shared/api/graphql/generated/types.ts`, and `pnpm codegen:graphql` writes the gql.tada files `graphql-env.d.ts` and `graphql-cache.d.ts` in the same directory, which the `frontend-validate-graphql-types` CI job checks
+Regenerate frontend REST types (offline, reads `schema/openapi.json`): `cd frontend/app && pnpm codegen:openapi`, which writes `frontend/app/src/shared/api/rest/types.generated.ts`; the `frontend-validate-openapi-types` CI job checks it
 Regenerate reference docs (offline): `uv run invoke docs.generate`
 Regenerate the root compose env block: `uv run invoke release.gen-config-env --update-docker-file` (without the flag it renders nothing)
 

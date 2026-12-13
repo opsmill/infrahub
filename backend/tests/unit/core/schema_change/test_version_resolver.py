@@ -95,3 +95,19 @@ async def test_resolve_next(test_case: ResolveNextCase) -> None:
 
     assert version == test_case.expected
     assert repository.calls == test_case.expected_calls
+
+
+async def test_resolve_first_numbers_after_main_at_the_branch_creation_for_a_branch_that_holds_schema_changes() -> None:
+    repository = RecordingSchemaChangeRepository(
+        highest_versions={
+            MAIN: AppliedSchemaChangeVersion(schema_change_id=MAIN_SCHEMA_CHANGE_ID, version=7),
+            FEATURE: AppliedSchemaChangeVersion(schema_change_id=FEATURE_SCHEMA_CHANGE_ID, version=9),
+        },
+        highest_versions_at={MAIN: AppliedSchemaChangeVersion(schema_change_id=MAIN_SCHEMA_CHANGE_ID, version=2)},
+    )
+    resolver = SchemaChangeVersionResolver(repository=repository, default_branch_name=MAIN)
+
+    version = await resolver.resolve_first(branch=Branch(name=FEATURE, branched_from=BRANCHED_FROM))
+
+    assert version == SchemaChangeVersion(version=3, parent_id=MAIN_SCHEMA_CHANGE_ID)
+    assert repository.calls == [MAIN_AT_BRANCH_CREATION_CALL]
