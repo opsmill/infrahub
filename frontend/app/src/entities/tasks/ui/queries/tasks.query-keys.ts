@@ -21,3 +21,9 @@ export const tasksQueryKeys = {
   check: (params?: CheckTaskDetailsParams) => [...tasksQueryKeys.all, "check", params] as const,
   finished: (params: IsTaskFinishedParams) => [...tasksQueryKeys.all, "finished", params] as const,
 };
+
+export function getTaskDetailsRefreshKeys(taskId?: string) {
+  if (!taskId) return [];
+  const params = { ids: [taskId] };
+  return [tasksQueryKeys.details(params), tasksQueryKeys.detailsTitle(params)];
+}
