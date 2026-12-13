@@ -8,7 +8,10 @@ A staged schema change is a set of changes to the schema of a branch that Infrah
 
 Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time.
 
-To stage, recalculate, or discard, your account needs the `manage_schema` permission, and also `edit_default_branch` when the branch is the default branch. See [Permissions](../reference/permissions).
+## Prerequisites
+
+- A running Infrahub instance, and an API token of your account
+- The `manage_schema` permission, to stage, recalculate, or discard. On the default branch, your account also needs `edit_default_branch`. See [Permissions](../reference/permissions)
 
 ## Stage a schema file
 
@@ -81,9 +84,20 @@ Infrahub applies three rules to a staging request:
 
 - **Staging again replaces the staged schema change.** When the branch already holds a staged schema change, Infrahub deletes it with its impact and stores the new one.
 - **Files that change nothing store nothing.** When the files are equal to the schema of the branch, both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
-- **Files that are not valid are refused.** Infrahub answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
+- **Infrahub refuses files that are not valid.** It answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
 
-Infrahub also answers with HTTP 422 when the branch does not accept a schema load: the branch is merged, the branch needs a rebase, or a merge is in progress.
+:::danger Staging again deletes the staged schema change
+
+A staging request whose files change the schema of the branch deletes the staged schema change that the branch holds, with its impact. Infrahub cannot restore them. Keep the schema files of a staged schema change that you still need.
+
+:::
+
+Infrahub also answers with HTTP 422 when the branch does not accept a schema load:
+
+- The branch is merged.
+- The branch needs a rebase.
+- A merge is in progress, and the branch is the branch being merged or the default branch.
+- A merge failed and waits for its recovery, and the branch is the branch of that merge or the default branch. An administrator recovers the merge with `infrahub recover merge`. See [Recovering the failed merge](../branches/merge.mdx#recovering-the-failed-merge).
 
 ## View the impact
 
@@ -143,7 +157,7 @@ Read `impact.status` to know whether the numbers are ready:
 | --- | --- | --- |
 | `RUNNING` | The task `task_id` is calculating the impact | Query again. An impact that is `RUNNING` for longer than 30 minutes did not finish: [recalculate it](#recalculate-the-impact) |
 | `DONE` | The calculation finished | Read the rest of the impact |
-| `FAILED` | The calculation stopped on an error | Read `error`, which names the stage that failed, and the log of the task `task_id` for the details, then [recalculate](#recalculate-the-impact) |
+| `FAILED` | The calculation stopped on an error, or Infrahub could not start it | Read `error`, then [recalculate](#recalculate-the-impact). For most errors, `error` names the stage of the calculation that failed, and the log of the task `task_id` holds the details. Two errors name no stage: the reason why Infrahub refuses to plan the staged schema change, and `The calculation could not be started.`, with which `task_id` is `null` |
 
 ### Read the migrations and the validations
 
@@ -205,7 +219,7 @@ The example output shows one of the 12 failing nodes.
 
 - **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing.
 - **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
-- **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out because your account cannot view their kind on the branch. Here, the 12 devices fail because they have no serial.
+- **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out: the nodes of a kind that your account cannot view on the branch, the nodes that no longer exist, and the nodes of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
 To make a failed validation pass, change the failing nodes on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
 
@@ -225,9 +239,9 @@ Infrahub calculates the impact once, and the branch can change afterwards. Read 
 
 In the example, setting a serial on 4 devices on `add-serial` after the calculation gives `{ "kind": "InfraDevice", "count": 4, "more": false }`. The impact still lists 12 failing nodes until you recalculate it.
 
-`data_changes` counts the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, a change made on the default branch is not counted. A change to a peer of another kind is not counted either, although a constraint can involve that peer.
+`data_changes` counts the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, `data_changes` does not count a change made on the default branch. It does not count a change to a peer of another kind either, although a constraint can involve that peer.
 
-When `out_of_date` is `true` or a `count` is above 0, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
+When `out_of_date` is `true`, a `count` is above 0, or a `more` is `true`, [recalculate the impact](#recalculate-the-impact) before you use its numbers. An entry can have a `count` of 0 and `more: true`: Infrahub counts the changes of every branch against its limit, so it can stop before it reads the changes of this branch.
 
 ## Recalculate the impact
 
@@ -246,7 +260,7 @@ mutation {
 
 Infrahub deletes the stored impact, creates one with the status `RUNNING`, and returns the task that calculates it. The staged schema change and its operations stay as they are. [Wait for the calculation](#wait-for-the-calculation) as after staging.
 
-Infrahub refuses the mutation on the branches that refuse a staging request: a merged branch, a branch that needs a rebase, and a branch involved in a merge in progress.
+Infrahub refuses the mutation on the branches that refuse a staging request: a merged branch, a branch that needs a rebase, and the branch being merged and the default branch while a merge is in progress or while a failed merge waits for its recovery.
 
 ## Find the operations that no longer fit the schema
 
@@ -286,9 +300,15 @@ mutation {
 }
 ```
 
+:::danger Discarding deletes the staged schema change
+
+Infrahub deletes the operations of the staged schema change and its impact, and cannot restore them. To get them again, stage the schema files again.
+
+:::
+
 The schema and the data of the branch stay as they are, as they did while the schema change was staged. A calculation that is still running stores nothing.
 
-Unlike staging and recalculating, discarding is allowed on a branch that needs a rebase and while a merge is in progress. Infrahub refuses it on a merged branch.
+Unlike staging and recalculating, Infrahub accepts a discard on a branch that needs a rebase, while a merge is in progress, and while a failed merge waits for its recovery. It refuses a discard on a merged branch.
 
 When the branch holds no staged schema change, this mutation and `SchemaChangeStagedImpactCalculate` return the error `No schema change is staged on branch '<branch>'.`
 
