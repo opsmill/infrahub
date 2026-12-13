@@ -350,5 +350,6 @@ EVENT_TYPES: dict[str, type[ObjectType]] = {
     events.ProposedChangeThreadUpdatedEvent.event_name: ProposedChangeThreadEvent,
     events.SchemaChangeStagedEvent.event_name: SchemaChangeEvent,
     events.SchemaChangeDiscardedEvent.event_name: SchemaChangeEvent,
+    events.SchemaChangeAppliedEvent.event_name: SchemaChangeEvent,
     "undefined": StandardEvent,
 }

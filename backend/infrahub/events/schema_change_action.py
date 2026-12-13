@@ -30,3 +30,12 @@ class SchemaChangeDiscardedEvent(SchemaChangeActionEvent):
     """Event generated when the schema change staged on a branch has been discarded."""
 
     event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.discarded"
+
+
+class SchemaChangeAppliedEvent(SchemaChangeActionEvent):
+    """Event generated when the schema change staged on a branch has been applied."""
+
+    event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.applied"
+
+    version: int = Field(..., description="The version of the schema change in the history of the branch")
+    schema_hash: str = Field(..., description="Schema hash of the branch after the apply")
