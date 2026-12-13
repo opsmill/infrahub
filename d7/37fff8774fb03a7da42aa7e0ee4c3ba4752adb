@@ -1,0 +1,31 @@
+backend/tests/unit/events/test_schema_change_action.py
+  s_ab7ffbe9780059::t_70e0bf2468e364 12-16,21-22,71-104
+backend/infrahub/core/constants/__init__.py
+  s_ab7ffbe9780059::t_3f3bd17c15a953 84
+backend/tests/unit/core/schema/fixtures/processed_internal_and_core_schema.json
+  s_ab7ffbe9780059::t_3f3bd17c15a953 30,48,86
+backend/infrahub/graphql/types/event.py
+  s_ab7ffbe9780059::t_3f3bd17c15a953 353
+backend/infrahub/events/__init__.py
+  s_ab7ffbe9780059::t_3f3bd17c15a953 25,58
+backend/infrahub/events/schema_change_action.py
+  s_ab7ffbe9780059::t_3f3bd17c15a953 33-41
+backend/infrahub/task_manager/event/query.py
+  s_ab7ffbe9780059::t_3f3bd17c15a953 18-22,369-373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d737fff8774fb03a7da42aa7e0ee4c3ba4752adb",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
