@@ -18,23 +18,23 @@ that are calculated when the impact is read. The code is in
 answers `202` with the ID of the staged schema change, the ID of the task that calculates the
 impact, the schema diff, and the warnings.
 
-- **The operations are built as a load builds them.** The request reads the files and builds the
+- The operations are built as a load builds them. The request reads the files and builds the
   candidate schema over the schema of the branch with the same functions as `POST /api/schema/load`
   ([Schema Change Candidates](schema-change-candidates.md)), so files that are not a valid update
   of the schema of the branch are refused with the error of a load, and the stored operations are
   the ones a load would store. The request runs no validation and no migration: the calculation
   does.
-- **The same branches are refused as for a load.** `BranchStatusChecker.check` runs before the
+- The same branches are refused as for a load. `BranchStatusChecker.check` runs before the
   global schema lock and again under it, on the branch read from the database, because the branch
   can change while the request waits for the lock. The request needs `manage_schema`, and
   `edit_default_branch` on the default branch.
-- **Files that change nothing store nothing.** When the diff is empty, or when its changes give no
+- Files that change nothing store nothing. When the diff is empty, or when its changes give no
   operation, the staged schema change that the branch holds stays, no event is sent, and
   `schema_change_id` and `task_id` are null.
-- **Staging replaces the staged schema change of the branch**, with its impact, in the statement
+- Staging replaces the staged schema change of the branch, with its impact, in the statement
   that creates the new one (`SchemaChangeRepository.stage_schema_change`), under the global schema
   lock.
-- **`SchemaChangeStagedEvent` is sent before the calculation is submitted**, and also when the
+- `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
   submission raises, because the event tells that the schema change is stored.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
@@ -59,30 +59,30 @@ always has a task or is replaced by a recalculation:
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
 
-- **One calculation runs on a branch at a time.** It holds the lock of the branch in the namespace
+- One calculation runs on a branch at a time. It holds the lock of the branch in the namespace
   `schema-change-staged-impact`, with a time to live of
   `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, so the lock of a worker that stopped is released.
   An impact that is `running` for longer than that time did not finish, and a recalculation
   replaces it.
-- **A calculation of a replaced impact stores nothing.** It stops when the impact or the staged
+- A calculation of a replaced impact stores nothing. It stops when the impact or the staged
   schema change is not stored, or when `set_impact_task_id` writes nothing, and each later write
   matches a `running` impact only.
-- **The schema is the one the database holds.** `BranchSchemaReader` compares the hash of the schema
+- The schema is the one the database holds. `BranchSchemaReader` compares the hash of the schema
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
   reader pairs the new schema with the older hash. The impact stores the hash of the schema it used.
-- **Nothing is planned for operations that no longer fit**
+- Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
-- **One step is planned**: a `direct` step from the schema of the branch, with no conflict
+- One step is planned: a `direct` step from the schema of the branch, with no conflict
   resolution. A step that the planner refuses sets the impact to `failed` with the text of the
   refusal.
-- **The validations read the branch as it was isolated, and the migrations are counted at
-  `calculated_at`**, the time taken before the branch was read. The step is `passes` when every
+- The validations read the branch as it was isolated, and the migrations are counted at
+  `calculated_at`, the time taken before the branch was read. The step is `passes` when every
   validation passed, and `would_fail` otherwise.
-- **Each migration is counted on a session of its own**, `SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY`
-  at a time, so `MigrationImpactCounter` refuses a database that is a transaction, whose writes
-  those sessions would not read.
+- Each migration is counted on a session of its own,
+  `SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
+  database that is a transaction, whose writes those sessions would not read.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
 log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
@@ -111,10 +111,11 @@ that is alone on its kind and its field in the schema change is not affected.
 
 ## Invalid operations and the schema error
 
-The branch's schema can change after staging, so `staging/operation_checker.py::StagedOperationChecker`
-compares the stored operations with the schema of the branch before anything is planned. The
-applier does not compare the previous value of an operation, so without this check an operation
-would be applied over a value that the schema owner never viewed.
+The branch's schema can change after staging, so
+`staging/operation_checker.py::StagedOperationChecker` compares the stored operations with the
+schema of the branch before anything is planned. The applier does not compare the previous value of
+an operation, so without this check an operation would be applied over a value that the schema
+owner never viewed.
 
 Each operation is compared with the schema after the operations before it, so an operation that an
 earlier one of the same schema change makes valid is not reported. An operation that no longer fits
@@ -138,7 +139,7 @@ becomes `schema_error`, with the text that a schema load shows for it.
 
 With an invalid operation or a schema error, the impact is completed as `done` with them and with
 no step and no `schema_diff`, because the counts would describe a schema that cannot exist. A
-schema error is not a `failed` impact: `failed` means that the calculation broke, and a
+schema error is not a `failed` impact: `failed` means that the calculation raised an error, and a
 recalculation of a schema error gives the same schema error until the branch's schema or the staged
 schema change differs.
 
@@ -164,17 +165,17 @@ and `data_changes` is empty.
   that the impact's branch or the global branch changed after `calculated_at`. Every kind has an
   entry, with 0 when none of its nodes changed.
 
-Three rules of the count:
+The count follows these rules:
 
-- **A renamed kind is counted under its current name.** A record names a kind as the staged schema
+- A renamed kind is counted under its current name. A record names a kind as the staged schema
   change leaves it, and the nodes of the branch keep their current label until the schema change
   is applied. A kind that a `node_rename` operation renames is counted under the name before the
   operation, and its entry shows the new name, as the record does.
-- **Only the branch and the global branch are counted.** A branch other than the default branch does
+- Only the branch and the global branch are counted. A branch other than the default branch does
   not count the changes of the default branch, which the validations did not read either. A node
   counts for its kind and for each generic that its kind inherits from. A change to a peer of
   another kind is not counted, although a constraint can involve it.
-- **The count reads at most `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT` (250,000) changed edges.**
+- The count reads at most `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT` changed edges.
   `DataChangeCountQuery` starts from the indexes on the start and the end of each edge type, which
   hold the edges of every branch, so the limit counts the edges of every branch. When the read
   stopped at the limit, each count is a lower bound and `more` is true on every entry.
@@ -185,14 +186,14 @@ The mutation `SchemaChangeStagedDiscard` deletes the staged schema change of the
 impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`), and raises
 `StagedSchemaChangeNotFoundError` when the statement deleted nothing.
 
-- **It is allowed on a branch that needs a rebase, and while a merge runs or waits for its
-  recovery**, through the allowlists of
+- It is allowed on a branch that needs a rebase, and while a merge runs or waits for its
+  recovery, through the allowlists of
   [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), because it writes
   only the records and changes neither the schema nor the data of the branch. It is refused on a
   merged branch, which accepts no change.
-- **It needs `manage_schema`**, as the two other requests do.
-- **`SchemaChangeDiscardedEvent` holds the ID that the statement returns**, which is the schema
+- It needs `manage_schema`, as the two other requests do.
+- `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema
   change that it deleted. An ID read before the statement could name another schema change,
   because a staging can replace the staged schema change between the read and the statement.
-- **A calculation that still runs stores nothing**, because its writes match a `running` impact
+- A calculation that still runs stores nothing, because its writes match a `running` impact
   that is still linked to its schema change.
