@@ -8,8 +8,8 @@ type `staged`, which holds what the operations would migrate and which constrain
 branch holds at most one staged schema change. The records, and each statement that writes or reads
 them, are in
 [Schema Changes](schema-changes.md#the-staged-schema-change-and-its-impact). This document covers
-the requests that stage, recalculate, and discard, the calculation of the impact, and the fields
-that are calculated when the impact is read. The code is in
+the requests that stage, recalculate, and discard, the calculation of the impact, the fields
+that are calculated when the impact is read, and the apply. The code is in
 `backend/infrahub/core/schema_change/staging/`.
 
 ## Staging
@@ -197,3 +197,45 @@ impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`),
   because a staging can replace the staged schema change between the read and the statement.
 - A calculation that still runs stores nothing, because its writes match a `running` impact
   that is still linked to its schema change.
+
+## Applying
+
+The flow `schema-change-staged-apply` (`staging/tasks.py::apply_staged_schema_change`) calls
+`staging/applier.py::StagedSchemaChangeApplier.apply`, the one entry point of an apply. The flow
+raises `StagedSchemaChangeNotAppliedError` when the apply is refused, so its task fails with the
+text of the refusal.
+
+- The applier holds the apply lock of the branch (`SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE`),
+  then the global schema lock, until the apply ends. The apply lock has no time to live, because
+  its holder tells an apply that runs from one whose worker stopped
+  (`staging/apply_state.py::StagedApplyStateReader`). The schema lock keeps a schema load from
+  changing the schema of the branch between the calculation and the update.
+- Before it waits for the locks, the applier refuses a branch with no staged schema change, and an
+  apply that runs or that stopped, so a second apply does not wait behind the lock of a worker
+  that stopped. Under the apply lock no other apply runs, so a `running` application found there
+  is one that its worker left.
+- The application of the apply is created `running` before the impact is calculated, with the
+  `schema_changed_at` of the branch before the apply. While it is `running`, the discard and a new
+  staging write nothing. The schema change stays `staged` until the apply succeeds.
+- The apply replaces the impact and calculates it inline, with the calculator of
+  [How the impact is calculated](#how-the-impact-is-calculated). An invalid schema change, a step
+  that the planner refuses, and a validation that did not pass set the application to `refused`
+  with a text that names each one and the number of its failing nodes
+  (`build_apply_refusal_text`). The text holds no value of a node.
+- The update runs through `SchemaUpdateCoordinator.execute` with the candidate of the planned step,
+  at the timestamp of the step of the application. The completion of the records
+  (`staging/recorder.py::StagedSchemaChangeRecorder.complete`) is the final step of the update, so
+  a completion that fails rolls the schema and the data back. It gives the schema change the next
+  version of the branch and deletes its impact.
+- An update that raises has already been rolled back by the coordinator. The applier sets the
+  application to `failed` with the text of the error, and raises the error again. The schema change
+  stays `staged`, with the impact that the apply calculated.
+- Once the update starts, a cancellation does not stop it or the events after it, as for
+  [a load](schema-changes.md#how-a-load-records-its-schema-change). A cancellation during the calculation sets
+  the application to `failed`, because an application left `running` reads as an apply whose worker
+  stopped. A worker that stops leaves the application `running`.
+- After the update, the applier sends `SchemaChangeAppliedEvent`, then calls
+  `schema/load_applier.py::SchemaUpdateNotifier` with a meta built from that event, so
+  `SchemaUpdatedEvent` is its child. The meta of the child is built before the applied event is
+  sent, because building it sets `has_children` on the parent. A refused or failed apply sends no
+  event.

@@ -686,6 +686,11 @@ class StagedSchemaChangeRefusedError(ValidationError):
     """A change to the schema of a branch, or a merge of the branch, was refused because a schema change is staged on it."""
 
 
+@suppress_traceback_in_logs
+class StagedSchemaChangeNotAppliedError(ValidationError):
+    """The apply of the schema change staged on a branch was refused, or failed, before it changed the schema of the branch."""
+
+
 class DiffError(Error):
     HTTP_CODE = 400
 

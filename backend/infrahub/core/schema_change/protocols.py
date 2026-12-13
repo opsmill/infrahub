@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.migrations.shared import MigrationKindCount
-    from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
@@ -33,12 +33,15 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
+    from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.timestamp import Timestamp
+    from infrahub.events import EventMeta
 
 
 class BranchDiffReader(Protocol):
@@ -321,3 +324,71 @@ class MigrationCounter(Protocol):
 
         """
         ...
+
+
+class BranchWriteChecker(Protocol):
+    """Checks whether a branch accepts a change."""
+
+    async def check(self, branch: Branch) -> None:
+        """Accept the branch, or refuse it.
+
+        Raises:
+            BranchStatusError: When the status of the branch, or a merge, refuses the change.
+
+        """
+        ...
+
+
+class ApplyStateReader(Protocol):
+    """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
+
+    async def read(
+        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+    ) -> StagedApplyState: ...
+
+
+class ImpactCalculator(Protocol):
+    """Calculates a running impact of the schema change staged on a branch, and stores the result."""
+
+    async def calculate(self, *, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
+        """Return what the calculation found, with the error of a calculation that failed."""
+        ...
+
+
+class StagedApplyRecorder(Protocol):
+    """Writes the records of an apply of a staged schema change, and moves them through their statuses."""
+
+    async def start(
+        self,
+        *,
+        schema_change_id: str,
+        branch: str,
+        at: Timestamp,
+        branch_schema_changed_at: Timestamp | None,
+        user_id: str,
+    ) -> StartedApply | None:
+        """Create the running application of the apply and its step, or return none when the schema change is not staged on the branch."""
+        ...
+
+    async def refuse(self, *, started: StartedApply, text: str, user_id: str) -> bool:
+        """Set the application to refused with the text, and return whether it was written."""
+        ...
+
+    async def complete(self, *, started: StartedApply, branch: Branch, applied_at: Timestamp, user_id: str) -> int:
+        """Set the schema change to applied with the next version of the branch, and return that version.
+
+        Raises:
+            SchemaChangeRecordNotFoundError: When the records of the apply are no longer stored.
+
+        """
+        ...
+
+    async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool:
+        """Set the application to failed with the error, and return whether it was written."""
+        ...
+
+
+class SchemaUpdateAnnouncer(Protocol):
+    """Tells this worker and the listeners of events that the schema of a branch was updated."""
+
+    async def notify(self, *, branch: Branch, diff: SchemaDiff, meta: EventMeta) -> None: ...

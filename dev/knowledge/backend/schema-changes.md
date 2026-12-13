@@ -326,7 +326,8 @@ effort.
 1. `SchemaChangeRecorder.start` creates the schema change, one application and its one step, all
    `running`, with the operations, at the timestamp the coordinator then uses for every write. The records take that
    timestamp as their `created_at`, so an applied schema change has `created_at` equal to `applied_at`,
-   and a load takes it inside the schema lock, so `created_at` keeps the order of the versions.
+   and a load takes it inside the schema lock, so `created_at` keeps the order of the versions of
+   the schema changes that loads create.
    When it fails, the load fails before it changes anything. Once it returns, the runner logs a
    warning for each migration of the candidate that has no cause.
 2. The coordinator receives the step ID and puts it in `SchemaApplyMigrationData`. The flow
@@ -362,7 +363,8 @@ effort.
    `The schema load failed after it was cancelled` with the error.
 6. The API load (`api/schema.py`) calls the runner through `schema/load_applier.py::SchemaLoadApplier`,
    which runs the runner, then the refresh of the worker's cached branch and schema hash and the send
-   of `SchemaUpdatedEvent`, in one task protected the same way, under the schema lock. A request
+   of `SchemaUpdatedEvent` (`SchemaUpdateNotifier`, which the apply of a staged schema change also
+   calls), in one task protected the same way, under the schema lock. A request
    cancelled after the load's validation therefore does not stop the load, and a load that ends
    `applied` still refreshes and sends its event before the cancellation is raised. The schema lock
    is held until that work ends, so a send that does not return holds the lock. When the request was
@@ -616,10 +618,13 @@ copies does not reach `MERGED`.
 ## Reading the history
 
 `graphql/queries/schema_change.py::InfrahubSchemaChange` reads the branch of the request. It lists
-the schema changes by `created_at`, the most recent first, so a `running` or `failed` schema change
-sits among the applied ones at the time it was created. Loads, dropdown or enum mutations and the
-copies of a merge create and apply their schema changes under the global schema lock, so on one
-branch this is also the order of the versions. It pages them with `limit` (default 10, maximum 50)
+the schema changes by `applied_at`, the most recent first, and a schema change that is not applied
+by `created_at`, so a `running`, `failed` or `staged` schema change sits among the applied ones at
+the time it was created. Loads, dropdown or enum mutations, the copies of a merge and the apply of
+a staged schema change take `applied_at` under the global schema lock, so on one branch this is
+also the order of the versions. A staged schema change keeps the `created_at` of its staging when
+it is applied, so `created_at` does not give that order: a load forced between the staging and the
+apply has a lower version and a later `created_at`. It pages them with `limit` (default 10, maximum 50)
 and `offset`. A `status` filter that is an empty list returns no schema change. A request that
 selects `edges` runs the list query and the count query, and a request that selects only `count`
 runs the count query alone. The nested fields are paged the same way, with a `count` of all their
