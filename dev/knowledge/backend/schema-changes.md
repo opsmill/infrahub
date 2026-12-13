@@ -1,6 +1,6 @@
 # Schema Changes
 
-> Part of: `dev/knowledge/backend/` | Related: [database-schema.md](database-schema.md), [query-pattern.md](query-pattern.md), [graphql-execution.md](graphql-execution.md), [async-tasks.md](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-change-staging.md](schema-change-staging.md), [database-schema.md](database-schema.md), [query-pattern.md](query-pattern.md), [graphql-execution.md](graphql-execution.md), [async-tasks.md](async-tasks.md)
 
 Every schema load and every dropdown or enum mutation that changes the schema of a branch stores a
 schema change: the list of operations it made, the time Infrahub applied it to the branch, and the
@@ -10,7 +10,9 @@ GraphQL query returns them, one branch at a time. The code and its Cypher are in
 `schema_change.py` modules of `backend/infrahub/graphql/`. How a merge applies the schema changes of
 both branches, and what it records, is in [Schema Changes at Merge](schema-change-merge.md). How a
 load, a check and a mutation build their operations and their schema is in
-[Schema Change Candidates](schema-change-candidates.md). How the
+[Schema Change Candidates](schema-change-candidates.md). How a schema change is staged, how its
+impact is calculated, and how it is discarded is in
+[Staged Schema Changes](schema-change-staging.md). How the
 causes of a migration are calculated is in [Schema Change Causes](schema-change-causes.md); read it
 before adding or changing a step of schema processing.
 
@@ -67,12 +69,9 @@ change, its application, its step or its impact.
   path is stored as its parts, without the schema ID. `kind_counts` is JSON text: for a `planned`
   record of an impact, one entry for each kind with the number of nodes the migration would change
   (`node_count`) and the number of values it would delete (`deleted_count`), ordered by kind; `[]`
-  for every other record. `SchemaMigration.count_changes` calculates the entries: a kind that
-  several queries of the migration select gets the highest node count of them and the sum of their
-  deleted counts. It counts each migration on the graph as it is before any write. A migration that
-  selects nodes by a kind or a name that an earlier migration of the same schema change writes is
-  therefore counted before that write: when a schema change renames a kind and removes an attribute
-  of it, the removal is counted on the new kind, which no node has yet, and has no entry.
+  for every other record. How the entries are counted, and for which migrations a count differs
+  from what the migration changes, is in
+  [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
@@ -195,26 +194,9 @@ returns, for each impact, the kinds that the migration and validation records of
 
 A staged schema change is a `SchemaChange` with the status `staged`: its operations are stored, and
 nothing is applied to the branch. Its impact is a `SchemaChangeImpact` of type `staged`, linked to it
-by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. The repositories below write and read both. The flow
-`schema-change-staged-impact-calculate` calculates the impact
-([How the impact of a staged schema change is calculated](#how-the-impact-of-a-staged-schema-change-is-calculated)).
-`POST /api/schema/stage` (`api/schema.py::stage_schema`) and the mutation
-`SchemaChangeStagedImpactCalculate` submit it through
-`staging/calculation_submitter.py::StagedImpactCalculationSubmitter`:
-
-- `stage_schema` stores the staged schema change under the global schema lock, then sends
-  `SchemaChangeStagedEvent`, then submits the calculation. The event tells that the schema change is
-  stored, so it is sent before the submission and also when the submission raises. Files that
-  change nothing, or whose changes give no operation, store nothing and send no event.
-- When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises the error of the submission. When
-  `fail_impact` raises too, that error is logged, the caller still receives the error of the
-  submission, and the impact stays `running`; a recalculation replaces it.
-- A cancellation of the request does not stop the submission
-  (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
-  cancellation is raised.
-- `SchemaChangeStagedDiscard` sends `SchemaChangeDiscardedEvent` with the ID that
-  `discard_staged_schema_change` returns, which is the schema change that the statement deleted.
+by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. The repositories below write and read both. The requests that
+stage, recalculate, and discard, the calculation, and the reasons for its rules are in
+[Staged Schema Changes](schema-change-staging.md).
 
 `SchemaChangeRepository` (`StagedSchemaChangeReader` is the protocol of the read):
 
@@ -291,43 +273,6 @@ produces:
 `complete_impact` raises `ValueError` before any write when it is given a built impact together with
 invalid operations or a schema error, none of the three, a schema error together with invalid
 operations, or a built impact that does not hold exactly one step.
-
-### How the impact of a staged schema change is calculated
-
-`staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
-`schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
-
-- **One calculation runs on a branch at a time.** It holds the lock of the branch in the namespace
-  `schema-change-staged-impact`, with a time to live of
-  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, so the lock of a worker that stopped is released.
-- **A calculation of a replaced impact stores nothing.** It stops when the impact or the staged
-  schema change is not stored, or when `set_impact_task_id` writes nothing, and each later write
-  matches a `running` impact only.
-- **The schema is the one the database holds.** `BranchSchemaReader` compares the hash of the schema
-  in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
-  an older schema. When they differ, it reloads the schema, the cached branch and the GraphQL schema
-  together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no reader
-  pairs the new schema with the older hash. The impact stores the hash of the schema it used.
-- **Nothing is planned for operations that no longer fit.** `StagedOperationChecker` compares the
-  operations with the schema of the branch. With an operation that no longer fits, or a schema that
-  is not valid, the impact is completed with the invalid operations or the schema error, and no
-  step, because the counts would describe a schema that cannot exist.
-- **One step is planned**: a `direct` step from the schema of the branch, with no conflict
-  resolution. A step that the planner refuses sets the impact to `failed` with the text of the
-  refusal.
-- **The validations read the branch as it was isolated, and the migrations are counted at
-  `calculated_at`**, the time taken before the branch was read.
-  `MigrationImpactCounter` counts each migration on a session of its own, so it refuses a database
-  that is a transaction, whose writes those sessions would not read.
-
-When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
-log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
-reading the impact, the branch and its schema, checking the operations, planning, running the
-validations, counting the migrations, or storing the impact (the
-`SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of `core/schema_change/constants.py`). The impact
-never stores the text of the exception, which can hold details of the database. When `fail_impact`
-itself raises, `calculate` raises that error and the impact stays `running`; a recalculation
-replaces it. A cancellation is not caught, and also leaves the impact `running`.
 
 ## How a load records its schema change
 
@@ -667,22 +612,8 @@ other schema change, and the resolvers read nothing for them.
 - `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
   read with no lock. The branch is read from the database, because the version of a branch with no
   applied schema change depends on its `branched_from`, which a rebase on another worker changes.
-- `out_of_date` reads the branch from the database, not from the registry of the worker, and is
-  true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
-  stores (`models.py::SchemaChangeImpact.is_out_of_date`). It is null for a `running` or
-  `failed` impact.
-- `data_changes` comes from
-  `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`. It reads the kinds of
-  `list_impact_record_kinds`, then counts with `StagedDataChangeCounter` the nodes of each kind that
-  the impact's branch or the global branch changed after `calculated_at`. A record names a kind as
-  the staged schema change leaves it, and the nodes of the branch keep their current label until
-  the apply. So a kind that a `node_rename` operation of the staged schema change renames is counted
-  under the name before the operation, and its entry shows the new name, as the record does. Every
-  kind has an entry, with 0 when none of its nodes changed.
-  When the count reached `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT`, `more` is true on every
-  entry. A `running` or `failed` impact has no record, so the list is empty and nothing is read.
-  These two fields run their queries for one impact: a branch holds one staged schema change, and
-  the query returns the schema changes of one branch.
+- `out_of_date` and `data_changes` are calculated at each read, from the branch as it is then
+  ([Staged Schema Changes](schema-change-staging.md#fields-calculated-when-the-impact-is-read)).
 
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each
 node that the viewer can view, `total` (which can exceed the number stored), `count` and
