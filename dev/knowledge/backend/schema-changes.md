@@ -42,8 +42,9 @@ change, its application, its step or its impact.
   or a dropdown or enum mutation, `core_schema_update` for the core schema update of an upgrade, and
   `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy that
   a merge writes takes the source of the schema change it copies. A vertex without the property reads
-  as `user`. A `staged` schema change is stored and not applied: it has no version, no parent, no
-  `applied_at`, no step, and no application. Staging replaces the one the branch holds
+  as `user`. A `staged` schema change is stored and not applied: it has no version, no parent, and no
+  `applied_at`. Its steps are the step of its impact and the step of each apply of it. Staging replaces the
+  one the branch holds
   ([The staged schema change and its impact](#the-staged-schema-change-and-its-impact)). The name,
   `<version in five digits>_<summary>`, is calculated when the GraphQL resolver reads it, and is the
   summary alone without a version.
@@ -51,10 +52,12 @@ change, its application, its step or its impact.
   JSON text, so the JSON value `null` stays apart from a field that is not set. No field holds a
   vertex ID.
 - `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
-  `application_type` (`load` or `merge`; `rebase` and `apply` exist and no code writes them), `at`,
-  the error, and for a merge `source_branch`. A load's `at` is the timestamp of its writes; a merge's
-  is the merge timestamp and its `branch` is the default branch. `branch_schema_changed_at` is for an
-  `apply`, the application of a staged schema change, and is not set on a load or a merge.
+  `application_type` (`load`, `merge`, or `apply`, the apply of a staged schema change; `rebase`
+  exists and no code writes it), `at`, the error, and for a merge `source_branch`. A load's `at` is
+  the timestamp of its writes; a merge's is the merge timestamp and its `branch` is the default
+  branch. An `apply` holds the branch of the staged schema change, the timestamp of its writes as
+  `at`, and `branch_schema_changed_at`, the `schema_changed_at` of the branch before the apply,
+  which is not set when the branch had none, nor on a load or a merge.
 - `SchemaChangeStep`: one schema change inside an application or an impact, at a `position` from 0,
   with a `direction` (`direct` for the one step of a load), a status, `at` (the timestamp of every
   graph write of the step, set when it starts), the summary and the ID of the schema change it read
@@ -103,10 +106,12 @@ adds every index in that file each time it starts, so an existing database gets 
 graph migration.
 
 - `SchemaChange(uuid)` and `SchemaChange(branch)`: the reads and writes of one schema change, and
-  those of a branch (versions, history, rebase, deletion, and the staging, the read and the discard
-  of its staged schema change).
+  those of a branch (versions, history, rebase, deletion, and the staging, the read, the discard,
+  and the running applies of its staged schema change). `list_running_staged_applies` for every
+  branch starts from no index: it reads every `SchemaChange` vertex and keeps the `staged` ones.
 - `SchemaChangeApplication(uuid)` and `SchemaChangeApplication(source_branch)`: the writes of an
-  application, and the reads and deletions of the merges of a branch.
+  application, the end of an apply of a staged schema change, and the reads and deletions of the
+  merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
@@ -214,6 +219,29 @@ stage, recalculate, and discard, the calculation, and the reasons for its rules 
   staged schema change of the branch with what a new staging deletes, and returns the ID of the
   schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema change, or when a `running` `apply`
   application holds a step of it.
+- `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
+  type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
+  step with the same timestamp, linked to the staged schema change, whose summary it takes. The
+  schema change stays `staged`. It returns `None` and creates nothing when the schema change is not
+  stored, is not `staged` on the branch given, or already has a `running` `apply` application.
+- `mark_staged_applied` (`SchemaChangeStagedApplyMarkAppliedQuery`): sets the schema change, the
+  step and the application to `applied`, with the version, `applied_at` and the parent, and
+  deletes the impact with its step and records. The applications of earlier applies of the schema
+  change stay.
+- `mark_staged_refused` (`SchemaChangeStagedApplyEndQuery`): sets the application to `refused` with
+  the text as its error, and its step to `not_reached` with no error.
+- `mark_staged_failed` and `mark_stopped_apply_failed` (the same query): set the application and its
+  step to `failed` with the error, and close the migration records of the step as
+  `SchemaChangeMarkFailedQuery` does ([When each status is set](#when-each-status-is-set)). The
+  schema change stays `staged` and keeps its impact.
+- `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
+  applications of the staged schema change of one branch, or of every branch, in the order of the
+  branch: the IDs of the schema change, the application and the step, the `at` of the step,
+  `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running`.
+
+The four statements that end an apply take the ID of its application, and write only when it is the
+`running` application of an `apply` whose schema change is `staged`; each returns whether it wrote.
+`mark_staged_applied` also writes nothing when the parent is not stored.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 
@@ -261,6 +289,15 @@ the schema change first, then that of the impact, so two of them cannot each wai
 the other holds. A staging and a discard match the schema change again by its ID after its lock,
 because a status read before the wait is not read again: a statement that waited behind one that
 set the schema change to `applied` then deletes nothing.
+
+`start_staged_apply` and the four statements that end an apply take the write lock of the schema
+change in the same way, and read the status of the schema change and of the application only after
+a new match. `start_staged_apply` links its step to the schema change in the same statement. So a
+staging or a discard that waits behind the start of an apply finds its `running` application: the
+discard deletes nothing. A start that waits behind a discard finds no schema change and creates
+nothing. Of two statements that end the same apply, the second finds the application no longer
+`running` and writes nothing. `mark_staged_applied` takes the lock of the schema change, then that
+of the impact.
 
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
 produces:
@@ -435,6 +472,14 @@ Migration record:
 - When the load fails, `fail` sets an `applied` record to `rolled_back`, because the rollback
   removes what the migration wrote, a `waiting` record to `cancelled`, and a `running` record to
   `failed` with the error of the load added to its errors. A `failed` record keeps its status.
+
+Application of type `apply` and its step:
+
+- `running`: by `start_staged_apply`.
+- `applied`: by `mark_staged_applied`, with the schema change.
+- `refused`, with the step `not_reached`: by `mark_staged_refused`.
+- `failed`: by `mark_staged_failed` or `mark_stopped_apply_failed`, which close the migration
+  records of the step as `fail` does for a load.
 
 The statuses of a merge application (`running`, `applied`, `refused`, `failed`, `rolled_back`) and of
 its steps are in [Schema Changes at Merge](schema-change-merge.md#statuses-of-a-merge-application-and-its-steps).

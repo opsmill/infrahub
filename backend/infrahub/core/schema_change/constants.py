@@ -46,6 +46,11 @@ SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
 SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT = 200_000
 """How many changed edges the count of the data changes since an impact calculation reads at most."""
 
+SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
+"""The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
+
+SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
+
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
 SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (
     "The calculation failed while reading the branch and its schema. The log of its task holds the details."

@@ -50,6 +50,7 @@ if TYPE_CHECKING:
         CreatedSchemaChange,
         SchemaChangeRepository,
         StagedSchemaChange,
+        StartedApply,
     )
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import StoredSchemaChangeRecord
@@ -698,32 +699,60 @@ def staged_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], staged
     return record_ids
 
 
-NBR_RECORDS_OF_A_SEEDED_APPLY = 4
-"""The application, its step, one migration record and one validation record."""
+NBR_RECORDS_OF_A_REFUSED_APPLY = 2
+"""The application and its step."""
+
+NBR_RECORDS_OF_A_FAILED_APPLY = 3
+"""The application, its step and one migration record."""
+
+APPLY_REFUSAL_TEXT = "The staged schema change holds an operation that is not valid"
+APPLY_FAILURE_ERROR = "The migration node.attribute.add failed on 2 nodes"
 
 
-async def seed_apply_of_staged_schema_change(
-    *, db: InfrahubDatabase, branch: str, schema_change_id: str, status: str = "refused"
-) -> list[str]:
-    """Create an apply of a staged schema change, and return the IDs of the application, its step and the two records of the step."""
-    seeded = await seed_application_with_steps(
-        db=db,
+async def start_apply_of_staged_schema_change(
+    *, db: InfrahubDatabase, branch: str, schema_change_id: str
+) -> StartedApply:
+    """Start an apply of the staged schema change of a branch, which leaves its application and its step running."""
+    started = await build_schema_change_repository(db=db).start_staged_apply(
+        schema_change_id=schema_change_id,
         branch=branch,
-        application_type="apply",
-        status=status,
         at=Timestamp(),
-        steps=[
-            StepSeed(
-                direction="direct",
-                status="not_reached",
-                schema_change_id=schema_change_id,
-                migrations=[MigrationRecordSeed(field_name="color", causes=((0, "stated"),))],
-                validations=[ValidationRecordSeed(field_name="color", result="failed", causes=((0, "stated"),))],
-            )
-        ],
-        error="The staged schema change holds an operation that is not valid" if status == "refused" else None,
+        branch_schema_changed_at=None,
+        user_id=SYSTEM_USER_ID,
     )
-    return sorted(seeded.record_ids)
+    assert started is not None, f"No apply of the schema change {schema_change_id} was started on the branch {branch}"
+    return started
+
+
+async def store_refused_apply(*, db: InfrahubDatabase, branch: str, schema_change_id: str) -> StartedApply:
+    """Start an apply of the staged schema change of a branch and refuse it."""
+    started = await start_apply_of_staged_schema_change(db=db, branch=branch, schema_change_id=schema_change_id)
+    assert await build_schema_change_repository(db=db).mark_staged_refused(
+        application_id=started.application_id, text=APPLY_REFUSAL_TEXT, user_id=SYSTEM_USER_ID
+    )
+    return started
+
+
+async def store_failed_apply(*, db: InfrahubDatabase, branch: str, schema_change_id: str) -> StartedApply:
+    """Start an apply of the staged schema change of a branch, give its step one migration record, and fail it."""
+    repository = build_schema_change_repository(db=db)
+    started = await start_apply_of_staged_schema_change(db=db, branch=branch, schema_change_id=schema_change_id)
+    await repository.create_migration_records(
+        step_id=started.step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
+    )
+    assert await repository.mark_staged_failed(
+        application_id=started.application_id, error=APPLY_FAILURE_ERROR, user_id=SYSTEM_USER_ID
+    )
+    return started
+
+
+def apply_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], started: StartedApply) -> list[str]:
+    """Return the IDs of the application of an apply, its step and the migration records of the step."""
+    return [
+        started.application_id,
+        started.step_id,
+        *records[started.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value),
+    ]
 
 
 BLOCKED_TRANSACTION_MAX_POLLS = 200

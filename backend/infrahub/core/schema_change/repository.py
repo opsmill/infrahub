@@ -45,6 +45,68 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+def _migration_closing_params() -> dict[str, str]:
+    """Return the statuses that the subquery that closes the migration records of a step reads as parameters."""
+    return {
+        "applied_migration_status": SchemaChangeMigrationStatus.APPLIED.value,
+        "rolled_back_migration_status": SchemaChangeMigrationStatus.ROLLED_BACK.value,
+        "waiting_migration_status": SchemaChangeMigrationStatus.WAITING.value,
+        "cancelled_migration_status": SchemaChangeMigrationStatus.CANCELLED.value,
+        "running_migration_status": SchemaChangeMigrationStatus.RUNNING.value,
+        "failed_migration_status": SchemaChangeMigrationStatus.FAILED.value,
+    }
+
+
+def _close_migration_records_subquery() -> str:
+    """Return the subquery that closes the migration records of the step bound to `step`.
+
+    An applied record becomes rolled back, a waiting one cancelled, and a running one failed with `$error` added to
+    its errors; a failed one stays failed. It reads `$error`, `$updated_at` and the statuses as parameters.
+    """
+    return (
+        """
+        CALL (step) {
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
+            WHERE record.status IN [$applied_migration_status, $waiting_migration_status, $running_migration_status]
+            WITH record, record.status = $running_migration_status AS was_running
+            SET record.status = CASE record.status
+                    WHEN $applied_migration_status THEN $rolled_back_migration_status
+                    WHEN $waiting_migration_status THEN $cancelled_migration_status
+                    ELSE $failed_migration_status
+                END,
+                record.errors = CASE WHEN was_running THEN coalesce(record.errors, []) + $error ELSE record.errors END,
+                record.updated_at = $updated_at
+        }
+        """
+        % CYPHER_NAMES
+    )
+
+
+def _delete_impact_subquery(schema_change: str) -> str:
+    """Return the subquery that deletes the impact of the schema change bound to this variable, with its steps and their records.
+
+    The impact is written before its steps are matched, because a statement that changes the impact holds its lock
+    until it commits and only a match after that wait reads the steps it created.
+    """
+    return """
+        CALL (%(schema_change)s) {
+            MATCH (%(schema_change)s)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
+            SET impact._write_lock = true
+            REMOVE impact._write_lock
+            WITH impact
+            CALL (impact) {
+                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
+                CALL (impact_step) {
+                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
+                    DETACH DELETE impact_record
+                }
+                DETACH DELETE impact_step
+            }
+            DETACH DELETE impact
+        }
+        """ % {**CYPHER_NAMES, "schema_change": schema_change}
+
+
 class SchemaChangeCreateQuery(Query):
     """Create a schema change, its operations, and one application with the one step that applies the schema change."""
 
@@ -267,12 +329,7 @@ class SchemaChangeMarkFailedQuery(Query):
         self.params["schema_change_status"] = SchemaChangeStatus.FAILED.value
         self.params["application_status"] = SchemaChangeApplicationStatus.FAILED.value
         self.params["step_status"] = SchemaChangeStepStatus.FAILED.value
-        self.params["applied_migration_status"] = SchemaChangeMigrationStatus.APPLIED.value
-        self.params["rolled_back_migration_status"] = SchemaChangeMigrationStatus.ROLLED_BACK.value
-        self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
-        self.params["cancelled_migration_status"] = SchemaChangeMigrationStatus.CANCELLED.value
-        self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
-        self.params["failed_migration_status"] = SchemaChangeMigrationStatus.FAILED.value
+        self.params.update(_migration_closing_params())
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.add_to_query(
@@ -298,29 +355,9 @@ class SchemaChangeMarkFailedQuery(Query):
         WITH schema_change, step
         """
         )
-        self.add_to_query(self._close_migration_records_query())
+        self.add_to_query(_close_migration_records_subquery())
         self.add_to_query("RETURN schema_change.uuid AS schema_change_id")
         self.return_labels = ["schema_change_id"]
-
-    def _close_migration_records_query(self) -> str:
-        return (
-            """
-        CALL (step) {
-            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
-            WHERE record.status IN [$applied_migration_status, $waiting_migration_status, $running_migration_status]
-            WITH record, record.status = $running_migration_status AS was_running
-            SET record.status = CASE record.status
-                    WHEN $applied_migration_status THEN $rolled_back_migration_status
-                    WHEN $waiting_migration_status THEN $cancelled_migration_status
-                    ELSE $failed_migration_status
-                END,
-                record.errors = CASE WHEN was_running THEN coalesce(record.errors, []) + $error ELSE record.errors END,
-                record.updated_at = $updated_at
-        }
-        WITH schema_change
-        """
-            % CYPHER_NAMES
-        )
 
     def get_data(self) -> bool:
         """Return whether the schema change was set to failed."""
@@ -773,8 +810,7 @@ class SchemaChangeStageQuery(Query):
         # The schema change is written before its impact, and the impact before its steps are matched, because a
         # completion holds both locks until it commits and only a match after that wait reads the step it created.
         # The schema change is matched again after its lock, because only a new match reads the status then committed.
-        query = (
-            """
+        query = """
         CALL () {
             MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
             SET candidate._write_lock = true
@@ -782,21 +818,7 @@ class SchemaChangeStageQuery(Query):
             WITH candidate.uuid AS locked_id
             MATCH (replaced:%(schema_change_label)s {uuid: locked_id})
             WHERE replaced.status = $staged_status
-            CALL (replaced) {
-                MATCH (replaced)<-[:%(impact_has_schema_change)s]-(replaced_impact:%(impact_label)s)
-                SET replaced_impact._write_lock = true
-                REMOVE replaced_impact._write_lock
-                WITH replaced_impact
-                CALL (replaced_impact) {
-                    MATCH (replaced_impact)-[:%(impact_has_step)s]->(replaced_step:%(step_label)s)
-                    CALL (replaced_step) {
-                        MATCH (replaced_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(replaced_record)
-                        DETACH DELETE replaced_record
-                    }
-                    DETACH DELETE replaced_step
-                }
-                DETACH DELETE replaced_impact
-            }
+            %(delete_impact)s
             CALL (replaced) {
                 MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                     <-[:%(application_has_step)s]-(replaced_apply:%(application_label)s)
@@ -829,9 +851,7 @@ class SchemaChangeStageQuery(Query):
             CREATE (schema_change)-[:%(has_operation)s]->(stored_operation)
         }
         RETURN schema_change.uuid AS schema_change_id, impact.uuid AS impact_id
-        """
-            % CYPHER_NAMES
-        )
+        """ % {**CYPHER_NAMES, "delete_impact": _delete_impact_subquery(schema_change="replaced")}
         self.add_to_query(query)
         self.return_labels = ["schema_change_id", "impact_id"]
 
@@ -930,8 +950,7 @@ class SchemaChangeStagedDiscardQuery(Query):
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         # Each lock is taken before the records behind it are matched, and the schema change is matched again after
         # its lock, because a statement that changes either holds that lock until it commits.
-        query = (
-            """
+        query = """
         MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
         SET candidate._write_lock = true
         REMOVE candidate._write_lock
@@ -944,21 +963,7 @@ class SchemaChangeStagedDiscardQuery(Query):
             WHERE running_apply.application_type = $apply_type
             AND running_apply.status = $running_application_status
         }
-        CALL (schema_change) {
-            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
-            SET impact._write_lock = true
-            REMOVE impact._write_lock
-            WITH impact
-            CALL (impact) {
-                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
-                CALL (impact_step) {
-                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
-                    DETACH DELETE impact_record
-                }
-                DETACH DELETE impact_step
-            }
-            DETACH DELETE impact
-        }
+        %(delete_impact)s
         CALL (schema_change) {
             MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                 <-[:%(application_has_step)s]-(apply:%(application_label)s)
@@ -980,9 +985,7 @@ class SchemaChangeStagedDiscardQuery(Query):
         }
         DETACH DELETE schema_change
         RETURN locked_id AS discarded_id
-        """
-            % CYPHER_NAMES
-        )
+        """ % {**CYPHER_NAMES, "delete_impact": _delete_impact_subquery(schema_change="schema_change")}
         self.add_to_query(query)
         self.return_labels = ["discarded_id"]
 
@@ -994,11 +997,343 @@ class SchemaChangeStagedDiscardQuery(Query):
         return result.get_as_type(label="discarded_id", return_type=str)
 
 
+class SchemaChangeStagedApplyStartQuery(Query):
+    """Create the running application of an apply of a staged schema change, with its one running step.
+
+    The step is linked to the schema change and takes its summary. A schema change that is not stored, that is not
+    staged on the branch, or that has a running application of an apply gives no row, and then nothing is created.
+    """
+
+    name = "schema-change-staged-apply-start"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(
+        self,
+        schema_change_id: str,
+        branch_name: str,
+        application_properties: RecordProperties,
+        step_properties: RecordProperties,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.params["schema_change_id"] = schema_change_id
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+        self.params["application"] = application_properties
+        self.params["step"] = step_properties
+        # The schema change is matched again after its lock, because only a new match reads the status and the steps
+        # that the statement before this one committed.
+        query = (
+            """
+        MATCH (candidate:%(schema_change_label)s {uuid: $schema_change_id})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (schema_change:%(schema_change_label)s {uuid: locked_id})
+        WHERE schema_change.status = $staged_status
+        AND schema_change.branch = $branch_name
+        AND NOT EXISTS {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+        }
+        CREATE (application:%(application_label)s $application)
+        CREATE (step:%(step_label)s $step)
+        SET step.summary = schema_change.summary
+        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+        CREATE (application)-[:%(application_has_step)s]->(step)
+        RETURN schema_change.uuid AS schema_change_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["schema_change_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the application and its step were created."""
+        return self.get_result() is not None
+
+
+_LOCKED_RUNNING_APPLY_MATCH = (
+    """
+        MATCH (:%(application_label)s {uuid: $application_id})-[:%(application_has_step)s]->(:%(step_label)s)
+            <-[:%(schema_change_has_step)s]-(candidate:%(schema_change_label)s)
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH DISTINCT candidate.uuid AS locked_id
+        MATCH (schema_change:%(schema_change_label)s {uuid: locked_id})
+            -[:%(schema_change_has_step)s]->(step:%(step_label)s)
+            <-[:%(application_has_step)s]-(application:%(application_label)s {uuid: $application_id})
+        WHERE schema_change.status = $staged_status
+        AND application.application_type = $apply_type
+        AND application.status = $running_application_status
+        """
+    % CYPHER_NAMES
+)
+"""Matches the running application of an apply by `$application_id`, with its step and its staged schema change.
+
+The schema change is written first and matched again, because a statement that changes it or deletes it holds its lock
+until it commits, and only a match after that wait reads the statuses then committed.
+"""
+
+
+def _locked_running_apply_params(application_id: str) -> dict[str, str]:
+    return {
+        "application_id": application_id,
+        "staged_status": SchemaChangeStatus.STAGED.value,
+        "apply_type": SchemaChangeApplicationType.APPLY.value,
+        "running_application_status": SchemaChangeApplicationStatus.RUNNING.value,
+    }
+
+
+class SchemaChangeStagedApplyMarkAppliedQuery(Query):
+    """Set a staged schema change, the step of its running apply and the application to applied, and delete its impact.
+
+    The schema change gets the version, the time and the parent. The impact is deleted with its steps and their
+    migration and validation records. An application that is not stored, that is not the running application of an
+    apply of a staged schema change, or a parent that is not stored, gives no row, and then nothing is written.
+    """
+
+    name = "schema-change-staged-apply-mark-applied"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(
+        self,
+        application_id: str,
+        version: int,
+        parent_id: str | None,
+        applied_at: str,
+        updated_at: str,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.params.update(_locked_running_apply_params(application_id=application_id))
+        self.params["parent_id"] = parent_id
+        self.params["version"] = version
+        self.params["applied_at"] = applied_at
+        self.params["updated_at"] = updated_at
+        self.params["updated_by"] = self.user_id
+        self.params["schema_change_status"] = SchemaChangeStatus.APPLIED.value
+        self.params["application_status"] = SchemaChangeApplicationStatus.APPLIED.value
+        self.params["step_status"] = SchemaChangeStepStatus.APPLIED.value
+        self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
+        if parent_id is not None:
+            self.add_to_query("MATCH (parent:%(schema_change_label)s {uuid: $parent_id})" % CYPHER_NAMES)
+        self.add_to_query(_delete_impact_subquery(schema_change="schema_change"))
+        self.add_to_query(
+            """
+        SET schema_change.status = $schema_change_status,
+            schema_change.version = $version,
+            schema_change.applied_at = $applied_at,
+            schema_change.updated_at = $updated_at,
+            schema_change.updated_by = $updated_by,
+            application.status = $application_status,
+            application.updated_at = $updated_at,
+            application.updated_by = $updated_by,
+            step.status = $step_status,
+            step.updated_at = $updated_at
+            """
+        )
+        if parent_id is not None:
+            self.add_to_query("CREATE (schema_change)-[:%(has_parent)s]->(parent)" % CYPHER_NAMES)
+        self.add_to_query("RETURN application.uuid AS application_id")
+        self.return_labels = ["application_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the schema change was set to applied."""
+        return self.get_result() is not None
+
+
+class SchemaChangeStagedApplyEndQuery(Query):
+    """Set the running application of an apply of a staged schema change to refused or to failed, with the error.
+
+    A refused application has its step set to not reached. A failed one has its step set to failed with the error, and
+    the migration records of the step closed: an applied one becomes rolled back, a waiting one cancelled, and a
+    running one failed with the error added to its errors. The schema change stays staged. An application that is not
+    stored, or that is not the running application of an apply of a staged schema change, gives no row.
+    """
+
+    name = "schema-change-staged-apply-end"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(
+        self,
+        application_id: str,
+        status: SchemaChangeApplicationStatus,
+        error: str,
+        updated_at: str,
+        **kwargs: Any,
+    ) -> None:
+        """Build the query.
+
+        Raises:
+            ValueError: When the status is neither refused nor failed.
+
+        """
+        super().__init__(**kwargs)
+        match status:
+            case SchemaChangeApplicationStatus.REFUSED:
+                step_status = SchemaChangeStepStatus.NOT_REACHED
+            case SchemaChangeApplicationStatus.FAILED:
+                step_status = SchemaChangeStepStatus.FAILED
+            case _:
+                raise ValueError(f"An apply of a staged schema change cannot end with the status {status.value}")
+        failed = status == SchemaChangeApplicationStatus.FAILED
+        self.params.update(_locked_running_apply_params(application_id=application_id))
+        self.params["application_status"] = status.value
+        self.params["step_status"] = step_status.value
+        self.params["error"] = error
+        self.params["updated_at"] = updated_at
+        self.params["updated_by"] = self.user_id
+        self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
+        self.add_to_query(
+            """
+        SET application.status = $application_status,
+            application.error = $error,
+            application.updated_at = $updated_at,
+            application.updated_by = $updated_by,
+            step.status = $step_status,
+            step.updated_at = $updated_at
+            """
+        )
+        if failed:
+            self.params.update(_migration_closing_params())
+            self.add_to_query("SET step.error = $error")
+            self.add_to_query("WITH application, step")
+            self.add_to_query(_close_migration_records_subquery())
+        self.add_to_query("RETURN application.uuid AS application_id")
+        self.return_labels = ["application_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the application was set to the status."""
+        return self.get_result() is not None
+
+
+@dataclass(frozen=True)
+class SchemaChangeRunningStagedApplyQueryResult:
+    branch: str
+    schema_change_id: str
+    application_id: str
+    step_id: str
+    at: str
+    branch_schema_changed_at: str | None
+    has_unfinished_migration: bool
+
+
+class SchemaChangeRunningStagedApplyListQuery(Query):
+    """Return the running applications of an apply of a staged schema change, of one branch or of every branch.
+
+    Each row holds the step of the application with its time, the time the schema of the branch last changed before
+    the apply, and whether a migration record of the step is waiting or running. The rows are in the order of the
+    branch, then of the application.
+    """
+
+    name = "schema-change-running-staged-apply-list"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, branch_name: str | None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+        self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
+        self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
+        if branch_name is not None:
+            self.add_to_query(
+                "MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})"
+                % CYPHER_NAMES
+            )
+        else:
+            # No index holds the status alone, so the read of every branch scans the schema changes, whose number is
+            # that of the schema loads of the database.
+            self.add_to_query("MATCH (schema_change:%(schema_change_label)s {status: $staged_status})" % CYPHER_NAMES)
+        query = (
+            """
+        MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
+            <-[:%(application_has_step)s]-(application:%(application_label)s)
+        WHERE application.application_type = $apply_type AND application.status = $running_application_status
+        RETURN schema_change.branch AS branch,
+            schema_change.uuid AS schema_change_id,
+            application.uuid AS application_id,
+            step.uuid AS step_id,
+            step.at AS at,
+            application.branch_schema_changed_at AS branch_schema_changed_at,
+            EXISTS {
+                MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
+                WHERE record.status IN [$waiting_migration_status, $running_migration_status]
+            } AS has_unfinished_migration
+        ORDER BY branch, application_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = [
+            "branch",
+            "schema_change_id",
+            "application_id",
+            "step_id",
+            "at",
+            "branch_schema_changed_at",
+            "has_unfinished_migration",
+        ]
+
+    def get_data(self) -> Generator[SchemaChangeRunningStagedApplyQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeRunningStagedApplyQueryResult(
+                branch=result.get_as_type(label="branch", return_type=str),
+                schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
+                application_id=result.get_as_type(label="application_id", return_type=str),
+                step_id=result.get_as_type(label="step_id", return_type=str),
+                at=result.get_as_type(label="at", return_type=str),
+                branch_schema_changed_at=result.get_as_optional_type(label="branch_schema_changed_at", return_type=str),
+                has_unfinished_migration=result.get_as_type(label="has_unfinished_migration", return_type=bool),
+            )
+
+
 @dataclass(frozen=True)
 class CreatedSchemaChange:
     schema_change_id: str
     application_id: str
     step_id: str
+
+
+@dataclass(frozen=True)
+class StartedApply:
+    """The records of an apply of a staged schema change that started."""
+
+    schema_change_id: str
+    application_id: str
+    step_id: str
+
+
+@dataclass(frozen=True)
+class RunningStagedApply:
+    """An apply of a staged schema change whose application is running."""
+
+    branch: str
+    schema_change_id: str
+    application_id: str
+    step_id: str
+    at: Timestamp
+    """The timestamp of the graph writes of the apply, which its step stores."""
+
+    branch_schema_changed_at: Timestamp | None
+    """The time the schema of the branch last changed before the apply; none when the branch had no such time."""
+
+    has_unfinished_migration: bool
+    """Whether a migration record of the step is waiting or running."""
 
 
 @dataclass(frozen=True)
@@ -1047,7 +1382,7 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 
 
 class SchemaChangeRepository:
-    """The writes of a load, a rebase, a staging and a discard, the reads of the applied and staged schema changes, and the deletion by branch.
+    """The writes of a load, a rebase, a staging, a discard and an apply, the reads of the applied and staged schema changes, and the branch deletion.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -1226,6 +1561,173 @@ class SchemaChangeRepository:
         query = SchemaChangeStagedDiscardQuery(branch_name=branch)
         await self._write(query=query)
         return query.get_data()
+
+    async def start_staged_apply(
+        self,
+        *,
+        schema_change_id: str,
+        branch: str,
+        at: Timestamp,
+        branch_schema_changed_at: Timestamp | None,
+        user_id: str,
+    ) -> StartedApply | None:
+        """Create the running application of an apply of the staged schema change of a branch, with its one running step, at `at`.
+
+        The step is linked to the schema change, which stays staged, and takes its summary.
+
+        Args:
+            schema_change_id: The staged schema change to apply.
+            branch: The branch that the schema change is staged on.
+            at: The timestamp of the graph writes of the apply.
+            branch_schema_changed_at: The time the schema of the branch last changed before the apply.
+            user_id: The user who applies the schema change.
+
+        Returns:
+            The IDs of the records; None when the schema change is not stored, is not staged on the branch, or has a
+            running application of an apply, and then nothing is created.
+
+        """
+        created_at = at.to_string()
+        application = SchemaChangeApplication(
+            uuid=str(UUIDT()),
+            branch=branch,
+            application_type=SchemaChangeApplicationType.APPLY,
+            status=SchemaChangeApplicationStatus.RUNNING,
+            at=created_at,
+            created_at=created_at,
+            created_by=user_id,
+            updated_at=created_at,
+            updated_by=user_id,
+            branch_schema_changed_at=branch_schema_changed_at.to_string()
+            if branch_schema_changed_at is not None
+            else None,
+        )
+        step = SchemaChangeStep(
+            uuid=str(UUIDT()),
+            position=0,
+            direction=SchemaChangeStepDirection.DIRECT,
+            status=SchemaChangeStepStatus.RUNNING,
+            at=created_at,
+            summary="",
+            source_schema_change_id=schema_change_id,
+            left_out_operations=(),
+            created_at=created_at,
+            updated_at=created_at,
+        )
+        query = SchemaChangeStagedApplyStartQuery(
+            schema_change_id=schema_change_id,
+            branch_name=branch,
+            application_properties=self.serializer.application_to_properties(record=application),
+            step_properties=self.serializer.step_to_properties(record=step),
+        )
+        await self._write(query=query)
+        if not query.get_data():
+            return None
+        return StartedApply(schema_change_id=schema_change_id, application_id=application.uuid, step_id=step.uuid)
+
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
+        """Set a staged schema change, the step of its running apply and the application to applied, and delete its impact.
+
+        The schema change gets the version and `applied_at`, and is linked to its parent.
+
+        Returns:
+            Whether the schema change was set to applied; False when the application is not stored, is not the running
+            application of an apply of a staged schema change, or when the parent is not stored.
+
+        """
+        query = SchemaChangeStagedApplyMarkAppliedQuery(
+            application_id=application_id,
+            version=version,
+            parent_id=parent_id,
+            applied_at=applied_at.to_string(),
+            updated_at=Timestamp().to_string(),
+            user_id=user_id,
+        )
+        await self._write(query=query)
+        return query.get_data()
+
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        """Set the running application of an apply to refused with the text, and its step to not reached.
+
+        The schema change stays staged.
+
+        Returns:
+            Whether the application was set to refused; False when it is not stored, or is not the running
+            application of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.REFUSED, error=text, user_id=user_id
+        )
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the running application of an apply and its step to failed with the error, and close the migration records of the step.
+
+        An applied migration record becomes rolled back, a waiting one cancelled, and a running one failed with the
+        error added to its errors; a failed one stays failed. The schema change stays staged.
+
+        Returns:
+            Whether the application was set to failed; False when it is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
+        )
+
+    async def mark_stopped_apply_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the running application of an apply whose worker stopped, and its step, to failed with the error.
+
+        The migration records of the step are closed as for an apply whose update failed, and the schema change stays
+        staged.
+
+        Returns:
+            Whether the application was set to failed; False when it is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        return await self._end_staged_apply(
+            application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
+        )
+
+    async def _end_staged_apply(
+        self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
+    ) -> bool:
+        query = SchemaChangeStagedApplyEndQuery(
+            application_id=application_id,
+            status=status,
+            error=error,
+            updated_at=Timestamp().to_string(),
+            user_id=user_id,
+        )
+        await self._write(query=query)
+        return query.get_data()
+
+    async def list_running_staged_applies(self, *, branch: str | None) -> list[RunningStagedApply]:
+        """Return the applies of a staged schema change whose application is running, in the order of their branch.
+
+        Args:
+            branch: The branch to read; None reads every branch.
+
+        """
+        query = SchemaChangeRunningStagedApplyListQuery(branch_name=branch)
+        await query.execute(db=self.db)
+        return [
+            RunningStagedApply(
+                branch=row.branch,
+                schema_change_id=row.schema_change_id,
+                application_id=row.application_id,
+                step_id=row.step_id,
+                at=Timestamp(row.at),
+                branch_schema_changed_at=Timestamp(row.branch_schema_changed_at)
+                if row.branch_schema_changed_at is not None
+                else None,
+                has_unfinished_migration=row.has_unfinished_migration,
+            )
+            for row in query.get_data()
+        ]
 
     async def mark_applied(
         self,
