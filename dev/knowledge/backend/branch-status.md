@@ -86,6 +86,8 @@ ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
 ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
 ```
 
+`SchemaChangeStagedApply` and `SchemaChangeStagedImpactCalculate` are in no list, so they are refused on a branch that needs a rebase, on a merged branch and during a merge.
+
 `raise_on_mutation_for_branch_status` checks the allowlists on every top-level mutation field (the merge-protection cache key is read once per mutation, not once per resolved field). Add new mutations to the appropriate allowlist if they must be permitted on restricted branches. `BranchDelete` is allowed during a merge but verifies itself that it is not deleting the merging branch. `SchemaChangeStagedDiscard` is in two lists because it deletes only the records of a staged schema change ([Staged Schema Changes](schema-change-staging.md#discarding)).
 
 ### 2. Per-Mutation Guards (defence-in-depth)
@@ -98,10 +100,11 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
+| `graphql/mutations/schema_change.py` | `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard` | Reject a branch whose staged schema change has an apply that runs or that stopped; this is not a branch status ([Staged Schema Changes](schema-change-staging.md#requests-refused-while-an-apply-runs-or-after-it-stopped)). The first two also call `BranchStatusChecker.check` |
 
 ### 3. REST API Endpoints
 
-`backend/infrahub/api/schema.py` and `backend/infrahub/api/artifact.py` call `BranchStatusChecker().check(branch)` and raise `ValidationError` (HTTP 422) for both `MERGED` and `NEED_REBASE` branches.
+`backend/infrahub/api/schema.py` and `backend/infrahub/api/artifact.py` call `BranchStatusChecker().check(branch)` and raise `ValidationError` (HTTP 422) for both `MERGED` and `NEED_REBASE` branches. `POST /api/schema/stage` also answers 422 while an apply of the staged schema change of the branch runs, and after one stopped.
 
 ### 4. Permission System
 

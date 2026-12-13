@@ -59,9 +59,11 @@ from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_application_runner,
     build_schema_change_repository,
+    build_staged_apply_gate,
     build_staged_impact_calculation_submitter,
 )
 from infrahub.core.schema_change.repository import SchemaChangeRepository  # noqa: TC001
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # noqa: TC001
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
@@ -619,6 +621,11 @@ def get_staged_impact_calculation_submitter(
     return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
 
 
+def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
+    service: InfrahubServices = request.app.state.service
+    return build_staged_apply_gate(db=db, cache=service.cache, worker_liveness=service.component)
+
+
 @router.post("/stage", status_code=202)
 async def stage_schema(
     request: Request,
@@ -631,6 +638,7 @@ async def stage_schema(
     candidate_builder: SchemaCandidateBuilder = Depends(build_schema_candidate_builder),
     repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
     submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
+    apply_gate: StagedApplyGate = Depends(get_staged_apply_gate),
 ) -> SchemaStageResponse:
     service: InfrahubServices = request.app.state.service
     branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
@@ -654,11 +662,14 @@ async def stage_schema(
 
     files = read_submitted_schema_files(schemas=schemas, clears_reader=clears_reader)
     warnings = list(files.warnings)
+    # An apply holds the schema lock until it ends, and a stopped one never releases it.
+    await apply_gate.refuse_unfinished_apply(branch_name=branch.name)
 
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this request waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+        await apply_gate.refuse_unfinished_apply(branch_name=stored_branch.name)
 
         submitted = await build_candidate_from_submitted_schemas(
             db=db,

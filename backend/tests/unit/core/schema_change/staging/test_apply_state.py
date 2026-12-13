@@ -5,7 +5,11 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState, StagedApplyStateReader
+from infrahub.core.schema_change.staging.apply_state import (
+    StagedApplyState,
+    StagedApplyStateReader,
+    describe_unfinished_apply,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import get_lock_cache_key
 from tests.adapters.cache import MemoryCache
@@ -92,13 +96,13 @@ APPLY_STATE_CASES = [
         name="no_lock_after_the_grace_period",
         started_at=STARTED_BEFORE_THE_GRACE_PERIOD,
         lock_holders={},
-        expected=StagedApplyState.STOPPED,
+        expected=StagedApplyState.STOPPED_WITHOUT_LOCK,
     ),
     ApplyStateCase(
         name="only_the_lock_of_another_branch_held_by_an_active_worker_after_the_grace_period",
         started_at=STARTED_BEFORE_THE_GRACE_PERIOD,
         lock_holders={OTHER_BRANCH_NAME: ACTIVE_WORKER_ID},
-        expected=StagedApplyState.STOPPED,
+        expected=StagedApplyState.STOPPED_WITHOUT_LOCK,
     ),
 ]
 
@@ -110,7 +114,7 @@ async def test_read_tells_a_running_apply_from_a_stopped_one(case: ApplyStateCas
     assert state == case.expected
 
 
-async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_stopped() -> None:
+async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_stopped_without_lock() -> None:
     cache = MemoryCache()
     await cache.set(
         key=get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
@@ -124,4 +128,29 @@ async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_s
 
     state = await reader.read(branch=BRANCH_NAME, running_apply_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
 
-    assert state == StagedApplyState.STOPPED
+    assert state == StagedApplyState.STOPPED_WITHOUT_LOCK
+
+
+UNFINISHED_APPLY_TEXTS = [
+    (StagedApplyState.NONE, None),
+    (StagedApplyState.RUNNING, f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."),
+    (
+        StagedApplyState.STOPPED,
+        f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+        f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back.",
+    ),
+    (
+        StagedApplyState.STOPPED_WITHOUT_LOCK,
+        f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+        f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back.",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"), UNFINISHED_APPLY_TEXTS, ids=[state.value for state, _ in UNFINISHED_APPLY_TEXTS]
+)
+def test_an_apply_that_did_not_end_is_described_with_the_command_that_recovers_it(
+    state: StagedApplyState, expected: str | None
+) -> None:
+    assert describe_unfinished_apply(branch_name=BRANCH_NAME, state=state) == expected

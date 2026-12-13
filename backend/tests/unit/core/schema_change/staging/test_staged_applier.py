@@ -114,9 +114,9 @@ CALCULATION_ERROR = "The calculation failed while running the validations. The l
 REBASE_ERROR = f"Branch {BRANCH_NAME} must be rebased before any updates can be made"
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
-APPLY_STOPPED = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
-    f"Run 'infrahub recover apply {BRANCH_NAME}' before the schema change is applied again."
+APPLY_STOPPED_WITHOUT_LOCK = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+    f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 APPLY_CANCELLED = "The apply was cancelled before it changed the schema of the branch."
 FAILING_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and apply again."
@@ -704,9 +704,9 @@ REFUSED_BEFORE_START_CASES: list[RefusedBeforeStartCase] = [
         expected_journal=[],
     ),
     RefusedBeforeStartCase(
-        name="an_apply_that_stopped",
+        name="an_apply_that_stopped_and_whose_lock_is_absent",
         setup=ApplySetup(running_apply_started_at=Timestamp(STAGED_AT)),
-        expected_error=APPLY_STOPPED,
+        expected_error=APPLY_STOPPED_WITHOUT_LOCK,
         expected_journal=[],
     ),
     RefusedBeforeStartCase(

@@ -16,6 +16,29 @@ class StagedApplyState(Enum):
     NONE = "none"
     RUNNING = "running"
     STOPPED = "stopped"
+    """The worker that holds the lock of the apply is not active."""
+
+    STOPPED_WITHOUT_LOCK = "stopped_without_lock"
+    """No worker holds the lock of the apply, so its recovery must be forced."""
+
+
+def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> str | None:
+    """Return why the state of an apply refuses a request on the staged schema change of a branch, or none when it refuses nothing."""
+    match state:
+        case StagedApplyState.NONE:
+            return None
+        case StagedApplyState.RUNNING:
+            return f"An apply of the schema change staged on branch '{branch_name}' is running."
+        case StagedApplyState.STOPPED:
+            return (
+                f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
+                f"Run 'infrahub recover apply {branch_name}' to roll it back."
+            )
+        case StagedApplyState.STOPPED_WITHOUT_LOCK:
+            return (
+                f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended, "
+                f"and its lock is absent. Run 'infrahub recover apply {branch_name} --force' to roll it back."
+            )
 
 
 class StagedApplyStateReader:
@@ -32,8 +55,8 @@ class StagedApplyStateReader:
         """Return the state of the apply of the staged schema change of a branch.
 
         An apply stopped when its records are still running, the grace period since it started has passed, and no
-        active worker holds the apply lock of the branch. A lock that is absent or whose token cannot be read counts
-        as held by no worker.
+        active worker holds the apply lock of the branch. A lock that is absent or whose token cannot be read is held
+        by no worker.
 
         Args:
             branch: The branch that the schema change is staged on.
@@ -52,6 +75,8 @@ class StagedApplyStateReader:
                 key=get_lock_cache_key(name=branch, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
             )
         )
-        if holder_worker_id is not None and holder_worker_id in await self.worker_liveness.list_active_worker_ids():
+        if holder_worker_id is None:
+            return StagedApplyState.STOPPED_WITHOUT_LOCK
+        if holder_worker_id in await self.worker_liveness.list_active_worker_ids():
             return StagedApplyState.RUNNING
         return StagedApplyState.STOPPED

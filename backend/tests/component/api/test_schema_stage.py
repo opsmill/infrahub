@@ -16,9 +16,16 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_impact_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_impact_repository,
+    build_schema_change_repository,
+)
+from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
+from infrahub.lock import get_lock_cache_key
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
@@ -51,6 +58,12 @@ WIDGET_DIFF: dict[str, Any] = {
     "removed": {},
 }
 EMPTY_DIFF: dict[str, Any] = {"added": {}, "changed": {}, "removed": {}}
+GADGET = {
+    "name": "Gadget",
+    "namespace": "Testing",
+    "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+}
+STOPPED_WORKER_ID = "task-worker-stopped"
 
 
 @dataclass
@@ -273,3 +286,83 @@ async def test_stage_is_refused_and_stores_nothing(
     assert await read_schema_change_records(db=db) == {}
     assert application.workflow.submit_calls == []
     assert application.staged_events() == []
+
+
+@dataclass(frozen=True)
+class UnfinishedApply:
+    name: str
+    started_hours_ago: int
+    lock_holder: str | None
+    """The worker that holds the lock of the apply; none when no worker holds it."""
+
+    message: str
+
+
+UNFINISHED_APPLIES: list[UnfinishedApply] = [
+    UnfinishedApply(
+        name="while-an-apply-runs",
+        started_hours_ago=0,
+        lock_holder=None,
+        message=f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running.",
+    ),
+    UnfinishedApply(
+        name="after-an-apply-stopped",
+        started_hours_ago=1,
+        lock_holder=STOPPED_WORKER_ID,
+        message=(
+            f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+            f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
+        ),
+    ),
+    UnfinishedApply(
+        name="after-an-apply-stopped-without-its-lock",
+        started_hours_ago=1,
+        lock_holder=None,
+        message=(
+            f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+            f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNFINISHED_APPLIES])
+async def test_stage_is_refused_for_an_apply_that_did_not_end_and_keeps_the_staged_change(
+    case: UnfinishedApply,
+    db: InfrahubDatabase,
+    staging_branch: Branch,
+    application: StagingApplication,
+    admin_headers: dict[str, str],
+) -> None:
+    portal = application.client.portal
+    assert portal is not None
+    token = admin_headers["X-INFRAHUB-KEY"]
+    staged = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[WIDGET])
+    assert staged.status_code == 202
+    started_at = Timestamp().subtract(hours=case.started_hours_ago)
+    assert await build_schema_change_repository(db=db).start_staged_apply(
+        schema_change_id=staged.json()["schema_change_id"],
+        branch=BRANCH_NAME,
+        at=started_at,
+        branch_schema_changed_at=None,
+        user_id=str(staging_branch.uuid),
+    )
+    lock_key = get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
+    if case.lock_holder is not None:
+        portal.call(
+            partial(application.service.cache.set, key=lock_key, value=f"{started_at.to_string()}::{case.lock_holder}")
+        )
+    before = await read_schema_change_records(db=db)
+    submitted_before = len(application.workflow.submit_calls)
+    events_before = application.staged_events()
+
+    try:
+        response = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[GADGET])
+    finally:
+        portal.call(partial(application.service.cache.delete, key=lock_key))
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [case.message]
+    assert await read_schema_change_records(db=db) == before
+    assert len(application.workflow.submit_calls) == submitted_before
+    assert application.staged_events() == events_before

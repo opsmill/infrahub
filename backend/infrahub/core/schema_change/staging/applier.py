@@ -14,7 +14,7 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState
+from infrahub.core.schema_change.staging.apply_state import StagedApplyState, describe_unfinished_apply
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
@@ -48,17 +48,6 @@ log = get_logger()
 
 APPLY_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and apply again."
 APPLY_REFUSED_AS_INVALID_ADVICE = "Stage the schema change again."
-
-
-def build_running_apply_text(branch_name: str) -> str:
-    return f"An apply of the schema change staged on branch '{branch_name}' is running."
-
-
-def build_stopped_apply_text(branch_name: str) -> str:
-    return (
-        f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
-        f"Run 'infrahub recover apply {branch_name}' before the schema change is applied again."
-    )
 
 
 def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: StagedImpactOutcome) -> str | None:
@@ -213,19 +202,16 @@ class StagedSchemaChangeApplier:
             return _refused_without_staged_change(branch_name=branch_name)
         if staged.running_apply_started_at is None:
             return staged
-        state = StagedApplyState.STOPPED
-        # No other apply can run under the apply lock, so there a running application is one that its worker left.
+        # No other apply can run under the apply lock, so there a running application is one that its worker left, and
+        # the lock is free again once this apply returns.
+        state = StagedApplyState.STOPPED_WITHOUT_LOCK
         if not holds_apply_lock:
             state = await self.apply_state_reader.read(
                 branch=branch_name, running_apply_started_at=staged.running_apply_started_at, now=Timestamp()
             )
-        match state:
-            case StagedApplyState.NONE:
-                return staged
-            case StagedApplyState.RUNNING:
-                error = build_running_apply_text(branch_name=branch_name)
-            case StagedApplyState.STOPPED:
-                error = build_stopped_apply_text(branch_name=branch_name)
+        error = describe_unfinished_apply(branch_name=branch_name, state=state)
+        if error is None:
+            return staged
         return _refused(schema_change_id=staged.schema_change.uuid, error=error)
 
     async def _apply(

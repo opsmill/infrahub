@@ -1,4 +1,4 @@
-"""The mutations that recalculate the impact of a staged schema change and that discard the staged schema change."""
+"""The mutations that recalculate the impact of a staged schema change, that apply it and that discard it."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from graphql import parse
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.components import ComponentType
+from infrahub.context import InfrahubContext
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -19,6 +21,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository, build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
@@ -28,8 +31,10 @@ from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.middleware import branch_status_middleware
+from infrahub.lock import get_lock_cache_key
 from infrahub.services import InfrahubServices
-from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
+from infrahub.services.component import InfrahubComponent
+from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY, SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
@@ -57,6 +62,16 @@ mutation {
     }
 }
 """
+APPLY = """
+mutation {
+    SchemaChangeStagedApply {
+        ok
+        task {
+            id
+        }
+    }
+}
+"""
 DISCARD = """
 mutation {
     SchemaChangeStagedDiscard {
@@ -73,6 +88,16 @@ EDIT_DEFAULT_BRANCH = GlobalPermission(
 )
 NOT_STARTED_ERROR = "The calculation could not be started."
 STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
+STOPPED_WORKER_ID = "task-worker-stopped"
+APPLY_RUNNING_ERROR = "An apply of the schema change staged on branch '{branch}' is running."
+APPLY_STOPPED_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' stopped before it ended. "
+    "Run 'infrahub recover apply {branch}' to roll it back."
+)
+APPLY_STOPPED_WITHOUT_LOCK_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' stopped before it ended, and its lock is absent. "
+    "Run 'infrahub recover apply {branch} --force' to roll it back."
+)
 
 
 class Requester(StrEnum):
@@ -91,6 +116,18 @@ class BranchState(StrEnum):
     MERGED = "merged"
     NEED_REBASE = "need-rebase"
     MERGING = "merging"
+
+
+class ApplyProgress(StrEnum):
+    NOT_STARTED = "not-started"
+    RUNNING = "running"
+    """An apply started a moment ago."""
+
+    STOPPED = "stopped"
+    """An apply started an hour ago, and a worker that is not active holds its lock."""
+
+    STOPPED_WITHOUT_LOCK = "stopped-without-lock"
+    """An apply started an hour ago, and no worker holds its lock."""
 
 
 @dataclass(frozen=True)
@@ -123,6 +160,27 @@ class StagingEnvironment:
             user_id=STAGING_ACCOUNT_ID,
         )
 
+    async def start_apply(self, staged: StagedSchemaChange, branch_name: str, progress: ApplyProgress) -> None:
+        """Leave the running records of an apply of the staged schema change, and its lock, as the progress describes."""
+        if progress == ApplyProgress.NOT_STARTED:
+            return
+        started_at = Timestamp()
+        if progress != ApplyProgress.RUNNING:
+            started_at = started_at.subtract(hours=1)
+        started = await build_schema_change_repository(db=self.db).start_staged_apply(
+            schema_change_id=staged.schema_change_id,
+            branch=branch_name,
+            at=started_at,
+            branch_schema_changed_at=None,
+            user_id=STAGING_ACCOUNT_ID,
+        )
+        assert started is not None
+        if progress == ApplyProgress.STOPPED:
+            await self.cache.set(
+                key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
+                value=f"{started_at.to_string()}::{STOPPED_WORKER_ID}",
+            )
+
     async def set_branch_state(self, branch_name: str, state: BranchState) -> None:
         match state:
             case BranchState.OPEN:
@@ -151,8 +209,16 @@ class StagingEnvironment:
         branch = await Branch.get_by_name(db=self.db, name=branch_name)
         branch.update_schema_hash()
         account_session = self.sessions[requester]
+        message_bus = BusRecorder()
         service = await InfrahubServices.new(
-            database=self.db, message_bus=BusRecorder(), cache=self.cache, event=self.events, workflow=self.workflow
+            database=self.db,
+            message_bus=message_bus,
+            cache=self.cache,
+            event=self.events,
+            workflow=self.workflow,
+            component=InfrahubComponent(
+                cache=self.cache, db=self.db, message_bus=message_bus, component_type=ComponentType.API_SERVER
+            ),
         )
         gql_params = await prepare_graphql_params(
             db=self.db, branch=branch, service=service, account_session=account_session
@@ -230,6 +296,7 @@ class RefusalCase:
     on_default_branch: bool = False
     staged: bool = True
     branch_state: BranchState = BranchState.OPEN
+    apply_progress: ApplyProgress = ApplyProgress.NOT_STARTED
 
     @property
     def branch_name(self) -> str:
@@ -250,8 +317,19 @@ MERGED_BRANCH = RefusalCase(
     branch_state=BranchState.MERGED,
     expected_error="Branch '{branch}' has been merged and is read-only. No modifications are allowed.",
 )
+UNFINISHED_APPLIES: list[RefusalCase] = [
+    RefusalCase(name="while-an-apply-runs", apply_progress=ApplyProgress.RUNNING, expected_error=APPLY_RUNNING_ERROR),
+    RefusalCase(
+        name="after-an-apply-stopped", apply_progress=ApplyProgress.STOPPED, expected_error=APPLY_STOPPED_ERROR
+    ),
+    RefusalCase(
+        name="after-an-apply-stopped-without-its-lock",
+        apply_progress=ApplyProgress.STOPPED_WITHOUT_LOCK,
+        expected_error=APPLY_STOPPED_WITHOUT_LOCK_ERROR,
+    ),
+]
 
-CALCULATE_REFUSALS: list[RefusalCase] = [
+BLOCKED_BRANCHES: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
     RefusalCase(
         name="default-branch-without-edit-default-branch",
@@ -273,7 +351,9 @@ CALCULATE_REFUSALS: list[RefusalCase] = [
     ),
 ]
 
-DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH]
+CALCULATE_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, *UNFINISHED_APPLIES]
+APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, *UNFINISHED_APPLIES]
+DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH, *UNFINISHED_APPLIES]
 
 
 async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> str:
@@ -282,7 +362,9 @@ async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, pr
         await environment.stage(branch_name=environment.default_branch.name)
         return environment.default_branch.name
     branch_name = f"{prefix}-{case.branch_name}"
-    await environment.create_branch(name=branch_name, staged=case.staged)
+    staged = await environment.create_branch(name=branch_name, staged=case.staged)
+    if staged is not None:
+        await environment.start_apply(staged=staged, branch_name=branch_name, progress=case.apply_progress)
     await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
     return branch_name
 
@@ -357,6 +439,44 @@ class TestSchemaChangeStagedImpactCalculate:
 
         try:
             outcome = await environment.run(CALCULATE, branch_name=branch_name, requester=case.requester)
+        finally:
+            await environment.end_merge()
+
+        assert outcome.errors == [case.expected_message(branch_name=branch_name)]
+        assert environment.workflow.submit_calls == []
+        assert await read_schema_change_records(db=environment.db) == before
+
+
+class TestSchemaChangeStagedApply:
+    async def test_apply_submits_the_apply_of_the_branch_and_returns_its_task(
+        self, environment: StagingEnvironment
+    ) -> None:
+        branch_name = "apply-staged"
+        staged = await environment.create_branch(name=branch_name)
+        assert staged is not None
+        before = await read_schema_change_records(db=environment.db)
+
+        outcome = await environment.run(APPLY, branch_name=branch_name, requester=Requester.BRANCH_SCHEMA_OWNER)
+
+        assert outcome.errors == []
+        assert [(call["workflow"], call["parameters"]) for call in environment.workflow.submit_calls] == [
+            (SCHEMA_CHANGE_STAGED_APPLY, {"branch_name": branch_name})
+        ]
+        context = environment.workflow.contexts[-1]
+        assert isinstance(context, InfrahubContext)
+        assert context.account.account_id == environment.sessions[Requester.BRANCH_SCHEMA_OWNER].account_id
+        [task_id] = environment.workflow.task_ids
+        assert outcome.data == {"SchemaChangeStagedApply": {"ok": True, "task": {"id": task_id}}}
+        assert await read_schema_change_records(db=environment.db) == before
+        assert environment.events.events == []
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in APPLY_REFUSALS])
+    async def test_apply_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
+        branch_name = await prepare_refusal(environment=environment, case=case, prefix="apply")
+        before = await read_schema_change_records(db=environment.db)
+
+        try:
+            outcome = await environment.run(APPLY, branch_name=branch_name, requester=case.requester)
         finally:
             await environment.end_merge()
 

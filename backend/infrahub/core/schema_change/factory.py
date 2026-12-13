@@ -47,6 +47,7 @@ from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNa
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
@@ -286,6 +287,15 @@ def build_staged_apply_state_reader(cache: InfrahubCache, worker_liveness: Worke
         cache=cache,
         worker_liveness=worker_liveness,
         grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+    )
+
+
+def build_staged_apply_gate(
+    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedApplyGate:
+    return StagedApplyGate(
+        schema_changes=build_schema_change_repository(db=db),
+        apply_state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
     )
 
 
