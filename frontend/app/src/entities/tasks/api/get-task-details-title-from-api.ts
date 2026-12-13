@@ -9,6 +9,7 @@ const GET_TASK_DETAILS_TITLE = graphql(`
           id
           title
           state
+          workflow
           available_actions {
             action
             available

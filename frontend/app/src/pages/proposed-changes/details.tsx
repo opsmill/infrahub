@@ -1,8 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
 import { useEffect } from "react";
-import { Link, Outlet } from "react-router";
+import { Link, Outlet, useParams } from "react-router";
 
-import { queryClient } from "@/shared/api/rest/client";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
@@ -23,9 +23,12 @@ import { useGetProposedChangeDetails } from "@/entities/proposed-changes/ui/quer
 import type { ProposedChangeOutletContext } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 import { ProposedChangeTabs } from "@/entities/proposed-changes/ui/tabs/proposed-change-tabs";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import { getTaskDetailsRefreshKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
 export function Component() {
   const { proposedChangeId } = useRequiredParams("proposedChangeId");
+  const { taskId } = useParams();
+  const queryClient = useQueryClient();
   const { schema } = useSchema(PROPOSED_CHANGE_OBJECT, { throwIfNotFound: true });
   const [storedProposedChange, setProposedChange] = useAtom(proposedChangedState);
 
@@ -44,6 +47,15 @@ export function Component() {
 
   const atomIsHydrated = storedProposedChange?.id === proposedChangeData?.id;
 
+  const reload = () => {
+    queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes(proposedChangeId),
+    });
+    for (const queryKey of getTaskDetailsRefreshKeys(taskId)) {
+      queryClient.invalidateQueries({ queryKey });
+    }
+  };
+
   if (isPending || !atomIsHydrated) {
     return <LoadingIndicator className="h-full" />;
   }
@@ -53,11 +65,7 @@ export function Component() {
       <Content.Card>
         <Content.CardTitle
           title="Proposed changes"
-          reload={() => {
-            queryClient.invalidateQueries({
-              predicate: (query) => query.queryKey.includes(proposedChangeId),
-            });
-          }}
+          reload={reload}
           isReloadLoading={isPending}
           end={
             <ObjectHelpButton
@@ -121,11 +129,7 @@ export function Component() {
             </Link>
           </div>
         }
-        reload={() => {
-          queryClient.invalidateQueries({
-            predicate: (query) => query.queryKey.includes(proposedChangeId),
-          });
-        }}
+        reload={reload}
         isReloadLoading={isPending}
         end={
           <ObjectHelpButton

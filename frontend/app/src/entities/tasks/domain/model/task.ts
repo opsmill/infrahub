@@ -52,3 +52,11 @@ export const BRANCH_VALIDATE_WORKFLOW = "branch-validate";
 export const BRANCH_REBASE_WORKFLOW = "branch-rebase";
 export const BRANCH_MERGE_WORKFLOW = "merge-branch-mutation";
 export const PROPOSED_CHANGE_MERGE_WORKFLOW = "proposed-change-merge";
+
+export const ARTIFACT_TARGET_CHECK_WORKFLOW = "git-repository-check-artifact-create";
+export const ARTIFACT_DEFINITION_CHECK_WORKFLOW = "artifacts-generation-validation";
+
+export const ARTIFACT_CHECK_WORKFLOWS: string[] = [
+  ARTIFACT_TARGET_CHECK_WORKFLOW,
+  ARTIFACT_DEFINITION_CHECK_WORKFLOW,
+];

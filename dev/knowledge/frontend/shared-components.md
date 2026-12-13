@@ -143,6 +143,7 @@ reveal the icon. On devices without hover, the icon stays visible.
 | Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`ErrorScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
 | Read-only table that loads more rows as the user scrolls | `Table` with `TableLoadMoreItem` — virtualized, single-line rows; see the table note in `design-system.md` for when to pick it over `DataTable` | `@infrahub/ui` |
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
+| Header of a task details page shown inside another page: the link back to the task list, and the Retry and Cancel actions of the task | `TaskDetailsHeader` — pass `allTasksUrl` | `entities/tasks/ui/task-details-header.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |

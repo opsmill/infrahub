@@ -59,6 +59,7 @@ class RequestArtifactDefinitionCheck(BaseModel):
     retry_failed_only: bool = False
     validator_id: str | None = None
     check_ids: list[str] | None = None
+    retry_target_id: str | None = None
 
 
 class RunGeneratorAsCheckModel(BaseModel):
@@ -110,6 +111,7 @@ class RequestProposedChangePipeline(BaseModel):
     retry_failed_only: bool = False
     validator_id: str | None = None
     check_ids: list[str] | None = None
+    retry_target_id: str | None = None
 
 
 class RequestProposedChangeRefreshArtifacts(BaseProposedChangeWithDiffMessage):
@@ -118,3 +120,4 @@ class RequestProposedChangeRefreshArtifacts(BaseProposedChangeWithDiffMessage):
     retry_failed_only: bool = False
     validator_id: str | None = None
     check_ids: list[str] | None = None
+    retry_target_id: str | None = None

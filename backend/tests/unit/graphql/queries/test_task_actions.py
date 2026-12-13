@@ -6,6 +6,7 @@ import pytest
 from prefect.client.schemas.objects import StateType
 
 from infrahub.graphql.queries.task_actions import (
+    ARTIFACT_CHECK_RETRY_UNAVAILABLE_REASON,
     CANCEL_IN_PROGRESS_REASON,
     CANCEL_UNAVAILABLE_REASON,
     RETRY_UNAVAILABLE_REASON,
@@ -13,7 +14,11 @@ from infrahub.graphql.queries.task_actions import (
     TaskActionGenerator,
     TaskActionType,
 )
-from infrahub.workflows.catalogue import WEBHOOK_SEND
+from infrahub.workflows.catalogue import (
+    GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
+    REQUEST_ARTIFACT_DEFINITION_CHECK,
+    WEBHOOK_SEND,
+)
 
 
 @dataclass
@@ -34,6 +39,13 @@ CANCEL_BLOCKED = AvailableAction(
 )
 CANCEL_IN_PROGRESS = AvailableAction(
     action=TaskActionType.CANCEL, available=False, unavailability_reason=CANCEL_IN_PROGRESS_REASON
+)
+ARTIFACT_CHECK_RETRY_BLOCKED = AvailableAction(
+    action=TaskActionType.RETRY, available=False, unavailability_reason=ARTIFACT_CHECK_RETRY_UNAVAILABLE_REASON
+)
+CHECK_PASSED = "The artifact check 'configuration: device' passed, so there is nothing to retry."
+ARTIFACT_CHECK_RETRY_REFUSED = AvailableAction(
+    action=TaskActionType.RETRY, available=False, unavailability_reason=CHECK_PASSED
 )
 
 
@@ -86,6 +98,60 @@ CASES = [
         state_type=StateType.COMPLETED,
         expected=[],
     ),
+    AvailableActionsCase(
+        name="artifact_target_check_completed_allows_retry_only",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.COMPLETED,
+        expected=[RETRY_AVAILABLE],
+    ),
+    AvailableActionsCase(
+        name="artifact_target_check_failed_allows_retry_only",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.FAILED,
+        expected=[RETRY_AVAILABLE],
+    ),
+    AvailableActionsCase(
+        name="artifact_target_check_crashed_allows_retry_only",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.CRASHED,
+        expected=[RETRY_AVAILABLE],
+    ),
+    AvailableActionsCase(
+        name="artifact_target_check_cancelled_allows_retry_only",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.CANCELLED,
+        expected=[RETRY_AVAILABLE],
+    ),
+    AvailableActionsCase(
+        name="artifact_target_check_running_blocks_retry",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.RUNNING,
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    AvailableActionsCase(
+        name="artifact_target_check_cancelling_blocks_retry",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.CANCELLING,
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    AvailableActionsCase(
+        name="artifact_definition_check_completed_allows_retry_only",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=StateType.COMPLETED,
+        expected=[RETRY_AVAILABLE],
+    ),
+    AvailableActionsCase(
+        name="artifact_definition_check_scheduled_blocks_retry",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=StateType.SCHEDULED,
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    AvailableActionsCase(
+        name="artifact_check_in_unknown_state_blocks_retry",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=None,
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
 ]
 
 
@@ -93,3 +159,90 @@ CASES = [
 def test_generate_available_actions(case: AvailableActionsCase) -> None:
     actions = TaskActionGenerator().generate(workflow_name=case.workflow_name, state_type=case.state_type)
     assert actions == case.expected
+
+
+@dataclass
+class RefuseRetryCase:
+    name: str
+    actions: list[AvailableAction]
+    expected: list[AvailableAction]
+
+
+REFUSE_RETRY_CASES = [
+    RefuseRetryCase(
+        name="available_retry_becomes_unavailable_for_the_reason",
+        actions=[RETRY_AVAILABLE],
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
+    ),
+    RefuseRetryCase(
+        name="retry_blocked_by_the_state_keeps_its_reason",
+        actions=[ARTIFACT_CHECK_RETRY_BLOCKED],
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    RefuseRetryCase(
+        name="other_actions_are_left_as_they_are",
+        actions=[RETRY_AVAILABLE, CANCEL_AVAILABLE],
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED, CANCEL_AVAILABLE],
+    ),
+    RefuseRetryCase(
+        name="no_action_stays_no_action",
+        actions=[],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", REFUSE_RETRY_CASES, ids=[case.name for case in REFUSE_RETRY_CASES])
+def test_refuse_retry_turns_down_only_an_available_retry(case: RefuseRetryCase) -> None:
+    actions = TaskActionGenerator().refuse_retry(actions=case.actions, reason=CHECK_PASSED)
+    assert actions == case.expected
+
+
+@dataclass
+class RetryOutcomeCase:
+    name: str
+    workflow_name: str | None
+    state_type: StateType | None
+    expected: bool
+
+
+RETRY_OUTCOME_CASES = [
+    RetryOutcomeCase(
+        name="finished_artifact_target_check",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.COMPLETED,
+        expected=True,
+    ),
+    RetryOutcomeCase(
+        name="failed_artifact_definition_check",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=StateType.FAILED,
+        expected=True,
+    ),
+    RetryOutcomeCase(
+        name="artifact_check_in_progress",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.RUNNING,
+        expected=False,
+    ),
+    RetryOutcomeCase(
+        name="settled_delivery",
+        workflow_name=WEBHOOK_SEND.name,
+        state_type=StateType.COMPLETED,
+        expected=False,
+    ),
+    RetryOutcomeCase(
+        name="unknown_workflow",
+        workflow_name=None,
+        state_type=StateType.COMPLETED,
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RETRY_OUTCOME_CASES, ids=[case.name for case in RETRY_OUTCOME_CASES])
+def test_reads_retry_outcome_only_for_finished_artifact_check_tasks(case: RetryOutcomeCase) -> None:
+    reads_outcome = TaskActionGenerator().reads_retry_outcome(
+        workflow_name=case.workflow_name, state_type=case.state_type
+    )
+    assert reads_outcome is case.expected

@@ -1286,7 +1286,7 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     )
     requested_states = None if requested_checks is None else [_check_state(check=check) for check in requested_checks]
     if model.retry_failed_only:
-        plan = planner.plan_failed_retry(requested_checks=requested_states)
+        plan = planner.plan_failed_retry(requested_checks=requested_states, retry_target_id=model.retry_target_id)
     else:
         changed_members = await _select_artifact_targets(
             model=model, client=client, artifacts_by_member=targets.artifacts_by_member, members=targets.members
@@ -1639,6 +1639,7 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
                     retry_failed_only=True,
                     validator_id=model.validator_id,
                     check_ids=model.check_ids,
+                    retry_target_id=model.retry_target_id,
                 )
             },
             context=context,
@@ -1843,6 +1844,7 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
                         retry_failed_only=True,
                         validator_id=model.validator_id,
                         check_ids=model.check_ids,
+                        retry_target_id=model.retry_target_id,
                     )
                 },
                 context=context,

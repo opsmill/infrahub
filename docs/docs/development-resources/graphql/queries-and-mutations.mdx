@@ -239,6 +239,25 @@ mutation {
 }
 ```
 
+## Retry a task
+
+Query `InfrahubTask` and select `available_actions { action available unavailability_reason }` on each task. When the `RETRY` action is available, pass the task ID to `InfrahubTaskRetry`.
+
+```graphql
+mutation RetryTask($id: String!) {
+  InfrahubTaskRetry(data: {id: $id}) {
+    ok
+    task {
+      id
+    }
+  }
+}
+```
+
+For a webhook delivery, `task.id` identifies the new delivery. For an [artifact check](../../proposed-changes/overview.mdx#retry-failed-artifact-checks), Infrahub returns `ok: true` and `task: null` when it accepts the request. The pipeline that runs the checks has no entry in task history. Read the result on the Proposed Change.
+
+In the Python SDK, `client.task.retry(id=...)` returns the new task ID or `None` when the response has no task.
+
 ## Branch management
 
 In addition to the queries and the mutations automatically generated based on the schema, there are some queries and mutations to interact with the branches.

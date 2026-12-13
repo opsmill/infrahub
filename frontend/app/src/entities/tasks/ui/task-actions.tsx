@@ -1,4 +1,4 @@
-import { Button } from "@infrahub/ui";
+import { Button, Tooltip } from "@infrahub/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -13,6 +13,11 @@ import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
+import {
+  ARTIFACT_DEFINITION_CHECK_WORKFLOW,
+  ARTIFACT_TARGET_CHECK_WORKFLOW,
+} from "@/entities/tasks/domain/model/task";
+import { isArtifactCheckWorkflow } from "@/entities/tasks/domain/rules/is-artifact-check-workflow";
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
@@ -27,6 +32,7 @@ export type TaskActionsTask = {
   id: string;
   title: string;
   state?: string | null;
+  workflow?: string | null;
   available_actions: TaskAction[];
 };
 
@@ -35,8 +41,23 @@ const formatState = (state?: string | null) => {
   return state.charAt(0).toUpperCase() + state.slice(1).toLowerCase();
 };
 
-const isActionAvailable = (task: TaskActionsTask, action: string) =>
-  task.available_actions.some((entry) => entry.action === action && entry.available);
+const ARTIFACT_CHECKS_OF_RETRY: Record<string, string> = {
+  [ARTIFACT_TARGET_CHECK_WORKFLOW]: "the failed or unfinished artifact check of this task's target",
+  [ARTIFACT_DEFINITION_CHECK_WORKFLOW]:
+    "every failed or unfinished artifact check of this task's artifact definition",
+};
+
+const getRetryDescription = (task: TaskActionsTask) => {
+  const currentState = formatState(task.state);
+  const artifactChecks = task.workflow ? ARTIFACT_CHECKS_OF_RETRY[task.workflow] : undefined;
+  if (artifactChecks) {
+    return `This runs ${artifactChecks} again. The current task stays ${currentState}. View the result in the Checks tab of the proposed change.`;
+  }
+  return `This creates a new task with the same settings. The current one stays ${currentState}. Track progress in the new run.`;
+};
+
+const findAction = (task: TaskActionsTask, action: string) =>
+  task.available_actions.find((entry) => entry.action === action);
 
 export const TaskActions = ({ task, className }: { task: TaskActionsTask; className?: string }) => {
   const queryClient = useQueryClient();
@@ -80,16 +101,29 @@ export const TaskActions = ({ task, className }: { task: TaskActionsTask; classN
     },
   });
 
-  const canRetry = isActionAvailable(task, "RETRY");
-  const canCancel = isActionAvailable(task, "CANCEL");
+  const retryAction = findAction(task, "RETRY");
+  const canRetry = retryAction?.available ?? false;
+  // The run of an artifact check task does not show whether a check failed, so its details page
+  // has to say why the retry is refused.
+  const isRetryRefused = isArtifactCheckWorkflow(task.workflow) && retryAction?.available === false;
+  const canCancel = findAction(task, "CANCEL")?.available ?? false;
 
   return (
     <Row className={className}>
-      {canRetry && (
-        <Button variant="outline" onPress={() => setIsRetryConfirmOpen(true)}>
-          <Icon icon="mdi:restore" />
-          Retry
-        </Button>
+      {(canRetry || isRetryRefused) && (
+        <Tooltip
+          message={isRetryRefused ? retryAction?.unavailability_reason : undefined}
+          className="max-w-xs"
+        >
+          <Button
+            variant="outline"
+            isDisabledAndFocusable={isRetryRefused}
+            onPress={() => setIsRetryConfirmOpen(true)}
+          >
+            <Icon icon="mdi:restore" />
+            Retry
+          </Button>
+        </Tooltip>
       )}
 
       {canCancel && (
@@ -103,7 +137,7 @@ export const TaskActions = ({ task, className }: { task: TaskActionsTask; classN
         isOpen={isRetryConfirmOpen}
         onOpenChange={setIsRetryConfirmOpen}
         title={`Retry "${task.title}" task?`}
-        description={`This creates a new task with the same settings. The current one stays ${formatState(task.state)}. Track progress in the new run.`}
+        description={getRetryDescription(task)}
         confirmLabel="Retry"
         isLoading={retryMutation.isPending}
         onConfirm={() => retryMutation.mutate({ id: task.id })}
