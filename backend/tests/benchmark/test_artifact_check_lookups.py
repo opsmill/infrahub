@@ -21,7 +21,6 @@ from infrahub.proposed_change.artifact_retry import (
     UNRESOLVED_CHECK_CONCLUSIONS,
     ArtifactCheckState,
     ArtifactRunPlanner,
-    ArtifactTarget,
 )
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
@@ -166,23 +165,23 @@ def test_unresolved_checks_of_a_validator(
 
 
 def test_plan_failed_retry_of_a_large_definition(benchmark: BenchmarkFixture) -> None:
-    """Match unresolved checks to the targets of a large definition, half of them by artifact and half by name."""
-    targets = [
-        ArtifactTarget(target_id=f"device-{index}", label=f"device-{index}", artifact_id=f"artifact-{index}")
-        for index in range(PLANNED_TARGET_COUNT)
-    ]
+    """Match checks with stored target IDs and older checks that only store an artifact ID."""
+    targets = [f"device-{index}" for index in range(PLANNED_TARGET_COUNT)]
+    artifacts = {target: f"artifact-{index}" for index, target in enumerate(targets)}
     unresolved_checks = [
         ArtifactCheckState(
             check_id=f"check-{index}",
-            artifact_id=f"artifact-{index}" if index % 2 else None,
-            name=f"config: device-{index}",
+            target_id=targets[index] if index % 2 == 0 else None,
+            artifact_id=artifacts[targets[index]],
             conclusion=ValidatorConclusion.FAILURE.value,
         )
         for index in range(PLANNED_UNRESOLVED_COUNT)
     ]
 
     def plan() -> list[str]:
-        planner = ArtifactRunPlanner(artifact_name="config", targets=targets, unresolved_checks=unresolved_checks)
+        planner = ArtifactRunPlanner(
+            target_ids=targets, artifacts_by_member=artifacts, unresolved_checks=unresolved_checks
+        )
         return planner.plan_failed_retry(requested_checks=None).target_ids
 
-    assert len(benchmark(plan)) == PLANNED_UNRESOLVED_COUNT
+    assert benchmark(plan) == targets[:PLANNED_UNRESOLVED_COUNT]

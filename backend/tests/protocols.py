@@ -322,6 +322,7 @@ class CoreArtifactCheck(CoreCheck):
     changed: BooleanOptional
     checksum: StringOptional
     artifact_id: StringOptional
+    target_id: StringOptional
     storage_id: StringOptional
     line_number: IntegerOptional
 

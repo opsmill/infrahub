@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -112,7 +111,6 @@ from infrahub.proposed_change.artifact_retry import (
     ArtifactCheckState,
     ArtifactRunPlan,
     ArtifactRunPlanner,
-    ArtifactTarget,
 )
 from infrahub.proposed_change.branch_diff import (
     GitRepositoryFileDiffer,
@@ -835,8 +833,6 @@ async def _prepare_artifact_checks(
         member = members_by_id[target_id]
         artifact_id = targets.artifacts_by_member.get(target_id)
         check_id = plan.check_ids.get(target_id)
-        if check_id is None and artifact_id is None:
-            check_id = str(uuid.uuid4())
         target_name = artifact_target_name(display_label=member.display_label, target_id=member.id)
         try:
             check_models.append(
@@ -953,6 +949,7 @@ async def _record_artifact_target_failure(
             client=client,
             validator_id=validator_id,
             check_id=check_id,
+            target_id=target_id,
             artifact_id=artifact_id,
             name=artifact_check_name(artifact_name=artifact_name, target_name=target_name),
             origin=origin,
@@ -1109,8 +1106,8 @@ def _validator_passed(validator: CoreArtifactValidator) -> bool:
 def _check_state(check: CoreArtifactCheck) -> ArtifactCheckState:
     return ArtifactCheckState(
         check_id=check.id,
+        target_id=check.target_id.value,
         artifact_id=check.artifact_id.value,
-        name=check.name.value,
         conclusion=check.conclusion.value,
     )
 
@@ -1273,20 +1270,16 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
 
     targets = await _load_artifact_targets(client=client, model=model, artifact_definition=artifact_definition)
     planner = ArtifactRunPlanner(
-        artifact_name=model.artifact_definition.artifact_name,
-        targets=[
-            ArtifactTarget(
-                target_id=member.id,
-                label=member.display_label,
-                artifact_id=targets.artifacts_by_member.get(member.id),
-            )
-            for member in targets.members
-        ],
+        target_ids=[member.id for member in targets.members],
+        artifacts_by_member=targets.artifacts_by_member,
         unresolved_checks=[_check_state(check=check) for check in unresolved_checks],
     )
     requested_states = None if requested_checks is None else [_check_state(check=check) for check in requested_checks]
     if model.retry_failed_only:
         plan = planner.plan_failed_retry(requested_checks=requested_states)
+    elif requested_states is None and planner.requires_fresh_run:
+        get_run_logger().info("Rebuilding artifact checks because a previous result has no target or artifact ID.")
+        plan = planner.plan_changes(changed_target_ids=set(), requested_checks=None)
     else:
         changed_members = await _select_artifact_targets(
             model=model, client=client, artifacts_by_member=targets.artifacts_by_member, members=targets.members
@@ -1786,6 +1779,27 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
         )
 
 
+async def _definitions_needing_fresh_checks(
+    client: InfrahubClient, validators: list[CoreArtifactValidator]
+) -> set[str]:
+    if not validators:
+        return set()
+    checks = await client.filters(
+        kind=CoreArtifactCheck,
+        validator__ids=[validator.id for validator in validators],
+        conclusion__values=list(UNRESOLVED_CHECK_CONCLUSIONS),
+        target_id__isnull=True,
+        artifact_id__isnull=True,
+        only=["validator"],
+    )
+    validator_ids = {check.validator.id for check in checks}
+    return {
+        validator.definition.id
+        for validator in validators
+        if validator.id in validator_ids and validator.definition.id is not None
+    }
+
+
 @flow(
     name="proposed-changed-refresh-artifacts",
     flow_run_name="Trigger artifacts refresh",
@@ -1805,9 +1819,11 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
     artifact_definitions = parse_artifact_definitions(
         definitions=definition_information[InfrahubKind.ARTIFACTDEFINITION]["edges"]
     )
-    validators: list[CoreArtifactValidator] = []
-    if model.validator_id is not None or model.retry_failed_only:
-        validators = await client.filters(kind=CoreArtifactValidator, proposed_change__ids=[model.proposed_change])
+    validators = await client.filters(
+        kind=CoreArtifactValidator,
+        proposed_change__ids=[model.proposed_change],
+        only=["definition", "state", "conclusion"],
+    )
     if model.validator_id is not None:
         validators = [validator for validator in validators if validator.id == model.validator_id]
         if not validators:
@@ -1848,6 +1864,11 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
                 context=context,
             )
         return
+    fresh_definitions = (
+        await _definitions_needing_fresh_checks(client=client, validators=validators)
+        if model.check_ids is None
+        else set()
+    )
     diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
     modified_kinds = SchemaProfileExpander(schema_manager=registry.schema).expand(
         modified_kinds=get_modified_kinds(diff_summary=diff_summary, branch=model.source_branch),
@@ -1890,7 +1911,7 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
             condition=any(changed_model in read_kinds for changed_model in modified_kinds),
         )
 
-        if select:
+        if select or artifact_definition.definition_id in fresh_definitions:
             log.info(f"Trigger processing of {artifact_definition.definition_name}")
             request_artifacts_definitions_model = RequestArtifactDefinitionCheck(
                 artifact_definition=artifact_definition,

@@ -212,13 +212,14 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         failed_check = await get_only_check(client=client, validator_id=check_model.validator_id)
         assert failed_check.conclusion.value == ValidatorConclusion.FAILURE.value
         assert failed_check.message.value == "Failed to render artifact: Repository setup failed"
+        assert failed_check.target_id.value == check_model.target_id
         assert failed_check.artifact_id.value is None
         assert await client.filters(kind=CoreArtifact, branch=SOURCE_BRANCH, object__ids=[check_model.target_id]) == []
 
         target = await client.get(kind=TestKind.PERSON, id=check_model.target_id, branch=SOURCE_BRANCH)
         target.name.value = "after-rename"
         await target.save()
-        retry = check_model.model_copy(update={"check_id": failed_check.id, "target_name": "after-rename"})
+        retry = check_model.model_copy(update={"target_name": "after-rename"})
         with use_repositories(SuccessfulArtifactRepositories(), dependency_provider):
             succeeded = await create(model=retry)
 

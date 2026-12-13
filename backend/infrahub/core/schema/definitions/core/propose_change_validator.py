@@ -332,6 +332,12 @@ core_artifact_check = NodeSchema(
         Attr(name="changed", kind="Boolean", description="Whether the artifact content has changed", optional=True),
         Attr(name="checksum", kind="Text", description="Hash checksum of the artifact content", optional=True),
         Attr(name="artifact_id", kind="Text", description="Unique identifier of the artifact", optional=True),
+        Attr(
+            name="target_id",
+            kind="Text",
+            description="Unique identifier of the artifact target being checked",
+            optional=True,
+        ),
         Attr(name="storage_id", kind="Text", description="ID of the artifact in the object store", optional=True),
         Attr(name="line_number", kind="Number", description="Line number reference for artifact issues", optional=True),
     ],

@@ -26,6 +26,7 @@ async def save_artifact_check(
     *,
     validator_id: str,
     check_id: str | None,
+    target_id: str,
     artifact_id: str | None,
     name: str,
     origin: str,
@@ -33,15 +34,20 @@ async def save_artifact_check(
     severity: Severity,
     message: str,
 ) -> CoreArtifactCheck:
-    """Write the check of one target, updating the check found by its ID, else by its artifact, else creating it."""
+    """Reuse the target's check, including checks written before target IDs were stored."""
     if check_id:
         existing_checks = await client.filters(kind=CoreArtifactCheck, ids=[check_id], validator__ids=[validator_id])
-    elif artifact_id:
-        existing_checks = await client.filters(
-            kind=CoreArtifactCheck, validator__ids=[validator_id], artifact_id__value=artifact_id
-        )
     else:
-        existing_checks = []
+        existing_checks = await client.filters(
+            kind=CoreArtifactCheck, validator__ids=[validator_id], target_id__value=target_id
+        )
+        if not existing_checks and artifact_id is not None:
+            existing_checks = await client.filters(
+                kind=CoreArtifactCheck,
+                validator__ids=[validator_id],
+                target_id__isnull=True,
+                artifact_id__value=artifact_id,
+            )
 
     if existing_checks:
         check = existing_checks[0]
@@ -52,6 +58,7 @@ async def save_artifact_check(
         check.message.value = message
         check.changed.value = None
         check.checksum.value = None
+        check.target_id.value = target_id
         check.artifact_id.value = artifact_id
         check.storage_id.value = None
         await check.save()
@@ -69,6 +76,7 @@ async def save_artifact_check(
             "message": message,
             "conclusion": conclusion.value,
             "severity": severity.value,
+            "target_id": target_id,
             "artifact_id": artifact_id,
         },
     )
