@@ -43,7 +43,7 @@ SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS = 30 * 60
 SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
 """How many migrations of a staged schema change have their nodes counted at the same time."""
 
-SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT = 250_000
+SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT = 200_000
 """How many changed edges the count of the data changes since an impact calculation reads at most."""
 
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."

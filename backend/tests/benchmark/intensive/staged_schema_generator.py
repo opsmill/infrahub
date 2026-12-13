@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.node import Node
+from tests.helpers.schema_load import SCHEMA_FILE_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,7 +23,6 @@ STAGED_BENCHMARK_RELATIONSHIP_COUNT = 2
 STAGED_BENCHMARK_NODES_PER_KIND = 10
 
 GENERATED_NAMESPACE = "Generated"
-SCHEMA_FILE_VERSION = "1.0"
 CHANGED_ATTRIBUTE_MAX_LENGTH = 200
 ADDED_ATTRIBUTE_NAME = "added"
 ADDED_ATTRIBUTE_DEFAULT_VALUE = "benchmark"

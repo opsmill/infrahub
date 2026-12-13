@@ -10,12 +10,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
-from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
-from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
+from infrahub.core.schema_change.staging.data_change_counter import DATA_CHANGE_EDGE_TYPES, StagedDataChangeCounter
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
@@ -23,7 +22,7 @@ from infrahub.utils import get_models_dir
 from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubAppHoldingWorkflows
 
-from .merge_part_timer import CallTimer, TimedFunction
+from .merge_part_timer import OTHER, CallTimer, TimedFunction, report_line
 from .staged_schema_generator import (
     ADDED_ATTRIBUTE_DEFAULT_VALUE,
     ADDED_ATTRIBUTE_NAME,
@@ -50,7 +49,6 @@ PLANNING = "planning"
 VALIDATIONS = "validations"
 MIGRATION_COUNTS = "migration counts"
 IMPACT_WRITE = "writing of the impact"
-OTHER = "other (not split)"
 
 # A part with no public entry point is timed through its private method.
 IMPACT_PARTS: dict[str, TimedFunction] = {
@@ -78,19 +76,11 @@ DATA_CHANGE_WRITES_BELOW_THE_LIMIT = 0.5
 
 DATA_CHANGE_WRITES_ABOVE_THE_LIMIT = 2.2
 DATA_CHANGE_SCAN_LIMIT_SHARES = (0.1, 0.25, 0.5, 1.0, 2.0)
-"""The scan limits whose read is timed after every write, as shares of the scan limit."""
+"""The scan limits whose read is timed after every write of the other branch, as shares of the scan limit."""
 
-COUNTED_EDGE_TYPES = (
-    DatabaseEdgeType.IS_PART_OF,
-    DatabaseEdgeType.HAS_ATTRIBUTE,
-    DatabaseEdgeType.IS_RELATED,
-    DatabaseEdgeType.HAS_VALUE,
-    DatabaseEdgeType.IS_PROTECTED,
-    DatabaseEdgeType.HAS_SOURCE,
-    DatabaseEdgeType.HAS_OWNER,
-)
-
-SECONDS_WIDTH = 9
+DATA_CHANGE_OWN_WRITES_ABOVE_THE_LIMIT = 1.1
+DATA_CHANGE_OWN_SCAN_LIMIT_SHARES = (0.1, 0.25, 0.5, 1.0)
+"""The scan limits whose read is timed after the writes of the branch of the impact, as shares of the scan limit."""
 
 IMPACT_QUERY = """
 query {
@@ -125,10 +115,6 @@ query {
 """
 
 
-def _line(name: str, seconds: float, indent: int = 2) -> str:
-    return f"{' ' * indent}{name:<70}{seconds:>{SECONDS_WIDTH}.3f} s"
-
-
 @dataclass(frozen=True)
 class StagedScenario:
     """A schema file staged on a branch, with its calculation held."""
@@ -157,11 +143,13 @@ class ImpactReport:
         return "\n".join(
             [
                 self.scenario.title,
-                _line("POST /api/schema/check of the same file", self.scenario.check_seconds),
-                _line("POST /api/schema/stage, without the calculation", self.scenario.stage_seconds),
-                _line("whole calculation", self.seconds),
-                *(_line(name, seconds, indent=4) for name, seconds in parts),
-                _line(OTHER, self.seconds - sum(seconds for _, seconds in parts), indent=4),
+                report_line(name="POST /api/schema/check of the same file", seconds=self.scenario.check_seconds),
+                report_line(
+                    name="POST /api/schema/stage, without the calculation", seconds=self.scenario.stage_seconds
+                ),
+                report_line(name="whole calculation", seconds=self.seconds),
+                *(report_line(name=name, seconds=seconds, indent=4) for name, seconds in parts),
+                report_line(name=OTHER, seconds=self.seconds - sum(seconds for _, seconds in parts), indent=4),
             ]
         )
 
@@ -459,11 +447,13 @@ class TestBenchmarkStagedImpactOfGeneratedSchema(StagedImpactBenchmark):
 
         with capsys.disabled():
             print(f"\nSetup of the generated schema of {generated_schema.kind_count} kinds")
-            print(_line("POST /api/schema/load of the generated schema", generated_nodes.load_seconds))
             print(
-                _line(
-                    f"creation of {STAGED_BENCHMARK_NODES_PER_KIND} nodes of each kind",
-                    generated_nodes.creation_seconds,
+                report_line(name="POST /api/schema/load of the generated schema", seconds=generated_nodes.load_seconds)
+            )
+            print(
+                report_line(
+                    name=f"creation of {STAGED_BENCHMARK_NODES_PER_KIND} nodes of each kind",
+                    seconds=generated_nodes.creation_seconds,
                 )
             )
         for report in reports:
@@ -474,10 +464,13 @@ class TestBenchmarkStagedImpactOfGeneratedSchema(StagedImpactBenchmark):
 
 
 @dataclass
-class OtherBranchWrites:
-    """What a branch other than the branch of the impact wrote after the calculation."""
+class BranchWrites:
+    """What a branch wrote after the calculation of the impact."""
 
     branch_name: str
+    kind: str
+    """The kind of the nodes that the branch creates."""
+
     since: Timestamp
     """A time after the calculation and before the first write."""
 
@@ -487,23 +480,19 @@ class OtherBranchWrites:
 
 async def count_changed_edges(db: InfrahubDatabase, since: Timestamp) -> int:
     """Return how many edges of the types that the count of the data changes reads started after a time."""
-    query = """
-    MATCH ()-[e]->()
-    WHERE type(e) IN $edge_types AND e.from > $since
+    edge_types = "|".join(edge_type.value for edge_type in DATA_CHANGE_EDGE_TYPES)
+    query = f"""
+    MATCH ()-[e:{edge_types}]->()
+    WHERE e.from > $since
     RETURN count(e) AS nbr_edges
     """
-    params = {"edge_types": [edge_type.value for edge_type in COUNTED_EDGE_TYPES], "since": since.to_string()}
-    [record] = await db.execute_query(query=query, params=params, name="benchmark_count_changed_edges")
+    [record] = await db.execute_query(
+        query=query, params={"since": since.to_string()}, name="benchmark_count_changed_edges"
+    )
     return int(record["nbr_edges"])
 
 
-@pytest.mark.timeout(3600)
-class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
-    """Reads of the data changes of an impact after another branch wrote fewer, then more edges than the scan limit.
-
-    The tests run in the order of the file: the second read follows the writes of the first.
-    """
-
+class StagedDataChangesReadBenchmark(StagedImpactBenchmark):
     @pytest.fixture(scope="class")
     def wide_schema(self) -> GeneratedSchema:
         """A few kinds with many attributes, so that each node created writes many edges."""
@@ -523,7 +512,7 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
         workflow_local: HoldingWorkflowExecution,
         stored_default_branch_schema: None,
         wide_schema: GeneratedSchema,
-    ) -> str:
+    ) -> AsyncGenerator[str]:
         """The branch of a staged change whose impact is calculated, on a schema with a few nodes of each kind."""
         await load_schema_files(test_client=test_client, token=api_admin_token, files=[wide_schema.schema_file()])
         await create_generated_nodes(
@@ -536,33 +525,33 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
             workflow=workflow_local,
             branch_name="bench-data-changes",
             file=wide_schema.staged_schema_file(),
-            title="Impact read after the writes of another branch",
+            title="Impact read after the writes of a branch",
         )
         await workflow_local.run(scenario.calculation)
         impact = await read_impact(client=client, branch_name=scenario.branch_name)
         assert_impact_counts_the_nodes(
             impact=impact, extended_kind=wide_schema.extended_kind, nodes=DATA_CHANGE_SAMPLE_NODES
         )
-        return scenario.branch_name
+        yield scenario.branch_name
+        # The next test class deletes the graph in one query, which fails on a graph of this size.
+        await delete_graph(db=db)
 
-    @pytest.fixture(scope="class")
-    async def other_branch_writes(
-        self, db: InfrahubDatabase, client: InfrahubClient, impact_branch: str, wide_schema: GeneratedSchema
-    ) -> OtherBranchWrites:
-        """Another branch, which has written a few nodes, to measure how many edges one node writes."""
-        branch = await client.branch.create(branch_name="bench-other-writes", sync_with_git=False)
-        writes = OtherBranchWrites(branch_name=branch.name, since=Timestamp())
-        await self.write_nodes(db=db, schema=wide_schema, writes=writes, nodes=DATA_CHANGE_SAMPLE_NODES)
+    async def start_writes(
+        self, db: InfrahubDatabase, schema: GeneratedSchema, branch_name: str, kind: str
+    ) -> BranchWrites:
+        """Write a few nodes of the kind on the branch, to measure how many edges one node writes."""
+        writes = BranchWrites(branch_name=branch_name, kind=kind, since=Timestamp())
+        await self.write_nodes(db=db, schema=schema, writes=writes, nodes=DATA_CHANGE_SAMPLE_NODES)
         writes.edges_per_node = await count_changed_edges(db=db, since=writes.since) / writes.nodes
         return writes
 
     async def write_nodes(
-        self, db: InfrahubDatabase, schema: GeneratedSchema, writes: OtherBranchWrites, nodes: int
+        self, db: InfrahubDatabase, schema: GeneratedSchema, writes: BranchWrites, nodes: int
     ) -> None:
         await create_nodes(
             db=db,
             branch_name=writes.branch_name,
-            kind=schema.kind(DATA_CHANGE_KIND_COUNT - 1),
+            kind=writes.kind,
             values=[
                 schema.node_values(f"written-{position}") for position in range(writes.nodes, writes.nodes + nodes)
             ],
@@ -570,9 +559,9 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
         writes.nodes += nodes
 
     async def write_up_to(
-        self, db: InfrahubDatabase, schema: GeneratedSchema, writes: OtherBranchWrites, share_of_the_limit: float
+        self, db: InfrahubDatabase, schema: GeneratedSchema, writes: BranchWrites, share_of_the_limit: float
     ) -> int:
-        """Write nodes on the other branch until its edges are this share of the scan limit, and return their number."""
+        """Write nodes on the branch until its edges are this share of the scan limit, and return their number."""
         edges = share_of_the_limit * SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
         missing_nodes = math.ceil(edges / writes.edges_per_node) - writes.nodes
         if missing_nodes > 0:
@@ -595,12 +584,51 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
         benchmark.pedantic(read, rounds=1, iterations=1)
         return reads[-1]
 
+    def time_counts(
+        self,
+        *,
+        db: InfrahubDatabase,
+        branch_name: str,
+        kinds: list[str],
+        since: Timestamp,
+        shares_of_the_limit: tuple[float, ...],
+        exec_async: Callable[..., Any],
+    ) -> list[str]:
+        """Count the data changes alone with each scan limit, and return one report line for each count."""
+        lines = []
+        for share in shares_of_the_limit:
+            scan_limit = int(share * SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
+            counter = StagedDataChangeCounter(db=db, scan_limit=scan_limit)
+            started = perf_counter()
+            counts = exec_async(counter.count, branch=branch_name, kinds=kinds, since=since)
+            lines.append(report_line(name=f"scan limit of {scan_limit} edges", seconds=perf_counter() - started))
+            assert counts.limit_reached
+        return lines
+
+
+@pytest.mark.timeout(3600)
+class TestBenchmarkStagedDataChangesRead(StagedDataChangesReadBenchmark):
+    """Reads of the data changes of an impact after another branch wrote fewer, then more edges than the scan limit.
+
+    The tests run in the order of the file: the second read follows the writes of the first.
+    """
+
+    @pytest.fixture(scope="class")
+    async def other_branch_writes(
+        self, db: InfrahubDatabase, client: InfrahubClient, impact_branch: str, wide_schema: GeneratedSchema
+    ) -> BranchWrites:
+        """Another branch, which has written a few nodes of a kind that the staged change does not name."""
+        branch = await client.branch.create(branch_name="bench-other-writes", sync_with_git=False)
+        return await self.start_writes(
+            db=db, schema=wide_schema, branch_name=branch.name, kind=wide_schema.kind(DATA_CHANGE_KIND_COUNT - 1)
+        )
+
     def test_read_below_the_scan_limit(
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
         impact_branch: str,
-        other_branch_writes: OtherBranchWrites,
+        other_branch_writes: BranchWrites,
         wide_schema: GeneratedSchema,
         benchmark: Any,
         exec_async: Callable[..., Any],
@@ -620,7 +648,7 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
 
         with capsys.disabled():
             print(f"\nRead of data_changes, scan limit {SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT} edges")
-            print(_line(f"after {edges} edges written by another branch (below the limit)", seconds))
+            print(report_line(name=f"after {edges} edges written by another branch (below the limit)", seconds=seconds))
         assert edges < SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
         assert data_changes == [
             {"kind": kind, "count": 0, "more": False}
@@ -632,7 +660,7 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
         db: InfrahubDatabase,
         client: InfrahubClient,
         impact_branch: str,
-        other_branch_writes: OtherBranchWrites,
+        other_branch_writes: BranchWrites,
         wide_schema: GeneratedSchema,
         benchmark: Any,
         exec_async: Callable[..., Any],
@@ -650,20 +678,79 @@ class TestBenchmarkStagedDataChangesRead(StagedImpactBenchmark):
             client=client, branch_name=impact_branch, benchmark=benchmark, exec_async=exec_async
         )
 
+        kinds = [wide_schema.changed_kind, wide_schema.extended_kind]
         lines = [
             f"Read of data_changes, scan limit {SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT} edges",
-            _line(f"after {edges} edges written by another branch (above the limit)", seconds),
+            report_line(name=f"after {edges} edges written by another branch (above the limit)", seconds=seconds),
             f"Count of the data changes after {edges} edges written by another branch, by scan limit",
+            *self.time_counts(
+                db=db,
+                branch_name=impact_branch,
+                kinds=kinds,
+                since=other_branch_writes.since,
+                shares_of_the_limit=DATA_CHANGE_SCAN_LIMIT_SHARES,
+                exec_async=exec_async,
+            ),
         ]
-        kinds = [wide_schema.changed_kind, wide_schema.extended_kind]
-        for share in DATA_CHANGE_SCAN_LIMIT_SHARES:
-            scan_limit = int(share * SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
-            counter = StagedDataChangeCounter(db=db, scan_limit=scan_limit)
-            started = perf_counter()
-            counts = exec_async(counter.count, branch=impact_branch, kinds=kinds, since=other_branch_writes.since)
-            lines.append(_line(f"scan limit of {scan_limit} edges", perf_counter() - started))
-            assert counts.limit_reached
         with capsys.disabled():
             print("\n" + "\n".join(lines))
         assert edges > max(DATA_CHANGE_SCAN_LIMIT_SHARES) * SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
         assert data_changes == [{"kind": kind, "count": 0, "more": True} for kind in sorted(kinds)]
+
+
+@pytest.mark.timeout(3600)
+class TestBenchmarkStagedDataChangesReadOfOwnWrites(StagedDataChangesReadBenchmark):
+    """A read of the data changes of an impact after its own branch wrote more edges than the scan limit.
+
+    The branch creates nodes of the kind that the staged change changes, so the count reads the node of every edge
+    that it scans.
+    """
+
+    def test_read_above_the_scan_limit(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        impact_branch: str,
+        wide_schema: GeneratedSchema,
+        benchmark: Any,
+        exec_async: Callable[..., Any],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        writes: BranchWrites = exec_async(
+            self.start_writes, db=db, schema=wide_schema, branch_name=impact_branch, kind=wide_schema.changed_kind
+        )
+        edges = exec_async(
+            self.write_up_to,
+            db=db,
+            schema=wide_schema,
+            writes=writes,
+            share_of_the_limit=DATA_CHANGE_OWN_WRITES_ABOVE_THE_LIMIT,
+        )
+
+        seconds, data_changes = self.measure_read(
+            client=client, branch_name=impact_branch, benchmark=benchmark, exec_async=exec_async
+        )
+
+        kinds = [wide_schema.changed_kind, wide_schema.extended_kind]
+        lines = [
+            f"Read of data_changes, scan limit {SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT} edges",
+            report_line(
+                name=f"after {edges} edges written by the branch of the impact (above the limit)", seconds=seconds
+            ),
+            f"Count of the data changes after {edges} edges written by the branch of the impact, by scan limit",
+            *self.time_counts(
+                db=db,
+                branch_name=impact_branch,
+                kinds=kinds,
+                since=writes.since,
+                shares_of_the_limit=DATA_CHANGE_OWN_SCAN_LIMIT_SHARES,
+                exec_async=exec_async,
+            ),
+        ]
+        with capsys.disabled():
+            print("\n" + "\n".join(lines))
+        assert edges > max(DATA_CHANGE_OWN_SCAN_LIMIT_SHARES) * SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
+        counts = {entry["kind"]: entry["count"] for entry in data_changes}
+        assert 0 < counts[wide_schema.changed_kind] <= writes.nodes
+        assert counts[wide_schema.extended_kind] == 0
+        assert [entry["more"] for entry in data_changes] == [True, True]

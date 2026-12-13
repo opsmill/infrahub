@@ -24,6 +24,9 @@ _PROPERTY_EDGE_TYPES = (
 )
 """The edge types that start at the vertex of an attribute or of a relationship."""
 
+DATA_CHANGE_EDGE_TYPES = (*_NODE_EDGE_TYPES, *_PROPERTY_EDGE_TYPES)
+"""The edge types whose start or end after a time counts as a change to a node."""
+
 
 @dataclass(frozen=True)
 class DataChangeCountQueryResult:
@@ -66,7 +69,7 @@ class DataChangeCountQuery(Query):
         # Each read names its index, because the planner otherwise seeks the edges that started before the time.
         edge_reads = [
             read % {"edge_type": edge_type.value}
-            for edge_type in (*_NODE_EDGE_TYPES, *_PROPERTY_EDGE_TYPES)
+            for edge_type in DATA_CHANGE_EDGE_TYPES
             for read in (
                 """
             MATCH ()-[e:%(edge_type)s]->()
