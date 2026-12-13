@@ -71,12 +71,31 @@ class ArtifactRunPlanner:
                 self._targets_by_name[name].append(target.target_id)
         self._unresolved_checks = list(unresolved_checks)
 
-    def plan_failed_retry(self, requested_checks: Sequence[ArtifactCheckState] | None) -> ArtifactRunPlan:
+    def plan_failed_retry(
+        self, requested_checks: Sequence[ArtifactCheckState] | None, *, retry_target_id: str | None = None
+    ) -> ArtifactRunPlan:
         """Plan a run of the unresolved targets, limited to the targets of `requested_checks` when given.
 
         Without `requested_checks`, an unresolved check that has no artifact and matches no target adds every target
         without an artifact.
+
+        Raises:
+            ValidationError: If the requested checks no longer match the selected targets.
+
         """
+        if retry_target_id is not None:
+            # A task identifies a single target even when several targets share its display label.
+            if not requested_checks or len(requested_checks) != 1:
+                raise ValidationError("A target task retry requires exactly one artifact check.")
+            check = requested_checks[0]
+            if retry_target_id not in self._target_ids_of(check):
+                raise ValidationError("The artifact check no longer matches the target of this task.")
+            return ArtifactRunPlan(
+                target_ids=[retry_target_id] if check.is_unresolved else [],
+                check_ids={retry_target_id: check.check_id} if check.is_unresolved else {},
+                obsolete_check_ids=[],
+                keeps_failure=any(other.check_id != check.check_id for other in self._unresolved_checks),
+            )
         if requested_checks is None:
             candidates = set(self._check_ids_by_target(checks=self._unresolved_checks))
             # An unmatched check without an artifact can belong to a target renamed before its first artifact existed.

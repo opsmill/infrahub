@@ -30,6 +30,7 @@ from infrahub.events import (
     ProposedChangeRejectionRevokedEvent,
 )
 from infrahub.exceptions import BranchNotFoundError, PermissionDeniedError, ValidationError
+from infrahub.graphql.auth.artifact_retry import ArtifactRetryPermissionGuard
 from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
@@ -261,6 +262,8 @@ class ProposedChangeRequestRunCheck(Mutation):
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
+        if data.get("retry_failed_only"):
+            ArtifactRetryPermissionGuard(context=graphql_context).require_view()
         request_builder = CheckRunRequestBuilder(db=graphql_context.db, node_manager=NodeManager)
         request_proposed_change_model = await request_builder.build(
             request=CheckRunRequest(

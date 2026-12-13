@@ -103,6 +103,7 @@ NODE_LIST_QUERY = "node_get_list"
 """The name of the database query that every read of validators, checks and proposed changes starts with."""
 
 ARTIFACT_NAME = "configuration"
+TARGET_ID = "17b3b2f0-89aa-4fdd-8beb-c1e5b0e5d660"
 FAILED_ARTIFACT_ID = "17b3b2f0-89aa-4fdd-8beb-c1e5b0e5d661"
 PASSED_ARTIFACT_ID = "17b3b2f0-89aa-4fdd-8beb-c1e5b0e5d662"
 WEBHOOK_ID = "17b3b2f0-89aa-4fdd-8beb-c1e5b0e5d663"
@@ -144,7 +145,7 @@ class ArtifactChecks:
     """A failed check that the validator of `passed_definition_id` still has."""
 
     resolved_definition_id: str
-    """Its validator completed with a failure and its only check passed."""
+    """Its validator has a failed standard check and a successful artifact check."""
 
     running_definition_id: str
     running_validator_id: str
@@ -183,7 +184,7 @@ def target_parameters(
         repository_name="task-retry-repository",
         repository_kind=InfrahubKind.REPOSITORY,
         branch_name=checks.source_branch.name,
-        target_id=str(uuid4()),
+        target_id=TARGET_ID,
         target_kind="TestDevice",
         target_name=target_name,
         artifact_id=artifact_id,
@@ -307,6 +308,26 @@ REFUSAL_CASES: list[RefusalCase] = [
             checks=checks, validator_id=checks.validator_id, artifact_id=PASSED_ARTIFACT_ID, target_name="device-passed"
         ),
         expected_error="The artifact check 'configuration: device-passed' passed, so there is nothing to retry.",
+    ),
+    RefusalCase(
+        name="target_name_matches_multiple_checks",
+        task=ArtifactTask.TARGET,
+        build_parameters=lambda checks: target_parameters(
+            checks=checks, validator_id=checks.validator_id, target_name="shared-label"
+        ),
+        expected_error=(
+            "The artifact check of this task was not found. Run the artifact checks of the proposed change again."
+        ),
+    ),
+    RefusalCase(
+        name="retired_artifact_has_the_same_name_as_another_failed_target",
+        task=ArtifactTask.TARGET,
+        build_parameters=lambda checks: target_parameters(
+            checks=checks, validator_id=checks.validator_id, artifact_id=str(uuid4()), target_name="device-failed"
+        ),
+        expected_error=(
+            "The artifact check of this task was not found. Run the artifact checks of the proposed change again."
+        ),
     ),
     RefusalCase(
         name="target_validator_no_longer_exists",
@@ -493,6 +514,33 @@ class TestTaskRetry:
         return AccountSession(authenticated=True, account_id=account.id, auth_type=AuthType.API)
 
     @pytest.fixture(scope="class")
+    async def artifact_operator(
+        self,
+        db: InfrahubDatabase,
+        register_core_models_schema_scope_class: SchemaBranch,
+        default_permission_backend_scope_class: None,
+    ) -> AccountSession:
+        account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+        await account.new(db=db, name="artifact-operator", password="artifact-operator-password")
+        await account.save(db=db)
+        await define_permissions(
+            account=account,
+            db=db,
+            object_permissions=[
+                ObjectPermission(
+                    namespace="Core",
+                    name=name,
+                    action=PermissionAction.VIEW.value,
+                    decision=PermissionDecision.ALLOW_DEFAULT.value,
+                )
+                for name in ("ProposedChange", "ArtifactValidator", "ArtifactCheck")
+            ],
+            role_name="artifact-operators",
+            group_name="artifact-operators",
+        )
+        return AccountSession(authenticated=True, account_id=account.id, auth_type=AuthType.API)
+
+    @pytest.fixture(scope="class")
     async def webhook_operator(
         self,
         db: InfrahubDatabase,
@@ -618,6 +666,8 @@ class TestTaskRetry:
         unfinished_check = await create_check(
             validator=validator, target_name="device-unfinished", conclusion=ValidatorConclusion.UNKNOWN
         )
+        await create_check(validator=validator, target_name="shared-label", conclusion=ValidatorConclusion.SUCCESS)
+        await create_check(validator=validator, target_name="shared-label", conclusion=ValidatorConclusion.FAILURE)
         passed_check = await create_check(
             validator=validator,
             target_name="device-passed",
@@ -643,6 +693,15 @@ class TestTaskRetry:
         await create_check(
             validator=resolved_validator, target_name="device-passed", conclusion=ValidatorConclusion.SUCCESS
         )
+        standard_check = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+        await standard_check.new(
+            db=db,
+            origin=repository.id,
+            kind="ArtifactDefinition",
+            validator=resolved_validator,
+            conclusion=ValidatorConclusion.FAILURE.value,
+        )
+        await standard_check.save(db=db)
 
         running_definition = await create_definition(name=f"{prefix}-running-definition")
         running_validator = await create_validator(
@@ -739,6 +798,7 @@ class TestTaskRetry:
             retry_failed_only=True,
             validator_id=checks.validator_id,
             check_ids=check_ids,
+            retry_target_id=TARGET_ID if check_ids else None,
         )
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in TARGET_RETRY_CASES])
@@ -746,7 +806,7 @@ class TestTaskRetry:
         self,
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
-        requester: AccountSession,
+        artifact_operator: AccountSession,
         artifact_checks: ArtifactChecks,
         case: TargetRetryCase,
     ) -> None:
@@ -755,7 +815,9 @@ class TestTaskRetry:
         )
         recorder = WorkflowRecorder()
 
-        result = await self.run_mutation(db=db, recorder=recorder, account_session=requester, task_id=str(run.id))
+        result = await self.run_mutation(
+            db=db, recorder=recorder, account_session=artifact_operator, task_id=str(run.id)
+        )
 
         self.assert_checks_requested(result=result)
         assert len(recorder.submit_calls) == 1
@@ -777,7 +839,7 @@ class TestTaskRetry:
         self,
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
-        requester: AccountSession,
+        artifact_operator: AccountSession,
         artifact_checks: ArtifactChecks,
     ) -> None:
         run = await self.create_artifact_run(
@@ -791,7 +853,9 @@ class TestTaskRetry:
         )
         recorder = WorkflowRecorder()
 
-        result = await self.run_mutation(db=db, recorder=recorder, account_session=requester, task_id=str(run.id))
+        result = await self.run_mutation(
+            db=db, recorder=recorder, account_session=artifact_operator, task_id=str(run.id)
+        )
 
         self.assert_checks_requested(result=result)
         assert len(recorder.submit_calls) == 1
@@ -812,7 +876,7 @@ class TestTaskRetry:
         self,
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
-        requester: AccountSession,
+        artifact_operator: AccountSession,
         artifact_checks: ArtifactChecks,
         case: RefusalCase,
     ) -> None:
@@ -824,10 +888,57 @@ class TestTaskRetry:
         )
         recorder = WorkflowRecorder()
 
-        result = await self.run_mutation(db=db, recorder=recorder, account_session=requester, task_id=str(run.id))
+        result = await self.run_mutation(
+            db=db, recorder=recorder, account_session=artifact_operator, task_id=str(run.id)
+        )
 
         assert result.errors
         assert [error.message for error in result.errors] == [case.expected_error]
+        assert recorder.calls == []
+
+    async def test_artifact_retry_requires_view_access_before_reading_check_results(
+        self,
+        db: InfrahubDatabase,
+        prefect_client: PrefectClient,
+        requester: AccountSession,
+        artifact_checks: ArtifactChecks,
+    ) -> None:
+        recorder = WorkflowRecorder()
+        reason = "You need permission to view the proposed change, artifact validator and artifact checks to retry."
+        for check_id in (artifact_checks.failed_check_id, artifact_checks.passed_check_id):
+            run = await self.create_artifact_run(
+                prefect_client=prefect_client,
+                task=ArtifactTask.TARGET,
+                parameters=target_parameters(
+                    checks=artifact_checks,
+                    validator_id=artifact_checks.validator_id,
+                    check_id=check_id,
+                    target_name="device",
+                ),
+            )
+            result = await graphql_query(
+                query=TASK_ACTIONS, db=db, variables={"ids": [str(run.id)]}, account_session=requester
+            )
+            assert result.errors is None
+            assert result.data
+            assert result.data["InfrahubTask"]["edges"][0]["node"]["available_actions"] == [
+                {"action": "RETRY", "available": False, "unavailability_reason": reason}
+            ]
+            result = await self.run_mutation(db=db, recorder=recorder, account_session=requester, task_id=str(run.id))
+            assert result.errors
+            assert [error.message for error in result.errors] == [reason]
+
+        result = await self.run_mutation(
+            db=db,
+            recorder=recorder,
+            account_session=requester,
+            task_id=artifact_checks.proposed_change_id,
+            mutation="""mutation RetryChecks($id: String!) {
+                CoreProposedChangeRunCheck(data: {id: $id, check_type: ARTIFACT, retry_failed_only: true}) { ok }
+            }""",
+        )
+        assert result.errors
+        assert [error.message for error in result.errors] == [reason]
         assert recorder.calls == []
 
     async def test_task_query_offers_retry_only_on_the_tasks_whose_retry_is_accepted(
@@ -835,6 +946,7 @@ class TestTaskRetry:
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
+        artifact_operator: AccountSession,
     ) -> None:
         """One page of tasks from several validators and proposed changes reports each task on its own checks."""
         expected: dict[str, list[dict[str, Any]]] = {}
@@ -866,7 +978,9 @@ class TestTaskRetry:
                 {"action": "RETRY", "available": False, "unavailability_reason": refusal_case.unavailability_reason}
             ]
 
-        result = await graphql_query(query=TASK_ACTIONS, db=db, variables={"ids": list(expected)})
+        result = await graphql_query(
+            query=TASK_ACTIONS, db=db, variables={"ids": list(expected)}, account_session=artifact_operator
+        )
 
         assert result.errors is None
         assert result.data
@@ -904,11 +1018,13 @@ class TestTaskRetry:
         return task_ids
 
     async def count_task_queries(
-        self, counting_db: CountingInfrahubDatabase, query: str, task_ids: list[str]
+        self, counting_db: CountingInfrahubDatabase, query: str, task_ids: list[str], artifact_operator: AccountSession
     ) -> tuple[int, Counter[str]]:
         """Run a task query and return the number of tasks it returned and the database queries it made."""
         counting_db.reset_counts()
-        result = await graphql_query(query=query, db=counting_db, variables={"ids": task_ids})
+        result = await graphql_query(
+            query=query, db=counting_db, variables={"ids": task_ids}, account_session=artifact_operator
+        )
         assert result.errors is None
         assert result.data
         return len(result.data["InfrahubTask"]["edges"]), Counter(counting_db.query_counts)
@@ -918,6 +1034,7 @@ class TestTaskRetry:
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
+        artifact_operator: AccountSession,
         second_artifact_checks: ArtifactChecks,
     ) -> None:
         """A page whose tasks name twice as many validators and checks makes the same database queries."""
@@ -925,12 +1042,17 @@ class TestTaskRetry:
         second_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=second_artifact_checks)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
 
-        await self.count_task_queries(counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks)
+        await self.count_task_queries(
+            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=first_tasks
+        )
         nbr_tasks_once, queries_once = await self.count_task_queries(
-            counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks
+            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=first_tasks
         )
         nbr_tasks_twice, queries_twice = await self.count_task_queries(
-            counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks + second_tasks
+            counting_db=counting_db,
+            artifact_operator=artifact_operator,
+            query=TASK_ACTIONS,
+            task_ids=first_tasks + second_tasks,
         )
 
         assert (nbr_tasks_once, nbr_tasks_twice) == (len(first_tasks), 2 * len(first_tasks))
@@ -942,15 +1064,16 @@ class TestTaskRetry:
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
+        artifact_operator: AccountSession,
     ) -> None:
         task_ids = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
 
         nbr_tasks_with_actions, queries_with_actions = await self.count_task_queries(
-            counting_db=counting_db, query=TASK_ACTIONS, task_ids=task_ids
+            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_ACTIONS, task_ids=task_ids
         )
         nbr_tasks_ids_only, queries_ids_only = await self.count_task_queries(
-            counting_db=counting_db, query=TASK_IDS, task_ids=task_ids
+            counting_db=counting_db, artifact_operator=artifact_operator, query=TASK_IDS, task_ids=task_ids
         )
 
         assert (nbr_tasks_with_actions, nbr_tasks_ids_only) == (len(task_ids), len(task_ids))

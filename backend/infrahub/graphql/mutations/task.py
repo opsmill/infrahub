@@ -15,6 +15,7 @@ from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import PermissionAction, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.exceptions import ValidationError
+from infrahub.graphql.auth.artifact_retry import ArtifactRetryPermissionGuard
 from infrahub.graphql.queries.task_actions import UNSUPPORTED_ACTION_REASON, TaskActionGenerator
 from infrahub.graphql.types.task import TaskActionType, TaskInfo
 from infrahub.proposed_change.artifact_task_retry import (
@@ -212,11 +213,13 @@ class ArtifactCheckRetryHandler(TaskRetryHandler):
     def __init__(
         self,
         planner: ArtifactTaskRetryPlanner,
+        guard: ArtifactRetryPermissionGuard,
         request_builder: CheckRunRequestBuilder,
         workflow: InfrahubWorkflow,
         context: InfrahubContext,
     ) -> None:
         self.planner = planner
+        self.guard = guard
         self.request_builder = request_builder
         self.workflow = workflow
         self.context = context
@@ -225,6 +228,7 @@ class ArtifactCheckRetryHandler(TaskRetryHandler):
         return self.planner.supports(workflow_name=run.workflow_name)
 
     async def retry(self, run: DeliveryRun) -> WorkflowInfo | None:
+        self.guard.require_view()
         [outcome] = await self.planner.plan(
             tasks=[ArtifactCheckTask(workflow_name=run.workflow_name, parameters=run.parameters)]
         )
@@ -270,23 +274,24 @@ class TaskRetryDispatcher:
 def build_task_retry_dispatcher(graphql_context: GraphqlContext, run: DeliveryRun) -> TaskRetryDispatcher:
     workflow = graphql_context.active_service.workflow
     context = graphql_context.get_context()
-    request_builder = CheckRunRequestBuilder(db=graphql_context.db, node_manager=NodeManager)
-    return TaskRetryDispatcher(
-        action_generator=TaskActionGenerator(),
-        handlers=[
+    handlers: list[TaskRetryHandler] = [
+        ArtifactCheckRetryHandler(
+            planner=build_artifact_task_retry_planner(db=graphql_context.db),
+            guard=ArtifactRetryPermissionGuard(context=graphql_context),
+            request_builder=CheckRunRequestBuilder(db=graphql_context.db, node_manager=NodeManager),
+            workflow=workflow,
+            context=context,
+        )
+    ]
+    if run.workflow_name == WEBHOOK_SEND.name:
+        handlers.append(
             DeliveryRetryHandler(
                 authorizer=build_delivery_action_authorizer(graphql_context=graphql_context, delivery=run),
                 workflow=workflow,
                 context=context,
-            ),
-            ArtifactCheckRetryHandler(
-                planner=build_artifact_task_retry_planner(db=graphql_context.db),
-                request_builder=request_builder,
-                workflow=workflow,
-                context=context,
-            ),
-        ],
-    )
+            )
+        )
+    return TaskRetryDispatcher(action_generator=TaskActionGenerator(), handlers=handlers)
 
 
 class InfrahubTaskRetry(Mutation):

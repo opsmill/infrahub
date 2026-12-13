@@ -52,14 +52,23 @@ artifact definition, does not check that the proposed change is open and does no
 conclusion of the validator. The handler submits the request that `CoreProposedChangeRunCheck`
 submits for a failed-only retry. Both build it with
 `proposed_change/check_run.py::CheckRunRequestBuilder`, which validates the selection of checks, the
-state of the proposed change, and that the validator and the checks belong to it. The retry requires
-the permissions that `CoreProposedChangeRunCheck` requires.
+state of the proposed change, and that the validator and the checks belong to it.
+
+`ArtifactRetryPermissionGuard` checks default-branch view access to `CoreProposedChange`,
+`CoreArtifactValidator` and `CoreArtifactCheck` before the task query or either retry mutation
+reads check results. These kinds are branch-agnostic. A missing grant produces the same refusal
+regardless of the check outcome. The guard applies to `CoreProposedChangeRunCheck` when
+`retry_failed_only` is true.
 
 - A `git-repository-check-artifact-create` task retries the check of its target. That is the check
   the run names in `check_id`. When the run names none, it is the validator's check of the same
-  artifact, else the validator's checks named like the target.
-- An `artifacts-generation-validation` task retries every failed or unfinished check of the
-  validator of its artifact definition.
+  artifact. A name match is sufficient only for a single check without an artifact. The pipeline
+  carries the task's `target_id` as `retry_target_id` through the refresh and definition workflows.
+  The worker verifies that the check still matches this target and limits rendering to that ID,
+  even when several targets share a display label.
+- An `artifacts-generation-validation` task retries every failed or unfinished `CoreArtifactCheck`
+  of the validator of its artifact definition. The validator's generic `checks` relationship can
+  also contain other kinds of checks, which do not make a definition eligible for retry.
 
 The task history reads the result of a task from the state of its run, and the flow that checks a
 target records a failed render in the check and ends in a completed state. Whether a finished task

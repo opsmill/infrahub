@@ -984,7 +984,7 @@ async def test_task_query_artifact_check_tasks_expose_retry_and_never_cancel(
     prefect_client: PrefectClient,
     delete_flow_runs: None,
 ) -> None:
-    """Retry is blocked while the run is in progress, and afterwards when its parameters name no validator."""
+    """Retry is blocked while running and denied without a permission manager after completion."""
     for name, flow, state in (
         ("artifact-target-completed", check_artifact_target, "COMPLETED"),
         ("artifact-target-failed", check_artifact_target, "FAILED"),
@@ -1005,8 +1005,7 @@ async def test_task_query_artifact_check_tasks_expose_retry_and_never_cancel(
             "action": "RETRY",
             "available": False,
             "unavailability_reason": (
-                "The parameters stored for this task do not identify its artifact validator. "
-                "Run the artifact checks of the proposed change again."
+                "You need permission to view the proposed change, artifact validator and artifact checks to retry."
             ),
         }
     ]

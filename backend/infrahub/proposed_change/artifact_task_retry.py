@@ -32,6 +32,7 @@ class ArtifactTargetRun(pydantic.BaseModel):
     """The parameters of a run that checks one artifact target, as far as they identify its validator and check."""
 
     validator_id: str
+    target_id: str = pydantic.Field(min_length=1)
     check_id: str | None = None
     artifact_id: str | None = None
     artifact_name: str
@@ -40,6 +41,12 @@ class ArtifactTargetRun(pydantic.BaseModel):
     @property
     def check_name(self) -> str:
         return artifact_check_name(artifact_name=self.artifact_name, target_name=self.target_name)
+
+    def matches_artifact(self, check: CoreArtifactCheck) -> bool:
+        # A check may acquire its first artifact after the task starts. Only a check ID proves that link.
+        if self.check_id is not None and self.artifact_id is None:
+            return True
+        return not check.artifact_id.value or check.artifact_id.value == self.artifact_id
 
 
 class ArtifactDefinitionReference(pydantic.BaseModel):
@@ -165,8 +172,7 @@ class ArtifactTaskRetryResolver(ABC):
 class ArtifactTargetTaskRetryResolver(ArtifactTaskRetryResolver):
     """Resolves the tasks that each checked one artifact target to a retry limited to the checks of that target.
 
-    The check is the one the run names, else the validator's check of the same artifact, else its checks of the
-    same name.
+    Prefer the check ID, then the artifact ID. Only a unique check without an artifact can match by name.
     """
 
     @property
@@ -217,12 +223,10 @@ class ArtifactTargetTaskRetryResolver(ArtifactTaskRetryResolver):
         proposed_change_id: str | None,
         proposed_change_state: ProposedChangeState | None,
     ) -> CheckRunRequest | RetryRefusal:
-        if not checks:
+        if len(checks) != 1 or not run.matches_artifact(checks[0]):
             return CHECK_NOT_FOUND
-        unresolved_check_ids = [
-            check.id for check in checks if check.conclusion.value.value in UNRESOLVED_CHECK_CONCLUSIONS
-        ]
-        if not unresolved_check_ids:
+        check = checks[0]
+        if check.conclusion.value.value not in UNRESOLVED_CHECK_CONCLUSIONS:
             return RetryRefusal(reason=f"The artifact check '{run.check_name}' passed, so there is nothing to retry.")
         refusal = self._refuse_validator(validator=validator)
         if refusal is not None:
@@ -237,7 +241,8 @@ class ArtifactTargetTaskRetryResolver(ArtifactTaskRetryResolver):
             check_type=CheckType.ARTIFACT,
             retry_failed_only=True,
             validator_id=validator.id,
-            check_ids=unresolved_check_ids,
+            check_ids=[check.id],
+            retry_target_id=run.target_id,
         )
 
     async def _find_checks(self, runs: Mapping[int, ArtifactTargetRun]) -> dict[int, list[CoreArtifactCheck]]:
@@ -378,13 +383,17 @@ class ArtifactDefinitionTaskRetryResolver(ArtifactTaskRetryResolver):
         )
         if not failed_validator_ids:
             return set()
-        unresolved_validators = await self.node_manager.query(
+        unresolved_checks = await self.node_manager.query(
             db=self.db,
-            schema=CoreArtifactValidator,
-            filters={"ids": failed_validator_ids, "checks__conclusion__values": list(UNRESOLVED_CHECK_CONCLUSIONS)},
-            fields={"state": None},
+            schema=CoreArtifactCheck,
+            filters={"validator__ids": failed_validator_ids, "conclusion__values": list(UNRESOLVED_CHECK_CONCLUSIONS)},
+            fields={"validator": None},
         )
-        return {validator.id for validator in unresolved_validators}
+        return {
+            validator_id
+            for check in unresolved_checks
+            if (validator_id := await check.validator.get_peer_id(db=self.db)) is not None
+        }
 
 
 class ArtifactTaskRetryPlanner:

@@ -8,6 +8,7 @@ from prefect.client.orchestration import get_client
 from prefect.client.schemas.objects import StateType
 
 from infrahub.core.constants import TaskConclusion
+from infrahub.graphql.auth.artifact_retry import ARTIFACT_RETRY_DENIED, ArtifactRetryPermissionGuard
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.queries.task_actions import AvailableAction, TaskActionGenerator
 from infrahub.graphql.types.task import TaskNodes, TaskState
@@ -42,9 +43,15 @@ NO_RETRY_REFUSALS: Mapping[str, str] = MappingProxyType({})
 class ArtifactRetryRefusalReader:
     """Reads why a retry would be refused for the finished artifact check tasks among task runs."""
 
-    def __init__(self, action_generator: TaskActionGenerator, planner: ArtifactTaskRetryPlanner) -> None:
+    def __init__(
+        self,
+        action_generator: TaskActionGenerator,
+        planner: ArtifactTaskRetryPlanner,
+        guard: ArtifactRetryPermissionGuard,
+    ) -> None:
         self.action_generator = action_generator
         self.planner = planner
+        self.guard = guard
 
     async def read(self, runs: Sequence[EnrichedFlowRun]) -> dict[str, str]:
         """Return the reason of each refused retry, keyed by the ID of the task."""
@@ -57,6 +64,8 @@ class ArtifactRetryRefusalReader:
         ]
         if not finished_runs:
             return {}
+        if not self.guard.can_view():
+            return {str(run.flow_run.id): ARTIFACT_RETRY_DENIED for run in finished_runs}
         outcomes = await self.planner.plan(
             tasks=[
                 ArtifactCheckTask(workflow_name=run.workflow_name, parameters=run.flow_run.parameters)
@@ -238,7 +247,9 @@ class Tasks(ObjectType):
             result = await service.query(criteria=criteria, options=options)
             if _selects_available_actions(fields=fields):
                 refusal_reader = ArtifactRetryRefusalReader(
-                    action_generator=TaskActionGenerator(), planner=build_artifact_task_retry_planner(db=db)
+                    action_generator=TaskActionGenerator(),
+                    planner=build_artifact_task_retry_planner(db=db),
+                    guard=ArtifactRetryPermissionGuard(context=graphql_context),
                 )
                 retry_refusals = await refusal_reader.read(runs=result.runs)
         return FlowRunConnectionSerializer().serialize(result=result, retry_refusals=retry_refusals)

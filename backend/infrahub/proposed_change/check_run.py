@@ -26,6 +26,7 @@ class CheckRunRequest:
     retry_failed_only: bool = False
     validator_id: str | None = None
     check_ids: list[str] | None = None
+    retry_target_id: str | None = None
 
 
 async def get_source_branch(db: InfrahubDatabase, name: str) -> Branch:
@@ -81,6 +82,7 @@ class CheckRunRequestBuilder:
             retry_failed_only=request.retry_failed_only,
             validator_id=request.validator_id,
             check_ids=check_ids,
+            retry_target_id=request.retry_target_id,
         )
 
     def _validate_selection(self, request: CheckRunRequest) -> list[str] | None:
