@@ -71,6 +71,19 @@ Learn more about [Transformations](../transformations/overview) and [Artifacts](
 
 In the **Checks** tab, expand a validator to see its results. Failed checks appear before other results across all pages for every validator type, so failures are visible first even among thousands of results. Each validator has its own pagination, and successful results remain available after the failures. Validator sections keep their existing order.
 
+### Retry failed artifact checks
+
+A **Completed** task can still have a failed artifact check. For example, the task can finish after recording an error from a Transformation. Open the **Checks** tab of the Proposed Change to see the error.
+
+After you fix the cause, choose which checks to retry while the Proposed Change is open.
+
+- For one target, open the target object's **Tasks** tab and select **Check artifact creation**.
+- For an entire artifact definition, open the **Tasks** tab of the Proposed Change and select **Validating generation of artifacts for** followed by the definition name.
+
+Select **Retry** and confirm. Infrahub uses the current repository commit and retries only failed or unfinished checks in the scope you selected. The original task keeps its status. Return to **Checks** on the Proposed Change to see the result.
+
+You need permission to view the Proposed Change, the artifact validator and the artifact checks. If **Retry** is disabled, hover over it to see why. If the validator is still running, wait for it to finish and refresh the page.
+
 ### Understanding artifact regeneration
 
 When a proposed change includes commits to a linked Git repository, Infrahub regenerates only the artifacts whose Transformation actually depends on a changed file. Each Transformation's dependency closure - the templates it includes for a Jinja2 Transformation, or its own source file for a Python Transformation - is computed when the repository is imported and stored on the Transformation. A file change regenerates a definition's artifacts only when the changed file is in that definition's closure. A change to a GraphQL query the definition uses, or to the artifact definition itself, also triggers regeneration.
