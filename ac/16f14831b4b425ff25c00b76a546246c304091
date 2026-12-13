@@ -1,0 +1,43 @@
+backend/infrahub/core/schema_change/repository.py
+  s_ab7ffbe9780059::t_558611ea66d0df 48-109,332,358,821,966,1000-1299,1301-1304,1312-1336,1565-1730
+  s_ab7ffbe9780059::t_2a1b21c2f8b79b 1385
+  s_ab7ffbe9780059::t_dfa54adf1771bb 813,854,953,988,1300
+  s_ab7ffbe9780059::t_6a4de1bd0a1a10 1337-1338,1731
+backend/infrahub/exceptions.py
+  s_ab7ffbe9780059::t_41990b890c8571 685-688
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_ab7ffbe9780059::t_9a6e2245ae749e 26,31
+  s_ab7ffbe9780059::t_279b6bd86430dd 22,660,673,677,687-690,693-696,704,711
+dev/knowledge/backend/schema-changes.md
+  s_ab7ffbe9780059::t_dfa54adf1771bb 46
+  s_ab7ffbe9780059::t_354e24ddf308c1 45,47,55-60,109-111,113-114,222-244,293-301,476-482
+  s_ab7ffbe9780059::t_647714f9fe5e50 483
+backend/tests/component/core/schema_change/helpers.py
+  s_ab7ffbe9780059::t_f4e86d1cca3f36 53,702-703,705-706,708-717,720-731,733-755
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_ab7ffbe9780059::t_25928aca77ff45 1-127
+backend/tests/component/core/schema_change/test_repository.py
+  s_ab7ffbe9780059::t_858fef7b865375 2024,2186
+  s_ab7ffbe9780059::t_9a6e2245ae749e 28,30,37-38,41,47,49-50,72,1537-1554,1556,1560,1562,1564-1567,1569-1573,1582,1589-1591,1597,1599,1601-1604,1610,1639-1640,1646,1676,1680-1683,1687-1688,1702,1711,1715-1718,1722-1723,1739,1742-1744
+  s_ab7ffbe9780059::t_4f9d4a566b8b9a 71,1775-2023,2025-2185,2187-2375
+backend/infrahub/core/schema_change/staging/apply_state.py
+  s_ab7ffbe9780059::t_41990b890c8571 1-57
+backend/infrahub/core/schema_change/constants.py
+  s_ab7ffbe9780059::t_41990b890c8571 49-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac16f14831b4b425ff25c00b76a546246c304091",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
