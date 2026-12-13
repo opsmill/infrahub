@@ -1,0 +1,1 @@
+Listing and counting the objects of a kind on the default branch is now faster in large databases: the read starts from the objects of that kind and no longer reads every object in the database first. Lists filtered on the IDs of their own objects, and lists that Infrahub starts from the exact value of an attribute or from the IDs of related objects, are unchanged.

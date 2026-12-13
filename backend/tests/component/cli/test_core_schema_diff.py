@@ -3,11 +3,10 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
-
-INTERNAL_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 
 
 def _build_candidate_schema(branch_schema: SchemaBranch) -> SchemaBranch:
@@ -43,7 +42,7 @@ class TestCoreSchemaDiffFromDatabase:
     ) -> None:
         branch_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
 
-        for kind in INTERNAL_KINDS:
+        for kind in INTERNAL_SCHEMA_NODE_KINDS:
             node = branch_schema.get(name=kind, duplicate=False)
             assert node.id is not None
             assert all(attr.id is not None for attr in node.attributes)

@@ -7,8 +7,8 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
 
 if TYPE_CHECKING:
-    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.protocols import StoredSchemaReader
     from infrahub.database import InfrahubDatabase
 
 
@@ -27,9 +27,9 @@ class DestinationSchemaRealigner:
     properties of the ``Branch`` vertex.
     """
 
-    def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager) -> None:
+    def __init__(self, db: InfrahubDatabase, schema_reader: StoredSchemaReader) -> None:
         self.db = db
-        self.schema_manager = schema_manager
+        self.schema_reader = schema_reader
 
     async def realign(
         self, *, branch_name: str, captured_schema_changed_at: str | None, user_id: str = SYSTEM_USER_ID
@@ -49,13 +49,10 @@ class DestinationSchemaRealigner:
 
         """
         db_branch = await Branch.get_by_name(db=self.db, name=branch_name)
-        db_schema = await self._load_schema(branch=db_branch)
+        db_schema = await self.schema_reader.load_schema(branch=db_branch)
         recomputed_hash = db_schema.get_hash_full()
         if db_branch.schema_hash is None or db_branch.schema_hash.main != recomputed_hash.main:
             db_branch.schema_hash = recomputed_hash
             db_branch.schema_changed_at = captured_schema_changed_at
             await db_branch.save(db=self.db, user_id=user_id)
         return RealignedDestination(branch=db_branch, schema=db_schema)
-
-    async def _load_schema(self, branch: Branch) -> SchemaBranch:
-        return await self.schema_manager.load_schema_from_db(db=self.db, branch=branch)

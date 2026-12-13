@@ -2,22 +2,28 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from graphene import Field, Int, List, NonNull
+from graphene import Field, Int, List, NonNull, String
 
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_HISTORY_DEFAULT_LIMIT, SCHEMA_CHANGE_HISTORY_MAX_LIMIT
 from infrahub.core.schema_change.enums import SchemaChangeStatus
-from infrahub.core.schema_change.factory import build_schema_change_history_reader
+from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
 from infrahub.exceptions import AuthorizationError
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
-from infrahub.graphql.resolvers.schema_change import build_schema_change_node, validate_page_arguments
-from infrahub.graphql.types.schema_change import InfrahubSchemaChanges
+from infrahub.graphql.resolvers.schema_change import (
+    build_schema_change_application_node,
+    build_schema_change_node,
+    validate_page_arguments,
+)
+from infrahub.graphql.types.schema_change import InfrahubSchemaChangeApplication, InfrahubSchemaChanges
 from infrahub.graphql.types.schema_change import SchemaChangeStatus as SchemaChangeStatusType
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from infrahub.graphql.initialization import GraphqlContext
+    from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue
 
 
 async def infrahub_schema_change_resolver(
@@ -56,7 +62,8 @@ async def infrahub_schema_change_resolver(
             )
             loaders = SchemaChangeLoaders(open_session=graphql_context.db.start_session)
             result["edges"] = [
-                {"node": build_schema_change_node(entry=entry, loaders=loaders)} for entry in history_page.entries
+                {"node": build_schema_change_node(entry=entry, loaders=loaders, default_branch=registry.default_branch)}
+                for entry in history_page.entries
             ]
             result["count"] = history_page.count
         elif "count" in fields:
@@ -83,4 +90,50 @@ InfrahubSchemaChange = Field(
     description="Retrieve the schema changes of the branch of the request, the most recently created first.",
     resolver=infrahub_schema_change_resolver,
     required=True,
+)
+
+
+async def infrahub_schema_change_merge_application_resolver(
+    root: dict,  # noqa: ARG001
+    info: GraphQLResolveInfo,
+    source_branch: str,
+) -> SchemaChangeApplicationNodeValue | None:
+    """Resolve the application of the latest merge of a branch, whatever its status and the branch of the request.
+
+    While a branch with this name exists, a merge from before the branch was created is not returned: it is the
+    merge of an earlier branch with the same name.
+
+    Raises:
+        AuthorizationError: When the request has no authenticated account.
+
+    """
+    graphql_context: GraphqlContext = info.context
+    if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
+        raise AuthorizationError("Authentication is required to perform this operation")
+
+    async with graphql_context.db.start_session(read_only=True) as db:
+        merge = await build_merge_application_repository(db=db).get_latest_merge_application(
+            source_branch=source_branch
+        )
+    if merge is None:
+        return None
+    return build_schema_change_application_node(
+        application=merge.application,
+        loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
+        default_branch=registry.default_branch,
+    )
+
+
+InfrahubSchemaChangeMergeApplication = Field(
+    InfrahubSchemaChangeApplication,
+    source_branch=String(required=True, description="Name of the branch that was merged."),
+    description=(
+        "Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The "
+        "result does not depend on the branch of the request. The applied application of a merged branch is "
+        "returned after the branch is deleted. While a branch with this name exists, an application of an earlier "
+        "branch with the same name is not returned. Null when no application is stored. Requires an authenticated "
+        "account."
+    ),
+    resolver=infrahub_schema_change_merge_application_resolver,
+    required=False,
 )

@@ -10,7 +10,7 @@ Report at most five Nits. Put any further small points in one list at the end of
 
 ## Do not report
 
-- What CI already checks: ruff, mypy, Biome, markdownlint, vale and stale generated files
+- What CI already checks: ruff, mypy, Biome, rumdl, vale and stale generated files
 - The generated files listed in `AGENTS.md`
 - Changes inside the `python_sdk/` and `frontend/packages/schema-visualizer/` submodules
 

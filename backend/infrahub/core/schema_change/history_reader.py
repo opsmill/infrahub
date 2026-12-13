@@ -15,6 +15,8 @@ if TYPE_CHECKING:
         SchemaChange,
         SchemaChangeApplication,
         SchemaChangeMigration,
+        SchemaChangeStep,
+        SchemaChangeValidationSummary,
         SchemaOperationMigrationLink,
     )
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -126,7 +128,7 @@ class SchemaChangeCountQuery(Query):
 @dataclass(frozen=True)
 class RecordPageQueryResult:
     parent_id: str
-    """The `uuid` of the schema change or the application that the records belong to."""
+    """The `uuid` of the schema change, the application or the step that the records belong to."""
 
     count: int
     records: tuple[StoredProperties, ...]
@@ -187,50 +189,219 @@ class SchemaChangeOperationPageQuery(RecordPageQuery):
         """
 
 
-class SchemaChangeApplicationPageQuery(RecordPageQuery):
-    """Return one page of the applications of each schema change of a set, in the order of `at`, then `uuid`."""
+class SchemaChangeStepWithApplicationPageQuery(RecordPageQuery):
+    """Return one page of the steps of each schema change of a set, each with the application that holds it.
 
-    name = "schema-change-application-page"
+    The page and the count read only the steps of an application, so they leave out the steps of an impact. A page
+    is in the order of the `at` of the application of each step, then the `uuid` of the application, then the
+    position of the step. Each record holds the properties of the step under `step` and those of its application
+    under `application`.
+    """
+
+    name = "schema-change-step-with-application-page"
     cypher = """
         MATCH (schema_change:%(schema_change_label)s)
         WHERE schema_change.uuid IN $parent_ids
         CALL (schema_change) {
-            MATCH (schema_change)-[:%(has_application)s]->(counted:%(application_label)s)
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(counted:%(step_label)s)
+                <-[:%(application_has_step)s]-(:%(application_label)s)
             RETURN count(counted) AS count
         }
         CALL (schema_change) {
-            MATCH (schema_change)-[:%(has_application)s]->(application:%(application_label)s)
-            WITH application
-            ORDER BY application.at, application.uuid
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
+                <-[:%(application_has_step)s]-(application:%(application_label)s)
+            WITH step, application
+            ORDER BY application.at, application.uuid, step.position
             SKIP $page_offset
             LIMIT $page_limit
-            RETURN collect(application {.*}) AS records
+            RETURN collect({step: step {.*}, application: application {.*}}) AS records
         }
         RETURN schema_change.uuid AS parent_id, count, records
         """
 
 
-class SchemaChangeMigrationPageQuery(RecordPageQuery):
-    """Return one page of the migration records of each application of a set, in the order of position."""
+class SchemaChangeStepPageQuery(RecordPageQuery):
+    """Return one page of the steps of each application of a set, in the order of position."""
 
-    name = "schema-change-migration-page"
+    name = "schema-change-step-page"
     cypher = """
         MATCH (application:%(application_label)s)
         WHERE application.uuid IN $parent_ids
         CALL (application) {
-            MATCH (application)-[:%(has_migration)s]->(counted:%(migration_label)s)
+            MATCH (application)-[:%(application_has_step)s]->(counted:%(step_label)s)
             RETURN count(counted) AS count
         }
         CALL (application) {
-            MATCH (application)-[:%(has_migration)s]->(record:%(migration_label)s)
+            MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
+            WITH step
+            ORDER BY step.position, step.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(step {.*}) AS records
+        }
+        RETURN application.uuid AS parent_id, count, records
+        """
+
+
+class SchemaChangeMigrationPageQuery(RecordPageQuery):
+    """Return one page of the migration records of each step of a set, in the order of position."""
+
+    name = "schema-change-migration-page"
+    cypher = """
+        MATCH (step:%(step_label)s)
+        WHERE step.uuid IN $parent_ids
+        CALL (step) {
+            MATCH (step)-[:%(step_has_migration)s]->(counted:%(migration_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (step) {
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
             WITH record
             ORDER BY record.position, record.uuid
             SKIP $page_offset
             LIMIT $page_limit
             RETURN collect(record {.*}) AS records
         }
+        RETURN step.uuid AS parent_id, count, records
+        """
+
+
+class SchemaChangeStepValidationPageQuery(RecordPageQuery):
+    """Return one page of the validation records of each step of a set, in the order of position.
+
+    The records are returned with their total of failing nodes and without the properties that store their failing
+    nodes, so that a page does not read the stored IDs and details of every record.
+    """
+
+    name = "schema-change-step-validation-page"
+    cypher = """
+        MATCH (step:%(step_label)s)
+        WHERE step.uuid IN $parent_ids
+        CALL (step) {
+            MATCH (step)-[:%(step_has_validation)s]->(counted:%(validation_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (step) {
+            MATCH (step)-[:%(step_has_validation)s]->(record:%(validation_label)s)
+            WITH record
+            ORDER BY record.position, record.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(record {
+                .uuid, .position, .constraint_name, .path_type, .schema_kind, .field_name, .property_name, .result,
+                .error, .failing_nodes_total, .created_at
+            }) AS records
+        }
+        RETURN step.uuid AS parent_id, count, records
+        """
+
+
+class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
+    """Return one page of the validation records that hang from each application of a set, in the order of position.
+
+    The records are returned with their total of failing nodes and without the properties that store their failing
+    nodes, so that a page does not read the stored IDs and details of every record.
+    """
+
+    name = "schema-change-application-validation-page"
+    cypher = """
+        MATCH (application:%(application_label)s)
+        WHERE application.uuid IN $parent_ids
+        CALL (application) {
+            MATCH (application)-[:%(application_has_validation)s]->(counted:%(validation_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (application) {
+            MATCH (application)-[:%(application_has_validation)s]->(record:%(validation_label)s)
+            WITH record
+            ORDER BY record.position, record.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(record {
+                .uuid, .position, .constraint_name, .path_type, .schema_kind, .field_name, .property_name, .result,
+                .error, .failing_nodes_total, .created_at
+            }) AS records
+        }
         RETURN application.uuid AS parent_id, count, records
         """
+
+
+@dataclass(frozen=True)
+class SchemaChangeFailingNodesQueryResult:
+    validation_id: str
+    total: int
+    node_ids: tuple[str, ...]
+    details: tuple[str, ...]
+
+
+class SchemaChangeFailingNodesQuery(Query):
+    """Return the total of failing nodes of each validation record of a set, with the IDs and the details that it stores."""
+
+    name = "schema-change-validation-failing-nodes"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, validation_ids: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["validation_ids"] = list(validation_ids)
+        query = (
+            """
+        MATCH (record:%(validation_label)s)
+        WHERE record.uuid IN $validation_ids
+        RETURN record.uuid AS validation_id, record.failing_nodes_total AS total,
+            record.failing_node_ids AS node_ids, record.failing_node_details AS details
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["validation_id", "total", "node_ids", "details"]
+
+    def get_data(self) -> Generator[SchemaChangeFailingNodesQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeFailingNodesQueryResult(
+                validation_id=result.get_as_type(label="validation_id", return_type=str),
+                total=result.get_as_type(label="total", return_type=int),
+                node_ids=tuple(result.get_as_list_of_type(label="node_ids", return_type=str)),
+                details=tuple(result.get_as_list_of_type(label="details", return_type=str)),
+            )
+
+
+@dataclass(frozen=True)
+class SchemaChangeStepSchemaChangeQueryResult:
+    step_id: str
+    schema_change: StoredProperties
+
+
+class SchemaChangeStepSchemaChangeQuery(Query):
+    """Return the schema change that each step of a set is linked to; a step that is linked to none gives no row."""
+
+    name = "schema-change-step-schema-change"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, step_ids: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["step_ids"] = list(step_ids)
+        query = (
+            """
+        MATCH (step:%(step_label)s)
+        WHERE step.uuid IN $step_ids
+        MATCH (schema_change:%(schema_change_label)s)-[:%(schema_change_has_step)s]->(step)
+        RETURN step.uuid AS step_id, schema_change {.*} AS schema_change_record
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["step_id", "schema_change_record"]
+
+    def get_data(self) -> Generator[SchemaChangeStepSchemaChangeQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeStepSchemaChangeQueryResult(
+                step_id=result.get_as_type(label="step_id", return_type=str),
+                schema_change=_properties(value=result.get(label="schema_change_record"), label="schema_change_record"),
+            )
 
 
 @dataclass(frozen=True)
@@ -261,8 +432,9 @@ class SchemaOperationMigrationPageQuery(Query):
     """Return one page of the migration records that each operation of a set caused, with the number of them.
 
     The operations are given as the positions of each schema change. The page and the count read only the records
-    that hang from an application, because a page is in the order of the `at` of the application of each record,
-    then the `uuid` of the application, then the position of the record.
+    that hang from a step of an application, so they leave out the planned records of an impact. A page is in the
+    order of the `at` of the application of each record, then the `uuid` of the application, then the position of
+    the step, then the position of the record.
     """
 
     name = "schema-operation-migration-page"
@@ -287,14 +459,15 @@ class SchemaOperationMigrationPageQuery(Query):
         WHERE stored_operation.position IN requested.positions
         CALL (stored_operation) {
             MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
-                <-[:%(has_migration)s]-(:%(application_label)s)
+                <-[:%(step_has_migration)s]-(:%(step_label)s)<-[:%(application_has_step)s]-(:%(application_label)s)
             RETURN count(counted) AS count
         }
         CALL (stored_operation) {
             MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
-                <-[:%(has_migration)s]-(application:%(application_label)s)
-            WITH link, record, application
-            ORDER BY application.at, application.uuid, record.position
+                <-[:%(step_has_migration)s]-(step:%(step_label)s)
+                <-[:%(application_has_step)s]-(application:%(application_label)s)
+            WITH link, record, step, application
+            ORDER BY application.at, application.uuid, step.position, record.position
             SKIP $page_offset
             LIMIT $page_limit
             RETURN collect({link: link {.*}, migration: record {.*}}) AS links
@@ -345,19 +518,54 @@ class SchemaOperationPage:
 
 
 @dataclass(frozen=True)
-class SchemaChangeApplicationPage:
-    count: int
-    """The number of applications of the schema change, on all pages."""
+class SchemaChangeStepWithApplication:
+    step: SchemaChangeStep
+    application: SchemaChangeApplication
 
-    applications: list[SchemaChangeApplication]
+
+@dataclass(frozen=True)
+class SchemaChangeStepWithApplicationPage:
+    count: int
+    """The number of steps of the schema change in an application, on all pages."""
+
+    steps: list[SchemaChangeStepWithApplication]
+
+
+@dataclass(frozen=True)
+class SchemaChangeStepPage:
+    count: int
+    """The number of steps of the application, on all pages."""
+
+    steps: list[SchemaChangeStep]
 
 
 @dataclass(frozen=True)
 class SchemaChangeMigrationPage:
     count: int
-    """The number of migration records of the application, on all pages."""
+    """The number of migration records of the step, on all pages."""
 
     migrations: list[SchemaChangeMigration]
+
+
+@dataclass(frozen=True)
+class SchemaChangeValidationPage:
+    count: int
+    """The number of validation records of the step or of the application, on all pages."""
+
+    validations: list[SchemaChangeValidationSummary]
+    """The failing nodes of each record are read apart."""
+
+
+@dataclass(frozen=True)
+class StoredFailingNodes:
+    """The failing nodes that one validation record stores."""
+
+    total: int
+    """The number of distinct failing nodes, which can be higher than the number of stored IDs."""
+
+    node_ids: tuple[str, ...]
+    details: tuple[str, ...]
+    """What the validation reported for the node at the same index of `node_ids`; an empty text for none."""
 
 
 @dataclass(frozen=True)
@@ -379,9 +587,9 @@ class SchemaOperationMigrationPage:
 class SchemaChangeHistoryReader:
     """The paged reads of the schema change history of a branch.
 
-    The reads for a set of schema changes, applications or operations return a key for each member of the set that
-    is stored: the `uuid` of a schema change or an application, the ID of the schema change and the position of an
-    operation.
+    The reads for a set of schema changes, applications, steps, validation records or operations return a key for
+    each member of the set that is stored: the `uuid` of a schema change, an application, a step or a validation
+    record, the ID of the schema change and the position of an operation.
     """
 
     def __init__(self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer) -> None:
@@ -439,31 +647,63 @@ class SchemaChangeHistoryReader:
             )
         return pages
 
-    async def list_applications(
+    async def list_schema_change_steps(
         self, *, schema_change_ids: Sequence[str], limit: int, offset: int
-    ) -> dict[str, SchemaChangeApplicationPage]:
-        """Return one page of the applications of each schema change, in the order of `at`, then `uuid`."""
-        query = await SchemaChangeApplicationPageQuery.init(
+    ) -> dict[str, SchemaChangeStepWithApplicationPage]:
+        """Return one page of the steps of each schema change in an application, each with its application.
+
+        A page is in the order of the `at` of the application, then its `uuid`, then the position of the step.
+        """
+        query = await SchemaChangeStepWithApplicationPageQuery.init(
             db=self.db, parent_ids=schema_change_ids, limit=limit, offset=offset
         )
         await query.execute(db=self.db)
         return {
-            row.parent_id: SchemaChangeApplicationPage(
+            row.parent_id: SchemaChangeStepWithApplicationPage(
                 count=row.count,
-                applications=[
-                    self.serializer.application_from_properties(properties=properties) for properties in row.records
+                steps=[
+                    SchemaChangeStepWithApplication(
+                        step=self.serializer.step_from_properties(
+                            properties=_properties(value=record.get("step"), label="records")
+                        ),
+                        application=self.serializer.application_from_properties(
+                            properties=_properties(value=record.get("application"), label="records")
+                        ),
+                    )
+                    for record in row.records
                 ],
             )
             for row in query.get_data()
         }
 
+    async def list_steps(
+        self, *, parent_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeStepPage]:
+        """Return one page of the steps of each application, in the order of position."""
+        query = await SchemaChangeStepPageQuery.init(db=self.db, parent_ids=parent_ids, limit=limit, offset=offset)
+        await query.execute(db=self.db)
+        return {
+            row.parent_id: SchemaChangeStepPage(
+                count=row.count,
+                steps=[self.serializer.step_from_properties(properties=properties) for properties in row.records],
+            )
+            for row in query.get_data()
+        }
+
+    async def list_step_schema_changes(self, *, step_ids: Sequence[str]) -> dict[str, SchemaChange]:
+        """Return the schema change that each step is linked to, by the ID of the step; a step linked to none has no key."""
+        query = SchemaChangeStepSchemaChangeQuery(step_ids=step_ids)
+        await query.execute(db=self.db)
+        return {
+            row.step_id: self.serializer.schema_change_from_properties(properties=row.schema_change)
+            for row in query.get_data()
+        }
+
     async def list_migrations(
-        self, *, application_ids: Sequence[str], limit: int, offset: int
+        self, *, step_ids: Sequence[str], limit: int, offset: int
     ) -> dict[str, SchemaChangeMigrationPage]:
-        """Return one page of the migration records of each application, in the order of position."""
-        query = await SchemaChangeMigrationPageQuery.init(
-            db=self.db, parent_ids=application_ids, limit=limit, offset=offset
-        )
+        """Return one page of the migration records of each step, in the order of position."""
+        query = await SchemaChangeMigrationPageQuery.init(db=self.db, parent_ids=step_ids, limit=limit, offset=offset)
         await query.execute(db=self.db)
         return {
             row.parent_id: SchemaChangeMigrationPage(
@@ -474,6 +714,63 @@ class SchemaChangeHistoryReader:
             )
             for row in query.get_data()
         }
+
+    async def list_validations(
+        self, *, step_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeValidationPage]:
+        """Return one page of the validation records of each step, in the order of position, without their failing nodes."""
+        query = await SchemaChangeStepValidationPageQuery.init(
+            db=self.db, parent_ids=step_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return self._validation_pages(query=query)
+
+    async def list_parent_validations(
+        self, *, parent_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeValidationPage]:
+        """Return one page of the validation records that hang from each application directly, in the order of position.
+
+        The records are returned without their failing nodes. A validation record of a step of an application is
+        not one of them.
+        """
+        query = await SchemaChangeApplicationValidationPageQuery.init(
+            db=self.db, parent_ids=parent_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return self._validation_pages(query=query)
+
+    def _validation_pages(self, query: RecordPageQuery) -> dict[str, SchemaChangeValidationPage]:
+        return {
+            row.parent_id: SchemaChangeValidationPage(
+                count=row.count,
+                validations=[
+                    self.serializer.validation_summary_from_properties(properties=properties)
+                    for properties in row.records
+                ],
+            )
+            for row in query.get_data()
+        }
+
+    async def get_failing_nodes(self, *, validation_ids: Sequence[str]) -> dict[str, StoredFailingNodes]:
+        """Return the total of failing nodes of each validation record, with the IDs and the details that it stores.
+
+        Raises:
+            ValueError: When a record does not store one detail for each ID.
+
+        """
+        query = SchemaChangeFailingNodesQuery(validation_ids=validation_ids)
+        await query.execute(db=self.db)
+        failing_nodes: dict[str, StoredFailingNodes] = {}
+        for row in query.get_data():
+            if len(row.node_ids) != len(row.details):
+                raise ValueError(
+                    f"The validation record {row.validation_id} stores {len(row.node_ids)} failing nodes "
+                    f"and {len(row.details)} details"
+                )
+            failing_nodes[row.validation_id] = StoredFailingNodes(
+                total=row.total, node_ids=row.node_ids, details=row.details
+            )
+        return failing_nodes
 
     async def list_operation_migrations(
         self, *, operations: Sequence[SchemaOperationKey], limit: int, offset: int

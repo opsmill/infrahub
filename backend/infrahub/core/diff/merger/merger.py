@@ -21,6 +21,8 @@ from infrahub.log import get_logger
 from .exclusion_plan import MergeExclusionPlan
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.rollback import GraphRollbacker
@@ -66,7 +68,18 @@ class DiffMerger:
         """Whether this instance began writing the merge on the destination."""
         return self._merge_started
 
-    async def merge_graph(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
+    async def merge_graph(
+        self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
+    ) -> None:
+        """Write the changes of the source branch's diff on the destination branch.
+
+        Args:
+            excluded_kinds: Kinds whose nodes the merge leaves out. It writes no metadata and no edge of a node, of
+                an attribute or of a relationship for a node of these kinds, and no new property edge of a
+                relationship that has a node of these kinds on one end. It can still close a property edge of
+                such a relationship that the destination holds, when the node on the other end has another kind.
+
+        """
         tracking_id = BranchTrackingId(name=self.source_branch.name)
 
         log.info("Querying conflicted node UUIDs")
@@ -81,7 +94,7 @@ class DiffMerger:
                 tracking_id=tracking_id,
                 filters=EnrichedDiffQueryFilters(ids=list(conflict_uuids)),
             )
-            plan = self.exclusion_plan_builder.build(diff=enriched_diff)
+            plan = self.exclusion_plan_builder.build(diff=enriched_diff, excluded_kinds=excluded_kinds)
         else:
             plan = MergeExclusionPlan()
         log.info(
@@ -99,23 +112,24 @@ class DiffMerger:
         affected_node_uuids = await self.diff_repository.get_affected_node_uuids(
             diff_branch_name=self.source_branch.name,
             tracking_id=tracking_id,
+            exclude_kinds=excluded_kinds,
         )
         self._merge_started = True
 
         log.info("Running bulk node existence merge")
-        await self._bulk_merge_node_existence(at=at, plan=plan)
+        await self._bulk_merge_node_existence(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk relationship edge merge")
-        await self._bulk_merge_relationship_edges(at=at, plan=plan)
+        await self._bulk_merge_relationship_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk cardinality-one resolution merge")
         await self._bulk_merge_cardinality_one_resolution(at=at, plan=plan)
 
         log.info("Running bulk attribute property edge merge")
-        await self._bulk_merge_attribute_property_edges(at=at, plan=plan)
+        await self._bulk_merge_attribute_property_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk relationship property edge merge")
-        await self._bulk_merge_relationship_property_edges(at=at, plan=plan)
+        await self._bulk_merge_relationship_property_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         if affected_node_uuids:
             for i in range(0, len(affected_node_uuids), self.metadata_batch_size):
@@ -134,6 +148,7 @@ class DiffMerger:
             diff_branch_name=self.source_branch.name,
             tracking_id=tracking_id,
             include_actions=[DiffAction.REMOVED],
+            exclude_kinds=excluded_kinds,
         )
         log.info(
             "Re-evaluating branch-agnostic retirement for merged deletions",
@@ -170,24 +185,30 @@ class DiffMerger:
             )
 
     @retry_db_transaction(name="bulk_merge_node_existence")
-    async def _bulk_merge_node_existence(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_node_existence(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeNodeExistenceQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
         )
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_relationship_edges")
-    async def _bulk_merge_relationship_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_relationship_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeRelationshipEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_relationship_paths=plan.excluded_relationship_paths,
         )
         await query.execute(db=self.db)
@@ -213,31 +234,37 @@ class DiffMerger:
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_attribute_property_edges")
-    async def _bulk_merge_attribute_property_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_attribute_property_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeAttributePropertyEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_attribute_property_paths=plan.excluded_attribute_property_paths,
         )
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_relationship_property_edges")
-    async def _bulk_merge_relationship_property_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_relationship_property_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeRelationshipPropertyEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_relationship_paths=plan.excluded_relationship_paths,
             excluded_relationship_property_paths=plan.excluded_relationship_property_paths,
         )
         await query.execute(db=self.db)
 
-    async def rollback(self, merge_started_at: Timestamp) -> None:
+    async def rollback(self, merge_started_at: Timestamp, step_timestamps: Sequence[Timestamp] = ()) -> None:
         """Reverse every destination-branch write stamped at or after the merge start.
 
         Safe because of the merge write-block: while the merge window is open the merge flow is the
@@ -245,11 +272,16 @@ class DiffMerger:
         own work (graph merge and schema migrations alike). Also restores the updated_at/updated_by
         snapshots taken when the merge bumped them. Idempotent, and a no-op when this instance
         never began writing the merge.
+
+        Args:
+            step_timestamps: The timestamp of each step of the merge that started; the writes on the global branch
+                and the vertex metadata are reversed only at the merge start and at these timestamps.
+
         """
         if not self._merge_started:
             return
         await self.rollbacker.rollback(
             target_branch=self.destination_branch,
-            ats=[merge_started_at],
+            ats=[merge_started_at, *step_timestamps],
             scope=RollbackScope.SINCE_TIMESTAMP,
         )

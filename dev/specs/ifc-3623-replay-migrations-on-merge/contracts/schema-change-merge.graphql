@@ -1,0 +1,416 @@
+# GraphQL contract: the steps of a schema change application, and the before-merge result.
+#
+# This file states the contract before the implementation. `schema/schema.graphql` is generated
+# from the Graphene types and replaces this file as the reference once the feature is merged.
+#
+# Moved to a following pull request (owner, 2026-12-07), and not in `schema/schema.graphql` of this
+# pull request: `causes` of a migration and of a validation, the type InfrahubSchemaChangeCause,
+# `target_version` of a step, the enumeration SchemaChangeImpactType, the type
+# InfrahubSchemaChangeImpact, the query InfrahubSchemaChangeBeforeMergeResult and the mutation
+# SchemaChangeBeforeMergeResultCalculate. Each is marked "Moved" below.
+#
+# Types that this feature does not change are not repeated: InfrahubSchemaChangeOperation and its
+# page.
+#
+# InfrahubSchemaChangeNode has no `applications` field. It has `steps`, which returns the steps of
+# the schema change inside an application, in the order of the `at` of their applications, then the
+# `uuid` of the application, then the position of the step:
+#
+#   steps(limit: Int, offset: Int): InfrahubSchemaChangeSteps!
+#
+# A merge of several schema changes gives each schema change its own step only. Each step names
+# its application in `application`. The steps of an impact are left out.
+#
+# InfrahubSchemaChangeOperation keeps its shape. Its `migrations` field lists the migration
+# records under every step of every application of the schema change, so it also lists the
+# records of the steps of a merge. It never lists a planned record of an impact.
+#
+# Moved: InfrahubSchemaChangeMigration gains one field, `causes`:
+#
+#   """
+#   The operations that caused the migration, or would cause it for a planned record, in the order
+#   of their position. Empty when no cause is recorded.
+#   """
+#   causes: [InfrahubSchemaChangeCause!]!
+
+# ---------------------------------------------------------------------------------------------
+# Enumerations
+# ---------------------------------------------------------------------------------------------
+
+"""What produced an application."""
+enum SchemaChangeApplicationType {
+  """A schema load, a dropdown or enum mutation, or the core schema update."""
+  LOAD
+  MERGE
+  """No application has this type yet."""
+  REBASE
+}
+
+"""Changed: SKIPPED is removed and is a status of a step. REFUSED is new."""
+enum SchemaChangeApplicationStatus {
+  RUNNING
+  APPLIED
+  """A merge that was refused before any write to the default branch."""
+  REFUSED
+  """A load that failed, or a merge that stopped and is not rolled back yet."""
+  FAILED
+  """A merge that failed and whose writes were rolled back."""
+  ROLLED_BACK
+}
+
+enum SchemaChangeStepDirection {
+  """The schema change is applied to the branch it is stored on, as the one step of a load is."""
+  DIRECT
+  """A schema change of the branch, run on the default branch's nodes."""
+  BRANCH_ON_DEFAULT
+  """A schema change of the default branch, run on the nodes that came from the branch."""
+  DEFAULT_ON_BRANCH
+}
+
+"""
+Status of a step of an application. The statuses of a step of an impact (PASSES, WOULD_FAIL,
+CONFLICT, NOT_CHECKED) are stored in the same Python enumeration and get their own GraphQL
+enumeration when impacts are added to the API.
+"""
+enum SchemaChangeStepStatus {
+  WAITING
+  RUNNING
+  APPLIED
+  FAILED
+  """The step was applied, and a later step of the same merge failed."""
+  ROLLED_BACK
+  """Every operation of the step was left out."""
+  SKIPPED
+  """The merge was refused, or failed before this step started."""
+  NOT_REACHED
+}
+
+enum SchemaChangeLeftOutReason {
+  ALREADY_REMOVED_ON_DEFAULT_BRANCH
+  ALREADY_REMOVED_ON_BRANCH
+  REMOVED_ON_DEFAULT_BRANCH
+  REMOVED_ON_BRANCH
+  ALREADY_EXISTS_ON_DEFAULT_BRANCH
+  ALREADY_EXISTS_ON_BRANCH
+  """The same side adds the element and removes it in a later schema change."""
+  ADDED_AND_REMOVED_ON_BRANCH
+  ADDED_AND_REMOVED_ON_DEFAULT_BRANCH
+  """
+  The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name.
+  """
+  INCLUDED_IN_ADDITION
+  """Both sides renamed the element, and gave it the same last name."""
+  ALREADY_RENAMED_ON_DEFAULT_BRANCH
+  ALREADY_RENAMED_ON_BRANCH
+  CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH
+  CONFLICT_RESOLVED_FOR_BRANCH
+}
+
+enum SchemaChangeValidationResult {
+  PASSED
+  FAILED
+  """The validation could not run. `error` holds the reason."""
+  ERROR
+}
+
+"""Changed: PLANNED is new. A migration that a step of an impact would run. Nothing writes it in this pull request."""
+enum SchemaChangeMigrationStatus {
+  PLANNED
+  WAITING
+  RUNNING
+  APPLIED
+  FAILED
+  ROLLED_BACK
+  CANCELLED
+}
+
+# Moved to a following pull request.
+"""What an impact describes. Project D1 of the design document adds STAGED."""
+enum SchemaChangeImpactType {
+  """What a merge of the branch would run on the default branch: the before-merge result."""
+  BEFORE_MERGE
+}
+
+"""Changed: UPGRADE is new. The schema change that the rebase after the upgrade created for a branch that was open at the upgrade."""
+enum SchemaChangeSource {
+  USER
+  CORE_SCHEMA_UPDATE
+  UPGRADE
+}
+
+# ---------------------------------------------------------------------------------------------
+# Application and step
+# ---------------------------------------------------------------------------------------------
+
+"""One load, merge or rebase that applied one or more schema changes to a branch."""
+type InfrahubSchemaChangeApplication {
+  id: ID!
+  type: SchemaChangeApplicationType!
+  status: SchemaChangeApplicationStatus!
+  """Branch that the schema changes were applied to. For a merge: the default branch."""
+  branch: String!
+  """Branch that was merged. Null for a load."""
+  source_branch: String
+  """The `branched_from` of the branch before a rebase. Null for a load and a merge."""
+  branched_from: DateTime
+  """For a load: the timestamp of its graph writes. For a merge: the merge timestamp."""
+  at: DateTime!
+  """Set when the status is REFUSED, FAILED or ROLLED_BACK."""
+  error: String
+  created_at: DateTime!
+  updated_at: DateTime!
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  """
+  The validations that a merge runs once after its last step, on the difference between the default
+  branch's schema at `branched_from` and after the last step, which holds the schema changes of both
+  branches. Empty for a load, and for a merge that did not reach its last step.
+  """
+  final_validations(
+    """Number of validation records to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    offset: Int
+  ): InfrahubSchemaChangeValidations!
+  # Removed: migrations(limit, offset). The migration records are read from each step.
+}
+
+"""One page of the steps of an application or of an impact, in the order of `position`."""
+type InfrahubSchemaChangeSteps {
+  count: Int!
+  edges: [InfrahubSchemaChangeStepEdge!]!
+}
+
+type InfrahubSchemaChangeStepEdge {
+  node: InfrahubSchemaChangeStep!
+}
+
+"""One schema change inside an application or an impact."""
+type InfrahubSchemaChangeStep {
+  id: ID!
+  """Order inside the application or the impact, from 0."""
+  position: Int!
+  direction: SchemaChangeStepDirection!
+  status: SchemaChangeStepStatus!
+  """Timestamp of the graph writes of the step. Null until the step starts, and in an impact."""
+  at: DateTime
+  """Summary of the schema change. Kept when the schema change is deleted."""
+  summary: String!
+  """
+  The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT
+  returns the default branch's copy. Null for a skipped step whose branch was deleted.
+  """
+  schema_change: InfrahubSchemaChangeStepSchemaChange
+  """The load, merge or rebase that holds the step."""
+  application: InfrahubSchemaChangeApplication!
+  # Moved to a following pull request.
+  """
+  Version of the schema change on the branch that the step applies it to. For a step of a
+  before-merge result: the version it would get on the default branch if the merge ran now. For an
+  applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy.
+  Null for a skipped step, for a step that is not applied yet, and for the other directions.
+  """
+  target_version: Int
+  left_out_operations: [InfrahubSchemaChangeLeftOutOperation!]!
+  """The refusal reason of a CONFLICT step, or the error of a FAILED step."""
+  error: String
+  migrations(
+    """Number of migration records to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    offset: Int
+  ): InfrahubSchemaChangeMigrations!
+  """
+  The validations of this schema change in an impact. Empty for a step of an
+  application: a merge validates after its last step, in `final_validations`.
+  """
+  validations(
+    """Number of validation records to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    offset: Int
+  ): InfrahubSchemaChangeValidations!
+}
+
+"""The schema change of a step. Its version is null until the schema change is applied."""
+type InfrahubSchemaChangeStepSchemaChange {
+  id: ID!
+  name: String!
+  version: Int
+  branch: String!
+  status: SchemaChangeStatus!
+}
+
+"""One operation of a schema change that a step did not apply."""
+type InfrahubSchemaChangeLeftOutOperation {
+  reason: SchemaChangeLeftOutReason!
+  """
+  The operation as its schema change stores it. Its `migrations` is always empty, because the step
+  ran nothing for it.
+  """
+  operation: InfrahubSchemaChangeOperation!
+}
+
+# ---------------------------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------------------------
+
+"""One page of the validation records of a step or of the final check of a merge, in the order of `position`."""
+type InfrahubSchemaChangeValidations {
+  count: Int!
+  edges: [InfrahubSchemaChangeValidationEdge!]!
+}
+
+type InfrahubSchemaChangeValidationEdge {
+  node: InfrahubSchemaChangeValidation!
+}
+
+"""One constraint validation on one schema path."""
+type InfrahubSchemaChangeValidation {
+  id: ID!
+  position: Int!
+  """Name of the constraint, for example "attribute.optional.update"."""
+  constraint_name: String!
+  """Text form of the schema path, for example "schema/DcimDevice/serial/optional"."""
+  path: String!
+  path_type: SchemaPathType!
+  schema_kind: String!
+  field_name: String
+  property_name: String
+  result: SchemaChangeValidationResult!
+  """Set when the result is ERROR."""
+  error: String
+  failing_nodes(
+    """Number of nodes to return. Default 10, maximum 100, minimum 1."""
+    limit: Int
+    offset: Int
+  ): InfrahubSchemaChangeFailingNodes!
+  # Moved to a following pull request.
+  """
+  The operations of the step's schema change that caused the validation, in the order of their
+  position. Empty for a validation of the final check of a merge.
+  """
+  causes: [InfrahubSchemaChangeCause!]!
+}
+
+# Moved to a following pull request.
+"""One operation that caused a migration or a validation."""
+type InfrahubSchemaChangeCause {
+  """How the operation caused the migration or the validation."""
+  cause: SchemaChangeMigrationCause!
+  operation: InfrahubSchemaChangeOperation!
+}
+
+"""One page of the failing nodes of a validation that the viewer can view."""
+type InfrahubSchemaChangeFailingNodes {
+  """Number of nodes that fail the validation. Can be higher than the number of stored nodes."""
+  total: Int!
+  """Number of stored nodes that the viewer can view. The pages cover these nodes."""
+  count: Int!
+  """Number of stored nodes on a kind that the viewer cannot view."""
+  hidden_count: Int!
+  edges: [InfrahubSchemaChangeFailingNodeEdge!]!
+}
+
+type InfrahubSchemaChangeFailingNodeEdge {
+  node: InfrahubSchemaChangeFailingNode!
+}
+
+type InfrahubSchemaChangeFailingNode {
+  id: ID!
+  """Current kind of the node. Null when the node no longer exists."""
+  kind: String
+  """Current display label of the node. Null when the node no longer exists or has no stored label."""
+  display_label: String
+  """What the validator reported for this node, for example the value that is duplicated. Null when it reported nothing, or when the node no longer exists."""
+  detail: String
+}
+
+# ---------------------------------------------------------------------------------------------
+# Before-merge result: moved to a following pull request, except the query
+# InfrahubSchemaChangeMergeApplication, which this pull request holds.
+# ---------------------------------------------------------------------------------------------
+
+"""
+What one or more schema changes would run on a branch, calculated without applying them. With the
+type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the
+default branch.
+"""
+type InfrahubSchemaChangeImpact {
+  id: ID!
+  impact_type: SchemaChangeImpactType!
+  branch: String!
+  calculated_at: DateTime!
+  """
+  True when a fact stored at `calculated_at` changed since. For BEFORE_MERGE: the branch or the
+  default branch got a schema change, or the branch was rebased. A data change does not set it.
+  """
+  out_of_date: Boolean!
+  """
+  For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step: each refusal
+  of FR-034, with its text. The result is refused when the list is not empty, so read it before
+  the steps. The refusals of one step are on that step.
+  """
+  refusals: [String!]!
+  """
+  For BEFORE_MERGE: one step for each applied schema change of the branch, in the order of their
+  versions.
+  """
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  """
+  For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed,
+  rolled back or applied. Null when the branch was never merged, when its merge had no step, and
+  for an impact of another type.
+  """
+  merge_application: InfrahubSchemaChangeApplication
+}
+
+extend type Query {
+  """
+  Retrieve the stored before-merge result of the branch of the request. Null when none is stored.
+  Requires an authenticated account.
+  """
+  InfrahubSchemaChangeBeforeMergeResult: InfrahubSchemaChangeImpact
+  """
+  Retrieve the latest merge application of a branch: running, refused, failed, rolled back or
+  applied. The result does not depend on the branch of the request. The applied application of a
+  merged branch is returned after the branch is deleted. While a branch with this name exists, an
+  application of an earlier branch with the same name is not returned. Null when no application
+  is stored. Requires an authenticated account.
+  """
+  InfrahubSchemaChangeMergeApplication(
+    """Name of the branch that was merged."""
+    source_branch: String!
+  ): InfrahubSchemaChangeApplication
+}
+
+input SchemaChangeBeforeMergeResultCalculateInput {
+  """Name of the branch that would be merged. The default branch is refused."""
+  branch: String!
+}
+
+type SchemaChangeBeforeMergeResultCalculate {
+  ok: Boolean!
+  """
+  True when this request started a calculation. False when a calculation was already scheduled or
+  running for the branch, or when the branch is merging; `task` is then that task.
+  """
+  started: Boolean!
+  """Null only when the branch is merging and no task of the merge was found."""
+  task: TaskInfo
+}
+
+extend type Mutation {
+  """
+  Calculate and store the before-merge result of a branch. Requires an authenticated account and no
+  other permission. Changes neither branch.
+  """
+  SchemaChangeBeforeMergeResultCalculate(
+    data: SchemaChangeBeforeMergeResultCalculateInput!
+  ): SchemaChangeBeforeMergeResultCalculate
+}

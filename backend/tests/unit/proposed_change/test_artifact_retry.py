@@ -58,11 +58,71 @@ def test_failed_retry_renders_the_targets_of_unresolved_checks() -> None:
     )
 
 
-def test_a_check_with_an_artifact_never_matches_a_target_by_name() -> None:
-    plan = make_planner(FAILED_OF_REMOVED_TARGET).plan_failed_retry(requested_checks=None)
+@dataclass
+class UnmatchedCheckCase:
+    name: str
+    targets: list[ArtifactTarget]
+    check: ArtifactCheckState
+    expected_target_ids: list[str]
 
-    assert plan.target_ids == []
-    assert plan.obsolete_check_ids == ["failed-removed"]
+
+UNMATCHED_CHECK_CASES: list[UnmatchedCheckCase] = [
+    UnmatchedCheckCase(
+        name="target_renamed_before_its_first_artifact",
+        targets=TARGETS,
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="config: router-three",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=["router-3"],
+    ),
+    UnmatchedCheckCase(
+        name="artifact_renamed_before_its_first_render",
+        targets=TARGETS,
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="startup-config: router-3",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=["router-3"],
+    ),
+    UnmatchedCheckCase(
+        name="check_without_an_artifact_when_every_target_has_one",
+        targets=[target for target in TARGETS if target.artifact_id],
+        check=ArtifactCheckState(
+            check_id="failed-renamed",
+            artifact_id=None,
+            name="config: router-three",
+            conclusion=ValidatorConclusion.FAILURE.value,
+        ),
+        expected_target_ids=[],
+    ),
+    UnmatchedCheckCase(
+        name="check_with_an_artifact_selects_no_target",
+        targets=TARGETS,
+        check=FAILED_OF_REMOVED_TARGET,
+        expected_target_ids=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNMATCHED_CHECK_CASES])
+def test_failed_retry_targets_when_a_check_matches_no_target(
+    test_case: UnmatchedCheckCase,
+) -> None:
+    planner = ArtifactRunPlanner(
+        artifact_name=ARTIFACT_NAME, targets=test_case.targets, unresolved_checks=[test_case.check]
+    )
+
+    assert planner.plan_failed_retry(requested_checks=None) == ArtifactRunPlan(
+        target_ids=test_case.expected_target_ids,
+        check_ids={},
+        obsolete_check_ids=[test_case.check.check_id],
+        keeps_failure=False,
+    )
 
 
 @dataclass
@@ -155,6 +215,57 @@ def test_checks_matched_by_a_shared_name(test_case: SharedNameCase) -> None:
     )
 
     assert planner.plan_failed_retry(requested_checks=None) == test_case.expected
+
+
+FAILED_OF_SWITCH_A = ArtifactCheckState(
+    check_id="failed-switch-a",
+    artifact_id="artifact-a",
+    name="config: switch",
+    conclusion=ValidatorConclusion.FAILURE.value,
+)
+FAILED_BY_SHARED_NAME = ArtifactCheckState(
+    check_id="failed-by-name", artifact_id=None, name="config: switch", conclusion=ValidatorConclusion.FAILURE.value
+)
+
+
+@dataclass
+class ArtifactBeforeNameCase:
+    name: str
+    unresolved_checks: list[ArtifactCheckState]
+    requested_checks: list[ArtifactCheckState] | None
+
+
+ARTIFACT_BEFORE_NAME_CASES: list[ArtifactBeforeNameCase] = [
+    ArtifactBeforeNameCase(
+        name="check_matched_by_name_read_first",
+        unresolved_checks=[FAILED_BY_SHARED_NAME, FAILED_OF_SWITCH_A],
+        requested_checks=None,
+    ),
+    ArtifactBeforeNameCase(
+        name="check_matched_by_artifact_read_first",
+        unresolved_checks=[FAILED_OF_SWITCH_A, FAILED_BY_SHARED_NAME],
+        requested_checks=None,
+    ),
+    ArtifactBeforeNameCase(
+        name="check_matched_by_name_requested",
+        unresolved_checks=[FAILED_BY_SHARED_NAME, FAILED_OF_SWITCH_A],
+        requested_checks=[FAILED_BY_SHARED_NAME],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in ARTIFACT_BEFORE_NAME_CASES])
+def test_a_target_takes_the_check_of_its_artifact_before_a_check_matched_by_name(
+    test_case: ArtifactBeforeNameCase,
+) -> None:
+    planner = make_planner(*test_case.unresolved_checks)
+
+    assert planner.plan_failed_retry(requested_checks=test_case.requested_checks) == ArtifactRunPlan(
+        target_ids=["switch-a", "switch-b"],
+        check_ids={"switch-a": "failed-switch-a", "switch-b": "failed-by-name"},
+        obsolete_check_ids=[],
+        keeps_failure=False,
+    )
 
 
 @dataclass

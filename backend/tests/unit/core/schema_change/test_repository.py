@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.repository import SchemaChangeRepository
 
 SCHEMA_CHANGE_ID = "0c6f3e1a-9b2d-4e57-a8f4-3d1b7c9e2a60"
-APPLICATION_ID = "6e2a8d41-1f7c-4b93-b5e0-8c4d2f9a1b37"
+STEP_ID = "6e2a8d41-1f7c-4b93-b5e0-8c4d2f9a1b37"
 PARENT_ID = "a3d95b72-4c1e-4f80-9e26-7b1f0c8d5e49"
 
 
@@ -47,7 +47,7 @@ def _create_schema_change(repository: SchemaChangeRepository) -> Awaitable[objec
 def _mark_applied(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.mark_applied(
         schema_change_id=SCHEMA_CHANGE_ID,
-        application_id=APPLICATION_ID,
+        step_id=STEP_ID,
         version=2,
         parent_id=PARENT_ID,
         applied_at=Timestamp(),
@@ -57,7 +57,7 @@ def _mark_applied(repository: SchemaChangeRepository) -> Awaitable[object]:
 
 def _mark_failed(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.mark_failed(
-        schema_change_id=SCHEMA_CHANGE_ID, application_id=APPLICATION_ID, error="failed", user_id=SYSTEM_USER_ID
+        schema_change_id=SCHEMA_CHANGE_ID, step_id=STEP_ID, error="failed", user_id=SYSTEM_USER_ID
     )
 
 
@@ -66,12 +66,12 @@ def _create_migration_records(repository: SchemaChangeRepository) -> Awaitable[o
         migration_name="node.attribute.add",
         path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
     )
-    return repository.create_migration_records(application_id=APPLICATION_ID, migrations=[migration])
+    return repository.create_migration_records(step_id=STEP_ID, migrations=[migration])
 
 
 def _set_migration_records_status(repository: SchemaChangeRepository) -> Awaitable[object]:
     return repository.set_migration_records_status(
-        application_id=APPLICATION_ID,
+        step_id=STEP_ID,
         positions=[0],
         status=SchemaChangeMigrationStatus.RUNNING,
         nbr_migrations_executed=None,

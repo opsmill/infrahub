@@ -5,10 +5,14 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from infrahub.core.diff.model.diff import SchemaConflict
+    from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.model import SchemaViolation
     from infrahub.git.models import PushRejectionReason
     from infrahub.pools.scope import Division
@@ -520,6 +524,21 @@ class SchemaNameReusedError(Error):
         super().__init__(self.message)
 
 
+class SchemaAttributeRenameChainError(Error):
+    """Attributes of a kind were renamed so that one takes the name that another one had, as in a swap or a chain."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kind: str, attributes: Sequence[str]) -> None:
+        self.kind = kind
+        self.attributes = list(attributes)
+        self.message = (
+            f"The attributes {', '.join(self.attributes)} of the kind {kind} were renamed so that one of them takes "
+            "the name that another one had, which Infrahub cannot apply as one schema change."
+        )
+        super().__init__(self.message)
+
+
 class SchemaOperationsRebuildError(Error):
     """The operations built from a schema file do not rebuild the schema of that file laid over the branch schema."""
 
@@ -561,6 +580,16 @@ class SchemaChangeRecordNotFoundError(Error):
             f"The schema change {schema_change_id}, its application or its parent was deleted before the schema update "
             "completed, so the update was rolled back. Deleting the branch deletes its schema changes."
         )
+        super().__init__(self.message)
+
+
+class SchemaChangeStepNotFoundError(Error):
+    """A status of a step of a schema application could not be written, because the step is not stored."""
+
+    def __init__(self, *, step_id: str, status: str) -> None:
+        self.step_id = step_id
+        self.status = status
+        self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
         super().__init__(self.message)
 
 
@@ -608,6 +637,7 @@ class MigrationError(Error):
 
     def __init__(self, message: str) -> None:
         self.message = message
+        super().__init__(message)
 
 
 class ValidationError(Error):
@@ -635,6 +665,10 @@ class ValidationError(Error):
             raise ValueError("Could not build validation error message")
 
         super().__init__(self.message)
+
+
+class RebaseSchemaChangeRecordsError(ValidationError):
+    """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
 
 
 class DiffError(Error):
@@ -771,10 +805,111 @@ class MergeRefusedError(ValidationError):
 
 
 class MergeFailedError(Error):
+    """Raised when a merge fails after its first write to the default branch."""
+
     HTTP_CODE: int = 500
 
-    def __init__(self, branch_name: str) -> None:
+    def __init__(self, branch_name: str, reason: str | None = None, advice: str | None = None) -> None:
+        """Build the error.
+
+        Args:
+            reason: What failed, which the text appends; it must hold no value of a node and no message of the database.
+            advice: What the user does next, which ends the text.
+
+        """
+        self.reason = reason
         self.message = f"Failed to merge branch '{branch_name}'"
+        if reason is not None:
+            self.message += f": {reason}"
+        if advice is not None:
+            self.message = f"{_with_full_stop(self.message)} {advice}"
+        super().__init__(self.message)
+
+
+def _with_full_stop(text: str) -> str:
+    return text if text.endswith(".") else f"{text}."
+
+
+def describe_schema_change(summary: str, version: int | None) -> str:
+    if version is None:
+        return f"'{summary}'"
+    return f"'{summary}' (version {version})"
+
+
+GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
+
+
+@suppress_traceback_in_logs
+class MergeSchemaChangesRefusedError(MergeRefusedError):
+    """Raised when the schema changes of a branch refuse its merge before any write to the default branch.
+
+    Its message lists each refusal and each validation that did not pass; it holds no value of a node and no error
+    of a validation.
+    """
+
+
+class MergeSchemaStepFailedError(Error):
+    """Raised inside a merge when a step of its schema changes, or the write that completes them, fails.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one. The error that the step raised is the cause of this error.
+    """
+
+    def __init__(
+        self,
+        schema_change_summary: str | None,
+        version: int | None,
+        failed_part: str,
+        schema_path: SchemaPath | None,
+        step_timestamps: Sequence[Timestamp],
+    ) -> None:
+        """Build the error.
+
+        Args:
+            schema_change_summary: The summary of the schema change of the step; none for a failure that belongs to
+                no schema change.
+            version: The version of that schema change.
+            failed_part: What failed, as a phrase such as "the save of the schema" or "the migration
+                node.attribute.add"; never the text of an error.
+            schema_path: The schema path of the migration that failed.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.schema_change_summary = schema_change_summary
+        self.version = version
+        self.failed_part = failed_part
+        self.schema_path = schema_path
+        self.step_timestamps = tuple(step_timestamps)
+        if schema_change_summary is None:
+            self.message = f"{failed_part} failed"
+        else:
+            schema_change = describe_schema_change(summary=schema_change_summary, version=version)
+            self.message = f"the schema change {schema_change} failed in {failed_part}"
+            if schema_path is not None:
+                self.message += f" on {schema_path.get_path()}"
+        super().__init__(self.message)
+
+
+class MergeFinalCheckFailedError(Error):
+    """Raised inside a merge when a validation of the check that follows its last step does not pass.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one.
+    """
+
+    def __init__(self, outcomes: Sequence[ValidationOutcome], step_timestamps: Sequence[Timestamp]) -> None:
+        """Build the error.
+
+        Args:
+            outcomes: The validations that did not pass.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.outcomes = tuple(outcomes)
+        self.step_timestamps = tuple(step_timestamps)
+        self.message = "the final check failed. " + " ".join(
+            outcome.describe(operations=()) for outcome in self.outcomes
+        )
         super().__init__(self.message)
 
 

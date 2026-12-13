@@ -42,7 +42,14 @@ class SchemaChangeVersionResolver:
         latest = await self.repository.get_highest_applied_version(branch=branch.name)
         if latest is not None:
             return SchemaChangeVersion(version=latest.version + 1, parent_id=latest.schema_change_id)
+        return await self.resolve_first(branch=branch)
 
+    async def resolve_first(self, *, branch: Branch) -> SchemaChangeVersion:
+        """Return the version of the first applied schema change of a branch, whatever schema changes the branch holds.
+
+        It follows the last schema change that the default branch applied at or before the `branched_from` of the
+        branch, or is the first version when there is none.
+        """
         if branch.name != self.default_branch_name and branch.branched_from is not None:
             base = await self.repository.get_highest_applied_version_at(
                 branch=self.default_branch_name, at=Timestamp(branch.branched_from)

@@ -37,6 +37,7 @@ from infrahub_sdk.schema.repository import (
     InfrahubRepositoryGraphQLConfig,
     InfrahubWatchConfig,
 )
+from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from infrahub_sdk.spec.menu import MenuFile
 from infrahub_sdk.spec.object import ObjectFile
@@ -58,6 +59,7 @@ from infrahub.auth.session import AnonymousSession
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
 from infrahub.core.registry import registry
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.events.artifact_action import ArtifactCreatedEvent, ArtifactUpdatedEvent
 from infrahub.events.models import EventMeta
 from infrahub.events.repository_action import CommitUpdatedEvent
@@ -99,7 +101,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.checks import InfrahubCheck
     from infrahub_sdk.ctl.utils import YamlFileVar
     from infrahub_sdk.protocols_base import CoreNode
-    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI
+    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI, SchemaWarning
     from infrahub_sdk.schema.repository import InfrahubRepositoryArtifactDefinitionConfig
     from infrahub_sdk.transforms import InfrahubTransform
     from infrahub_sdk.yaml import LocalFile
@@ -321,6 +323,14 @@ def _artifact_definition_label(name: str) -> str:
 
 def _schema_label(path: Path | str) -> str:
     return f"Schema '{path}'"
+
+
+def schema_load_warning_line(warning: SchemaWarning) -> str:
+    """Return the task log line of a warning that a schema load returned, naming its kinds when it has some."""
+    line = f"schema load: {warning.message}"
+    if not warning.kinds:
+        return line
+    return f"{line} ({', '.join(kind.display for kind in warning.kinds)})"
 
 
 def validate_jinja2_transform_against_schema(
@@ -1201,8 +1211,10 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
 
         # Valid data format of content
+        validation_warnings: list[SchemaValidationWarningDetail] = []
         for schema_file in schemas_data:
             result = validate_write_schema(schema=schema_file.content or {})
+            validation_warnings.extend(result.warnings)
             for warning in result.warnings:
                 log.warning(f"{schema_file.identifier}: {warning.message}")
             if not result.valid:
@@ -1231,6 +1243,15 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             raise ValidationError(
                 identifier=str(self.id), message=f"Unable to load the schema : {', '.join(error_messages)}"
             )
+
+        # The server repeats the read-only field warnings that the validation above already logged.
+        logged_messages = {
+            (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
+        }
+        for warning in response.warnings:
+            if (warning.type.value, warning.message) in logged_messages:
+                continue
+            log.warning(schema_load_warning_line(warning=warning))
 
         for schema_file in schemas_data:
             log.info(f"schema '{schema_file.identifier}' loaded successfully!")

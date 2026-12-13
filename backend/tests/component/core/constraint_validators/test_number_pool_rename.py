@@ -8,6 +8,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.validators.aggregated_checker import AggregatedConstraintChecker
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
@@ -119,6 +120,7 @@ class TestNumberPoolRenameSchemaChange:
             branch_schema=branch_schema,
             schema_root=change(branch_schema.duplicate()),
             default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+            clears=SchemaFieldClears(),
         )
         candidate_schema = candidate.schema
         checker = await get_component_registry().get_component(AggregatedConstraintChecker, db=db, branch=branch)

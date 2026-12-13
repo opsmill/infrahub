@@ -1,0 +1,1 @@
+Fixed creating, updating or deleting an IP prefix that contains many prefixes and IP addresses taking more than an hour: the time now grows in proportion to the number of prefixes and IP addresses whose value is inside the prefix, instead of with the square of that number.
