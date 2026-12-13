@@ -219,7 +219,7 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         target = await client.get(kind=TestKind.PERSON, id=check_model.target_id, branch=SOURCE_BRANCH)
         target.name.value = "after-rename"
         await target.save()
-        retry = check_model.model_copy(update={"check_id": failed_check.id, "target_name": "after-rename"})
+        retry = check_model.model_copy(update={"target_name": "after-rename"})
         with use_repositories(SuccessfulArtifactRepositories(), dependency_provider):
             succeeded = await create(model=retry)
 

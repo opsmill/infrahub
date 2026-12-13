@@ -194,7 +194,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
             conclusion=ValidatorConclusion.SUCCESS,
         )
 
-    async def test_check_identity_selects_a_target_without_an_artifact(
+    async def test_retry_selects_only_the_failed_target_when_a_success_has_the_same_label(
         self,
         db: InfrahubDatabase,
         dataset: RetryDataset,
@@ -204,7 +204,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
         admin_account: CoreAccount,
     ) -> None:
         target = await Node.init(db=db, schema="TestRetryDevice", branch=SOURCE_BRANCH)
-        await target.new(db=db, name=f"without-artifact-{uuid4()}", color="blue", site=dataset.site_id)
+        await target.new(db=db, name=dataset.devices[-1].name.value, color="blue", site=dataset.site_id)
         await target.save(db=db)
         group = await NodeManager.get_one(
             db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True

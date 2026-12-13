@@ -1,1 +1,1 @@
-Added a `target_id` attribute to `CoreArtifactCheck` that contains the ID of the object an artifact is generated for; an artifact check created before the upgrade has no `target_id` until Infrahub runs the check for its target again.
+Added `target_id` to `CoreArtifactCheck` so retries identify the correct object even after a rename. Older checks can still use `artifact_id`. If a failed or unfinished check has neither ID, run the artifact checks again to rebuild results for that definition before retrying.
