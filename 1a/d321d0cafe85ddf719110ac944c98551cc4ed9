@@ -1,0 +1,20 @@
+dev/knowledge/backend/schema-change-staging.md
+  s_ab7ffbe9780059::t_d68c664271f193 21,27,31,34,37,62,67,70,75,77,80-81,83,114,142,168,170,174,178,189-190,194-195,198
+  s_ab7ffbe9780059::t_8aece7c66773c2 84-85,115-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ad321d0cafe85ddf719110ac944c98551cc4ed9",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
