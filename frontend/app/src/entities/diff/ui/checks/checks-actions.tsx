@@ -30,7 +30,7 @@ export const HIT_AREA = "before:absolute before:-inset-1.5";
 export const FOCUS_RING =
   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring-halo";
 export const TEXT_LINK = classNames(
-  "relative rounded-sm text-accent hover:underline before:absolute before:-inset-y-2",
+  "relative rounded-sm text-accent before:absolute before:-inset-y-2 hover:underline",
   FOCUS_RING
 );
 
