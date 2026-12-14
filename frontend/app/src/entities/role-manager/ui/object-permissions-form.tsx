@@ -42,24 +42,18 @@ export const ObjectPermissionForm = ({
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const roles = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "roles",
-  });
-
   const decisionSchema = schema.attributes!.find((attribute) => attribute.name === "decision")!;
-  const decision =
-    getCurrentFieldValue("decision", currentObject) ??
-    getDefaultValueFromSchema(decisionSchema) ??
-    DEFAULT_FORM_FIELD_VALUE;
 
   const form = useForm<FieldValues>({
     defaultValues: {
       namespace: getCurrentFieldValue("namespace", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
       name: getCurrentFieldValue("name", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
       action: getCurrentFieldValue("action", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
-      decision,
-      roles,
+      decision:
+        getCurrentFieldValue("decision", currentObject) ??
+        getDefaultValueFromSchema(decisionSchema) ??
+        DEFAULT_FORM_FIELD_VALUE,
+      roles: getRelationshipDefaultValue({ objectData: currentObject, relationshipName: "roles" }),
     },
   });
 
@@ -162,7 +156,7 @@ export const ObjectPermissionForm = ({
           peer: ACCOUNT_ROLE_OBJECT,
           cardinality: "many",
         }}
-        defaultValue={roles}
+        defaultValue={form.formState.defaultValues?.roles}
       />
 
       <FormActions>
