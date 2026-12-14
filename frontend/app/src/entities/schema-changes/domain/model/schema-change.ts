@@ -76,6 +76,8 @@ export interface SchemaChangeOperation {
 
 export interface SchemaChangeOperationWithMigrationCount extends SchemaChangeOperation {
   migration_count: number;
+  /** Whether a migration of the first page that the list read for the operation failed. */
+  has_failed_migration: boolean;
 }
 
 export interface FailingNode {

@@ -102,10 +102,14 @@ export const generateSchemaChangeApiResult = (node: DetailWire | null, count = 1
 
 export const generateOperationWire = (
   overrides: Partial<OperationWire> = {},
-  migrationCount = 0
+  migrationCount = 0,
+  migrationStatuses: OperationWire["migrations"]["edges"][number]["node"]["status"][] = []
 ): OperationWire => ({
   ...generateSchemaChangeOperation(),
-  migrations: { count: migrationCount },
+  migrations: {
+    count: migrationCount,
+    edges: migrationStatuses.map((status) => ({ node: { status } })),
+  },
   ...overrides,
 });
 
@@ -167,7 +171,12 @@ export const generateStepMigrationsApiResult = (
             id: schemaChangeId,
             steps: {
               edges: [
-                { node: { id: stepId, migrations: { count, edges: migrations.map((node) => ({ node })) } } },
+                {
+                  node: {
+                    id: stepId,
+                    migrations: { count, edges: migrations.map((node) => ({ node })) },
+                  },
+                },
               ],
             },
           },

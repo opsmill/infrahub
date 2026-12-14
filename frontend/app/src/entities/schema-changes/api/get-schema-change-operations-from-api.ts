@@ -14,7 +14,7 @@ const SCHEMA_CHANGE_OPERATIONS = graphql(
     $changeOffset: Int!
     $limit: Int
     $offset: Int
-    $migrationsLimit: Int
+    $migrationStatusesLimit: Int
   ) {
     InfrahubSchemaChange(limit: 1, offset: $changeOffset) {
       edges {
@@ -25,8 +25,13 @@ const SCHEMA_CHANGE_OPERATIONS = graphql(
             edges {
               node {
                 ...SchemaChangeOperationFields
-                migrations(limit: $migrationsLimit) {
+                migrations(limit: $migrationStatusesLimit) {
                   count
+                  edges {
+                    node {
+                      status
+                    }
+                  }
                 }
               }
             }

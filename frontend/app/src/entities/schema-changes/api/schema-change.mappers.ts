@@ -1,3 +1,5 @@
+import { SchemaChangeMigrationStatus } from "@/shared/api/graphql/generated/types";
+
 import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
@@ -194,6 +196,9 @@ export function mapToSchemaChangeOperationPage(
     items: wire.edges.map(({ node }) => ({
       ...mapToSchemaChangeOperation(node),
       migration_count: node.migrations.count,
+      has_failed_migration: node.migrations.edges.some(
+        ({ node: migration }) => migration.status === SchemaChangeMigrationStatus.FAILED
+      ),
     })),
   };
 }

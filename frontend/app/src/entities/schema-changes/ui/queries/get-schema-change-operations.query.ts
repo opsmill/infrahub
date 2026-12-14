@@ -8,7 +8,7 @@ import { shouldRetrySchemaChangeRead } from "@/entities/schema-changes/ui/querie
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
   SCHEMA_CHANGE_LOOKUP_LIMIT,
-  SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
+  SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT,
   SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
@@ -40,7 +40,7 @@ export function getSchemaChangeOperationsQueryOptions({
         lookupLimit: SCHEMA_CHANGE_LOOKUP_LIMIT,
         limit: SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE,
         offset,
-        migrationsLimit: SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
+        migrationStatusesLimit: SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT,
       }),
     placeholderData: keepPreviousDataWithin(
       schemaChangesQueryKeys.schemaChange({ branchName, schemaChangeId })
