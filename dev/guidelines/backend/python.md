@@ -110,8 +110,8 @@ own, which the task imports once.
 Import a singleton from the module that defines it, not from a package `__init__.py` that re-exports
 it under the same name as its submodule. `from infrahub.core import registry` names two things — the
 `infrahub.core.registry` module and the object it re-exports — and a type checker binds whichever it resolves
-first. That order shifts when an import cycle elsewhere changes, so the errors (`Name "registry"
-already defined`, `Module has no attribute "schema"`) appear in files the change never touched
+first. That order shifts when an import cycle elsewhere changes, so the type errors appear in files
+the change never touched
 (see [Package `__init__.py` files](../../knowledge/backend/package-init-files.md)):
 
 ```python

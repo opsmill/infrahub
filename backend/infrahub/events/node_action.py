@@ -44,7 +44,6 @@ class NodeMutatedEvent(InfrahubEvent):
                     "infrahub.attribute.value_previous": "NULL"
                     if attribute.value_previous is None
                     else str(attribute.value_previous),
-                    # Type checkers do not understand that .value_update_status is a @computed_attribute
                     "infrahub.attribute.action": attribute.value_update_status.value,
                 }
             )

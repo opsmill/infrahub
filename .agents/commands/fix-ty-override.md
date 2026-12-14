@@ -16,7 +16,7 @@ Fix the ty violations that an override hides for: $ARGUMENTS
 
 1. **Locate the override**: Read `pyproject.toml` and find the `[[tool.ty.overrides]]` blocks whose `include` matches the file or glob in `$ARGUMENTS` and whose rules table ignores the requested rule. Note the comments above the block, which explain why it exists.
 
-2. **Find the violations**: Remove the file or glob from the `include` list (or the rule from the table when the block covers only that target), then run:
+2. **Find the violations**: A block can ignore several rules for the same `include` list. First isolate the requested rule in its own `[[tool.ty.overrides]]` block, unless the block ignores only that rule. Then remove only the target file or glob from that rule's `include` list, and run:
 
    ```bash
    uv run ty check --output-format concise <path>

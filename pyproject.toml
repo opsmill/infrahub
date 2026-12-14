@@ -1041,8 +1041,6 @@ include = ["models/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-# The examples index tuples of different lengths in a loop, so ty infers some positions as always `None`.
-redundant-condition = "ignore"
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
 missing-attribute = "ignore"
@@ -1068,8 +1066,9 @@ missing-union-attribute = "ignore"
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of core/ (every path not listed below) is fully enforced for these rules.             #
 #                                                                                                #
-# The two high-volume rules (unresolved-attribute, invalid-argument-type) are scoped by          #
-# submodule so each module can be cleared independently; the rest are scoped to exact files.     #
+# The high-volume rules (missing-attribute, missing-union-attribute, invalid-argument-type) are  #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to       #
+# exact files.                                                                                   #
 ##################################################################################################
 
 
@@ -1181,8 +1180,9 @@ not-iterable = "ignore"
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of graphql/ (every path not listed below) is fully enforced for these rules.          #
 #                                                                                                #
-# The two high-volume rules (unknown-argument, unresolved-attribute) are scoped by submodule so  #
-# each module can be cleared independently; the rest are scoped to exact files.                  #
+# The high-volume rules (unknown-argument, missing-attribute, missing-union-attribute) are       #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to exact  #
+# files.                                                                                         #
 ##################################################################################################
 
 # --- High-volume rules, scoped by submodule (delete a glob once that module is clean) ---
@@ -1651,6 +1651,13 @@ include = ["backend/tests/unit/**"]
 ##################################################################################################
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"
+
+# The examples index tuples of different lengths in a loop, so ty infers some positions as always `None`.
+[[tool.ty.overrides]]
+include = ["models/examples/security/infrastructure_security.py"]
+
+[tool.ty.overrides.rules]
+redundant-condition = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/test_data/**"]

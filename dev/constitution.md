@@ -278,4 +278,4 @@ and ad-hoc decisions.
   architecture knowledge in `dev/knowledge/` provide detailed
   implementation guidance aligned with these principles.
 
-**Version**: 1.0.0 | **Ratified**: 2026-02-16 | **Last Amended**: 2026-02-16
+**Version**: 1.0.1 | **Ratified**: 2026-02-16 | **Last Amended**: 2026-12-14
