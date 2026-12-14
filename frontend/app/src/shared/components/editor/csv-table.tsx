@@ -11,8 +11,12 @@ const parseCSV = (csv: string): string[][] => {
     let current = "";
     let inQuotes = false;
 
-    for (const char of line) {
-      if (char === '"') {
+    for (let index = 0; index < line.length; index++) {
+      const char = line[index];
+      if (inQuotes && char === '"' && line[index + 1] === '"') {
+        current += char;
+        index++;
+      } else if (char === '"') {
         inQuotes = !inQuotes;
       } else if (char === "," && !inQuotes) {
         values.push(current.trim());

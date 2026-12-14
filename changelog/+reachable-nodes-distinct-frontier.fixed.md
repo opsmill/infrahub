@@ -1,0 +1,1 @@
+Fixed slow `InfrahubReachableNodes` queries when many paths lead through the same peer, such as a device type that many devices share; a search that reaches more than `max_results` peers at one hop can now return different results than before.

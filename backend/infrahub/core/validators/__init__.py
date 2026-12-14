@@ -1,3 +1,10 @@
+from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+)
 from infrahub.core.validators.attribute.min_max import AttributeNumberChecker
 
 from .attribute.choices import AttributeChoicesChecker
@@ -46,7 +53,7 @@ CONSTRAINT_VALIDATOR_MAP: dict[str, type[ConstraintCheckerInterface] | None] = {
     "relationship.min_count.update": RelationshipCountChecker,
     "relationship.max_count.update": RelationshipCountChecker,
     "relationship.common_parent.update": RelationshipPeerParentChecker,
-    "node.inherit_from.update": NodeInheritFromChecker,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE: NodeInheritFromChecker,
     "node.name.update": NumberPoolRenameChecker,
     "node.namespace.update": NumberPoolRenameChecker,
     ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value: UniquenessChecker,
@@ -55,10 +62,10 @@ CONSTRAINT_VALIDATOR_MAP: dict[str, type[ConstraintCheckerInterface] | None] = {
     ConstraintIdentifier.NODE_HIERARCHY_UPDATE.value: NodeHierarchyChecker,
     ConstraintIdentifier.NODE_HIERARCHICAL_UPDATE.value: NodeHierarchyChecker,
     "node.generate_profile.update": NodeGenerateProfileChecker,
-    "node.attribute.add": NodeAttributeAddChecker,
-    "node.relationship.add": NodeRelationshipAddChecker,
-    "node.attribute.remove": NumberPoolScopeChecker,
-    "node.relationship.remove": NumberPoolScopeChecker,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD: NodeAttributeAddChecker,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD: NodeRelationshipAddChecker,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE: NumberPoolScopeChecker,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE: NumberPoolScopeChecker,
     "attribute.name.update": NumberPoolScopeChecker,
     "relationship.name.update": NumberPoolScopeChecker,
     ConstraintIdentifier.ATTRIBUTE_PARAMETERS_ALLOCATION_SCOPE_UPDATE.value: NumberPoolScopeChecker,

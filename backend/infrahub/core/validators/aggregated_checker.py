@@ -67,6 +67,7 @@ class AggregatedConstraintChecker:
                     node_kind=path.kind,
                     display_label=node_display_label or display_label,
                     full_display_label=display_label,
+                    detail=self.render_detail(data_path=path),
                 )
                 violation.message = await self.render_error_request(
                     violation=violation, constraint_name=constraint_name, data_path=path
@@ -92,19 +93,21 @@ class AggregatedConstraintChecker:
         else:
             error_str += f" Node ({violation.display_label})"
         error_str += " is not compliant."
-        error_detail_str_list = []
-        if data_path.field_name:
-            if data_path.value:
-                error_detail_str = data_path.field_name
-                if data_path.property_name:
-                    error_detail_str += f".{data_path.property_name}"
-                error_detail_str += f"={data_path.value!r}"
-                error_detail_str_list.append(error_detail_str)
-            if data_path.peer_id:
-                error_detail_str = f"{data_path.field_name}.id={data_path.peer_id}"
-                error_detail_str_list.append(error_detail_str)
-            if error_detail_str_list:
-                error_str += " The error relates to field "
-                error_str += ",".join(error_detail_str_list)
-                error_str += "."
+        detail = self.render_detail(data_path=data_path)
+        if detail:
+            error_str += f" The error relates to field {detail}."
         return error_str
+
+    def render_detail(self, data_path: DataPath) -> str:
+        """Return the value and the peer that the path reports for its field, or an empty text when it reports none."""
+        if not data_path.field_name:
+            return ""
+        details: list[str] = []
+        if data_path.value is not None:
+            field = data_path.field_name
+            if data_path.property_name:
+                field += f".{data_path.property_name}"
+            details.append(f"{field}={data_path.value!r}")
+        if data_path.peer_id:
+            details.append(f"{data_path.field_name}.id={data_path.peer_id}")
+        return ",".join(details)

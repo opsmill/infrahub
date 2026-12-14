@@ -4,6 +4,7 @@ from typing import Any
 from aiodataloader import DataLoader
 
 from infrahub.core.branch.models import Branch
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.order import OrderModel
@@ -51,10 +52,18 @@ class QueryPeerParams:
 
 
 class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
-    def __init__(self, db: InfrahubDatabase, query_params: QueryPeerParams, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        db: InfrahubDatabase,
+        query_params: QueryPeerParams,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.query_params = query_params
         self.db = db
+        self.grouped_attribute_read_policy = grouped_attribute_read_policy
 
     async def batch_load_fn(self, keys: list[Any]) -> list[list[Relationship]]:
         async with self.db.start_session(read_only=True) as db:
@@ -71,6 +80,7 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
                 include_metadata=self.query_params.include_metadata,
                 fetch_peers=True,
                 order=self.query_params.order,
+                grouped_attribute_read_policy=self.grouped_attribute_read_policy,
             )
         peer_rels_by_node_id: dict[str, list[Relationship]] = {}
         for rel in peer_rels:

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
+from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection
 
@@ -21,6 +22,17 @@ def section_elements(
             return node.attributes
         case SchemaOperationSection.RELATIONSHIPS:
             return node.relationships
+
+
+def section_path_type(section: SchemaOperationSection) -> SchemaPathType:
+    """Return the schema path type of the attributes or the relationships of a kind."""
+    match section:
+        case SchemaOperationSection.ATTRIBUTES:
+            return SchemaPathType.ATTRIBUTE
+        case SchemaOperationSection.RELATIONSHIPS:
+            return SchemaPathType.RELATIONSHIP
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 def find_element(

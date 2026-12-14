@@ -284,34 +284,46 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
 
         response = await client.schema.load(schemas=[schema.model_dump(mode="json")], branch=default_branch.name)
 
+        country_label = f"Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
+        site_label = f"Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
         widget_label = f"Node (TestingWidget(ID: {initial_dataset['widget']})) is not compliant."
         assert len(response.errors["errors"]) == 1
-        assert sorted(response.errors["errors"][0]["message"].split(",\n")) == sorted(
-            [
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field low_max=8.",
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field high_min=3.",
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field excluded=7.",
-                f"Relationship-level 'peer' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                f" The error relates to field owner.id={initial_dataset['person']}.",
-                f"Attribute-level 'number_pool' constraint violation on schema '{TICKET_KIND}'."
-                f" Node (TestingTicket(ID: {initial_dataset['ticket_3']})) is not compliant."
-                " The error relates to field ticket_number=3.",
-                f"Node-level 'hierarchy' constraint violation on schema '{SITE_KIND}'."
-                f" Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
-                f" The error relates to field parent.id={initial_dataset['country']}.",
-                f"Node-level 'hierarchy' constraint violation on schema '{COUNTRY_KIND}'."
-                f" Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
-                f" The error relates to field children.id={initial_dataset['site']}.",
-                f"Relationship-level 'peer' constraint violation on schema '{SITE_KIND}'."
-                f" Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
-                f" The error relates to field parent.id={initial_dataset['country']}.",
-                f"Relationship-level 'peer' constraint violation on schema '{COUNTRY_KIND}'."
-                f" Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
-                f" The error relates to field children.id={initial_dataset['site']}.",
-            ]
+        assert response.errors["errors"][0]["message"] == (
+            f"node.children.update on {COUNTRY_KIND} failed. Cause: the change of 'children' on {COUNTRY_KIND}.\n"
+            f"Node-level 'hierarchy' constraint violation on schema '{COUNTRY_KIND}'. {country_label}"
+            f" The error relates to field children.id={initial_dataset['site']}.\n"
+            f"relationship.peer.update on {COUNTRY_KIND}.children failed."
+            f" Cause: the change of 'children' on {COUNTRY_KIND} (derived by schema processing).\n"
+            f"Relationship-level 'peer' constraint violation on schema '{COUNTRY_KIND}'. {country_label}"
+            f" The error relates to field children.id={initial_dataset['site']}.\n"
+            f"node.parent.update on {SITE_KIND} failed. Cause: the change of 'parent' on {SITE_KIND}.\n"
+            f"Node-level 'hierarchy' constraint violation on schema '{SITE_KIND}'. {site_label}"
+            f" The error relates to field parent.id={initial_dataset['country']}.\n"
+            f"relationship.peer.update on {SITE_KIND}.parent failed."
+            f" Cause: the change of 'parent' on {SITE_KIND} (derived by schema processing).\n"
+            f"Relationship-level 'peer' constraint violation on schema '{SITE_KIND}'. {site_label}"
+            f" The error relates to field parent.id={initial_dataset['country']}.\n"
+            f"attribute.parameters.end_range.update on {TICKET_KIND}.ticket_number failed."
+            f" Cause: the change of 'parameters.end_range' on the attribute 'ticket_number' of {TICKET_KIND}.\n"
+            f"Attribute-level 'number_pool' constraint violation on schema '{TICKET_KIND}'."
+            f" Node (TestingTicket(ID: {initial_dataset['ticket_3']})) is not compliant."
+            " The error relates to field ticket_number=3.\n"
+            f"attribute.parameters.excluded_values.update on {WIDGET_KIND}.excluded failed."
+            f" Cause: the change of 'parameters.excluded_values' on the attribute 'excluded' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field excluded=7.\n"
+            f"attribute.parameters.min_value.update on {WIDGET_KIND}.high_min failed."
+            f" Cause: the change of 'parameters.min_value' on the attribute 'high_min' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field high_min=3.\n"
+            f"attribute.parameters.max_value.update on {WIDGET_KIND}.low_max failed."
+            f" Cause: the change of 'parameters.max_value' on the attribute 'low_max' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field low_max=8.\n"
+            f"relationship.peer.update on {WIDGET_KIND}.owner failed."
+            f" Cause: the change of 'peer' on the relationship 'owner' of {WIDGET_KIND}.\n"
+            f"Relationship-level 'peer' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            f" The error relates to field owner.id={initial_dataset['person']}."
         )
 
         assert _number_parameters(_registry_attribute(WIDGET_KIND, "low_max", default_branch.name)).max_value == 10
@@ -345,8 +357,10 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
         assert [error["message"] for error in exc.value.errors] == [
-            f"Attribute-level 'number' constraint violation on schema '{GADGET_KIND}'."
-            f" Node ({GADGET_KIND}: {gadget.id}) is not compliant. The error relates to field count=8."
+            "Schema change 'testinggadget_count_update' (version 1): The validation "
+            f"attribute.parameters.max_value.update of the attribute 'count' of '{GADGET_KIND}' failed for 1 node. "
+            f"Cause: the change of 'parameters.max_value' on the attribute 'count' of '{GADGET_KIND}'.\n"
+            "Fix the nodes that fail these validations, and merge again."
         ]
 
         assert _number_parameters(_registry_attribute(GADGET_KIND, "count", default_branch.name)).max_value == 10
@@ -377,10 +391,10 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             await _create(db=db, kind=BADGE_KIND, branch=default_branch, name=f"badge-{index}", code="B-1")
             for index in (1, 2)
         ]
-        label = await _create(db=db, kind=LABEL_KIND, branch=default_branch, name="label-1")
-        plug = await _create(db=db, kind=PLUG_KIND, branch=default_branch, name="plug-1")
-        chip = await _create(db=db, kind=CHIP_KIND, branch=default_branch, name="chip-1", code="abc")
-        switch = await _create(db=db, kind=SWITCH_KIND, branch=default_branch, name="switch-1", level="high")
+        await _create(db=db, kind=LABEL_KIND, branch=default_branch, name="label-1")
+        await _create(db=db, kind=PLUG_KIND, branch=default_branch, name="plug-1")
+        await _create(db=db, kind=CHIP_KIND, branch=default_branch, name="chip-1", code="abc")
+        await _create(db=db, kind=SWITCH_KIND, branch=default_branch, name="switch-1", level="high")
         pool = await client.create(
             kind=InfrahubKind.NUMBERPOOL,
             name=PORT_POOL_NAME,
@@ -395,28 +409,27 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
         with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
+        schema_change = "Schema change 'testingbadge_code_update_and_6_more' (version 1)"
         assert len(exc.value.errors) == 1
-        assert sorted(exc.value.errors[0]["message"].split(",\n")) == sorted(
+        assert sorted(exc.value.errors[0]["message"].split("\n")) == sorted(
             [
-                *(
-                    f"Attribute-level 'unique' constraint violation on schema '{BADGE_KIND}'."
-                    f" Node ({BADGE_KIND}: {badge.id}) is not compliant. The error relates to field code='B-1'."
-                    for badge in badges
-                ),
-                *(
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{BADGE_KIND}'."
-                    f" Node ({BADGE_KIND}: {badge.id}) is not compliant. The error relates to field code.value='B-1'."
-                    for badge in badges
-                ),
-                f"Attribute-level 'optional' constraint violation on schema '{LABEL_KIND}'."
-                f" Node ({LABEL_KIND}: {label.id}) is not compliant.",
-                f"Node-level 'attribute' constraint violation on schema '{PLUG_KIND}'."
-                f" Node ({PLUG_KIND}: {plug.id}) is not compliant.",
-                f"'number_pool.scope' constraint violation on schema '{InfrahubKind.NUMBERPOOL}'."
-                f" Node ({PORT_POOL_NAME}) is not compliant. The error relates to field role='pool {PORT_POOL_NAME}"
-                f" divides its numbers by {PORT_KIND}.role; a scope element must stay required'.",
-                REGEX_REFUSAL.format(node_id=chip.id),
-                ENUM_REFUSAL.format(kind=SWITCH_KIND, node_id=switch.id),
+                f"{schema_change}: The validation attribute.unique.update of the attribute 'code' of '{BADGE_KIND}'"
+                f" failed for 2 nodes. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'.",
+                f"{schema_change}: The validation node.uniqueness_constraints.update of the kind '{BADGE_KIND}'"
+                f" failed for 2 nodes. Cause: the change of 'unique' on the attribute 'code' of '{BADGE_KIND}'"
+                " (derived by schema processing).",
+                f"{schema_change}: The validation attribute.optional.update of the attribute 'text' of '{LABEL_KIND}'"
+                f" failed for 1 node. Cause: the change of 'optional' on the attribute 'text' of '{LABEL_KIND}'.",
+                f"{schema_change}: The validation node.attribute.add of the attribute 'voltage' of '{PLUG_KIND}'"
+                f" failed for 1 node. Cause: the added attribute 'voltage' of '{PLUG_KIND}'.",
+                f"{schema_change}: The validation attribute.optional.update of the attribute 'role' of '{PORT_KIND}'"
+                f" failed for 1 node. Cause: the change of 'optional' on the attribute 'role' of '{PORT_KIND}'.",
+                f"{schema_change}: The validation attribute.parameters.regex.update of the attribute 'code' of"
+                f" '{CHIP_KIND}' failed for 1 node. Cause: the change of 'parameters.regex' on the attribute 'code'"
+                f" of '{CHIP_KIND}'.",
+                f"{schema_change}: The validation attribute.enum.update of the attribute 'level' of '{SWITCH_KIND}'"
+                f" failed for 1 node. Cause: the change of 'enum' on the attribute 'level' of '{SWITCH_KIND}'.",
+                "Fix the nodes that fail these validations, and merge again.",
             ]
         )
         await _assert_branch_open(db=db, branch=branch)

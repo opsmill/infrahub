@@ -14,7 +14,7 @@ allowed-tools:
   - Bash(uv run ruff check:*)
   - Bash(uv run ruff format:*)
   - Bash(uv run ty check:*)
-  - Bash(uv run yamllint:*)
+  - Bash(uv run invoke yamllint:*)
   - Bash(uv run --directory python_testcontainers pytest:*)
   - Bash(uv lock --check:*)
   - Bash(uv lock:*)
@@ -140,9 +140,10 @@ Steps 2–4 are CI's `python-lint` job verbatim, and repo-wide — the `invoke` 
 
 **2C. YAML** — *if yaml changed*
 
-1. `uv run yamllint -s .` — CI's `yaml-lint` job. Call it directly, not via
+1. `uv run invoke yamllint` — runs `prek run yamllint --all-files`, the same hook (version and
+   exclusions from `prek.toml`) that CI's `lint` job runs. Call this focused task, not
    `uv run invoke lint`, which bundles unrelated steps.
-2. `uv run invoke ci.validate-huge-runner-gate` — the `yaml-lint` job's second step. Every
+2. `uv run invoke ci.validate-huge-runner-gate` — the `lint` job's step after the prek hooks. Every
    huge-runner job in `ci.yml` must depend on `huge-runner-gate`, and the gate on every
    GitHub-hosted job; this fails when a new job is not wired in.
 
@@ -213,8 +214,8 @@ pnpm --dir frontend/app run check:error-bindings
 
 **4C. Docs** — *if docs changed; step 2 also if any Python changed*
 
-1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
-   `validate-documentation-style`. Pre-existing errors in `docs/docs/` may exist; only flag those
+1. `uv run invoke docs.lint` — rumdl and Vale, matching the documentation hooks in `lint`.
+   Pre-existing errors in `docs/docs/` may exist; only flag those
    in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
 2. `uv run invoke docs.validate` — reference docs generated from Python source (CLI, schema,
@@ -227,15 +228,11 @@ pnpm --dir frontend/app run check:error-bindings
    diffs. On failure the correct file is already on disk; stage and commit it.
 2. `uv run invoke schema.validate-jsonschema` — same, for `schema/openapi.json`.
 
-**4E. Release notes** — *if release changed* (job `validate-release-notes-style`)
+**4E. Release notes** — *if release changed* (job `lint`)
 
-1. `uv run invoke release.vale` — vale over `changelog/`, the release-notes pages and
-   `CHANGELOG.md`. A fragment's text becomes the release notes, and `docs.lint` does not cover
+1. `uv run invoke release.vale` — Vale over tracked files under `changelog/` and the Infrahub
+   release-notes pages. A fragment's text becomes the release notes, and `docs.lint` does not cover
    `changelog/`. Errors fail the check; warnings do not.
-
-When `vale` is not installed, `release.vale` and `docs.lint` print `Warning, Vale is not installed`
-and exit 0 without checking anything. Report those rows as `not run (vale not installed)`, not as
-passed.
 
 ---
 
@@ -278,15 +275,15 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Main Python lint | python-lint | ... |
 | Ruff (CI parity) | python-lint | ... |
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
-| YAML lint (`yamllint -s .`) | yaml-lint | ... |
+| YAML lint (`invoke yamllint`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
 | Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
 | GraphQL schema validation | graphql-schema | ... |
 | JSON schema validation | json-schema | ... |
-| Docs lint (markdownlint + vale) | markdown-lint, validate-documentation-style | ... |
+| Docs lint (rumdl + Vale) | lint | ... |
 | Generated docs validation | validate-generated-documentation | ... |
-| Release notes style (vale) | validate-release-notes-style | ... |
+| Release notes style (Vale) | lint | ... |
 | Backend unit tests | backend-tests-unit | ... |
 | Testcontainers unit tests | backend-testcontainers-unit | ... |
 

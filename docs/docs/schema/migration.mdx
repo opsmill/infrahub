@@ -50,12 +50,83 @@ The default value is `state: present` and doesn't have to be provided on all ele
 
 Removing a branch-agnostic attribute or relationship this way releases its value without deleting any object, as long as no branch can still read the objects that hold it. See [Branch-agnostic data](../branches/branch-agnostic-data.mdx).
 
-## Remove existing text field values
+## Remove existing values {#remove-existing-text-field-values}
 
-Removing an existing value for a text field of a schema node, like `description` or `label`, can be performed by specifying
-an empty string value for this field and re-loading the schema.
+When a schema file leaves out the key of one of the fields that this section lists, or the `optional` key of an attribute, Infrahub keeps the value already stored for that field. A file that leaves out the key of another field, such as `read_only`, `unique` or `branch`, can load the default value of that field instead. To remove a stored value, state the removal in the file and load the schema again. The value to write depends on the field.
+
+### Clear an attribute or relationship field with `null`
+
+Set one of these fields to `null` to remove its stored value:
+
+- On an attribute: `parameters`, each field inside `parameters`, `default_value`, `computed_attribute` and `enum`
+- On a relationship: `common_parent`
+
+The following file removes the regular expression of the `name` attribute and the default value of the `status` attribute:
+
+```yaml {8,11} showLineNumbers
+nodes:
+  - name: Device
+    namespace: Infra
+    attributes:
+      - name: name
+        kind: Text
+        parameters:
+          regex: null
+      - name: status
+        kind: Text
+        default_value: null
+```
+
+The schema diff in the load response lists each cleared field as a change. A load on a branch clears the value on that branch, and merging the branch clears it on the destination branch. A rebase of the branch and the checks of a proposed change also use the cleared value. One of these fields that only the destination branch cleared or changed after the branch was created keeps the destination's value. When the destination branch also changed the same field after the branch was created, the diff reports a conflict, and Infrahub refuses the merge until you resolve it. Infrahub compares `parameters` as one field, so a branch that clears `regex` conflicts with a destination branch that changed `max_length`.
+
+A Git repository sync loads the files with their `null` values, so the next sync of a linked repository clears the fields that its schema files set to `null`.
+
+Write `null` or `~` after the key. When `infrahubctl` or a Git repository sync reads a schema file, a key with no value, such as `parameters:` or `regex:`, counts as a missing key. Infrahub keeps the stored value of the field, and returns the `kept_value` warning described below when a value is stored. A `null` sent in JSON to the schema load API, or a `None` passed to `client.schema.load` in Python, always counts as a `null`, never as a missing key. It clears the field with the same exceptions as a `null` in a file, listed below.
+
+A [schema export](./export) writes no `null`, in either mode. When you clear a field on one instance and load an export of that instance on another instance that already has the same nodes, the target keeps its value and the load returns a `kept_value` warning for the field. To clear the field on the target, load a schema file that sets it to `null`.
+
+Some fields need more than one change, or behave differently:
+
+- `parameters: null` removes every parameter of the attribute. `parameters: {}` changes nothing.
+- A `null` on a field inside `parameters` also replaces a value stored as an empty string, such as an earlier `regex: ""`.
+- `regex`, `min_length` and `max_length` directly on the attribute are deprecated. A `null` on one of them is ignored with a warning.
+  - When `parameters` has a field of the same name, set that field to `null`, which also removes the deprecated value. `parameters` has `regex`, `min_length` and `max_length` on a `Text` or `TextArea` attribute, and only `regex` on a `List` attribute.
+  - Otherwise, such as `min_length` on a `List` attribute or `regex` on a `URL` attribute, the load refuses a field inside `parameters` that does not exist. Set `parameters: null` instead, which removes all three deprecated values.
+- The parameters of a `NumberPool` attribute cannot be cleared. Infrahub ignores `parameters: null` and a `null` inside `parameters` on such an attribute, keeps the number pool and its ranges, and returns a warning that names the attribute.
+- When you clear `computed_attribute`, also remove `read_only: true` from the attribute. Otherwise the attribute stays read-only with nothing that computes its value.
+- To clear a field of an attribute that nodes inherit from a generic, clear it on the generic. The change applies to every node that inherits the attribute.
+- Infrahub ignores a `null` on any other field that accepts `null`, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field. A `null` on a field that does not accept one, such as `kind`, fails the load.
+
+Clearing `default_value` does not change existing objects: an object created while the default value was set keeps that value.
+
+### Keep or change `optional` on an attribute
+
+When an attribute in the file has no `optional` key, Infrahub keeps the stored `optional` value. To make an attribute required, set `optional: false`. Infrahub makes an attribute with a default value optional, and because it keeps the stored `optional` value, the attribute stays optional after you clear its `default_value`, unless the file sets `optional: false`.
+
+`infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes. A [schema export](./export#choose-between-brief-and-full) in the `FULL` mode writes `optional: false` on each required attribute, so loading it on an instance that already has the same nodes keeps the attribute required. The `BRIEF` mode leaves `optional: false` out, so that instance keeps its own `optional` value for the attribute.
+
+### Warning for a value kept because its key is missing
+
+When the file lists an attribute or a relationship but leaves out one of the fields listed in [Clear an attribute or relationship field with `null`](#clear-an-attribute-or-relationship-field-with-null) while a value is stored for it, Infrahub keeps the stored value. It also returns a `kept_value` warning, except for the parameters of a `NumberPool` attribute. For example:
+
+```text
+'parameters.regex' is not in the file and keeps its stored value, set it to null to remove it
+```
+
+Each field inside `parameters` is checked on its own. There is no such warning for a new attribute or relationship, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
+
+### Clear a text field of a node or generic with an empty string
+
+To remove the value of a text field of a node or a generic, set it to an empty string and load the schema again. These fields are `default_filter`, `description`, `label`, `menu_placement` and `documentation`.
 
 The `parent` and `children` fields of a hierarchical node are an exception: an empty string is a value that allows no parent or no children, as described in [Hierarchy](./hierarchy#specify-the-structure-of-the-hierarchy).
+
+### Order of the files in one load
+
+When several files of one load set the same field, Infrahub applies the value of the last file. A value followed by `null` clears the field, and `null` followed by a value stores the value. When `parameters: null` is followed by a file that sets a field inside `parameters`, Infrahub stores that field, and the other parameters keep their stored values with a `kept_value` warning each. The order of the files depends on how you load them:
+
+- `infrahubctl schema load` sorts the files by their full path.
+- A Git repository sync follows the order of the `schemas` list in `.infrahub.yml`. The order of the files inside one directory of that list is not defined, so do not set the same field in two files of one directory.
 
 ## Rename existing elements
 

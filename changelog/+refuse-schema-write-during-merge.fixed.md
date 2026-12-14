@@ -1,0 +1,1 @@
+Fixed a schema load, or a change to the choices of a dropdown or enum attribute, being applied when it waited behind another schema change while a merge started or while its branch was merged; it is now refused.

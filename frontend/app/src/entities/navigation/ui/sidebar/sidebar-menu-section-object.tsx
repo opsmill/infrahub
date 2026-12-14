@@ -8,7 +8,7 @@ import {
   NavigationTreeItem,
   NavigationTreeItemContent,
 } from "react-aria-components";
-import { Link, useLocation } from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
@@ -27,10 +27,31 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-const collectGroupIdentifiers = (items: MenuItem[]): string[] =>
-  items.flatMap((item) =>
-    item.children?.length ? [item.identifier, ...collectGroupIdentifiers(item.children)] : []
+function isPageUnderPath(path: string, pathname: string) {
+  const [pathWithoutQuery = ""] = path.split(/[?#]/);
+  const itemPathname = pathWithoutQuery.replace(/\/+$/, "");
+  // A path of "/" would match every page, so it never opens a group.
+  if (itemPathname === "") return false;
+
+  return matchPath({ path: itemPathname, end: false }, pathname) !== null;
+}
+
+function holdsCurrentPage(item: MenuItem, pathname: string): boolean {
+  return (
+    isPageUnderPath(item.path, pathname) ||
+    (item.children ?? []).some((child) => holdsCurrentPage(child, pathname))
   );
+}
+
+function getDefaultExpandedKeys(items: MenuItem[], pathname: string): string[] {
+  return items.flatMap((item) => {
+    if (!item.children?.length) return [];
+
+    const nestedKeys = getDefaultExpandedKeys(item.children, pathname);
+    const startsExpanded = !item.collapsed || holdsCurrentPage(item, pathname);
+    return startsExpanded ? [item.identifier, ...nestedKeys] : nestedKeys;
+  });
+}
 
 // Each level is pushed (level + 1) * 18px past its parent, plus the 1px guide line of every level above.
 const nestedIndentPx = (depth: number) => (18 * depth * (depth + 1)) / 2 + depth;
@@ -141,7 +162,7 @@ function ObjectGroup({ item }: { item: MenuItem }) {
       <Popover placement="right top" className="no-scrollbar min-w-60 overflow-auto">
         <NavigationTree
           aria-label={item.label}
-          defaultExpandedKeys={collectGroupIdentifiers(groupItems)}
+          defaultExpandedKeys={getDefaultExpandedKeys(groupItems, location.pathname)}
           className="p-1"
         >
           {groupItems.map((child) => (

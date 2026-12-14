@@ -8,6 +8,22 @@ const SVG_CONTENT =
   '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>';
 
 describe("DataViewer", () => {
+  test("preserves escaped double quotes in CSV cells", async () => {
+    // GIVEN
+    const data = 'Name,Role\n"Jane ""JJ"" Doe",Engineer';
+
+    // WHEN
+    const component = await render(<DataViewer data={data} contentType="text/csv" />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("cell", { name: 'Jane "JJ" Doe', exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("cell", { name: "Engineer", exact: true }))
+      .toBeVisible();
+  });
+
   test("renders an svg with zoom controls", async () => {
     // WHEN
     const component = await render(<DataViewer data={SVG_CONTENT} contentType="image/svg+xml" />);

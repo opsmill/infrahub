@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, SCHEMA_UPDATE_NODE_REMOVE, RelationshipStatus
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
@@ -372,7 +372,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
 class NodeRemoveMigration(SchemaMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.NODE_REMOVE
-    name: str = "node.remove"
+    name: str = SCHEMA_UPDATE_NODE_REMOVE
     queries: Sequence[type[MigrationQuery]] = [NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut]
 
     @classmethod

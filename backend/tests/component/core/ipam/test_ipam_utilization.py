@@ -12,6 +12,28 @@ from infrahub.core.node import Node
 from infrahub.core.node.ipam import BuiltinIPPrefix
 from infrahub.core.query.ipam import IPPrefixUtilization
 from infrahub.database import InfrahubDatabase
+from infrahub.graphql.initialization import prepare_graphql_params
+from tests.helpers.graphql import graphql
+
+UTILIZATION_BY_ID_QUERY = """
+query($ids: [ID]) {
+    IpamIPPrefix(ids: $ids) { edges { node { utilization { value } } } }
+}
+"""
+
+
+async def _read_utilization(db: InfrahubDatabase, branch: Branch, prefix_id: str) -> dict[str, dict[str, int]]:
+    gql_params = await prepare_graphql_params(db=db, branch=branch)
+    result = await graphql(
+        schema=gql_params.schema,
+        source=UTILIZATION_BY_ID_QUERY,
+        context_value=gql_params.context,
+        variable_values={"ids": [prefix_id]},
+    )
+    assert result.errors is None
+    assert result.data
+    [edge] = result.data["IpamIPPrefix"]["edges"]
+    return edge["node"]
 
 
 async def test_use_percentage(db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]) -> None:
@@ -39,19 +61,14 @@ async def test_use_percentage_no_prefixes(db: InfrahubDatabase, default_branch: 
 async def test_graphql_utilization_inherited_on_new_branch(
     db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]
 ) -> None:
-    registry.node[InfrahubKind.IPPREFIX] = BuiltinIPPrefix
     net143_id = ip_dataset_01["net143"].id
 
-    main_prefix = await NodeManager.get_one(db=db, branch=default_branch, id=net143_id)
-    assert isinstance(main_prefix, BuiltinIPPrefix)
-    main_response = await main_prefix.to_graphql(db=db, fields={"utilization": None})
+    main_response = await _read_utilization(db=db, branch=default_branch, prefix_id=net143_id)
     assert main_response["utilization"] == {"value": 3}
 
     new_branch = await create_branch(db=db, branch_name="branch-utilization")
 
-    branch_prefix = await NodeManager.get_one(db=db, branch=new_branch, id=net143_id)
-    assert isinstance(branch_prefix, BuiltinIPPrefix)
-    branch_response = await branch_prefix.to_graphql(db=db, fields={"utilization": None})
+    branch_response = await _read_utilization(db=db, branch=new_branch, prefix_id=net143_id)
 
     assert branch_response["utilization"] == {"value": 3}
 
@@ -59,7 +76,6 @@ async def test_graphql_utilization_inherited_on_new_branch(
 async def test_graphql_utilization_branch_addition(
     db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]
 ) -> None:
-    registry.node[InfrahubKind.IPPREFIX] = BuiltinIPPrefix
     net143_id = ip_dataset_01["net143"].id
     ns1 = ip_dataset_01["ns1"]
 
@@ -71,22 +87,17 @@ async def test_graphql_utilization_branch_addition(
     await new_address.new(db=db, address="10.10.1.2", ip_prefix=net143_on_branch, ip_namespace=ns1)
     await new_address.save(db=db)
 
-    branch_prefix = await NodeManager.get_one(db=db, branch=new_branch, id=net143_id)
-    assert isinstance(branch_prefix, BuiltinIPPrefix)
-    branch_response = await branch_prefix.to_graphql(db=db, fields={"utilization": None})
+    branch_response = await _read_utilization(db=db, branch=new_branch, prefix_id=net143_id)
     # net143 has 30 usable addresses, 1 from main + 1 added on branch = 2/30 -> int(6.66) = 6
     assert branch_response["utilization"] == {"value": 6}
 
-    main_prefix = await NodeManager.get_one(db=db, branch=default_branch, id=net143_id)
-    assert isinstance(main_prefix, BuiltinIPPrefix)
-    main_response = await main_prefix.to_graphql(db=db, fields={"utilization": None})
+    main_response = await _read_utilization(db=db, branch=default_branch, prefix_id=net143_id)
     assert main_response["utilization"] == {"value": 3}
 
 
 async def test_graphql_utilization_branch_deletion(
     db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]
 ) -> None:
-    registry.node[InfrahubKind.IPPREFIX] = BuiltinIPPrefix
     net143_id = ip_dataset_01["net143"].id
     address11_id = ip_dataset_01["address11"].id
 
@@ -96,14 +107,10 @@ async def test_graphql_utilization_branch_deletion(
     assert address_on_branch is not None
     await address_on_branch.delete(db=db)
 
-    branch_prefix = await NodeManager.get_one(db=db, branch=new_branch, id=net143_id)
-    assert isinstance(branch_prefix, BuiltinIPPrefix)
-    branch_response = await branch_prefix.to_graphql(db=db, fields={"utilization": None})
+    branch_response = await _read_utilization(db=db, branch=new_branch, prefix_id=net143_id)
     assert branch_response["utilization"] == {"value": 0}
 
-    main_prefix = await NodeManager.get_one(db=db, branch=default_branch, id=net143_id)
-    assert isinstance(main_prefix, BuiltinIPPrefix)
-    main_response = await main_prefix.to_graphql(db=db, fields={"utilization": None})
+    main_response = await _read_utilization(db=db, branch=default_branch, prefix_id=net143_id)
     assert main_response["utilization"] == {"value": 3}
 
 
@@ -174,7 +181,6 @@ async def test_utilization_query_pagination_is_stable(
 async def test_graphql_utilization_main_addition_after_branch_creation(
     db: InfrahubDatabase, default_branch: Branch, ip_dataset_01: dict[str, Node]
 ) -> None:
-    registry.node[InfrahubKind.IPPREFIX] = BuiltinIPPrefix
     net143_id = ip_dataset_01["net143"].id
     ns1 = ip_dataset_01["ns1"]
 
@@ -186,14 +192,10 @@ async def test_graphql_utilization_main_addition_after_branch_creation(
     await new_address.new(db=db, address="10.10.1.2", ip_prefix=net143_on_main, ip_namespace=ns1)
     await new_address.save(db=db)
 
-    main_prefix = await NodeManager.get_one(db=db, branch=default_branch, id=net143_id)
-    assert isinstance(main_prefix, BuiltinIPPrefix)
-    main_response = await main_prefix.to_graphql(db=db, fields={"utilization": None})
+    main_response = await _read_utilization(db=db, branch=default_branch, prefix_id=net143_id)
     assert main_response["utilization"] == {"value": 6}
 
-    branch_prefix = await NodeManager.get_one(db=db, branch=new_branch, id=net143_id)
-    assert isinstance(branch_prefix, BuiltinIPPrefix)
-    branch_response = await branch_prefix.to_graphql(db=db, fields={"utilization": None})
+    branch_response = await _read_utilization(db=db, branch=new_branch, prefix_id=net143_id)
     assert branch_response["utilization"] == {"value": 3}
 
 

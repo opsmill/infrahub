@@ -1,0 +1,1 @@
+Added a `collapsed: true` key for nested groups in menu files, so the group starts collapsed in the object menu. The group still opens when the current page is the list view of one of its items or the detail page of a node of that kind.

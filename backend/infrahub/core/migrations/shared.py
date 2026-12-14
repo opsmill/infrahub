@@ -131,6 +131,19 @@ class MigrationInput:
     console: Console = field(default_factory=get_migration_console)
     operation_ats: list[Timestamp] = field(default_factory=list)
     node_ids: frozenset[str] | None = None
+    new_schema_branch: SchemaBranch | None = None
+    """The schema of the branch after the change, for a migration that reads another kind than the one it is built with."""
+
+    def get_new_schema_branch(self) -> SchemaBranch:
+        """Return the schema of the branch after the change.
+
+        Raises:
+            ValueError: When the input holds no schema.
+
+        """
+        if self.new_schema_branch is None:
+            raise ValueError("The migration reads the schema of other kinds, and its input holds no schema")
+        return self.new_schema_branch
 
 
 def _should_propagate(db: InfrahubDatabase, exc: BaseException) -> bool:

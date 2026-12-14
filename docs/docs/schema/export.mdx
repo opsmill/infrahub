@@ -191,7 +191,7 @@ A load of the export gives the same validation settings and pool ranges on the t
 A load of an export adds to the schema of the target and changes the nodes and generics it holds. It removes nothing, in both modes:
 
 - Nodes, generics, attributes and relationships that the target has and the source does not stay on the target. To remove one, load a schema file that sets `state: absent` on it, see [Schema migration](./migration#state-absent-or-present).
-- A value the source does not set, such as a `description` you removed on the source, is not written in the export, so the target keeps its own value.
+- A value the source does not set, such as a `description` you removed on the source, is not written in the export, so the target keeps its own value. For `parameters` (except on a `NumberPool` attribute), `default_value`, `computed_attribute`, `enum` and `common_parent`, the load also returns a `kept_value` warning. To remove the value on the target, load a schema file that sets the field to `null`, see [Schema migration](./migration#clear-an-attribute-or-relationship-field-with-null).
 
 The target matches nodes and generics by kind, and attributes and relationships by name. A rename on the source therefore reaches the target as a new element. For example, when you renamed the attribute `name` to `hostname` on the source and then added a new `name` attribute, the load keeps the values of the existing `name` attribute on the target and creates `hostname` with no values. The load reports no error for this.
 

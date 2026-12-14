@@ -2445,6 +2445,12 @@ export interface components {
             /** Permissions */
             permissions?: string[];
             /**
+             * Collapsed
+             * @description Whether the group starts collapsed in the object menu
+             * @default false
+             */
+            collapsed: boolean;
+            /**
              * Children
              * @description Child objects
              */
@@ -4297,7 +4303,7 @@ export interface components {
          * SchemaWarningType
          * @enum {string}
          */
-        SchemaWarningType: "deprecation";
+        SchemaWarningType: "deprecation" | "ignored_value" | "kept_value";
         /** SchemasLoadAPI */
         SchemasLoadAPI: {
             /** Schemas */

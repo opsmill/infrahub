@@ -1,21 +1,44 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 
-from infrahub.core.constants import BranchSupportType, HashableModelState, SchemaPathType, UpdateValidationErrorType
+from infrahub.api.schema import build_candidate_from_schemas
+from infrahub.core.constants import (
+    BranchSupportType,
+    HashableModelState,
+    SchemaOperationCause,
+    SchemaPathType,
+    UpdateValidationErrorType,
+)
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema import AttributeSchema, DropdownChoice, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import (
+    AttributeSchema,
+    DropdownChoice,
+    GenericSchema,
+    NodeSchema,
+    SchemaRoot,
+    SchemaWarning,
+    SchemaWarningKind,
+    SchemaWarningType,
+)
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.exceptions import (
+    SchemaDerivationError,
     SchemaNameReusedError,
     SchemaNotFoundError,
     SchemaOperationsRebuildError,
@@ -25,8 +48,14 @@ from infrahub.exceptions import (
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
+    BOUNDS_POOL_ATTRIBUTE,
+    COUNTER_KIND,
+    MANUFACTURER_PARAMETERS,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
+    BrokenRecordOperationBuilder,
+    BrokenRecordProcessor,
+    FixedDerivationsProcessor,
     FixedOperationsBuilder,
     RecordingSchemaChangeApplier,
     SchemaLoadResult,
@@ -35,6 +64,8 @@ from tests.unit.core.schema_change.helpers import (
     base_node_definition,
     build_base_schema_root,
     build_direct_load_result,
+    node_file_payload,
+    schema_file_with_nulls,
     summarize_load_result,
 )
 
@@ -58,6 +89,17 @@ DEVICE_AIRFLOW_ENUM_BEFORE = [
     "Passive",
     "Mixed",
 ]
+
+
+def _candidate_builder(
+    *, operation_builder: SchemaOperationBuilder, applier: SchemaChangeApplier
+) -> SchemaCandidateBuilder:
+    return SchemaCandidateBuilder(
+        operation_builder=operation_builder,
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
+    )
 
 
 @dataclass(frozen=True)
@@ -183,6 +225,7 @@ def test_a_schema_file_and_its_operations_give_the_same_candidate(
         branch_schema=equivalence_base_schema,
         schema_root=test_case.schema_file(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
     from_operations = builder.from_operations(
         branch_schema=equivalence_base_schema,
@@ -211,15 +254,16 @@ def test_a_schema_file_and_its_operations_give_the_same_candidate(
 def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operation(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_schema_root(
         branch_schema=equivalence_base_schema,
         schema_root=build_base_schema_root(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert applier.calls == []
@@ -229,15 +273,16 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 
 
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_schema_root(
         branch_schema=equivalence_base_schema,
         schema_root=_relabel_attribute(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert applier.calls == [
@@ -331,10 +376,9 @@ REBUILD_FAILURE_CASES = [
 def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
     equivalence_base_schema: SchemaBranch, test_case: RebuildFailureCase
 ) -> None:
-    builder = SchemaCandidateBuilder(
+    builder = _candidate_builder(
         operation_builder=FixedOperationsBuilder(operations=test_case.operations),
-        applier=SchemaChangeApplier(),
-        comparer=SchemaCandidateComparer(),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
     )
 
     with pytest.raises(
@@ -349,10 +393,54 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
             branch_schema=equivalence_base_schema,
             schema_root=test_case.schema_file(),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     cause = exc_info.value.__cause__
     assert (None if cause is None else type(cause)) is test_case.expected_cause
+
+
+@dataclass(frozen=True)
+class BrokenRecordCase:
+    name: str
+    operation_builder: SchemaOperationBuilder
+    applier: SchemaChangeApplier
+
+
+BROKEN_RECORD_CASES: list[BrokenRecordCase] = [
+    BrokenRecordCase(
+        name="record_broken_while_the_schema_file_is_processed",
+        operation_builder=BrokenRecordOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
+    ),
+    BrokenRecordCase(
+        name="record_broken_while_the_operations_are_applied",
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=SchemaChangeApplier(processor=BrokenRecordProcessor()),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BROKEN_RECORD_CASES])
+def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_of_the_schema_file(
+    equivalence_base_schema: SchemaBranch, test_case: BrokenRecordCase
+) -> None:
+    builder = _candidate_builder(operation_builder=test_case.operation_builder, applier=test_case.applier)
+
+    with pytest.raises(
+        SchemaDerivationError,
+        match=(
+            r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
+        ),
+    ):
+        build_candidate_from_schemas(
+            candidate_builder=builder,
+            branch_schema=equivalence_base_schema,
+            default_branch_schema=equivalence_base_schema,
+            schemas=[_relabel_attribute()],
+            clears=SchemaFieldClears(),
+        )
 
 
 def _stated_node(schema: SchemaBranch, kind: str) -> NodeSchema:
@@ -531,9 +619,9 @@ REUSED_NAME_CASES = [
 def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch, test_case: ReusedNameCase
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
@@ -541,6 +629,7 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
             branch_schema=equivalence_base_schema,
             schema_root=test_case.schema_file(equivalence_base_schema),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     assert applier.calls == []
@@ -549,9 +638,9 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
 def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
@@ -561,6 +650,7 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(nodes=[tag]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     assert (exc_info.value.message, exc_info.value.identifier, exc_info.value.branch_name) == (
@@ -572,9 +662,9 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 
 
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_operations(
@@ -591,6 +681,70 @@ def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> N
         )
     ]
     assert sorted(candidate.validation.diff.changed) == [TestKind.DEVICE]
+
+
+def _remove_weight_and_relabel_manufacturer() -> SchemaRoot:
+    device = base_node_definition(TestKind.DEVICE)
+    device.get_attribute(name="weight").state = HashableModelState.ABSENT
+    device.get_attribute(name="manufacturer").label = "Maker"
+    return SchemaRoot(nodes=[device])
+
+
+REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS = [
+    SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_REMOVE,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name="weight",
+    ),
+    *RELABEL_ATTRIBUTE_OPERATIONS,
+]
+WEIGHT_FROM_MANUFACTURER_LABEL = SchemaDerivation(
+    derived=SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.ATTRIBUTE, element_name="weight"),
+    sources=(
+        SchemaValueRef(
+            kind=TestKind.DEVICE,
+            path_type=SchemaPathType.ATTRIBUTE,
+            element_name="manufacturer",
+            property_name="label",
+        ),
+    ),
+)
+
+
+def test_each_item_of_a_candidate_holds_its_causes_from_the_operations_and_the_records_of_the_applied_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    builder = _candidate_builder(
+        operation_builder=FixedOperationsBuilder(operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS),
+        applier=SchemaChangeApplier(processor=FixedDerivationsProcessor(derivations=[WEIGHT_FROM_MANUFACTURER_LABEL])),
+    )
+
+    from_file = builder.from_schema_root(
+        branch_schema=equivalence_base_schema,
+        schema_root=_remove_weight_and_relabel_manufacturer(),
+        default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
+    )
+    from_operations = builder.from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    expected_causes = [
+        SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED),
+        SchemaItemCause(operation_position=1, cause=SchemaOperationCause.DERIVED),
+    ]
+    for candidate in (from_file, from_operations):
+        assert [
+            (migration.migration_name, migration.path.get_path(), migration.causes)
+            for migration in candidate.validation.migrations
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
+        assert [
+            (constraint.constraint_name, constraint.path.get_path(), constraint.causes)
+            for constraint in candidate.validation.constraints
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
 
 
 USER_GIVEN_ID = "3f8d2b61-0c4e-4a97-9b15-7e2a6c0d8f43"
@@ -648,6 +802,7 @@ def test_an_id_that_a_file_gives_a_new_kind_or_attribute_is_left_out(
         branch_schema=equivalence_base_schema,
         schema_root=test_case.schema_file(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     kind = candidate.schema.get(name=test_case.kind, duplicate=False)
@@ -677,6 +832,7 @@ def test_unsupported_property_change_is_an_error_by_default(equivalence_base_sch
         branch_schema=equivalence_base_schema,
         schema_root=_make_manufacturer_branch_agnostic(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert [(error.path, error.error) for error in candidate.validation.errors] == [
@@ -692,12 +848,153 @@ def test_unsupported_property_change_is_accepted_without_the_update_support_chec
         schema_root=_make_manufacturer_branch_agnostic(),
         default_branch_schema=equivalence_base_schema,
         enforce_update_support=False,
+        clears=SchemaFieldClears(),
     )
 
     assert candidate.validation.errors == []
     assert (candidate.validation.migrations, candidate.validation.constraints) == ([], [])
     device = candidate.schema.get(name=TestKind.DEVICE, duplicate=False)
     assert device.get_attribute(name="manufacturer").branch == BranchSupportType.AGNOSTIC
+
+
+MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS = [
+    SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name="manufacturer",
+        property_name="branch",
+        value=BranchSupportType.AGNOSTIC.value,
+    )
+]
+
+
+def test_operations_that_change_an_unsupported_property_are_an_error_by_default(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert [(error.path, error.error) for error in candidate.validation.errors] == [
+        (MANUFACTURER_BRANCH_PATH, UpdateValidationErrorType.NOT_SUPPORTED)
+    ]
+
+
+def test_operations_that_change_an_unsupported_property_are_accepted_without_the_update_support_check(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=MAKE_MANUFACTURER_BRANCH_AGNOSTIC_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+        enforce_update_support=False,
+    )
+
+    assert candidate.validation.errors == []
+    assert (candidate.validation.migrations, candidate.validation.constraints) == ([], [])
+    device = candidate.schema.get(name=TestKind.DEVICE, duplicate=False)
+    assert device.get_attribute(name="manufacturer").branch == BranchSupportType.AGNOSTIC
+
+
+REMOVE_WEIGHT_OPERATION = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+    kind=TestKind.DEVICE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="weight",
+)
+MAKE_PART_NUMBER_UNIQUE_OPERATION = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=TestKind.DEVICE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="part_number",
+    property_name="unique",
+    value=True,
+)
+PART_NUMBER_UNIQUE_PATH = "schema/TestingDevice/part_number/unique"
+DEVICE_UNIQUENESS_CONSTRAINTS_PATH = "schema/TestingDevice/uniqueness_constraints"
+DEVICE_WEIGHT_PATH = "schema/TestingDevice/weight"
+
+
+@dataclass(frozen=True)
+class StoredPositionsCase:
+    name: str
+    operation_positions: list[int] | None
+    removal_position: int
+    unique_position: int
+
+
+STORED_POSITIONS_CASES: list[StoredPositionsCase] = [
+    StoredPositionsCase(
+        name="without_stored_positions_a_cause_names_the_index_of_its_operation",
+        operation_positions=None,
+        removal_position=0,
+        unique_position=1,
+    ),
+    StoredPositionsCase(
+        name="the_first_and_the_third_of_three_stored_operations",
+        operation_positions=[0, 2],
+        removal_position=0,
+        unique_position=2,
+    ),
+    StoredPositionsCase(
+        name="the_second_and_the_fifth_of_five_stored_operations",
+        operation_positions=[1, 4],
+        removal_position=1,
+        unique_position=4,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STORED_POSITIONS_CASES])
+def test_each_cause_of_a_candidate_names_the_stored_position_of_its_operation(
+    equivalence_base_schema: SchemaBranch, test_case: StoredPositionsCase
+) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=[REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION],
+        default_branch_schema=equivalence_base_schema,
+        operation_positions=test_case.operation_positions,
+    )
+
+    removal_causes = [SchemaItemCause(operation_position=test_case.removal_position, cause=SchemaOperationCause.STATED)]
+    stated_unique_causes = [
+        SchemaItemCause(operation_position=test_case.unique_position, cause=SchemaOperationCause.STATED)
+    ]
+    derived_unique_causes = [
+        SchemaItemCause(operation_position=test_case.unique_position, cause=SchemaOperationCause.DERIVED)
+    ]
+    assert sorted(
+        (migration.migration_name, migration.path.get_path(), migration.causes)
+        for migration in candidate.validation.migrations
+    ) == [
+        ("attribute.unique.update", PART_NUMBER_UNIQUE_PATH, stated_unique_causes),
+        ("node.attribute.remove", DEVICE_WEIGHT_PATH, removal_causes),
+        ("node.uniqueness_constraints.update", DEVICE_UNIQUENESS_CONSTRAINTS_PATH, derived_unique_causes),
+    ]
+    assert sorted(
+        (constraint.constraint_name, constraint.path.get_path(), constraint.causes)
+        for constraint in candidate.validation.constraints
+    ) == [
+        ("attribute.unique.update", PART_NUMBER_UNIQUE_PATH, stated_unique_causes),
+        ("node.attribute.remove", DEVICE_WEIGHT_PATH, removal_causes),
+        ("node.uniqueness_constraints.update", DEVICE_UNIQUENESS_CONSTRAINTS_PATH, derived_unique_causes),
+    ]
+    assert candidate.operations == [REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION]
+
+
+def test_stored_positions_that_do_not_pair_with_the_operations_are_refused(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    with pytest.raises(ValueError, match=r"^2 operations cannot take 1 stored positions$"):
+        build_schema_candidate_builder().from_operations(
+            branch_schema=equivalence_base_schema,
+            operations=[REMOVE_WEIGHT_OPERATION, MAKE_PART_NUMBER_UNIQUE_OPERATION],
+            default_branch_schema=equivalence_base_schema,
+            operation_positions=[0],
+        )
 
 
 def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_file_states(
@@ -711,6 +1008,7 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
         branch_schema=equivalence_base_schema,
         schema_root=SchemaRoot(nodes=[device]).merge(schema=unchanged_tag),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert candidate.operations == [
@@ -722,3 +1020,139 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
             value={"name": "color", "kind": "Text", "optional": True, "order_weight": 1000},
         )
     ]
+
+
+def _builder_with_recording_applier() -> tuple[SchemaCandidateBuilder, RecordingSchemaChangeApplier]:
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
+    )
+    return builder, applier
+
+
+def _kept_value(field_path: str, kind: str, field: str) -> SchemaWarning:
+    return SchemaWarning(
+        type=SchemaWarningType.KEPT_VALUE,
+        kinds=[SchemaWarningKind(kind=kind, field=field)],
+        message=f"'{field_path}' is not in the file and keeps its stored value, set it to null to remove it",
+    )
+
+
+def test_a_null_on_a_parameter_gives_a_candidate_without_its_value(clearable_values_schema: SchemaBranch) -> None:
+    schema_root, clears = schema_file_with_nulls(
+        node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": {"regex": None}}]
+        )
+    )
+    builder, applier = _builder_with_recording_applier()
+
+    candidate = builder.from_schema_root(
+        branch_schema=clearable_values_schema,
+        schema_root=schema_root,
+        default_branch_schema=clearable_values_schema,
+        clears=clears,
+    )
+
+    manufacturer = candidate.schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute(name="manufacturer")
+    assert len(applier.calls) == 1
+    assert (manufacturer.parameters.model_dump(include={"regex", "min_length"}), manufacturer.regex) == (
+        {"regex": None, "min_length": MANUFACTURER_PARAMETERS["min_length"]},
+        None,
+    )
+    assert candidate.warnings == [
+        _kept_value("parameters.max_length", TestKind.DEVICE, "manufacturer"),
+        _kept_value("parameters.min_length", TestKind.DEVICE, "manufacturer"),
+    ]
+
+
+def test_a_candidate_built_from_operations_has_no_warnings(equivalence_base_schema: SchemaBranch) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=RELABEL_ATTRIBUTE_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert candidate.warnings == []
+
+
+@dataclass(frozen=True)
+class UnchangedLoadCase:
+    name: str
+    payload: dict[str, Any]
+    expected_warnings: list[SchemaWarning]
+    parsed_payload: dict[str, Any] | None = None
+    """The file as the load API parses it, when its model defaults state a key that the file leaves out."""
+
+
+UNCHANGED_LOAD_CASES = [
+    UnchangedLoadCase(
+        name="ignored_null_on_a_node_field",
+        payload=node_file_payload(TestKind.DEVICE, human_friendly_id=None),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
+                message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
+            )
+        ],
+    ),
+    UnchangedLoadCase(
+        name="null_on_number_pool_parameters",
+        payload=node_file_payload(
+            COUNTER_KIND,
+            attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
+        ),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
+                message=(
+                    f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
+                    "the submitted value is ignored"
+                ),
+            )
+        ],
+    ),
+    UnchangedLoadCase(
+        name="null_on_a_field_that_was_never_set",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "default_value": None}]
+        ),
+        expected_warnings=[],
+    ),
+    UnchangedLoadCase(
+        name="attribute_without_its_optional_key",
+        payload=node_file_payload(TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text"}]),
+        parsed_payload=node_file_payload(
+            TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text", "optional": False}]
+        ),
+        expected_warnings=[],
+    ),
+    UnchangedLoadCase(
+        name="stored_regex_left_out_of_the_file",
+        payload=node_file_payload(TestKind.SFP, attributes=[{"name": "serial_number", "kind": "Text"}]),
+        expected_warnings=[_kept_value("parameters.regex", TestKind.SFP, "serial_number")],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", UNCHANGED_LOAD_CASES, ids=lambda case: case.name)
+def test_a_file_whose_nulls_change_nothing_applies_no_operation_and_returns_its_warnings(
+    clearable_values_schema: SchemaBranch, test_case: UnchangedLoadCase
+) -> None:
+    schema_root, clears = schema_file_with_nulls(test_case.payload)
+    if test_case.parsed_payload is not None:
+        schema_root = SchemaRoot.model_validate(test_case.parsed_payload)
+    builder, applier = _builder_with_recording_applier()
+
+    candidate = builder.from_schema_root(
+        branch_schema=clearable_values_schema,
+        schema_root=schema_root,
+        default_branch_schema=clearable_values_schema,
+        clears=clears,
+    )
+
+    assert applier.calls == []
+    assert candidate.operations == []
+    assert candidate.validation.diff.all == []
+    assert candidate.warnings == test_case.expected_warnings

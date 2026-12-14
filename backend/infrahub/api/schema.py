@@ -11,7 +11,6 @@ from infrahub_sdk.schema.generated.read import (
     TemplateSchemaRead,
 )
 from infrahub_sdk.schema.generated.write import InfrahubSchemaWrite
-from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from pydantic import (
     BaseModel,
@@ -32,13 +31,12 @@ from infrahub.api.exceptions import SchemaNotValidError
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
-from infrahub.core.branch import Branch  # noqa: TC001
+from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions, PermissionDecision
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.models import (  # noqa: TC001
     SchemaBranchHash,
     SchemaDiff,
-    SchemaUpdateConstraintInfo,
 )
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import (
@@ -47,32 +45,30 @@ from infrahub.core.schema import (
     ProfileSchema,
     SchemaRoot,
     SchemaWarning,
-    SchemaWarningKind,
-    SchemaWarningType,
     TemplateSchema,
 )
+from infrahub.core.schema.cleared_fields import SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
-from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
-from infrahub.core.timestamp import Timestamp
+from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.validators.models.validate_migration import (
     SchemaValidateMigrationData,
     SchemaValidatorPathResponseData,
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
-from infrahub.events import EventMeta
-from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
 from infrahub.exceptions import BranchStatusError, ValidationError
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
+from infrahub.schema.load_applier import SchemaLoadApplier
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
-from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
 from infrahub.workflows.constants import WorkflowPriority
 
@@ -86,6 +82,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
+    from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
 log = get_logger()
@@ -101,35 +98,10 @@ class SchemaReadAPI(BaseModel):
     namespaces: list[SchemaNamespace] = Field(default_factory=list)
 
 
-def read_only_field_warnings(details: list[SchemaValidationWarningDetail]) -> list[SchemaWarning]:
-    """Aggregate read-only field findings into one warning per field name.
-
-    A payload read back from the schema API repeats the same read-only field on every node and
-    attribute it contains, so grouping by field name keeps the response proportional to the number
-    of distinct offending fields rather than to the size of the schema.
-    """
-    grouped: dict[str, list[SchemaWarningKind]] = {}
-    for detail in details:
-        kinds = grouped.setdefault(detail.name, [])
-        if detail.kind is None:
-            continue
-        kind = SchemaWarningKind(kind=detail.kind, field=detail.element)
-        if kind not in kinds:
-            kinds.append(kind)
-
-    return [
-        SchemaWarning(
-            type=SchemaWarningType.DEPRECATION,
-            kinds=kinds,
-            message=f"'{name}' is a read-only field, the submitted value is ignored",
-        )
-        for name, kinds in grouped.items()
-    ]
-
-
 class SchemaLoadAPI(InfrahubSchemaWrite):
     _internal_schema: SchemaRoot = PrivateAttr()
     _contract_warnings: list[SchemaWarning] = PrivateAttr(default_factory=list)
+    _payload: dict[str, Any] = PrivateAttr(default_factory=dict)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -156,6 +128,8 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
 
         if result is not None:
             instance._contract_warnings = read_only_field_warnings(details=result.warnings)
+        if isinstance(data, dict):
+            instance._payload = data
         return instance
 
     @model_validator(mode="after")
@@ -174,6 +148,11 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
     @property
     def contract_warnings(self) -> list[SchemaWarning]:
         return self._contract_warnings
+
+    @property
+    def payload(self) -> dict[str, Any]:
+        """The schema file as submitted, where a null and a missing key are told apart."""
+        return self._payload
 
 
 class SchemasLoadAPI(BaseModel):
@@ -232,6 +211,7 @@ def build_candidate_from_schemas(
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: SchemaFieldClears,
 ) -> SchemaCandidate:
     """Merge the schema files of a request and build their candidate schema over the branch schema.
 
@@ -248,6 +228,7 @@ def build_candidate_from_schemas(
             branch_schema=branch_schema,
             schema_root=_merge_candidate_schemas(schemas=schemas),
             default_branch_schema=default_branch_schema,
+            clears=clears,
         )
     except ValueError as exc:
         raise SchemaNotValidError(message=str(exc)) from exc
@@ -271,6 +252,7 @@ async def build_candidate_from_submitted_schemas(
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: SchemaFieldClears,
 ) -> SubmittedSchemaCandidate:
     """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
 
@@ -293,6 +275,7 @@ async def build_candidate_from_submitted_schemas(
         branch_schema=branch_schema,
         default_branch_schema=default_branch_schema,
         schemas=resolution.schemas,
+        clears=clears,
     )
     return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
@@ -419,29 +402,50 @@ async def get_json_schema_by_kind(
     return json_schema
 
 
-async def _validate_migrations(
-    branch: Branch,
-    candidate_schema: SchemaBranch,
-    constraints: list[SchemaUpdateConstraintInfo],
-    service: InfrahubServices,
-    context: InfrahubContext,
-) -> None:
-    validate_migration_data = SchemaValidateMigrationData(
-        branch=branch,
-        schema_branch=candidate_schema,
-        constraints=constraints,
-        is_isolated=True,
-    )
-    responses = await service.workflow.execute_workflow(
-        workflow=SCHEMA_VALIDATE_MIGRATION,
-        context=context,
-        expected_return=list[SchemaValidatorPathResponseData],
-        parameters={"message": validate_migration_data},
-        priority=WorkflowPriority.HIGH,
-    )
-    error_messages = [violation.message for response in responses for violation in response.violations]
-    if error_messages:
-        raise SchemaNotValidError(",\n".join(error_messages))
+class SchemaMigrationValidator:
+    """Checks the data of a branch against the validations of a schema candidate, and refuses a candidate that fails."""
+
+    def __init__(self, workflow: InfrahubWorkflow, renderer: ValidationRefusalRenderer) -> None:
+        self.workflow = workflow
+        self.renderer = renderer
+
+    async def validate(self, *, branch: Branch, candidate: SchemaCandidate, context: InfrahubContext) -> None:
+        """Run the validations of the candidate on the data of the branch.
+
+        Raises:
+            SchemaNotValidError: When a validation fails; the message names the causes of each one.
+
+        """
+        constraints = candidate.validation.constraints
+        validate_migration_data = SchemaValidateMigrationData(
+            branch=branch,
+            schema_branch=candidate.schema,
+            constraints=constraints,
+            is_isolated=True,
+        )
+        responses = await self.workflow.execute_workflow(
+            workflow=SCHEMA_VALIDATE_MIGRATION,
+            context=context,
+            expected_return=list[SchemaValidatorPathResponseData],
+            parameters={"message": validate_migration_data},
+            priority=WorkflowPriority.HIGH,
+        )
+        refusal = self.renderer.render(responses=responses, constraints=constraints, operations=candidate.operations)
+        if refusal is not None:
+            raise SchemaNotValidError(refusal)
+
+
+async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, branch: Branch) -> None:
+    """Raise when the branch status or a merge blocks writes to the branch.
+
+    Raises:
+        ValidationError: if the branch does not accept writes.
+
+    """
+    try:
+        await branch_status_checker.check(branch=branch)
+    except BranchStatusError as err:
+        raise ValidationError(input_value=str(err)) from err
 
 
 @router.post("/load")
@@ -454,12 +458,10 @@ async def load_schema(
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
 ) -> SchemaUpdate:
-    try:
-        await BranchStatusChecker(
-            db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-        ).check(branch=branch)
-    except BranchStatusError as err:
-        raise ValidationError(input_value=str(err)) from err
+    branch_status_checker = BranchStatusChecker(
+        db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
+    )
+    await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     permission_manager.raise_for_permission(
         permission=define_global_permission_from_branch(
@@ -475,12 +477,14 @@ async def load_schema(
         )
 
     candidate_builder = build_schema_candidate_builder()
+    clears_reader = SchemaFieldClearsReader()
     service: InfrahubServices = request.app.state.service
+    migration_validator = SchemaMigrationValidator(workflow=service.workflow, renderer=ValidationRefusalRenderer())
     coordinator = SchemaUpdateCoordinator(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        workflow=service.workflow,
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=service.workflow),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch
@@ -499,8 +503,13 @@ async def load_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
+    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
 
     async with lock.registry.global_schema_lock():
+        # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
         original_hash = branch_schema.get_hash()
@@ -511,10 +520,12 @@ async def load_schema(
             branch_schema=branch_schema,
             default_branch_schema=default_branch_schema,
             schemas=candidate_schemas,
+            clears=clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += candidate.warnings
 
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
@@ -522,47 +533,29 @@ async def load_schema(
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database
         # ----------------------------------------------------------
-        await _validate_migrations(
-            branch=branch,
-            candidate_schema=candidate.schema,
-            constraints=result.constraints,
-            service=service,
-            context=context,
-        )
+        await migration_validator.validate(branch=stored_branch, candidate=candidate, context=context)
 
         origin_schema = branch_schema.duplicate()
 
         log.info("Schema has diff, will need to be updated", diff=result.diff.all, branch=branch.name)
 
-        updated_hash = await runner.run(
-            branch=branch,
+        applier = SchemaLoadApplier(
+            runner=runner,
+            branch_registry=registry,
+            schema_hash_refresher=service.component,
+            event_service=service.event,
+        )
+        updated_hash = await applier.apply(
+            branch=stored_branch,
             origin_schema=origin_schema,
             candidate=candidate,
-            at=Timestamp(),
-            user_id=account_session.account_id,
-            source=SchemaChangeSource.USER,
+            account_id=account_session.account_id,
+            context=context,
+            request_id=get_log_data().get("request_id", ""),
             # The caller blocks on this request: a priority stamped into the
             # context puts the migration task tree in the interactive lane.
             migrations_run=WorkflowMigrations(context=context.model_copy(update={"priority": WorkflowPriority.HIGH})),
         )
-
-    await service.component.refresh_schema_hash(branches=[branch.name])
-
-    log_data = get_log_data()
-    request_id = log_data.get("request_id", "")
-    event = SchemaUpdatedEvent(
-        branch_name=branch.name,
-        schema_hash=branch.active_schema_hash.main,
-        changed_elements=build_changed_elements_payload(result.diff),
-        meta=EventMeta(
-            initiator_id=WORKER_IDENTITY,
-            request_id=request_id,
-            account_id=account_session.account_id,
-            branch=branch,
-            context=context.to_event_context(),
-        ),
-    )
-    await service.event.send(event=event)
 
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
@@ -577,7 +570,9 @@ async def check_schema(
     _: AccountSession = Depends(get_current_user),
 ) -> JSONResponse:
     candidate_builder = build_schema_candidate_builder()
+    clears_reader = SchemaFieldClearsReader()
     service: InfrahubServices = request.app.state.service
+    migration_validator = SchemaMigrationValidator(workflow=service.workflow, renderer=ValidationRefusalRenderer())
     log.info("schema_check_request", branch=branch.name)
 
     errors: list[str] = []
@@ -592,6 +587,7 @@ async def check_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
+    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
 
     submitted = await build_candidate_from_submitted_schemas(
         db=db,
@@ -599,20 +595,16 @@ async def check_schema(
         branch_schema=registry.schema.get_schema_branch(name=branch.name),
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=candidate_schemas,
+        clears=clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += candidate.warnings
 
     # ----------------------------------------------------------
     # Validate if the new schema is valid with the content of the database
     # ----------------------------------------------------------
-    await _validate_migrations(
-        branch=branch,
-        candidate_schema=candidate.schema,
-        constraints=candidate.validation.constraints,
-        service=service,
-        context=context,
-    )
+    await migration_validator.validate(branch=branch, candidate=candidate, context=context)
 
     return JSONResponse(
         status_code=202,

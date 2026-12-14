@@ -23,11 +23,22 @@ query {
       node {
         summary
         status
-        applications {
+        operations {
+          edges {
+            node {
+              position
+              operation_type
+              kind
+              migrations { count edges { cause node { migration_name schema_kind status } } }
+            }
+          }
+        }
+        steps {
           count
           edges {
             node {
               status
+              application { status }
               migrations { count edges { node { migration_name schema_kind status } } }
             }
           }
@@ -119,12 +130,37 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkinterface_remove",
                     "status": "APPLIED",
-                    "applications": {
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_REMOVE",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {
+                                        "count": 1,
+                                        "edges": [
+                                            {
+                                                "cause": "STATED",
+                                                "node": {
+                                                    "migration_name": "node.remove",
+                                                    "schema_kind": "NetworkInterface",
+                                                    "status": "APPLIED",
+                                                },
+                                            }
+                                        ],
+                                    },
+                                }
+                            }
+                        ]
+                    },
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
                                     "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
                                     "migrations": {
                                         "count": 1,
                                         "edges": [
@@ -147,9 +183,37 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkdevice_add_and_1_more",
                     "status": "APPLIED",
-                    "applications": {
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkDevice",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                            {
+                                "node": {
+                                    "position": 1,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                        ]
+                    },
+                    "steps": {
                         "count": 1,
-                        "edges": [{"node": {"status": "APPLIED", "migrations": {"count": 0, "edges": []}}}],
+                        "edges": [
+                            {
+                                "node": {
+                                    "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            }
+                        ],
                     },
                 }
             },

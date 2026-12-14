@@ -1,0 +1,1 @@
+Added the `INFRAHUB_TESTING_BROKER_DRIVER` environment variable to `infrahub-testcontainers`: when it is set to `redis` instead of the default `rabbitmq`, the test stack runs the experimental Redis message bus driver on its cache service and does not start RabbitMQ.

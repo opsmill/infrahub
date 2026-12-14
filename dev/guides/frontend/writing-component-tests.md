@@ -343,7 +343,7 @@ src/entities/schema/components/status-badge.test.tsx
 - Give every test exactly one GIVEN, one WHEN, and one THEN - split multi-phase flows into separate tests
 - Keep GIVEN/WHEN/THEN comments separate
 - Test component-specific behavior only
-- Use descriptive test names that explain what is being tested
+- Name the test for the behavior, and assert every outcome the name states: a test named for a retry asserts the retry control, not only the error message
 
 ### Don't
 
@@ -493,7 +493,7 @@ Before submitting your component tests:
 - [ ] Tests verify user-facing outcomes, not internal state
 - [ ] Mocks are used for API hooks, context providers, and hooks with side effects
 - [ ] Test file is colocated with component (`.test.tsx` next to `.tsx`)
-- [ ] Test names clearly describe what is being tested
+- [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests don't test third-party library behavior
 - [ ] Test file type-checks cleanly — no implicit `any` in render-helper signatures, mock callbacks, or wrapper components. The project has pre-existing `tsc` errors unrelated to your work, but new test files must not add to the count. Verify with `pnpm exec tsc --noEmit -p tsconfig.json` before committing.
 

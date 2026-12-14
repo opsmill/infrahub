@@ -9495,6 +9495,8 @@ export type CoreKeyValueUpdateInput = {
 export type CoreMenu = {
   ancestors: NestedPaginatedCoreMenu;
   children: NestedPaginatedCoreMenu;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed: Maybe<CheckboxAttribute>;
   descendants: NestedPaginatedCoreMenu;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -9528,6 +9530,11 @@ export type CoreMenu = {
 
 /** Element of the Menu */
 export type CoreMenuAncestorsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9596,6 +9603,11 @@ export type CoreMenuAncestorsArgs = {
 
 /** Element of the Menu */
 export type CoreMenuChildrenArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9664,6 +9676,11 @@ export type CoreMenuChildrenArgs = {
 
 /** Element of the Menu */
 export type CoreMenuDescendantsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9802,6 +9819,8 @@ export type CoreMenuItem = CoreMenu & CoreNode & {
   __typename: 'CoreMenuItem';
   ancestors: NestedPaginatedCoreMenu;
   children: NestedPaginatedCoreMenu;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed: Maybe<CheckboxAttribute>;
   descendants: NestedPaginatedCoreMenu;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -9835,6 +9854,11 @@ export type CoreMenuItem = CoreMenu & CoreNode & {
 
 /** Menu Item */
 export type CoreMenuItemAncestorsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9903,6 +9927,11 @@ export type CoreMenuItemAncestorsArgs = {
 
 /** Menu Item */
 export type CoreMenuItemChildrenArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9971,6 +10000,11 @@ export type CoreMenuItemChildrenArgs = {
 
 /** Menu Item */
 export type CoreMenuItemDescendantsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -10113,6 +10147,8 @@ export type CoreMenuItemCreate = {
 
 export type CoreMenuItemCreateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Icon identifier for the menu item */
   icon?: InputMaybe<TextAttributeCreate>;
@@ -10151,6 +10187,8 @@ export type CoreMenuItemUpdate = {
 
 export type CoreMenuItemUpdateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -10184,6 +10222,8 @@ export type CoreMenuItemUpsert = {
 
 export type CoreMenuItemUpsertInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -10217,6 +10257,8 @@ export type CoreMenuUpdate = {
 
 export type CoreMenuUpdateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -18678,40 +18720,41 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One time a schema change was applied to a branch. */
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** Timestamp of the graph writes of this application. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
   at: Scalars['DateTime']['output'];
-  /** Branch the schema change was applied to. */
+  /** Branch that the schema changes were applied to. For a merge: the default branch. */
   branch: Scalars['String']['output'];
+  /** The `branched_from` of the branch before a rebase. Null for a load and a merge. */
+  branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
-  /** Set when the status is FAILED. */
+  /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
   error: Maybe<Scalars['String']['output']>;
+  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
+  final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  migrations: InfrahubSchemaChangeMigrations;
+  /** Branch that was merged. Null for a load and a rebase. */
+  source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
+  steps: InfrahubSchemaChangeSteps;
+  type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
 };
 
 
-/** One time a schema change was applied to a branch. */
-export type InfrahubSchemaChangeApplicationMigrationsArgs = {
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
+export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
-export type InfrahubSchemaChangeApplicationEdge = {
-  __typename: 'InfrahubSchemaChangeApplicationEdge';
-  node: InfrahubSchemaChangeApplication;
-};
 
-/** One page of the applications of a schema change, in the order of `at`. */
-export type InfrahubSchemaChangeApplications = {
-  __typename: 'InfrahubSchemaChangeApplications';
-  /** Number of applications of the schema change. */
-  count: Scalars['Int']['output'];
-  edges: Array<InfrahubSchemaChangeApplicationEdge>;
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
+export type InfrahubSchemaChangeApplicationStepsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type InfrahubSchemaChangeEdge = {
@@ -18719,7 +18762,44 @@ export type InfrahubSchemaChangeEdge = {
   node: InfrahubSchemaChangeNode;
 };
 
-/** One migration that an application of a schema change runs on the data of its branch. */
+/** One node that fails a validation. */
+export type InfrahubSchemaChangeFailingNode = {
+  __typename: 'InfrahubSchemaChangeFailingNode';
+  /** What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing. */
+  detail: Maybe<Scalars['String']['output']>;
+  /** Current display label of the node. Null when the node has no stored label. */
+  display_label: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** Current kind of the node. */
+  kind: Maybe<Scalars['String']['output']>;
+};
+
+export type InfrahubSchemaChangeFailingNodeEdge = {
+  __typename: 'InfrahubSchemaChangeFailingNodeEdge';
+  node: InfrahubSchemaChangeFailingNode;
+};
+
+/** One page of the failing nodes of a validation that the viewer can view. */
+export type InfrahubSchemaChangeFailingNodes = {
+  __typename: 'InfrahubSchemaChangeFailingNodes';
+  /** Number of stored nodes that the viewer can view. The pages cover these nodes. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeFailingNodeEdge>;
+  /** Number of stored nodes on a kind that the viewer cannot view, or that no longer exist. */
+  hidden_count: Scalars['Int']['output'];
+  /** Number of nodes that fail the validation. Can be higher than the number of stored nodes. */
+  total: Scalars['Int']['output'];
+};
+
+/** One operation of a schema change that a step did not apply. */
+export type InfrahubSchemaChangeLeftOutOperation = {
+  __typename: 'InfrahubSchemaChangeLeftOutOperation';
+  /** The operation as its schema change stores it. Its `migrations` is always empty, because the step ran nothing for it. */
+  operation: InfrahubSchemaChangeOperation;
+  reason: SchemaChangeLeftOutReason;
+};
+
+/** One migration that a step runs on the data of a branch. */
 export type InfrahubSchemaChangeMigration = {
   __typename: 'InfrahubSchemaChangeMigration';
   errors: Array<Scalars['String']['output']>;
@@ -18730,7 +18810,7 @@ export type InfrahubSchemaChangeMigration = {
   /** Text form of the schema path, for example "schema/DcimCloudDevice/serial". */
   path: Scalars['String']['output'];
   path_type: SchemaPathType;
-  /** Order in the list of migrations of the application, from 0. */
+  /** Order in the list of migrations of the step, from 0. */
   position: Scalars['Int']['output'];
   property_name: Maybe<Scalars['String']['output']>;
   schema_kind: Scalars['String']['output'];
@@ -18744,10 +18824,10 @@ export type InfrahubSchemaChangeMigrationEdge = {
   node: InfrahubSchemaChangeMigration;
 };
 
-/** One page of the migration records of an application of a schema change, in the order of `position`. */
+/** One page of the migration records of a step, in the order of `position`. */
 export type InfrahubSchemaChangeMigrations = {
   __typename: 'InfrahubSchemaChangeMigrations';
-  /** Number of migration records of the application. */
+  /** Number of migration records of the step. */
   count: Scalars['Int']['output'];
   edges: Array<InfrahubSchemaChangeMigrationEdge>;
 };
@@ -18755,7 +18835,6 @@ export type InfrahubSchemaChangeMigrations = {
 /** One change to the schema of a branch, made of one or more operations. */
 export type InfrahubSchemaChangeNode = {
   __typename: 'InfrahubSchemaChangeNode';
-  applications: InfrahubSchemaChangeApplications;
   /** Timestamp at which the schema was written to the branch. Null unless the status is APPLIED. */
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
@@ -18768,6 +18847,8 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
+  /** The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
   updated_at: Scalars['DateTime']['output'];
@@ -18777,14 +18858,14 @@ export type InfrahubSchemaChangeNode = {
 
 
 /** One change to the schema of a branch, made of one or more operations. */
-export type InfrahubSchemaChangeNodeApplicationsArgs = {
+export type InfrahubSchemaChangeNodeOperationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
 /** One change to the schema of a branch, made of one or more operations. */
-export type InfrahubSchemaChangeNodeOperationsArgs = {
+export type InfrahubSchemaChangeNodeStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -18795,6 +18876,8 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
+  /** Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out. */
+  migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
   operation_type: SchemaOperationType;
@@ -18810,9 +18893,31 @@ export type InfrahubSchemaChangeOperation = {
   value: Maybe<Scalars['GenericScalar']['output']>;
 };
 
+
+/** One operation of a schema change; the operations apply in the order of `position`. */
+export type InfrahubSchemaChangeOperationMigrationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type InfrahubSchemaChangeOperationEdge = {
   __typename: 'InfrahubSchemaChangeOperationEdge';
   node: InfrahubSchemaChangeOperation;
+};
+
+export type InfrahubSchemaChangeOperationMigrationEdge = {
+  __typename: 'InfrahubSchemaChangeOperationMigrationEdge';
+  /** How the operation caused the migration. */
+  cause: SchemaChangeMigrationCause;
+  node: InfrahubSchemaChangeMigration;
+};
+
+/** One page of the migrations that an operation of a schema change caused. */
+export type InfrahubSchemaChangeOperationMigrations = {
+  __typename: 'InfrahubSchemaChangeOperationMigrations';
+  /** Number of migrations that the operation caused. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeOperationMigrationEdge>;
 };
 
 /** One page of the operations of a schema change. */
@@ -18830,6 +18935,108 @@ export type InfrahubSchemaChangeParent = {
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   version: Scalars['Int']['output'];
+};
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStep = {
+  __typename: 'InfrahubSchemaChangeStep';
+  /** The load, merge or rebase that holds the step. */
+  application: InfrahubSchemaChangeApplication;
+  /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
+  at: Maybe<Scalars['DateTime']['output']>;
+  direction: SchemaChangeStepDirection;
+  /** The error of a FAILED step. */
+  error: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** The operations of the schema change that the step did not apply, each with its reason. */
+  left_out_operations: Array<InfrahubSchemaChangeLeftOutOperation>;
+  migrations: InfrahubSchemaChangeMigrations;
+  /** Order inside the application or the impact, from 0. */
+  position: Scalars['Int']['output'];
+  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted. */
+  schema_change: Maybe<InfrahubSchemaChangeStepSchemaChange>;
+  status: SchemaChangeStepStatus;
+  /** Summary of the schema change. Kept when the schema change is deleted. */
+  summary: Scalars['String']['output'];
+  /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
+  validations: InfrahubSchemaChangeValidations;
+};
+
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStepMigrationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStepValidationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeStepEdge = {
+  __typename: 'InfrahubSchemaChangeStepEdge';
+  node: InfrahubSchemaChangeStep;
+};
+
+/** The schema change of a step. Its version is null until the schema change is applied. */
+export type InfrahubSchemaChangeStepSchemaChange = {
+  __typename: 'InfrahubSchemaChangeStepSchemaChange';
+  branch: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  status: SchemaChangeStatus;
+  version: Maybe<Scalars['Int']['output']>;
+};
+
+/** One page of the steps of an application or of an impact, in the order of `position`, or of a schema change. */
+export type InfrahubSchemaChangeSteps = {
+  __typename: 'InfrahubSchemaChangeSteps';
+  /** Number of steps, on all pages. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeStepEdge>;
+};
+
+/** One constraint validation on one schema path. */
+export type InfrahubSchemaChangeValidation = {
+  __typename: 'InfrahubSchemaChangeValidation';
+  /** Name of the constraint, for example "attribute.optional.update". */
+  constraint_name: Scalars['String']['output'];
+  /** Set when the result is ERROR. */
+  error: Maybe<Scalars['String']['output']>;
+  failing_nodes: InfrahubSchemaChangeFailingNodes;
+  field_name: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** Text form of the schema path, for example "schema/DcimDevice/serial/optional". */
+  path: Scalars['String']['output'];
+  path_type: SchemaPathType;
+  /** Order in the list of validations of its step or application, from 0. */
+  position: Scalars['Int']['output'];
+  property_name: Maybe<Scalars['String']['output']>;
+  result: SchemaChangeValidationResult;
+  schema_kind: Scalars['String']['output'];
+};
+
+
+/** One constraint validation on one schema path. */
+export type InfrahubSchemaChangeValidationFailing_NodesArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeValidationEdge = {
+  __typename: 'InfrahubSchemaChangeValidationEdge';
+  node: InfrahubSchemaChangeValidation;
+};
+
+/** One page of the validation records of a step or of the final check of a merge, in the order of `position`. */
+export type InfrahubSchemaChangeValidations = {
+  __typename: 'InfrahubSchemaChangeValidations';
+  /** Number of validation records, on all pages. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeValidationEdge>;
 };
 
 /** One page of the schema changes of a branch. */
@@ -26534,6 +26741,8 @@ export type Query = {
   InfrahubResourcePoolUtilization: PoolUtilization;
   /** Retrieve the schema changes of the branch of the request, the most recently created first. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
+  /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
+  InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
   /** Retrieve the status of all infrahub workers. */
   InfrahubStatus: Status;
@@ -33287,6 +33496,11 @@ export type QueryCoreMenuArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  children__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   children__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   children__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   children__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33347,6 +33561,12 @@ export type QueryCoreMenuArgs = {
   children__section__source__id?: InputMaybe<Scalars['ID']['input']>;
   children__section__value?: InputMaybe<Scalars['String']['input']>;
   children__section__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33420,6 +33640,11 @@ export type QueryCoreMenuArgs = {
   order_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
   order_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
   order_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  parent__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   parent__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   parent__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   parent__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33527,6 +33752,11 @@ export type QueryCoreMenuItemArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  children__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   children__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   children__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   children__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33587,6 +33817,12 @@ export type QueryCoreMenuItemArgs = {
   children__section__source__id?: InputMaybe<Scalars['ID']['input']>;
   children__section__value?: InputMaybe<Scalars['String']['input']>;
   children__section__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33660,6 +33896,11 @@ export type QueryCoreMenuItemArgs = {
   order_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
   order_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
   order_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  parent__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   parent__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   parent__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   parent__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -39136,6 +39377,11 @@ export type QueryInfrahubSchemaChangeArgs = {
 };
 
 
+export type QueryInfrahubSchemaChangeMergeApplicationArgs = {
+  source_branch: Scalars['String']['input'];
+};
+
+
 export type QueryInfrahubSearchAnywhereArgs = {
   case_sensitive?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -40323,30 +40569,75 @@ export type ResolveDiffConflictInput = {
   selected_branch?: InputMaybe<ConflictSelection>;
 };
 
-/** Status of one application of a schema change to a branch. */
+/** Status of one load, merge or rebase that applied schema changes to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
+  /** A load that failed, or a merge that stopped and is not rolled back yet. */
   FAILED: 'FAILED',
+  /** A merge that was refused before any write to the default branch. */
+  REFUSED: 'REFUSED',
+  /** A merge that failed and whose writes were rolled back. */
   ROLLED_BACK: 'ROLLED_BACK',
-  RUNNING: 'RUNNING',
-  SKIPPED: 'SKIPPED'
+  RUNNING: 'RUNNING'
 } as const;
 
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
-/** Status of one migration that an application of a schema change runs on the data of its branch. */
+/** What produced an application. */
+export const SchemaChangeApplicationType = {
+  /** A schema load, a dropdown or enum mutation, or the core schema update. */
+  LOAD: 'LOAD',
+  MERGE: 'MERGE',
+  /** No application has this type yet. */
+  REBASE: 'REBASE'
+} as const;
+
+export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+/** Why a step did not apply an operation of its schema change. */
+export const SchemaChangeLeftOutReason = {
+  /** The branch adds the element and removes it in a later schema change. */
+  ADDED_AND_REMOVED_ON_BRANCH: 'ADDED_AND_REMOVED_ON_BRANCH',
+  /** The default branch adds the element and removes it in a later schema change. */
+  ADDED_AND_REMOVED_ON_DEFAULT_BRANCH: 'ADDED_AND_REMOVED_ON_DEFAULT_BRANCH',
+  ALREADY_EXISTS_ON_BRANCH: 'ALREADY_EXISTS_ON_BRANCH',
+  ALREADY_EXISTS_ON_DEFAULT_BRANCH: 'ALREADY_EXISTS_ON_DEFAULT_BRANCH',
+  ALREADY_REMOVED_ON_BRANCH: 'ALREADY_REMOVED_ON_BRANCH',
+  ALREADY_REMOVED_ON_DEFAULT_BRANCH: 'ALREADY_REMOVED_ON_DEFAULT_BRANCH',
+  CONFLICT_RESOLVED_FOR_BRANCH: 'CONFLICT_RESOLVED_FOR_BRANCH',
+  CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH: 'CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH',
+  /** The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name. */
+  INCLUDED_IN_ADDITION: 'INCLUDED_IN_ADDITION',
+  REMOVED_ON_BRANCH: 'REMOVED_ON_BRANCH',
+  REMOVED_ON_DEFAULT_BRANCH: 'REMOVED_ON_DEFAULT_BRANCH'
+} as const;
+
+export type SchemaChangeLeftOutReason = typeof SchemaChangeLeftOutReason[keyof typeof SchemaChangeLeftOutReason];
+/** How an operation of a schema change caused a migration. */
+export const SchemaChangeMigrationCause = {
+  /** Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself. */
+  DERIVED: 'DERIVED',
+  /** The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes. */
+  STATED: 'STATED'
+} as const;
+
+export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
+/** Status of one migration that a step runs on the data of a branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',
   CANCELLED: 'CANCELLED',
   FAILED: 'FAILED',
+  /** A migration that a step of an impact would run. */
+  PLANNED: 'PLANNED',
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeMigrationStatus = typeof SchemaChangeMigrationStatus[keyof typeof SchemaChangeMigrationStatus];
-/** What made a schema change: a user's schema load or dropdown or enum change, or the core schema update of an upgrade. */
+/** What made a schema change: a user's schema load or dropdown or enum change, the core schema update of an upgrade, or the rebase of a branch that was open at an upgrade. */
 export const SchemaChangeSource = {
   CORE_SCHEMA_UPDATE: 'CORE_SCHEMA_UPDATE',
+  /** The schema change that the rebase after an upgrade created for a branch that was open at the upgrade. */
+  UPGRADE: 'UPGRADE',
   USER: 'USER'
 } as const;
 
@@ -40360,6 +40651,41 @@ export const SchemaChangeStatus = {
 } as const;
 
 export type SchemaChangeStatus = typeof SchemaChangeStatus[keyof typeof SchemaChangeStatus];
+/** Which schema change a step applies, and on which nodes its migrations run. */
+export const SchemaChangeStepDirection = {
+  /** A schema change of the branch, run on the default branch's nodes. */
+  BRANCH_ON_DEFAULT: 'BRANCH_ON_DEFAULT',
+  /** A schema change of the default branch, run on the nodes that came from the branch. */
+  DEFAULT_ON_BRANCH: 'DEFAULT_ON_BRANCH',
+  /** The schema change is applied to the branch it is stored on, as the one step of a load is. */
+  DIRECT: 'DIRECT'
+} as const;
+
+export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof typeof SchemaChangeStepDirection];
+/** Status of a step of an application. */
+export const SchemaChangeStepStatus = {
+  APPLIED: 'APPLIED',
+  FAILED: 'FAILED',
+  /** The merge was refused, or failed before this step started. */
+  NOT_REACHED: 'NOT_REACHED',
+  /** The step was applied, and a later step of the same merge failed. */
+  ROLLED_BACK: 'ROLLED_BACK',
+  RUNNING: 'RUNNING',
+  /** Every operation of the step was left out. */
+  SKIPPED: 'SKIPPED',
+  WAITING: 'WAITING'
+} as const;
+
+export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
+/** Result of one constraint validation on one schema path. */
+export const SchemaChangeValidationResult = {
+  /** The validation could not run. `error` holds the reason. */
+  ERROR: 'ERROR',
+  FAILED: 'FAILED',
+  PASSED: 'PASSED'
+} as const;
+
+export type SchemaChangeValidationResult = typeof SchemaChangeValidationResult[keyof typeof SchemaChangeValidationResult];
 export type SchemaDropdownAdd = {
   __typename: 'SchemaDropdownAdd';
   object: Maybe<DropdownFields>;

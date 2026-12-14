@@ -28,6 +28,7 @@ from tests.adapters.migration_recorder import (
     MigrationRecorderCall,
     RecordingMigrationRecorder,
 )
+from tests.component.core.migrations.schema.metadata_helpers import VertexMetadata, get_node_vertex_metadata
 from tests.component.core.migrations.schema.schema_load_helpers import (
     build_migration_runner,
     load_schema_change,
@@ -696,3 +697,71 @@ class TestSchemaLoadsThatRenameAndChange:
                 "TemplateTestGarage",
             ],
         )
+
+
+async def _add_car_attribute(
+    db: InfrahubDatabase, branch: Branch, name: str, at: Timestamp, operation_ats: list[Timestamp]
+) -> None:
+    """Add a text attribute to `TestCar` at `at`, as a schema application that was given the earlier timestamps."""
+    previous_schema = registry.schema.get_schema_branch(name=branch.name)
+    new_car_schema = previous_schema.get_node(name="TestCar", duplicate=False).duplicate()
+    new_car_schema.attributes.append(AttributeSchema(name=name, kind="Text", branch=BranchSupportType.AWARE))
+    new_schema = previous_schema.duplicate()
+    new_schema.set(name="TestCar", schema=new_car_schema)
+    registry.schema.set_schema_branch(name=branch.name, schema=new_schema)
+
+    errors = await build_migration_runner(db=db, recorder=RecordingMigrationRecorder()).run(
+        data=SchemaApplyMigrationData(
+            branch=branch,
+            previous_schema=previous_schema,
+            new_schema=new_schema,
+            migrations=[
+                SchemaUpdateMigrationInfo(
+                    path=SchemaPath(schema_kind="TestCar", path_type=SchemaPathType.ATTRIBUTE, field_name=name),
+                    migration_name="node.attribute.add",
+                )
+            ],
+            at=at,
+            user_id="migration-user",
+            operation_ats=operation_ats,
+        )
+    )
+
+    assert errors == []
+
+
+async def test_migrations_given_an_earlier_timestamp_keep_the_metadata_from_before_that_timestamp(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+) -> None:
+    before = await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id)
+    first_at = Timestamp()
+    await _add_car_attribute(db=db, branch=default_branch, name="smell", at=first_at, operation_ats=[])
+    second_at = Timestamp()
+
+    await _add_car_attribute(db=db, branch=default_branch, name="taste", at=second_at, operation_ats=[first_at])
+
+    assert await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id) == VertexMetadata(
+        updated_at=second_at.to_string(),
+        updated_by="migration-user",
+        previous_updated_at=before.updated_at,
+        previous_updated_by=before.updated_by,
+    )
+    await verify_graph(db=db, kinds=["TestCar"])
+
+
+async def test_migrations_given_no_earlier_timestamp_keep_the_metadata_of_the_write_before_them(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+) -> None:
+    first_at = Timestamp()
+    await _add_car_attribute(db=db, branch=default_branch, name="smell", at=first_at, operation_ats=[])
+    second_at = Timestamp()
+
+    await _add_car_attribute(db=db, branch=default_branch, name="taste", at=second_at, operation_ats=[])
+
+    assert await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id) == VertexMetadata(
+        updated_at=second_at.to_string(),
+        updated_by="migration-user",
+        previous_updated_at=first_at.to_string(),
+        previous_updated_by="migration-user",
+    )
+    await verify_graph(db=db, kinds=["TestCar"])

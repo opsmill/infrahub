@@ -13,12 +13,18 @@ from pydantic import ConfigDict, ValidationError, field_validator
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.constants.schema import (
+    DEFAULT_FILTER_PROPERTY,
     DISPLAY_LABEL_ATTRIBUTE_NAME,
+    DISPLAY_LABELS_PROPERTY,
     HFID_ATTRIBUTE_NAME,
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    ORDER_BY_PROPERTY,
     SCHEMA_ATTRIBUTE_PATH_MAX_SEGMENTS,
     SCHEMA_RELATIONSHIP_PATH_MAX_SEGMENTS,
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
 from infrahub.core.models import HashableModel, HashableModelDiff
+from infrahub.exceptions import SchemaDerivationError
 
 from .attribute_schema import AttributeSchema, get_attribute_schema_class_for_kind
 from .generated.base_node_schema import GeneratedBaseNodeSchema
@@ -39,13 +45,16 @@ NODE_PROPERTY_ATTRIBUTES = [DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME]
 INHERITED = "INHERITED"
 
 SCHEMA_PATH_PROPERTIES = (
-    "uniqueness_constraints",
-    "human_friendly_id",
-    "display_labels",
-    "order_by",
-    "default_filter",
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    DISPLAY_LABELS_PROPERTY,
+    ORDER_BY_PROPERTY,
+    DEFAULT_FILTER_PROPERTY,
 )
 """The properties of a kind whose values are paths that start with the name of an attribute or a relationship."""
+
+SCHEMA_PATH_FIELD_SEPARATOR = "__"
+"""The separator after the name of the attribute or the relationship that a schema path starts with."""
 
 
 class EmptyTextUpdate(Enum):
@@ -64,6 +73,101 @@ OPTIONAL_TEXT_FIELDS: dict[str, EmptyTextUpdate] = {
     "parent": EmptyTextUpdate.IS_A_VALUE,
     "children": EmptyTextUpdate.IS_A_VALUE,
 }
+
+
+def schema_path_field_name(schema_path: str) -> str:
+    """Return the name of the attribute or the relationship that a schema path starts with."""
+    return schema_path.split(SCHEMA_PATH_FIELD_SEPARATOR, maxsplit=1)[0]
+
+
+@dataclass(frozen=True)
+class SchemaPathListChange:
+    """A list of schema paths of a kind before and after a rewrite of attribute and relationship names.
+
+    Raises:
+        SchemaDerivationError: When the two values are equal.
+
+    """
+
+    before: list[str]
+    after: list[str]
+
+    def __post_init__(self) -> None:
+        if self.before == self.after:
+            raise SchemaDerivationError(rule="A change of a list of schema paths holds two different values")
+
+
+@dataclass(frozen=True)
+class DefaultFilterChange:
+    """The default filter of a kind before and after a rewrite of attribute and relationship names.
+
+    Raises:
+        SchemaDerivationError: When the two values are equal.
+
+    """
+
+    before: str
+    after: str | None
+    """`None` when the rewrite removed the attribute or the relationship that the filter starts with."""
+
+    def __post_init__(self) -> None:
+        if self.before == self.after:
+            raise SchemaDerivationError(rule="A change of a default filter holds two different values")
+
+
+@dataclass(frozen=True)
+class RewrittenUniquenessConstraint:
+    """A uniqueness constraint that a rewrite of attribute and relationship names wrote."""
+
+    paths: list[str]
+    made_from: list[list[str]]
+    """The constraints before the rewrite that it turned into this one, in their order."""
+
+
+@dataclass(frozen=True)
+class UniquenessConstraintsChange:
+    """The uniqueness constraints of a kind before a rewrite of attribute and relationship names, and those it wrote.
+
+    Raises:
+        SchemaDerivationError: When the constraints after equal those before, or a rewritten constraint is made from
+            no constraint or from one that is not before.
+
+    """
+
+    before: list[list[str]]
+    rewritten: list[RewrittenUniquenessConstraint]
+    """A constraint before that lost every path is in `made_from` of none of them."""
+
+    def __post_init__(self) -> None:
+        if self.after == self.before:
+            raise SchemaDerivationError(rule="A change of the uniqueness constraints holds two different values")
+        for constraint in self.rewritten:
+            if not constraint.made_from or any(paths not in self.before for paths in constraint.made_from):
+                raise SchemaDerivationError(
+                    rule=(
+                        f"The rewritten uniqueness constraint {constraint.paths} is made from one or more constraints "
+                        "before the rewrite"
+                    )
+                )
+
+    @property
+    def after(self) -> list[list[str]]:
+        return [constraint.paths for constraint in self.rewritten]
+
+
+@dataclass(frozen=True)
+class SchemaPathRewrite:
+    """The path properties of a kind that a rewrite of attribute and relationship names changed.
+
+    A property that the rewrite left as it was, or did not rewrite, is `None`.
+    """
+
+    kind: str
+    uniqueness_constraints: UniquenessConstraintsChange | None = None
+    human_friendly_id: SchemaPathListChange | None = None
+    display_labels: SchemaPathListChange | None = None
+    order_by: SchemaPathListChange | None = None
+    default_filter: DefaultFilterChange | None = None
 
 
 def _json_schema_extra(schema: JsonDict) -> None:
@@ -669,17 +773,14 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         """
         updated_element_list = []
         for schema_path in schema_paths_list:
-            split_path = schema_path.split("__", maxsplit=1)
-            current_field_name = split_path[0]
+            current_field_name = schema_path_field_name(schema_path=schema_path)
             if current_field_name in deleted_field_names:
                 continue
             new_field_name = field_name_update_map.get(current_field_name)
             if not new_field_name:
                 updated_element_list.append(schema_path)
                 continue
-            rest_of_path = f"__{split_path[1]}" if len(split_path) > 1 else ""
-            new_element_str = f"{new_field_name}{rest_of_path}"
-            updated_element_list.append(new_element_str)
+            updated_element_list.append(f"{new_field_name}{schema_path[len(current_field_name) :]}")
         return updated_element_list
 
     def handle_field_renames_and_deletes(self, other: BaseNodeSchema) -> None:
@@ -710,64 +811,96 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         # identify fields renamed from this schema to the other schema
         renamed_field_name_map = {v[0]: v[-1] for v in field_names_by_id.values() if len(v) > 1}
 
-        self.apply_schema_path_updates(deleted_field_names=deleted_names, renamed_field_name_map=renamed_field_name_map)
+        self.set_rewritten_paths(
+            rewrite=self.rewrite_schema_paths(
+                deleted_field_names=deleted_names, renamed_field_name_map=renamed_field_name_map
+            )
+        )
 
-    def apply_schema_path_updates(
+    def rewrite_schema_paths(
         self,
         deleted_field_names: set[str],
         renamed_field_name_map: dict[str, str],
         kept_properties: Collection[str] = (),
-    ) -> None:
-        """Strip deleted/renamed field names from schema-path properties.
+    ) -> SchemaPathRewrite:
+        """Return the values that removing and renaming these fields gives the path properties not in `kept_properties`.
 
-        Applies to `uniqueness_constraints`, `human_friendly_id`, `display_labels`, `order_by`, `default_filter`,
-        except the ones in `kept_properties`.
-        Compound constraints with at least one surviving path are kept with surviving paths only;
-        constraints that become empty are dropped. `default_filter` (single string) becomes None
-        when its path references a deleted field.
+        A uniqueness constraint keeps the paths that remain, and is dropped when it loses every path or repeats an
+        earlier constraint. `default_filter` becomes `None` when it names a removed field. The node is not changed.
         """
         if not deleted_field_names and not renamed_field_name_map:
-            return
-        if self.uniqueness_constraints and "uniqueness_constraints" not in kept_properties:
-            # deduplicate in case field-deletion causes duplicate entries. list instead of set preserves order
-            updated_constraints: list[list[str]] = []
-            for constraint in self.uniqueness_constraints:
-                updated_constraint = self._update_schema_paths(
-                    schema_paths_list=constraint,
-                    field_name_update_map=renamed_field_name_map,
-                    deleted_field_names=deleted_field_names,
-                )
-                if not updated_constraint:
-                    continue
-                if updated_constraint in updated_constraints:
-                    continue
-                updated_constraints.append(updated_constraint)
-            self.uniqueness_constraints = updated_constraints
-        if self.human_friendly_id and "human_friendly_id" not in kept_properties:
-            self.human_friendly_id = self._update_schema_paths(
-                schema_paths_list=self.human_friendly_id,
+            return SchemaPathRewrite(kind=self.kind)
+
+        def paths_after(paths: list[str]) -> list[str]:
+            return self._update_schema_paths(
+                schema_paths_list=paths,
                 field_name_update_map=renamed_field_name_map,
                 deleted_field_names=deleted_field_names,
             )
-        if self.display_labels and "display_labels" not in kept_properties:
-            self.display_labels = self._update_schema_paths(
-                schema_paths_list=self.display_labels,
-                field_name_update_map=renamed_field_name_map,
-                deleted_field_names=deleted_field_names,
-            )
-        if self.order_by and "order_by" not in kept_properties:
-            self.order_by = self._update_schema_paths(
-                schema_paths_list=self.order_by,
-                field_name_update_map=renamed_field_name_map,
-                deleted_field_names=deleted_field_names,
-            )
-        if self.default_filter and "default_filter" not in kept_properties:
-            updated = self._update_schema_paths(
-                schema_paths_list=[self.default_filter],
-                field_name_update_map=renamed_field_name_map,
-                deleted_field_names=deleted_field_names,
-            )
-            self.default_filter = updated[0] if updated else None
+
+        return SchemaPathRewrite(
+            kind=self.kind,
+            uniqueness_constraints=self._rewritten_uniqueness_constraints(paths_after=paths_after)
+            if UNIQUENESS_CONSTRAINTS_PROPERTY not in kept_properties
+            else None,
+            human_friendly_id=self._rewritten_path_list(paths=self.human_friendly_id, paths_after=paths_after)
+            if HUMAN_FRIENDLY_ID_PROPERTY not in kept_properties
+            else None,
+            display_labels=self._rewritten_path_list(paths=self.display_labels, paths_after=paths_after)
+            if DISPLAY_LABELS_PROPERTY not in kept_properties
+            else None,
+            order_by=self._rewritten_path_list(paths=self.order_by, paths_after=paths_after)
+            if ORDER_BY_PROPERTY not in kept_properties
+            else None,
+            default_filter=self._rewritten_default_filter(paths_after=paths_after)
+            if DEFAULT_FILTER_PROPERTY not in kept_properties
+            else None,
+        )
+
+    def set_rewritten_paths(self, rewrite: SchemaPathRewrite) -> None:
+        """Write the values after a rewrite of the path properties, and leave the properties that it did not change."""
+        if rewrite.uniqueness_constraints is not None:
+            self.uniqueness_constraints = rewrite.uniqueness_constraints.after
+        if rewrite.human_friendly_id is not None:
+            self.human_friendly_id = rewrite.human_friendly_id.after
+        if rewrite.display_labels is not None:
+            self.display_labels = rewrite.display_labels.after
+        if rewrite.order_by is not None:
+            self.order_by = rewrite.order_by.after
+        if rewrite.default_filter is not None:
+            self.default_filter = rewrite.default_filter.after
+
+    def _rewritten_uniqueness_constraints(
+        self, paths_after: Callable[[list[str]], list[str]]
+    ) -> UniquenessConstraintsChange | None:
+        if not self.uniqueness_constraints:
+            return None
+        made_from_by_paths: dict[tuple[str, ...], list[list[str]]] = {}
+        for constraint in self.uniqueness_constraints:
+            if paths := paths_after(constraint):
+                made_from_by_paths.setdefault(tuple(paths), []).append(constraint)
+        rewritten = [
+            RewrittenUniquenessConstraint(paths=list(paths), made_from=made_from)
+            for paths, made_from in made_from_by_paths.items()
+        ]
+        if [constraint.paths for constraint in rewritten] == self.uniqueness_constraints:
+            return None
+        return UniquenessConstraintsChange(before=self.uniqueness_constraints, rewritten=rewritten)
+
+    def _rewritten_path_list(
+        self, paths: list[str] | None, paths_after: Callable[[list[str]], list[str]]
+    ) -> SchemaPathListChange | None:
+        if not paths:
+            return None
+        after = paths_after(paths)
+        return None if after == paths else SchemaPathListChange(before=paths, after=after)
+
+    def _rewritten_default_filter(self, paths_after: Callable[[list[str]], list[str]]) -> DefaultFilterChange | None:
+        if not self.default_filter:
+            return None
+        rewritten = paths_after([self.default_filter])
+        after = rewritten[0] if rewritten else None
+        return None if after == self.default_filter else DefaultFilterChange(before=self.default_filter, after=after)
 
     def update(self, other: HashableModel) -> Self:
         # handle renamed/deleted field updates for schema properties here
