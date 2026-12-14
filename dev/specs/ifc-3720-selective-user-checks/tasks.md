@@ -738,7 +738,7 @@ members, and the task log states why.
     full run with no other change, with reason `IMPACTED` and the detail "joined the target group on
     this branch", so its failed result stays and the merge stays blocked (owner decision 9,
     quickstart scenario 3b).
-- [ ] T078 [P] [US1] Functional test in new module
+- [X] T078 [P] [US1] Functional test in new module
   `backend/tests/functional/checks/test_user_check_cleanup.py` for
   `proposed_change/tasks.py::validate_user_check_definition` (FR-006, FR-007, FR-009, User Story 1
   scenario 3):
@@ -768,7 +768,7 @@ members, and the task log states why.
   definition with every member selected and reason `BRANCH_NOT_REBASED`, and logs that the branch must
   be rebased; the definition flow submits member runs with `check_instance_id=None`, creates no check
   instance and deletes no result (quickstart scenario 9).
-- [ ] T081 [P] [US1] Functional test in `backend/tests/functional/checks/test_selective_user_checks.py`
+- [X] T081 [P] [US1] Functional test in `backend/tests/functional/checks/test_selective_user_checks.py`
   (or a sibling module): on a rebased branch, results without `check_instance_id` from before the
   upgrade are updated once by the next full run, get `check_instance_id`, and no duplicate result is
   created (SC-006, FR-025).
