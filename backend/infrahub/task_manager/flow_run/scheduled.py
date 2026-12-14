@@ -19,7 +19,7 @@ from prefect.client.schemas.sorting import FlowRunSort
 from pydantic import BaseModel
 
 from infrahub.log import get_logger
-from infrahub.workers.dependencies import get_cache
+from infrahub.services.adapters.cache import InfrahubCache
 from infrahub.workflows.constants import WorkflowType
 from infrahub.workflows.models import WorkflowDefinition
 
@@ -159,8 +159,9 @@ class ScheduledWorkflowSummaryService:
         )
 
 
-async def build_scheduled_workflow_summary_service(client: PrefectClient) -> ScheduledWorkflowSummaryService:
-    cache = await get_cache()
+def build_scheduled_workflow_summary_service(
+    client: PrefectClient, cache: InfrahubCache
+) -> ScheduledWorkflowSummaryService:
     prefect = PrefectClientAdapter(client)
     return ScheduledWorkflowSummaryService(
         deployment_reader=prefect,

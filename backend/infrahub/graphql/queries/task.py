@@ -191,7 +191,7 @@ class Tasks(ObjectType):
         options = _build_fetch_options(fields=fields, log_limit=log_limit, log_offset=log_offset)
 
         async with get_client(sync_client=False) as client, graphql_context.db.start_session(read_only=True) as db:
-            service = await build_prefect_task_service(db=db, client=client)
+            service = build_prefect_task_service(db=db, client=client, cache=graphql_context.active_service.cache)
             result = await service.query(criteria=criteria, options=options)
         return FlowRunConnectionSerializer().serialize(result=result)
 
@@ -223,8 +223,9 @@ Task = Field(
 
 
 async def resolve_scheduled_workflows(root: dict, info: GraphQLResolveInfo) -> dict[str, Any]:  # noqa: ARG001
+    graphql_context: GraphqlContext = info.context
     async with get_client(sync_client=False) as client:
-        service = await build_scheduled_workflow_summary_service(client=client)
+        service = build_scheduled_workflow_summary_service(client=client, cache=graphql_context.active_service.cache)
         summaries = await service.summarize(workflows=get_workflows(), now=datetime.now(tz=UTC))
     return {"count": len(summaries), "edges": [summary.model_dump() for summary in summaries]}
 

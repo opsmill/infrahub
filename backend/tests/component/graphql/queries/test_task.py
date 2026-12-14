@@ -18,9 +18,10 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.services import InfrahubServices
 from infrahub.tasks.dummy import dummy_flow, dummy_flow_broken
 from infrahub.webhook.tasks.process import webhook_send
-from infrahub.workers.dependencies import clear_singletons
+from infrahub.workers.dependencies import build_cache, clear_singletons
 from infrahub.workflows.catalogue import CLEAN_UP_DEADLOCKS
 from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag, WorkflowType
 from tests.helpers.graphql import graphql
@@ -169,7 +170,7 @@ query TaskQuery {
 
 @pytest.fixture(autouse=True)
 def cache_singleton_with_redis_settings(redis: dict[int, int] | None) -> Generator[None]:
-    """The task queries read flow-run counts through the process-wide cache singleton.
+    """The task queries read flow-run counts through the cache singleton that the service of each query holds.
 
     Depending on which modules ran earlier in this process, that singleton may have been
     built while the redis settings of this module were not applied yet, pointing it at a
@@ -293,7 +294,8 @@ async def flow_runs_data(
 
 async def run_query(db: InfrahubDatabase, branch: Branch, query: str, variables: dict[str, Any]) -> ExecutionResult:
     branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=branch)
+    service = await InfrahubServices.new(cache=await build_cache())
+    gql_params = await prepare_graphql_params(db=db, branch=branch, service=service)
     return await graphql(
         schema=gql_params.schema,
         source=query,

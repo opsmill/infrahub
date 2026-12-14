@@ -12,7 +12,7 @@ from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
 from prefect.client.schemas.objects import FlowRun
-from prefect.context import AsyncClientContext
+from prefect.context import AsyncClientContext, tags
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
@@ -52,6 +52,7 @@ from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
+from infrahub.workflows.utils import workflow_type_tags
 
 if TYPE_CHECKING:
     from prefect.client.schemas.responses import WorkerFlowRunResponse
@@ -238,6 +239,8 @@ class InfrahubWorkerAsync(BaseWorker):
         with (
             track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
             bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+            # A subflow run has no deployment, so it takes the workflow-type tag of the run that calls it from here.
+            tags(*workflow_type_tags(flow_run.tags)),
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client

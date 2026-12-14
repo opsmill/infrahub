@@ -23,7 +23,7 @@ Existing enum `infrahub/workflows/constants.py::WorkflowType`: `INTERNAL`, `CORE
 
 ## Enriched flow run (changed)
 
-`infrahub/task_manager/flow_run/models.py::EnrichedFlowRun` gets `workflow_type: WorkflowType | None`. It is decoded from the run's tags by `WorkflowTagDecoder.workflow_type`. A run without a workflow-type tag gets `None`. A child flow run that calls `add_tags` gets the workflow-type tag of its parent run (research R12).
+`infrahub/task_manager/flow_run/models.py::EnrichedFlowRun` gets `workflow_type: WorkflowType | None`. It is decoded from the run's tags by `WorkflowTagDecoder.workflow_type`. A run without a workflow-type tag gets `None`. A child flow run started by a flow that a worker runs gets the workflow-type tag of that run (research R12).
 
 ## Scheduled workflow summary (new)
 

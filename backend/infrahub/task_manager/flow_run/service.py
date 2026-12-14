@@ -2,7 +2,7 @@ from prefect.client.orchestration import PrefectClient
 
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
-from infrahub.workers.dependencies import get_cache
+from infrahub.services.adapters.cache import InfrahubCache
 
 from .cache_key import FlowRunCountCacheKeyBuilder
 from .constants import PREFECT_MAX_FLOW_RUNS_PER_CALL
@@ -112,9 +112,8 @@ class PrefectTaskService:
         return result
 
 
-async def build_prefect_task_service(db: InfrahubDatabase, client: PrefectClient) -> PrefectTaskService:
+def build_prefect_task_service(db: InfrahubDatabase, client: PrefectClient, cache: InfrahubCache) -> PrefectTaskService:
     tag_decoder = WorkflowTagDecoder()
-    cache = await get_cache()
     prefect = PrefectClientAdapter(client)
     return PrefectTaskService(
         filter_builder=FlowRunFilterBuilder(),
