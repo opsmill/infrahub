@@ -59,8 +59,10 @@ from infrahub.core.merge.constraints import build_merge_constraint_result, gathe
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.protocols import CoreDataCheck, CoreGenericAccount, CoreValidator
 from infrahub.core.protocols import CoreProposedChange as InternalCoreProposedChange
+from infrahub.core.regeneration.definition_selection import DefinitionChangeSelector
 from infrahub.core.regeneration.definitions import GATHER_ARTIFACT_DEFINITIONS, parse_artifact_definitions
 from infrahub.core.regeneration.impact import FieldLevelImpactResolver
+from infrahub.core.regeneration.member_selection import MemberSelector
 from infrahub.core.regeneration.members import (
     map_subscriber_ids_by_member,
     member_run_reason,
@@ -980,52 +982,42 @@ async def _select_artifact_targets(
     database = await get_database()
     async with database.start_session() as db:
         impact_resolver = FieldLevelImpactResolver(db=db, client=client)
-        selection = await impact_resolver.resolve(
-            query_report=impact_resolver.analyze(
-                query_payload=model.artifact_definition.query_payload, query_branch=model.source_branch
-            ),
+        query_report = impact_resolver.analyze(
+            query_payload=model.artifact_definition.query_payload, query_branch=model.source_branch
+        )
+        definition_selection = DefinitionChangeSelector(
+            diff_summary=diff_summary,
+            branch_diff=model.branch_diff,
+            schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+            branch=model.source_branch,
+        ).select(definition=model.artifact_definition, query_kinds=set(query_report.impacted_models))
+        member_selection = await MemberSelector(impact_resolver=impact_resolver).select(
+            definition_selection=definition_selection,
             diff_summary=diff_summary,
             query_branch=model.source_branch,
             subscriber_kind=InfrahubKind.ARTIFACT,
-            every_target=list(artifacts_by_member.values()),
+            query_report=query_report,
+            subscriber_ids_by_member=artifacts_by_member,
+            subscribed_ids=set(artifacts_by_member.values()),
+            member_ids=[member.id for member in members],
+            added_member_ids=set(),
         )
-    impacted_artifacts = set(selection.ids)
-    if selection.widening is not None:
+    if member_selection.widening is not None:
         log.warning(
-            f"Artifact definition {model.artifact_definition.definition_name}: {selection.widening.detail}. "
+            f"Artifact definition {model.artifact_definition.definition_name}: {member_selection.widening.detail}. "
             "All targets will be processed."
         )
-    elif not impacted_artifacts:
+    elif not member_selection.impacted_subscriber_ids:
         log.info(
             f"Artifact definition {model.artifact_definition.definition_name} has no applicable node changes. "
             "Existing artifacts will not be re-rendered."
         )
 
-    repo_diff_for_definition = repo_diff_or_none(
-        branch_diff=model.branch_diff, repository_id=model.artifact_definition.repository_id
-    )
-    managed_branch = (
-        query_changed(definition=model.artifact_definition, diff_summary=diff_summary).matched
-        or definition_changed(definition=model.artifact_definition, diff_summary=diff_summary).matched
-        or (
-            repo_diff_for_definition is not None
-            and transform_changed(definition=model.artifact_definition, repo_diff=repo_diff_for_definition).matched
-        )
-    )
-    if managed_branch:
+    if definition_selection.every_member:
         log.info("Query, definition or repository file change detected, all artifacts will be processed")
 
-    return [
-        member
-        for member in members
-        if member_run_reason(
-            subscriber_id=artifacts_by_member.get(member.id),
-            subscribed=True,
-            every_member=managed_branch,
-            impacted_ids=impacted_artifacts,
-        )
-        is not MemberRunReason.NOT_IMPACTED
-    ]
+    selected_ids = set(member_selection.selected_ids())
+    return [member for member in members if member.id in selected_ids]
 
 
 async def _run_artifact_checks(
@@ -1863,48 +1855,25 @@ async def refresh_artifacts(model: RequestProposedChangeRefreshArtifacts, contex
             )
         return
     diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
-    modified_kinds = SchemaProfileExpander(schema_manager=registry.schema).expand(
-        modified_kinds=get_modified_kinds(diff_summary=diff_summary, branch=model.source_branch),
+    definition_selector = DefinitionChangeSelector(
+        diff_summary=diff_summary,
+        branch_diff=model.branch_diff,
+        schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
         branch=model.source_branch,
     )
 
     for artifact_definition in artifact_definitions:
-        select = DefinitionSelect.NONE
-        for outcome, flag in (
-            (query_changed(definition=artifact_definition, diff_summary=diff_summary), DefinitionSelect.QUERY_CHANGED),
-            (
-                definition_changed(definition=artifact_definition, diff_summary=diff_summary),
-                DefinitionSelect.DEFINITION_CHANGED,
-            ),
-        ):
-            select = select.add_flag(current=select, flag=flag, condition=outcome.matched)
-            if outcome.reason is not None:
-                log.info(outcome.reason)
-
-        repo_diff_for_definition = repo_diff_or_none(
-            branch_diff=model.branch_diff, repository_id=artifact_definition.repository_id
-        )
-        if repo_diff_for_definition is not None:
-            transform_outcome = transform_changed(definition=artifact_definition, repo_diff=repo_diff_for_definition)
-            select = select.add_flag(
-                current=select, flag=DefinitionSelect.FILE_CHANGES, condition=transform_outcome.matched
-            )
-            if transform_outcome.reason is not None:
-                log.info(transform_outcome.reason)
-
-        read_kinds = InfrahubGraphQLQueryAnalyzer(
+        query_kinds = InfrahubGraphQLQueryAnalyzer(
             query=artifact_definition.query_payload,
             branch=registry.get_branch_from_registry(branch=model.source_branch),
             schema_branch=registry.schema.get_schema_branch(name=model.source_branch),
             document=cached_parse(artifact_definition.query_payload),
         ).query_report.impacted_models
-        select = select.add_flag(
-            current=select,
-            flag=DefinitionSelect.MODIFIED_KINDS,
-            condition=any(changed_model in read_kinds for changed_model in modified_kinds),
-        )
+        definition_selection = definition_selector.select(definition=artifact_definition, query_kinds=set(query_kinds))
+        for trigger in definition_selection.reasons:
+            log.info(trigger.detail)
 
-        if select:
+        if definition_selection.selected:
             log.info(f"Trigger processing of {artifact_definition.definition_name}")
             request_artifacts_definitions_model = RequestArtifactDefinitionCheck(
                 artifact_definition=artifact_definition,

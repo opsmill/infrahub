@@ -230,7 +230,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   change expanded by `SchemaProfileExpander`), and nothing changed. Assert the exact
   `DefinitionSelect` flags and `RegenerationTrigger` reasons. Take the expected values from the
   current behavior of `proposed_change/tasks.py::refresh_artifacts`, written as literals.
-- [ ] T017 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_member_selection.py`
+- [X] T017 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_member_selection.py`
   for `core/regeneration/member_selection.py::MemberSelector::select`, with a recording double for
   `FieldLevelImpactResolver` where the resolver needs the database: every member, impacted members
   only, a widening that makes every member run, members without a subscriber, members whose
@@ -265,15 +265,15 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   built from `core/regeneration/predicates.py::query_changed`, `definition_changed`,
   `transform_changed` and the modified-kind check that `refresh_artifacts` does today. It takes only
   definitions with a query; callers keep definitions without one out of it (owner decision 3).
-- [ ] T021 Implement `core/regeneration/member_selection.py::MemberSelector` with the signature in
+- [X] T021 Implement `core/regeneration/member_selection.py::MemberSelector` with the signature in
   contracts/internal-interfaces.md (including `added_member_ids`, which artifact callers pass as an
   empty set), built from `get_diff_summary_cache` results passed in,
   `core/regeneration/impact.py::FieldLevelImpactResolver::resolve` and `member_run_reason`.
-- [ ] T022 Move `proposed_change/tasks.py::refresh_artifacts` onto `DefinitionChangeSelector`, and
+- [X] T022 Move `proposed_change/tasks.py::refresh_artifacts` onto `DefinitionChangeSelector`, and
   `proposed_change/tasks.py::_select_artifact_targets` onto `DefinitionChangeSelector` and
   `MemberSelector`. Leave `run_generators` and the body of `request_generator_definition_check` on
   their own code, apart from `member_run_reason` (research R3).
-- [ ] T023 Run the existing artifact and generator tests and confirm they pass with no change to their
+- [X] T023 Run the existing artifact and generator tests and confirm they pass with no change to their
   assertions: `backend/tests/component/proposed_change/test_artifact_regen_selection.py`,
   `test_artifact_regen_edge_cases.py`, `test_artifact_regen_logging.py`,
   `test_validate_artifacts_generation.py`, `test_scoped_artifact_retry.py`,
