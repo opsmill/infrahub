@@ -43,6 +43,6 @@ async def test_task_wait_rechecks_until_tasks_complete() -> None:
         return next(counts)
 
     client = cast("InfrahubClient", SimpleNamespace(task=SimpleNamespace(count=count)))
-    await wait_for_all_tasks_to_be_completed(client)
+    await wait_for_all_tasks_to_be_completed(client, poll_interval_seconds=0)
 
     assert filters_seen == [TaskFilter(state=[TaskState.PENDING, TaskState.RUNNING, TaskState.SCHEDULED])] * 2

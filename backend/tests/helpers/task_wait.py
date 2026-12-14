@@ -13,7 +13,10 @@ TASK_POLL_INTERVAL_SECONDS = 1
 
 
 async def wait_for_all_tasks_to_be_completed(
-    client: InfrahubClient, *, timeout_seconds: float = TASK_WAIT_TIMEOUT_SECONDS
+    client: InfrahubClient,
+    *,
+    timeout_seconds: float = TASK_WAIT_TIMEOUT_SECONDS,
+    poll_interval_seconds: float = TASK_POLL_INTERVAL_SECONDS,
 ) -> None:
     async with asyncio.timeout(timeout_seconds):
         while (  # noqa: ASYNC110
@@ -22,4 +25,4 @@ async def wait_for_all_tasks_to_be_completed(
             )
             > 0
         ):
-            await asyncio.sleep(TASK_POLL_INTERVAL_SECONDS)
+            await asyncio.sleep(poll_interval_seconds)
