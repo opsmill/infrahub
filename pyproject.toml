@@ -390,7 +390,7 @@ exclude = [
     "dist",
     "examples",
     ".specify",
-    "dev/specs/**/benchmark-data/*.py",
+    "dev/specs/**",
 ]
 
 
@@ -1199,7 +1199,7 @@ python-version = "3.13"
 exclude = [
     "python_sdk/**",
     ".specify/**",
-    "dev/specs/**/benchmark-data/*.py",
+    "dev/specs/**",
 ]
 
 [[tool.ty.overrides]]
