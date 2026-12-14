@@ -135,7 +135,9 @@ When every operation fits, the checker processes the resulting schema once
 (`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state
 that the schema change only passes through, for example a relationship added before the kind it
 points to. A `ValueError`, a `ValidationError`, or a `SchemaNotFoundError` of that processing
-becomes `schema_error`, with the text that a schema load shows for it.
+becomes `schema_error`, with the text that a schema load shows for it. Processing refuses, for
+example, a removed kind that a relationship names as its peer, and a removed generic that a node
+which stays in the schema still inherits from.
 
 With an invalid operation or a schema error, the impact is completed as `done` with them and with
 no step and no `schema_diff`, because the counts would describe a schema that cannot exist. A

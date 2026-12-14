@@ -109,3 +109,19 @@ class TestStagedKindRemovalImpact:
             (),
         )
         assert impact.schema_diff == SchemaDiff(removed={POWER_SLOT_KIND: None, SLOT_KIND: None})
+
+    async def test_removal_of_a_generic_that_a_node_still_inherits_from_completes_the_impact_with_a_schema_error(
+        self, db: InfrahubDatabase, branch: Branch
+    ) -> None:
+        impact = await stage_and_calculate(db=db, branch=branch, operations=[remove_kind(SLOT_KIND)])
+
+        assert (impact.status, impact.error, impact.invalid_operations, impact.schema_diff) == (
+            SchemaChangeImpactStatus.DONE,
+            None,
+            (),
+            None,
+        )
+        assert impact.schema_error == (
+            "'TestingSlot' has been removed but is still referenced in 'TestingPowerSlot.inherit_from'; keep it or "
+            "remove the inherit_from reference"
+        )
