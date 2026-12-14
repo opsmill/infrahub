@@ -846,10 +846,10 @@ members, and the task log states why.
   `proposed_change/tasks.py`. No backend test, event, trigger or docs file references them; the
   frontend labels stay until T111. Keep `git/utils.py::fetch_check_definition_targets` if T040 uses
   it, otherwise remove it.
-- [ ] T090 [P] [US1] If PR #11868 has merged by now and added the rule "Send `check_type: USER` or
+- [X] T090 [P] [US1] If PR #11868 has merged by now and added the rule "Send `check_type: USER` or
   `check_type: REPOSITORY`, never both" to `dev/guidelines/checks-pipeline.md`, remove the rule
   (research R13).
-- [ ] T091 [US1] Rewrite the assertions of
+- [X] T091 [US1] Rewrite the assertions of
   `backend/tests/integration/proposed_change/test_proposed_change_conflict.py::test_rerun_user_checks_updates_each_existing_check`
   for the new behavior: the branch adds a member to the group, so on the rerun that member runs again
   (owner decision 9), and the result of a member that is not selected is deleted (FR-006). Update the pinned
@@ -857,7 +857,7 @@ members, and the task log states why.
   (`git-repository-run-user-check` and `CoreUserValidator`) for default-branch runs and selection,
   and confirm that `backend/tests/component/telemetry/test_task_manager.py` still counts
   `git-repository-run-user-check`.
-- [ ] T092 [P] [US1] Add an `added` or `changed` changelog fragment in `changelog/` (pick the type
+- [X] T092 [P] [US1] Add an `added` or `changed` changelog fragment in `changelog/` (pick the type
   with the `creating-changelog-entries` skill): a proposed change now runs a user check only for the
   check definitions and members the branch affects, deletes the results and validators of what it
   did not select, matches each result to its member instead of its display label, and the task log
