@@ -716,7 +716,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
 
         # A re-cloned copy can still change check definitions in the graph, and a skipped first fingerprint never recurs.
         await self.run_imported_check_definitions(
-            infrahub_branch_name=plan.infrahub_branch_name, check_import=check_import
+            infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
         )
 
         if self.reinitialized:
@@ -739,9 +739,12 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         )
 
     async def run_imported_check_definitions(
-        self, infrahub_branch_name: str, check_import: CheckDefinitionImportResult
+        self, infrahub_branch_name: str, commit: str, check_import: CheckDefinitionImportResult
     ) -> None:
-        """Run every member of each check definition the import created or changed, on the default branch only."""
+        """Run every member of each check definition the import created or changed, on the default branch only.
+
+        The runs use the imported commit, because the caller records it on the repository only after the import.
+        """
         if infrahub_branch_name != registry.default_branch or not check_import.changed:
             return
 
@@ -765,6 +768,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                         check_definition_id=definition.definition_id,
                         repository_id=str(self.id),
                         source=CheckDefinitionRunSource.IMPORT,
+                        commit=commit,
                     )
                 },
             )

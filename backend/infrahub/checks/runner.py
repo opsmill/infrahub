@@ -76,7 +76,9 @@ class CheckDefinitionRunner:
 
         """
         definition = await self.client.get(kind=CoreCheckDefinition, id=model.check_definition_id, branch=model.branch)
-        repository = await self._load_repository(repository_id=model.repository_id, branch=model.branch)
+        repository = await self._load_repository(
+            repository_id=model.repository_id, branch=model.branch, commit=model.commit
+        )
 
         group_id = definition.targets.id
         if group_id is None:
@@ -91,7 +93,7 @@ class CheckDefinitionRunner:
         await self._execute(checks=checks)
         return CheckDefinitionRunSummary(counts_by_reason=counts_by_reason)
 
-    async def _load_repository(self, *, repository_id: str, branch: str) -> _RepositoryAtCommit:
+    async def _load_repository(self, *, repository_id: str, branch: str, commit: str | None) -> _RepositoryAtCommit:
         repository: CoreRepository | CoreReadOnlyRepository | None = await self.client.get(
             kind=CoreRepository, id=repository_id, branch=branch, raise_when_missing=False
         )
@@ -99,7 +101,7 @@ class CheckDefinitionRunner:
             repository = await self.client.get(
                 kind=CoreReadOnlyRepository, id=repository_id, branch=branch, raise_when_missing=True
             )
-        commit = repository.commit.value
+        commit = commit or repository.commit.value
         if not commit:
             raise CheckDefinitionRunError(f"The repository {repository.name.value} has no commit on branch {branch}")
         return _RepositoryAtCommit(

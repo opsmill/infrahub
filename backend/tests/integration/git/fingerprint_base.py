@@ -72,10 +72,11 @@ class FingerprintImportTestBase(TestInfrahubApp):
         assert isinstance(repo, InfrahubRepository)
         return repo
 
-    async def _reimport_current_commit(self, client: InfrahubClient, repository_id: str) -> None:
+    async def _reimport_current_commit(self, client: InfrahubClient, repository_id: str) -> str:
         repo = await self._initialized_repo(client=client, repository_id=repository_id)
         commit = repo.get_commit_value(branch_name="main")
         await repo.import_objects_from_files(infrahub_branch_name="main", commit=commit)  # type: ignore[call-overload]
+        return commit
 
     async def _commit_edit_and_reimport(
         self, client: InfrahubClient, repository_id: str, file_repo: FileRepo, edits: dict[str, str]

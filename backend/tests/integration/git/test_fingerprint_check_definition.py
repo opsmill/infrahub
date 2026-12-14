@@ -124,12 +124,13 @@ def _started_runs(recorder: WorkflowRecorder) -> list[RequestCheckDefinitionRun]
     return [call["parameters"]["model"] for call in recorder.get_submit_calls_for(REQUEST_CHECK_DEFINITION_RUN)]
 
 
-def _import_run(check_definition_id: str, repository_id: str) -> RequestCheckDefinitionRun:
+def _import_run(check_definition_id: str, repository_id: str, commit: str) -> RequestCheckDefinitionRun:
     return RequestCheckDefinitionRun(
         branch="main",
         check_definition_id=check_definition_id,
         repository_id=repository_id,
         source=CheckDefinitionRunSource.IMPORT,
+        commit=commit,
     )
 
 
@@ -210,11 +211,11 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
     ) -> None:
         await (await client.get(kind=CoreCheckDefinition, name__value=GLOBAL_CHECK)).delete()
 
-        await self._reimport_current_commit(client=client, repository_id=repository_id)
+        commit = await self._reimport_current_commit(client=client, repository_id=repository_id)
 
         created = await client.get(kind=CoreCheckDefinition, name__value=GLOBAL_CHECK)
         assert _started_runs(workflow_recorder) == [
-            _import_run(check_definition_id=created.id, repository_id=repository_id)
+            _import_run(check_definition_id=created.id, repository_id=repository_id, commit=commit)
         ]
         assert _started_run_log_lines(caplog) == [
             f"Started a run of every member of the check definition '{GLOBAL_CHECK}': created"
@@ -237,10 +238,10 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
         case.edit(check_definition, peers)
         await check_definition.save()
 
-        await self._reimport_current_commit(client=client, repository_id=repository_id)
+        commit = await self._reimport_current_commit(client=client, repository_id=repository_id)
 
         assert _started_runs(workflow_recorder) == [
-            _import_run(check_definition_id=check_definition.id, repository_id=repository_id)
+            _import_run(check_definition_id=check_definition.id, repository_id=repository_id, commit=commit)
         ]
         assert _started_run_log_lines(caplog) == [
             f"Started a run of every member of the check definition '{case.check_name}': {case.expected_reasons}"
@@ -303,16 +304,17 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
         }
         check_file = Path(file_repo.path) / "checks/car_overview.py"
 
-        await self._commit_edit_and_reimport(
+        new_commit = await self._commit_edit_and_reimport(
             client=client,
             repository_id=repository_id,
             file_repo=file_repo,
             edits={"checks/car_overview.py": check_file.read_text(encoding="utf-8") + "\n# edited\n"},
         )
 
+        assert [run.commit for run in _started_runs(workflow_recorder)] == [new_commit, new_commit]
         assert sorted(_started_runs(workflow_recorder), key=lambda run: run.check_definition_id) == sorted(
             [
-                _import_run(check_definition_id=check_definition.id, repository_id=repository_id)
+                _import_run(check_definition_id=check_definition.id, repository_id=repository_id, commit=new_commit)
                 for check_definition in check_definitions.values()
             ],
             key=lambda run: run.check_definition_id,

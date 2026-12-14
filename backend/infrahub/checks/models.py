@@ -27,6 +27,10 @@ class RequestCheckDefinitionRun(BaseModel):
         description="IDs of the members to run; empty runs every member of the target group",
     )
     source: CheckDefinitionRunSource = Field(..., description="What started this run")
+    commit: str | None = Field(
+        default=None,
+        description="The repository commit to run the checks from; None runs the commit the repository has on the branch",
+    )
 
     @property
     def evaluates_every_member(self) -> bool:

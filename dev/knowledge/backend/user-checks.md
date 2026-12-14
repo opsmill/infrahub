@@ -154,6 +154,9 @@ The callers:
   files or fingerprint changed, or that got its first fingerprint. An import on another branch starts
   no run. A definition without `watch` folds the commit ID into its fingerprint, so each import of a
   new commit runs every member of it.
+  Each run carries the imported commit (`RequestCheckDefinitionRun.commit`), because a sync records
+  the new commit on the repository only after the import returns, and a run that read the commit
+  from the repository could run the previous one.
 - **Merge into the default branch.** `CheckSelector` selects the definitions and members, as described
   in [Selective Post-Merge Regeneration](selective-merge-regeneration.md). A fallback to a full
   regeneration submits `trigger-check-definition-run`, and the barrier holds the runs of a
