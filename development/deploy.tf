@@ -23,7 +23,7 @@ provider "kubectl" {
 
 locals {
   target_namespace = "infrahub"
-  infrahub_version = "1.11.10"
+  infrahub_version = "1.13.0"
 }
 
 ### Infrahub
