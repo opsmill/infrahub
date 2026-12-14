@@ -6,11 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub import config
-from infrahub.core.constants import RepositoryOperationalStatus
-from infrahub.core.initialization import create_branch
 from infrahub.log import PREFECT_RUN_LOGGERS
-from tests.helpers.git import LocalRemote
-from tests.helpers.repository_sync import FLOW_RUN_LOGGER, create_repository_node, run_add_flow, run_sync_flow
+from tests.helpers.repository_sync import FLOW_RUN_LOGGER, connect_repository_with_branch, run_sync_flow
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -20,6 +17,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.node import Node
     from infrahub.database import InfrahubDatabase
+    from tests.helpers.git import LocalRemote
 
 TRUNK = "main"
 SCHEMA_CONFIG = "schemas:\n  - schema.yml\n"
@@ -65,18 +63,9 @@ class TestImportSchemaWarnings(TestInfrahubApp):
     async def _connect(
         self, db: InfrahubDatabase, tmp_path: Path, name: str, branch_name: str
     ) -> tuple[LocalRemote, Node]:
-        remote = LocalRemote.create(directory=tmp_path / name, trunk=TRUNK, branches=[])
-        node = await create_repository_node(
-            db=db,
-            name=name,
-            location=str(remote.directory),
-            default_branch=TRUNK,
-            operational_status=RepositoryOperationalStatus.ONLINE.value,
+        return await connect_repository_with_branch(
+            db=db, directory=tmp_path / name, name=name, trunk=TRUNK, branch_name=branch_name
         )
-        state = await run_add_flow(node=node, name=name, location=str(remote.directory))
-        assert state.is_completed()
-        await create_branch(branch_name=branch_name, db=db, sync_with_git=True)
-        return remote, node
 
     async def _sync(self, client: InfrahubClient, remote: LocalRemote, node: Node, name: str) -> None:
         state = await run_sync_flow(client=client, repository_id=node.id, name=name, location=str(remote.directory))
