@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.exceptions import NodeNotFoundError
 
+from .models import MemberRunReason
+
 if TYPE_CHECKING:
     import logging
     from collections.abc import Collection
@@ -37,37 +39,20 @@ def map_subscriber_ids_by_member(
     return subscriber_by_member
 
 
-def should_render_artifact(
-    artifact_id: str | None,
-    regenerate_all_members: bool,
-    impacted_artifacts: Collection[str],
-) -> bool:
-    """Returns a boolean to indicate if an artifact should be generated or not.
+def member_run_reason(
+    *, subscriber_id: str | None, subscribed: bool, every_member: bool, impacted_ids: Collection[str]
+) -> MemberRunReason:
+    """Return why a member runs, or ``NOT_IMPACTED`` when it does not.
 
-    Will return true if:
-        * The artifact_id wasn't set which could be that it's a new object that doesn't have a previous artifact
-        * regenerate_all_members is set, forcing every member to be regenerated regardless of impact
-        * The artifact_id exists in the impacted_artifacts list
-    Will return false if:
-        * The artifact_id exists and is not in the impacted list.
+    A member without a subscriber, or whose subscriber belongs to no query group, always runs, because
+    nothing records what its last run read.
     """
-    if not artifact_id or regenerate_all_members:
-        return True
-
-    return artifact_id in impacted_artifacts
-
-
-def run_generator(instance_id: str | None, regenerate_all_members: bool, impacted_instances: Collection[str]) -> bool:
-    """Returns a boolean to indicate if a generator instance needs to be executed.
-
-    Will return true if:
-        * The instance_id wasn't set which could be that it's a new object that doesn't have a previous generator instance
-        * regenerate_all_members is set, forcing every instance to be executed regardless of impact
-        * The instance_id exists in the impacted_instances list
-    Will return false if:
-        * regenerate_all_members is not set and the instance_id exists and is not in the impacted list.
-
-    """
-    if not instance_id or regenerate_all_members:
-        return True
-    return instance_id in impacted_instances
+    if not subscriber_id:
+        return MemberRunReason.NO_CHECK_INSTANCE
+    if not subscribed:
+        return MemberRunReason.NO_SUBSCRIPTION
+    if every_member:
+        return MemberRunReason.EVERY_MEMBER
+    if subscriber_id in impacted_ids:
+        return MemberRunReason.IMPACTED
+    return MemberRunReason.NOT_IMPACTED

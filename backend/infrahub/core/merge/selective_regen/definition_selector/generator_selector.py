@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.protocols import CoreGeneratorDefinition
 
 from infrahub.core.constants import InfrahubKind
-from infrahub.core.regeneration.members import run_generator
+from infrahub.core.regeneration.members import member_run_reason
+from infrahub.core.regeneration.models import MemberRunReason
 from infrahub.generators.constants import GeneratorDefinitionRunSource
 from infrahub.generators.models import (
     ProposedChangeGeneratorDefinition,
@@ -80,8 +81,11 @@ class GeneratorSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition
     def _should_render(
         self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
-        return run_generator(
-            instance_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_instances=impacted
+        return (
+            member_run_reason(
+                subscriber_id=subscriber_id, subscribed=True, every_member=regenerate_all_members, impacted_ids=impacted
+            )
+            is not MemberRunReason.NOT_IMPACTED
         )
 
     def _build_request(

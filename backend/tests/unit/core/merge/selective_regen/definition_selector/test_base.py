@@ -11,8 +11,8 @@ from infrahub.core.merge.selective_regen.fallbacks import repositories_forcing_f
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.impacted import ImpactedSubscriberResolver
 from infrahub.core.merge.selective_regen.models import GateResult, LoadedDefinition
-from infrahub.core.regeneration.members import run_generator
-from infrahub.core.regeneration.models import TargetSelection, Widening, WideningReason
+from infrahub.core.regeneration.members import member_run_reason
+from infrahub.core.regeneration.models import MemberRunReason, TargetSelection, Widening, WideningReason
 from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
 from infrahub.graphql.analyzer import GraphQLQueryReport
 
@@ -169,8 +169,14 @@ class _StubSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition, Re
         self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
         # Production code behavior
-        return run_generator(
-            instance_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_instances=impacted
+        return (
+            member_run_reason(
+                subscriber_id=subscriber_id,
+                subscribed=True,
+                every_member=regenerate_all_members,
+                impacted_ids=impacted,
+            )
+            is not MemberRunReason.NOT_IMPACTED
         )
 
     def _build_request(

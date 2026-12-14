@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from enum import IntFlag, StrEnum
 from typing import TYPE_CHECKING, Any, Protocol, assert_never
@@ -146,6 +147,12 @@ class RegenerationReason(StrEnum):
     MISSING_FINGERPRINT = "missing_fingerprint"
     DEPENDENCIES_NULL = "dependencies_null"
     DEPENDENCIES_INCOMPLETE = "dependencies_incomplete"
+    DEFINITION_MISSING_FINGERPRINT = "definition_missing_fingerprint"
+    MEMBERS_WITHOUT_CHECK_INSTANCE = "members_without_check_instance"
+    MEMBERS_WITHOUT_SUBSCRIPTION = "members_without_subscription"
+    MEMBERS_ADDED_TO_TARGET_GROUP = "members_added_to_target_group"
+    NO_QUERY = "no_query"
+    BRANCH_NOT_REBASED = "branch_not_rebased"
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -192,6 +199,7 @@ class RegenerationDefinition(Protocol):
     definition_name: str
     query_id: str
     query_name: str
+    repository_id: str
     dependencies: list[str] | None
     dependencies_complete: bool | None
 
@@ -234,3 +242,51 @@ class DefinitionSelect(IntFlag):
             return f"Requesting generation due to {' and '.join(change_types)}"
 
         return "Doesn't require changes due to no relevant modified kinds or file changes in Git"
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class DefinitionSelection:
+    """Which changes select a definition, with the triggers explaining the ones that carry a reason."""
+
+    flags: DefinitionSelect
+    reasons: list[RegenerationTrigger]
+
+    @property
+    def selected(self) -> bool:
+        return bool(self.flags)
+
+
+class MemberRunReason(StrEnum):
+    """Why one member of a definition runs, or why it does not."""
+
+    NO_CHECK_INSTANCE = "no_check_instance"
+    NO_SUBSCRIPTION = "no_subscription"
+    IMPACTED = "impacted"
+    EVERY_MEMBER = "every_member"
+    NOT_IMPACTED = "not_impacted"
+    BRANCH_NOT_REBASED = "branch_not_rebased"
+    REQUESTED = "requested"
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberDecision:
+    """Whether one member runs, the reason, and the line explaining it to the task log."""
+
+    member_id: str
+    runs: bool
+    reason: MemberRunReason
+    detail: str
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberSelection:
+    """The decision for every member of a definition, and why narrowing was abandoned, if it was."""
+
+    decisions: list[MemberDecision]
+    widening: Widening | None = None
+
+    def selected_ids(self) -> list[str]:
+        return [decision.member_id for decision in self.decisions if decision.runs]
+
+    def counts_by_reason(self) -> dict[MemberRunReason, int]:
+        return dict(Counter(decision.reason for decision in self.decisions))

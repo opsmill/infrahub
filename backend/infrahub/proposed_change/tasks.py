@@ -63,10 +63,9 @@ from infrahub.core.regeneration.definitions import GATHER_ARTIFACT_DEFINITIONS, 
 from infrahub.core.regeneration.impact import FieldLevelImpactResolver
 from infrahub.core.regeneration.members import (
     map_subscriber_ids_by_member,
-    run_generator,
-    should_render_artifact,
+    member_run_reason,
 )
-from infrahub.core.regeneration.models import DefinitionSelect
+from infrahub.core.regeneration.models import DefinitionSelect, MemberRunReason
 from infrahub.core.regeneration.predicates import (
     definition_changed,
     query_changed,
@@ -1019,11 +1018,13 @@ async def _select_artifact_targets(
     return [
         member
         for member in members
-        if should_render_artifact(
-            artifact_id=artifacts_by_member.get(member.id),
-            regenerate_all_members=managed_branch,
-            impacted_artifacts=impacted_artifacts,
+        if member_run_reason(
+            subscriber_id=artifacts_by_member.get(member.id),
+            subscribed=True,
+            every_member=managed_branch,
+            impacted_ids=impacted_artifacts,
         )
+        is not MemberRunReason.NOT_IMPACTED
     ]
 
 
@@ -1573,10 +1574,14 @@ async def request_generator_definition_check(model: RequestGeneratorDefinitionCh
     for relationship in group.members.peers:
         member = relationship.peer
         generator_instance = instance_by_member.get(member.id)
-        if run_generator(
-            instance_id=generator_instance,
-            regenerate_all_members=managed_branch,
-            impacted_instances=impacted_instances,
+        if (
+            member_run_reason(
+                subscriber_id=generator_instance,
+                subscribed=True,
+                every_member=managed_branch,
+                impacted_ids=impacted_instances,
+            )
+            is not MemberRunReason.NOT_IMPACTED
         ):
             requested_instances += 1
             log.info(f"Trigger execution of {model.generator_definition.definition_name} for {member.display_label}")

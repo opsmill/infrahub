@@ -6,7 +6,8 @@ from infrahub_sdk.protocols import CoreArtifactDefinition
 
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.regeneration.definitions import GATHER_ARTIFACT_DEFINITIONS, parse_artifact_definitions
-from infrahub.core.regeneration.members import should_render_artifact
+from infrahub.core.regeneration.members import member_run_reason
+from infrahub.core.regeneration.models import MemberRunReason
 from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.git.utils import fetch_artifact_definition_targets
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition
@@ -82,8 +83,11 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
     def _should_render(
         self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
     ) -> bool:
-        return should_render_artifact(
-            artifact_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_artifacts=impacted
+        return (
+            member_run_reason(
+                subscriber_id=subscriber_id, subscribed=True, every_member=regenerate_all_members, impacted_ids=impacted
+            )
+            is not MemberRunReason.NOT_IMPACTED
         )
 
     def _build_request(

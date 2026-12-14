@@ -215,7 +215,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
 
 **Independent test**: the existing artifact and generator selection tests pass unchanged.
 
-- [ ] T015 [P] Unit tests in `backend/tests/unit/core/regeneration/test_members.py` for
+- [X] T015 [P] Unit tests in `backend/tests/unit/core/regeneration/test_members.py` for
   `core/regeneration/members.py::member_run_reason(*, member_id, subscriber_id, subscribed,
   every_member, impacted_ids) -> MemberRunReason`: no subscriber gives `NO_CHECK_INSTANCE`, a
   subscriber with `subscribed=False` gives `NO_SUBSCRIPTION`, `every_member` gives `EVERY_MEMBER`, a
@@ -224,7 +224,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   `test_generator_predicates.py::test_run_generator_never_under_runs` and
   `backend/tests/unit/core/merge/selective_regen/definition_selector/test_artifact_selector.py::test_should_render_artifact_contract`;
   update the test double in `definition_selector/test_base.py` that calls `run_generator`.
-- [ ] T016 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_definition_selection.py`
+- [X] T016 [P] Unit tests in new module `backend/tests/unit/core/regeneration/test_definition_selection.py`
   for `core/regeneration/definition_selection.py::DefinitionChangeSelector::select`: query changed,
   definition changed, transform changed, modified kinds read by the query (including a Profile
   change expanded by `SchemaProfileExpander`), and nothing changed. Assert the exact
@@ -238,7 +238,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   instance and is not otherwise impacted (it gets `IMPACTED`, owner decision 9), and `MemberSelection::counts_by_reason` and
   `MemberSelection::selected_ids` on each. A case that needs real query results goes in a component
   test instead (testing.md, "Test Organization").
-- [ ] T018 Add to `core/regeneration/models.py`:
+- [X] T018 Add to `core/regeneration/models.py`:
   - `MemberRunReason` (enum: `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`,
     `NOT_IMPACTED`, `BRANCH_NOT_REBASED`, `REQUESTED`) (owner decision 5);
   - in `RegenerationReason`: `DEFINITION_MISSING_FINGERPRINT` ("has no fingerprint, every member of
@@ -252,7 +252,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
 
   Place the dataclasses in the module that owns them if `models.py` is the wrong owner under
   `dev/guidelines/backend/component-design.md`.
-- [ ] T019 Implement `core/regeneration/members.py::member_run_reason` and replace
+- [X] T019 Implement `core/regeneration/members.py::member_run_reason` and replace
   `should_render_artifact` and `run_generator` with it at every caller:
   `core/merge/selective_regen/definition_selector/artifact_selector.py::ArtifactSelector::_should_render`,
   `generator_selector.py::GeneratorSelector::_should_render`,
@@ -260,7 +260,7 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
   `proposed_change/tasks.py::request_generator_definition_check`. Artifact and generator callers
   pass `subscribed=True`, so their behavior does not change; a caller that needs a boolean compares
   the reason with `NOT_IMPACTED`.
-- [ ] T020 Implement `core/regeneration/definition_selection.py::DefinitionChangeSelector` with the
+- [X] T020 Implement `core/regeneration/definition_selection.py::DefinitionChangeSelector` with the
   constructor and `select` signature in contracts/internal-interfaces.md, "Selection components",
   built from `core/regeneration/predicates.py::query_changed`, `definition_changed`,
   `transform_changed` and the modified-kind check that `refresh_artifacts` does today. It takes only
