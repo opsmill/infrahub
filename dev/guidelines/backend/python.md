@@ -437,7 +437,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-Write code that `python_testcontainers` uses for the lowest Python version that package supports, which can be lower than the backend's. [Supported Python Versions](supported-python-versions.md) says where each package defines its versions and what the checks catch.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 
