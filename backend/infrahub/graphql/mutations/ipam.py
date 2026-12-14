@@ -14,6 +14,7 @@ from infrahub.core.file_processor import FileUploadProcessor
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.writer import copy_owner_changes
 from infrahub.core.schema import NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError, ValidationError
@@ -173,7 +174,11 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         )
 
         reconciler = IpamReconciler(db=db, branch=branch)
-        return await reconciler.reconcile(ip_value=ip_address, namespace=namespace_id, node_uuid=address.get_id())
+        reconciled = await reconciler.reconcile(ip_value=ip_address, namespace=namespace_id, node_uuid=address.get_id())
+        if reconciled is not None:
+            # The reconcile reads the node again, and the event of the mutation comes from the changelog of that copy.
+            await copy_owner_changes(db=db, changelog=address.node_changelog, node=reconciled)
+        return reconciled
 
     @classmethod
     @retry_db_transaction(name="ipaddress_create")
@@ -362,9 +367,12 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
             schema=cls._meta.active_schema,
             owners_user_id=owners_user_id,
         )
-        return await cls._reconcile_prefix(
+        reconciled = await cls._reconcile_prefix(
             branch=branch, db=db, prefix=prefix, namespace_id=namespace_id, is_delete=False
         )
+        # The reconcile reads the node again, and the event of the mutation comes from the changelog of that copy.
+        await copy_owner_changes(db=db, changelog=prefix.node_changelog, node=reconciled)
+        return reconciled
 
     @classmethod
     @retry_db_transaction(name="ipprefix_create")

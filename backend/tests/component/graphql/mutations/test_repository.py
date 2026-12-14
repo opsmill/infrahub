@@ -14,7 +14,9 @@ from infrahub.core.constants import InfrahubKind, RepositoryInternalStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.fields import NODE_OWNERS_FIELD
 from infrahub.core.protocols import CoreReadOnlyRepository
+from infrahub.events.node_action import NodeCreatedEvent
 from infrahub.git.divergence.suppression import RetargetMarkers
 from infrahub.git.models import (
     GitReadOnlyRepositoryCheckRefs,
@@ -23,6 +25,7 @@ from infrahub.git.models import (
     GitRepositoryPullReadOnly,
     TrackedRef,
 )
+from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.mutations.repository import cleanup_payload
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
@@ -33,9 +36,10 @@ from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_PULL_READ_ONLY,
 )
 from tests.adapters.cache import MemoryCache
-from tests.adapters.message_bus import BusRecorder
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.message_bus import BusRecorder, ReachableRemoteBus
 from tests.adapters.workflow import WorkflowRecorder
-from tests.helpers.graphql import graphql_mutation
+from tests.helpers.graphql import graphql, graphql_mutation
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -146,6 +150,60 @@ async def test_repository_update(
 
     assert repo_main.internal_status.value == RepositoryInternalStatus.ACTIVE.value
     assert repo_main.commit.value == commit_id
+
+
+async def test_repository_create_sends_its_owners_in_the_event(
+    db: InfrahubDatabase, register_core_models_schema: None, default_branch: Branch, session_admin: AccountSession
+) -> None:
+    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+    await group.new(db=db, name="git-team")
+    await group.save(db=db)
+    event_service = MemoryInfrahubEvent()
+    service = await InfrahubServices.new(
+        database=db, message_bus=ReachableRemoteBus(), workflow=WorkflowRecorder(), event=event_service
+    )
+    default_branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, service=service, account_session=session_admin
+    )
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        mutation($owners: [MetadataNodeInput!]) {
+            CoreRepositoryCreate(
+                data: {name: {value: "owned-repo"}, location: {value: "/tmp/owned-repo"}, node_metadata: {owners: $owners}}
+            ) { object { id } }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"owners": [{"id": group.id}]},
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    assert gql_params.context.background
+    await gql_params.context.background()
+    repository_id = result.data["CoreRepositoryCreate"]["object"]["id"]
+
+    owners_in_created_events = {
+        event.node_id: attribute.value if (attribute := event.changelog.attributes.get(NODE_OWNERS_FIELD)) else None
+        for event in event_service.events
+        if isinstance(event, NodeCreatedEvent)
+    }
+    assert owners_in_created_events == {repository_id: f'["{group.id}"]'}
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        query($ids: [ID]) {
+            CoreRepository(ids: $ids) { edges { node_metadata { ownership { owners { id } } } } }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"ids": [repository_id]},
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["CoreRepository"]["edges"] == [{"node_metadata": {"ownership": {"owners": [{"id": group.id}]}}}]
 
 
 @pytest.mark.parametrize(

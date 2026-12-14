@@ -34,6 +34,11 @@ ATTRIBUTE_OWNERS_PROPERTY = "owners"
 ATTRIBUTE_SOURCES_PROPERTY = "sources"
 """The property that a changelog records the source list of an attribute under."""
 
+ATTRIBUTE_OWNER_PROPERTIES = frozenset(
+    {NodeProperty.OWNER.value, NodeProperty.SOURCE.value, ATTRIBUTE_OWNERS_PROPERTY, ATTRIBUTE_SOURCES_PROPERTY}
+)
+"""The properties that a changelog records the owners and the sources of an attribute under."""
+
 OWNERS_CHANGELOG_KIND = "List"
 """The attribute kind that a changelog gives to the owner list of a holder."""
 

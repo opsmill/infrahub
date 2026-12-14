@@ -8,9 +8,14 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.components import ComponentType
 from infrahub.config import BrokerSettings
+from infrahub.core.constants import RepositoryOperationalStatus
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.message_bus import InfrahubMessage, Meta
 from infrahub.message_bus.messages import ROUTING_KEY_MAP, RefreshGitFetch
+from infrahub.message_bus.messages.git_repository_connectivity import (
+    GitRepositoryConnectivityResponse,
+    GitRepositoryConnectivityResponseData,
+)
 from infrahub.message_bus.operations import execute_message
 from infrahub.message_bus.types import MessageTTL
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
@@ -49,6 +54,26 @@ class BusRecorder(InfrahubMessageBus):
         timeout: float | None = None,  # noqa: ASYNC109
     ) -> ResponseClass:
         raise ValueError("BusRecorder.rpc should not be called")
+
+
+class ReachableRemoteBus(BusRecorder):
+    """Answers every connectivity check of a repository with success, as a worker that reaches the remote does."""
+
+    async def rpc(
+        self,
+        message: InfrahubMessage,
+        response_class: type[ResponseClass],
+        timeout: float | None = None,  # noqa: ASYNC109
+    ) -> ResponseClass:
+        self.messages.append(message)
+        response = GitRepositoryConnectivityResponse(
+            data=GitRepositoryConnectivityResponseData(
+                message="", success=True, operational_status=RepositoryOperationalStatus.ONLINE.value
+            )
+        )
+        if not isinstance(response, response_class):
+            raise TypeError(f"This bus answers only the connectivity check, not {response_class.__name__}")
+        return response
 
 
 class PublishFailingBus(BusRecorder):

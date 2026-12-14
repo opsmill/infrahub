@@ -16,6 +16,7 @@ from infrahub.core.constants import (
     RepositoryInternalStatus,
 )
 from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.writer import copy_owner_changes
 from infrahub.core.protocols import CoreGenericRepository, CoreReadOnlyRepository
 from infrahub.core.registry import registry
 from infrahub.core.schema import NodeSchema
@@ -107,6 +108,7 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
             schema=cls._meta.active_schema,
             owners_user_id=graphql_context.assigned_user_id,
         )
+        created_changelog = obj.node_changelog
 
         await RepositoryFinalizer(
             account_session=graphql_context.active_account_session,
@@ -117,6 +119,8 @@ class InfrahubRepositoryMutation(InfrahubMutationMixin, Mutation):
             branch=branch,
             db=db,
         )
+        # The finalizer saves the node again, which replaces the changelog that the event of the mutation reads.
+        await copy_owner_changes(db=db, changelog=created_changelog, node=obj)
 
         graphql_response = await build_graphql_response(info=info, db=db, obj=obj)
         return obj, cls(**graphql_response)

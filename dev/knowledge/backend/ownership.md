@@ -114,6 +114,10 @@ relationship.
   gives the `deleted` edge a `to` time and creates no edge. The branch reads the inherited edge again, and a merge
   has no edge to copy. So the owner does not come back when the default branch removed it after the start of the
   branch.
+- The create of an IP address, an IP prefix or a repository writes the owners in the transaction of the create, as
+  the other creates do. The IPAM reconcile or the finalizer of the repository then saves the node again, and that save
+  replaces the changelog that the event of the mutation reads. So these mutations copy the owner and source changes of
+  the create to the changelog of that save (`copy_owner_changes` in `core/ownership/writer.py`).
 - The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex. Two
   rules then apply:
   - A write of a list that a user gives also needs that edge to be active, so it skips a deleted owner. The checks

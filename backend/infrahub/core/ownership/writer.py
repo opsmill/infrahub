@@ -7,8 +7,10 @@ from infrahub.core.changelog.models import AttributeChangelog
 from infrahub.core.timestamp import Timestamp
 
 from .fields import (
+    ATTRIBUTE_OWNER_PROPERTIES,
     OWNERS_CHANGELOG_KIND,
     attribute_owners_change,
+    is_owners_field_name,
     owner_list_value,
     stored_holder_field_name,
 )
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from infrahub.core.branch import Branch
+    from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.node import Node
     from infrahub.database import InfrahubDatabase
 
@@ -192,6 +195,29 @@ async def store_owner_states(
             stored=stored,
             keep_deleted_owners=keep_deleted_owners,
         )
+
+
+async def copy_owner_changes(db: InfrahubDatabase, changelog: NodeChangelog, node: Node) -> None:
+    """Add the owner and source changes of an earlier changelog of the node to the changelog of its last save.
+
+    A step that saves the node again after the write of its owners replaces the changelog that the event of the
+    mutation reads. A node without a changelog gets nothing.
+    """
+    if not node.has_changelog:
+        return
+    for name, change in changelog.attributes.items():
+        if change.kind == OWNERS_CHANGELOG_KIND and is_owners_field_name(field_name=name):
+            await node.add_changelog_attribute(db=db, attribute=change)
+            continue
+        properties = {key: value for key, value in change.properties.items() if key in ATTRIBUTE_OWNER_PROPERTIES}
+        if not properties:
+            continue
+        attribute = node.get_attribute(name=name)
+        copy = node.node_changelog.attributes.get(name) or AttributeChangelog(
+            name=name, kind=attribute.schema.kind, value=attribute.value, value_previous=attribute.value
+        )
+        copy.properties.update(properties)
+        await node.add_changelog_attribute(db=db, attribute=copy)
 
 
 def _write_branch(node: Node, holder: HolderKey) -> Branch:
