@@ -16,4 +16,5 @@ export const CONFIG = {
   },
   SEARCH_URL: (query: string, limit: number = 3) =>
     `${INFRAHUB_API_SERVER_URL}/api/search/docs?query=${encodeURIComponent(query)}&limit=${limit}`,
+  DOCS_SEARCH_URL: (query: string) => `${INFRAHUB_DOC_LOCAL}/search?q=${encodeURIComponent(query)}`,
 };
