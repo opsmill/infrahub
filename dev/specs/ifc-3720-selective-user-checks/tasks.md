@@ -891,7 +891,7 @@ after Phases 5 to 9.
 `dev/knowledge/` updates. Every change in `docs/docs/` goes through the OpsMill docs writing skill
 (`opsmill-docs-writing-infrahub-docs`); lint alone is not enough.
 
-- [ ] T095 [P] With the OpsMill docs writing skill, update `docs/docs/checks/overview.mdx` to explain
+- [X] T095 [P] With the OpsMill docs writing skill, update `docs/docs/checks/overview.mdx` to explain
   when a check runs:
   - in a proposed change, only the check definitions and members the branch affects run, and the
     task log states why;
@@ -907,7 +907,7 @@ after Phases 5 to 9.
     select the check (D11).
 
   Update `docs/docs/git-integration/infrahub-yml.mdx` if it documents check definition keys.
-- [ ] T096 [P] With the OpsMill docs writing skill, document `CoreCheckDefinitionRun` on a new page in
+- [X] T096 [P] With the OpsMill docs writing skill, document `CoreCheckDefinitionRun` on a new page in
   `docs/docs/checks/` (named by the skill; not `overview.mdx`, which T095 edits): inputs (`id` takes
   the ID or the name of the check definition), `wait_until_completion`, reading results from `CoreCheckInstance` (example from
   contracts/check-definition-run.graphql), and the permissions it needs: create and update on
