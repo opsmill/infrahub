@@ -252,7 +252,9 @@ uv run invoke backend.test-unit
 uv run --directory python_testcontainers pytest --rootdir=. -c pyproject.toml -vs tests
 ```
 
-CI runs this as a Python 3.11–3.15 matrix; one interpreter is enough locally.
+CI runs this on each Python version of the job's matrix in `.github/workflows/ci.yml`; one
+interpreter is enough locally. `dev/guidelines/backend/supported-python-versions.md` says what a
+lower version needs.
 
 ---
 
