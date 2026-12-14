@@ -35,6 +35,7 @@ from .shared import (
     RACK_KIND,
     SERIAL_ATTRIBUTE,
     SERIAL_LABEL,
+    SLOT_KIND,
     AttributeAddFailure,
     SchemaChangeDataset,
     TestSchemaChangeBase,
