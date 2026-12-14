@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def year_of_activity_log(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def year_of_activity_log(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     """Give Prefect's vacuum a 365-day activity log and 7 days for its own events, parsed from the derived variables."""
     retention = TaskManagerRetentionSettings(activity_log="365d", prefect_own_events="7d")
     for name, value in build_prefect_retention_env(settings=retention, event_types=PREFECT_EVENT_TYPES).items():
@@ -46,7 +46,7 @@ def year_of_activity_log(monkeypatch: pytest.MonkeyPatch) -> Generator[None, Non
 
 
 @pytest.fixture
-async def database(tmp_path: Path) -> AsyncGenerator[PrefectDBInterface, None]:
+async def database(tmp_path: Path) -> AsyncGenerator[PrefectDBInterface]:
     """An empty, migrated task manager database of the test's own, apart from the one the test Prefect server uses."""
     # Prefect keeps the first database configuration it builds, so a new connection URL alone is not enough.
     with (

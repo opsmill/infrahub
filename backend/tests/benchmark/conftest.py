@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from pytest_benchmark.fixture import BenchmarkFixture
+from pytest_codspeed import BenchmarkFixture
 
 
 @pytest.fixture

@@ -36,7 +36,7 @@ RUNS_ENDED_ON_ONE_DAY = 3
 
 
 @pytest.fixture
-def thirty_day_retention() -> Generator[None, None, None]:
+def thirty_day_retention() -> Generator[None]:
     with temporary_settings(updates={"server.services.db_vacuum.retention_period": RETENTION}):
         yield
 

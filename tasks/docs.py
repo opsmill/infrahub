@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from invoke import Context, task
 from pydantic_settings import BaseSettings, EnvSettingsSource
 
-from .utils import ESCAPED_REPO_PATH, check_if_command_available
+from .utils import ESCAPED_REPO_PATH
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -123,14 +123,8 @@ def serve(context: Context) -> None:
 
 @task
 def vale(context: Context) -> None:
-    """Run vale to validate the documentation."""
-    has_vale = check_if_command_available(context=context, command_name="vale")
-
-    if not has_vale:
-        print("Warning, Vale is not installed")
-        return
-
-    exec_cmd = "vale $(find ./docs -type f \\( -name '*.mdx' -o -name '*.md' \\) -not -path './docs/node_modules/*')"
+    """Run Vale on tracked documentation files."""
+    exec_cmd = "prek run vale --directory docs"
     print(" - [docs] Lint docs with vale")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
@@ -138,32 +132,18 @@ def vale(context: Context) -> None:
 
 @task
 def markdownlint(context: Context) -> None:
-    """Lint markdown files with markdownlint-cli2.
-
-    Uses .markdownlint-cli2.yaml for configuration, globs, and ignore patterns.
-
-    Raises:
-        SystemExit: When the markdownlint-cli2 command is not installed.
-
-    """
-    has_markdownlint = check_if_command_available(context=context, command_name="markdownlint-cli2")
-
-    if not has_markdownlint:
-        raise SystemExit("Error: markdownlint-cli2 is not installed. Run: cd docs && npm install")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx'"
-    print(" - [docs] Lint docs with markdownlint-cli2")
+    """Lint documentation Markdown with rumdl."""
+    exec_cmd = "prek run rumdl-check --all-files"
+    print(" - [docs] Lint docs with rumdl")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
 
 @task
 def format_markdownlint(context: Context) -> None:
-    """Run markdownlint-cli2 to format all .md/mdx files.
-
-    Uses .markdownlint-cli2.yaml for configuration and ignore patterns.
-    """
-    print(" - [docs] Format code with markdownlint-cli2")
-    exec_cmd = "markdownlint-cli2 'docs/docs/**/*.md' 'docs/docs/**/*.mdx' --fix"
+    """Format documentation Markdown with rumdl."""
+    print(" - [docs] Format Markdown with rumdl")
+    exec_cmd = "uvx rumdl==0.2.77 check --fix docs/docs"
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 
@@ -176,7 +156,7 @@ def format(context: Context) -> None:
 
 @task
 def lint(context: Context) -> None:
-    """Run all documentation linters (markdownlint, vale)."""
+    """Run rumdl and Vale on the documentation."""
     markdownlint(context)
     vale(context)
 
@@ -351,7 +331,7 @@ def _extract_nested_parameters(
     prop_schema: dict,
     model_fields: dict,
     env_source: EnvSettingsSource,
-    defs: dict[str, object],
+    defs: dict[str, dict],
     parent_default: dict | None = None,
     env_prefix: str | None = None,
     object_model_fields: dict | None = None,
@@ -640,7 +620,7 @@ def _generate_infrahub_config_documentation() -> None:
     print(f"Docs saved to: {output_label}")
 
 
-def _get_env_vars() -> dict[str, str]:
+def _get_env_vars() -> dict[str, list[str]]:
     from infrahub_sdk.config import ConfigBase
 
     env_vars: dict[str, list[str]] = defaultdict(list[str])
@@ -771,9 +751,9 @@ def _generate_infrahub_bus_events_documentation() -> None:
     def group_classes_by_category(
         classes: dict[str, type[InfrahubMessage | InfrahubResponse]],
         priority_map: dict[str, int] | None = None,
-    ) -> dict[str, dict[str, list[dict[str, any]]]]:
+    ) -> dict[str, dict[str, list[dict[str, Any]]]]:
         """Group classes into a nested dictionary by primary and secondary categories, including priority."""
-        grouped = defaultdict(lambda: defaultdict(list))
+        grouped: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
         for event_name, cls in classes.items():
             parts = event_name.split(".")
             primary, secondary = parts[0], ".".join(parts[:2])

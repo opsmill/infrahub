@@ -65,7 +65,7 @@ async def scroll_to_last_row(grid: Locator) -> None:
 
 class TestIpPoolDetails:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI, data_sites: SitesHandle) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("ip-pool-")
         await branch_api.create(name)
         yield name
@@ -75,7 +75,7 @@ class TestIpPoolDetails:
     @pytest.fixture
     async def empty_pool_id(
         self, infrahub_client: InfrahubClient, data_ipam_pools: IpamPoolsHandle, data_sites: SitesHandle
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """A prefix pool of the test's own, since pools are branch-agnostic and an edit lands on every branch."""
         namespace = await infrahub_client.get(kind="IpamNamespace", name__value="default")
         pool = await infrahub_client.create(

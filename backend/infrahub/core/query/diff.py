@@ -1172,7 +1172,7 @@ WHERE intra_branch_update = FALSE
             "has_more_data",
         ]
 
-    def get_migrated_kind_nodes(self) -> Generator[MigratedKindNode, None, None]:
+    def get_migrated_kind_nodes(self) -> Generator[MigratedKindNode]:
         for result in self.get_results():
             yield MigratedKindNode(
                 uuid=result.get_as_type("uuid", return_type=str),

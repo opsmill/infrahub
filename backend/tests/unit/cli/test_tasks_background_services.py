@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture(autouse=True)
-def restored_docket_log_level() -> Generator[None, None, None]:
+def restored_docket_log_level() -> Generator[None]:
     """Put back the level of the Docket logger, which the command sets for the whole process."""
     docket_logger = logging.getLogger("docket")
     level = docket_logger.level

@@ -193,6 +193,8 @@ To run the Infrahub MCP server in the same release as Infrahub, set `infrahub-mc
 - A Kubernetes cluster
 - [Helm](https://helm.sh/docs/intro/install/) installed on your system
 
+On OpenShift, the default security policy refuses the chart's default values. Use the values of the OpenShift tab in [Run Infrahub as a non-root user](../production-deployment/non-root.mdx).
+
 :::warning Storage persistence for testing and lab environments
 
 By default, the Helm chart disables storage persistence on all components (Neo4j, the task manager PostgreSQL database, RabbitMQ, Redis) to enable quicker deployments using `emptyDir` storage and reduce requirements for test installations.

@@ -85,6 +85,9 @@ class Events(ObjectType):
             raise ValidationError(input_value="The parameter 'offset' can't be negative")
         _reject_match_patterns(parameter="account__ids", values=account__ids, names_may_start_with_negation=False)
         _reject_match_patterns(parameter="parent__ids", values=parent__ids, names_may_start_with_negation=False)
+        _reject_match_patterns(
+            parameter="primary_node__ids", values=primary_node__ids, names_may_start_with_negation=False
+        )
         # A branch name may start with the negation prefix, and is resolved to its ID before the query.
         _reject_match_patterns(parameter="branches", values=branches, names_may_start_with_negation=True)
 

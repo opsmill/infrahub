@@ -28,7 +28,7 @@ class StubQueueService(QueueService[int]):
 
 
 @pytest.fixture(autouse=True)
-def no_leftover_services() -> Generator[None, None, None]:
+def no_leftover_services() -> Generator[None]:
     drain_prefect_queue_services()
     yield
     drain_prefect_queue_services()

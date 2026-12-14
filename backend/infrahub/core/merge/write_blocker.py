@@ -10,6 +10,13 @@ if TYPE_CHECKING:
 
 MERGE_PROTECTED_CACHE_KEY = "merge:protected"
 
+MERGE_BRANCH_CREATE_LOCK_NAME = "merge_branch_create"
+"""The distributed shared lock that a merge holds in exclusive mode while it sets its write protection.
+
+Each branch creation holds it in shared mode from its check of the protection to its write of the branch, so
+creations do not wait for each other. It is only ever taken as a shared lock.
+"""
+
 _SEPARATOR = "::"
 
 

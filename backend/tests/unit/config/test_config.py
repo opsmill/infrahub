@@ -11,6 +11,8 @@ from structlog.testing import capture_logs
 from infrahub.config import (
     SETTINGS,
     ApiSettings,
+    BrokerDriver,
+    BrokerSettings,
     CacheSettings,
     DatabaseSettings,
     GitSettings,
@@ -27,6 +29,8 @@ from infrahub.config import (
     default_cors_allow_headers,
     load,
 )
+from infrahub.constants.database import DatabaseType
+from infrahub.workflows.constants import WorkflowPriority
 from tests.conftest import TestHelper
 
 
@@ -186,6 +190,48 @@ def test_database_address_ipv6_member() -> None:
 def test_database_uri_with_policy() -> None:
     settings = DatabaseSettings(address="member1,member2", policy="europe")
     assert settings.database_uri == "bolt://member1:7687?policy=europe"
+
+
+def test_database_writer_read_priorities_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_DB_PROTOCOL", "neo4j")
+    monkeypatch.setenv("INFRAHUB_DB_WRITER_READ_PRIORITIES", " High , medium")
+
+    settings = DatabaseSettings()
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.MEDIUM]
+
+
+def test_database_writer_read_priorities_from_a_configuration_file() -> None:
+    settings = DatabaseSettings.model_validate({"protocol": "neo4j", "writer_read_priorities": ["High", "low"]})
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.LOW]
+
+
+@dataclass
+class WriterReadTransportCase:
+    name: str
+    db_type: DatabaseType
+    protocol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in [
+            WriterReadTransportCase(name="bolt_protocol", db_type=DatabaseType.NEO4J, protocol="bolt"),
+            WriterReadTransportCase(name="memgraph", db_type=DatabaseType.MEMGRAPH, protocol="neo4j"),
+        ]
+    ],
+)
+def test_database_writer_read_priorities_require_neo4j_routing(case: WriterReadTransportCase) -> None:
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+        ),
+    ):
+        DatabaseSettings(db_type=case.db_type, protocol=case.protocol, writer_read_priorities="high")
 
 
 def test_database_pool_timeout_defaults() -> None:
@@ -559,3 +605,86 @@ def test_cache_url_supersedes_a_username_without_password() -> None:
     settings = CacheSettings(url=SecretStr("redis://user:secret@cache:6379/0"), username="user")
 
     assert settings.url is not None
+
+
+@dataclass
+class BrokerServicePortCase:
+    name: str
+    driver: BrokerDriver
+    port: int | None
+    tls_enabled: bool
+    expected: int
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        BrokerServicePortCase(
+            name="rabbitmq_default", driver=BrokerDriver.RabbitMQ, port=None, tls_enabled=False, expected=5672
+        ),
+        BrokerServicePortCase(
+            name="rabbitmq_tls_default", driver=BrokerDriver.RabbitMQ, port=None, tls_enabled=True, expected=5671
+        ),
+        BrokerServicePortCase(
+            name="redis_default", driver=BrokerDriver.Redis, port=None, tls_enabled=False, expected=6379
+        ),
+        BrokerServicePortCase(
+            name="redis_tls_default", driver=BrokerDriver.Redis, port=None, tls_enabled=True, expected=6379
+        ),
+        BrokerServicePortCase(
+            name="redis_explicit_port", driver=BrokerDriver.Redis, port=7000, tls_enabled=False, expected=7000
+        ),
+    ],
+    ids=lambda case: case.name,
+)
+def test_broker_service_port(case: BrokerServicePortCase) -> None:
+    settings = BrokerSettings(driver=case.driver, port=case.port, tls_enabled=case.tls_enabled)
+    assert settings.service_port == case.expected
+
+
+BROKER_URL_SUPERSEDED_WARNING = "INFRAHUB_BROKER_URL is set and supersedes the scalar broker connection settings"
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_url_requires_the_redis_driver() -> None:
+    with pytest.raises(
+        ValidationError,
+        match=r"Value error, INFRAHUB_BROKER_URL is set but INFRAHUB_BROKER_DRIVER is rabbitmq, and only the redis "
+        r"driver reads the URL\.",
+    ):
+        BrokerSettings(url=SecretStr("redis://cache:6379/0"))
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_broker_url_supersedes_scalar_connection_fields() -> None:
+    with capture_logs() as records:
+        settings = BrokerSettings(
+            driver=BrokerDriver.Redis,
+            url=SecretStr("redis+sentinel://sentinel-a:26379,sentinel-b:26379/mymaster"),
+            address="other",
+        )
+
+    assert settings.url is not None
+    assert records == [
+        {
+            "event": BROKER_URL_SUPERSEDED_WARNING,
+            "log_level": "warning",
+            "superseded_settings": ["INFRAHUB_BROKER_ADDRESS"],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+@pytest.mark.parametrize("blank", ["", "   "], ids=["empty", "spaces"])
+def test_blank_broker_url_is_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
+    monkeypatch.setenv("INFRAHUB_BROKER_URL", blank)
+
+    assert BrokerSettings().url is None
+
+
+@pytest.mark.usefixtures("without_broker_environment")
+def test_invalid_broker_url_fails_the_load_without_echoing_it() -> None:
+    with pytest.raises(ValidationError, match=r"Value error, A Sentinel connection URL requires a service name") as exc:
+        BrokerSettings(driver=BrokerDriver.Redis, url=SecretStr("redis+sentinel://user:topsecret@sentinel-a:26379"))
+
+    assert "topsecret" not in str(exc.value)

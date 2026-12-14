@@ -64,6 +64,21 @@ def suppress_internal_logs() -> Iterator[None]:
             logger.setLevel(level)
 
 
+def find_previous_attribute_schema(
+    previous_schema: MainSchemaTypes, attribute: AttributeSchema
+) -> AttributeSchema | None:
+    """Return the previous version of an attribute: the one with the same ID, so that a renamed attribute is found.
+
+    Falls back to the attribute with the same name.
+    """
+    attribute_id = attribute.id or attribute.source_attribute_id
+    if attribute_id:
+        for previous_attribute in previous_schema.attributes:
+            if attribute_id in {previous_attribute.id, previous_attribute.source_attribute_id}:
+                return previous_attribute
+    return previous_schema.get_attribute_or_none(name=attribute.name)
+
+
 class MigrationResult(BaseModel):
     errors: list[str] = Field(default_factory=list)
     nbr_migrations_executed: int = 0
@@ -116,6 +131,19 @@ class MigrationInput:
     console: Console = field(default_factory=get_migration_console)
     operation_ats: list[Timestamp] = field(default_factory=list)
     node_ids: frozenset[str] | None = None
+    new_schema_branch: SchemaBranch | None = None
+    """The schema of the branch after the change, for a migration that reads another kind than the one it is built with."""
+
+    def get_new_schema_branch(self) -> SchemaBranch:
+        """Return the schema of the branch after the change.
+
+        Raises:
+            ValueError: When the input holds no schema.
+
+        """
+        if self.new_schema_branch is None:
+            raise ValueError("The migration reads the schema of other kinds, and its input holds no schema")
+        return self.new_schema_branch
 
 
 def _should_propagate(db: InfrahubDatabase, exc: BaseException) -> bool:
@@ -284,6 +312,11 @@ class AttributeSchemaMigration(SchemaMigration):
         if not self.schema_path.field_name:
             raise ValueError("field_name is not defined")
         return self.previous_schema.get_attribute(name=self.schema_path.field_name)
+
+    @property
+    def previous_version_of_new_attribute_schema(self) -> AttributeSchema | None:
+        """Return the previous version of the attribute in the path, found by ID so that a rename in the same load is found."""
+        return find_previous_attribute_schema(previous_schema=self.previous_schema, attribute=self.new_attribute_schema)
 
 
 class RelationshipSchemaMigration(SchemaMigration):

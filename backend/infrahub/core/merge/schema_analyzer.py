@@ -6,14 +6,19 @@ from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.models import SchemaUpdateValidationResult
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
+from infrahub.exceptions import DatabaseError, QueryTimeoutError, SchemaNotFoundError, ValidationError
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.repository.repository import DiffRepository
+    from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.manager import SchemaDiff, SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+
+log = get_logger()
 
 
 class MergeSchemaAnalyzer:
@@ -26,12 +31,14 @@ class MergeSchemaAnalyzer:
         destination_branch: Branch,
         diff_repository: DiffRepository,
         schema_manager: SchemaManager,
+        cleared_value_resolver: ClearedValueResolver,
     ) -> None:
         self.db = db
         self.source_branch = source_branch
         self.destination_branch = destination_branch
         self.diff_repository = diff_repository
         self.schema_manager = schema_manager
+        self.cleared_value_resolver = cleared_value_resolver
 
         self._source_schema: SchemaBranch | None = None
         self._destination_schema: SchemaBranch | None = None
@@ -92,13 +99,50 @@ class MergeSchemaAnalyzer:
             return False
         return bool(diff_summary.num_added or diff_summary.num_removed or diff_summary.num_updated)
 
-    def get_candidate_schema(self) -> SchemaBranch:
+    async def get_candidate_schema(self) -> SchemaBranch:
+        """Return the destination schema updated with the source schema, with the values the source branch cleared.
+
+        Raises:
+            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the source branch
+                changed its schema and the schema at the creation of the source branch cannot be loaded.
+
+        """
+        candidate_schema = self._get_overlaid_schema()
+        # Only a branch that changed its schema can hold a cleared value; the hashes skip the diff query when equal.
+        if self.source_schema.get_hash() == self.destination_schema.get_hash() or not await self.has_schema_changes():
+            return candidate_schema
+
+        common_ancestor_schema = await self.get_common_ancestor_schema()
+        self.cleared_value_resolver.resolve(
+            candidate=candidate_schema,
+            source=self.source_schema,
+            destination=self.destination_schema,
+            common_ancestor=common_ancestor_schema,
+        )
+        return candidate_schema
+
+    async def get_candidate_schema_for_check(self) -> SchemaBranch:
+        """Return the candidate schema, keeping the destination's value of each cleared field when a read it needs fails.
+
+        A check reports on the branch without changing it, so it continues without the cleared values instead of failing.
+        """
+        try:
+            return await self.get_candidate_schema()
+        except (ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError):
+            log.warning(
+                f"Unable to read the schema changes of branch '{self.source_branch.name}' or the schema of "
+                f"'{self.destination_branch.name}' at its creation, the candidate schema keeps the destination's value "
+                "of each field the branch cleared",
+                branch=self.source_branch.name,
+                exc_info=True,
+            )
+            return self._get_overlaid_schema()
+
+    def _get_overlaid_schema(self) -> SchemaBranch:
         # For now, we retrieve the latest schema for each branch from the registry
         # In the future it would be good to generate the object SchemaUpdateValidationResult from message.branch_diff
-        current_schema = self.source_schema.duplicate()
         candidate_schema = self.destination_schema.duplicate()
-        candidate_schema.update(schema=current_schema)
-
+        candidate_schema.update(schema=self.source_schema.duplicate())
         return candidate_schema
 
     async def get_3ways_diff_schema(self) -> SchemaDiff:

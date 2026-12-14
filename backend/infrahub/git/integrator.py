@@ -37,6 +37,7 @@ from infrahub_sdk.schema.repository import (
     InfrahubRepositoryGraphQLConfig,
     InfrahubWatchConfig,
 )
+from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from infrahub_sdk.spec.menu import MenuFile
 from infrahub_sdk.spec.object import ObjectFile
@@ -53,10 +54,12 @@ from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from infrahub import config, lock
+from infrahub.artifacts.encryption import record_artifact_encryption
 from infrahub.auth.session import AnonymousSession
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
 from infrahub.core.registry import registry
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.events.artifact_action import ArtifactCreatedEvent, ArtifactUpdatedEvent
 from infrahub.events.models import EventMeta
 from infrahub.events.repository_action import CommitUpdatedEvent
@@ -98,7 +101,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.checks import InfrahubCheck
     from infrahub_sdk.ctl.utils import YamlFileVar
     from infrahub_sdk.protocols_base import CoreNode
-    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI
+    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI, SchemaWarning
     from infrahub_sdk.schema.repository import InfrahubRepositoryArtifactDefinitionConfig
     from infrahub_sdk.transforms import InfrahubTransform
     from infrahub_sdk.yaml import LocalFile
@@ -320,6 +323,14 @@ def _artifact_definition_label(name: str) -> str:
 
 def _schema_label(path: Path | str) -> str:
     return f"Schema '{path}'"
+
+
+def schema_load_warning_line(warning: SchemaWarning) -> str:
+    """Return the task log line of a warning that a schema load returned, naming its kinds when it has some."""
+    line = f"schema load: {warning.message}"
+    if not warning.kinds:
+        return line
+    return f"{line} ({', '.join(kind.display for kind in warning.kinds)})"
 
 
 def validate_jinja2_transform_against_schema(
@@ -647,12 +658,16 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if self.reinitialized:
             return
 
-        infrahub_branch = registry.get_branch_from_registry(branch=plan.infrahub_branch_name)
+        await self.announce_commit_update(infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit)
+
+    async def announce_commit_update(self, infrahub_branch_name: str, commit: str) -> None:
+        """Send the event that the repository's objects on the branch now come from `commit`."""
+        infrahub_branch = registry.get_branch_from_registry(branch=infrahub_branch_name)
         event_context = InfrahubContext.init(branch=infrahub_branch, account=AnonymousSession()).to_event_context()
         event_service = await get_event_service()
         await event_service.send(
             CommitUpdatedEvent(
-                commit=plan.commit,
+                commit=commit,
                 repository_name=self.name,
                 repository_id=str(self.id),
                 meta=EventMeta(branch=infrahub_branch, context=event_context),
@@ -677,15 +692,15 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         try:
             yield progress
         except (RepositoryConnectionError, RepositoryCredentialsError):
-            await self._mark_import_failed(branch_name=branch_name)
+            await self.mark_import_failed(branch_name=branch_name)
             raise
         except Exception as exc:
             import_error = log_import_failure(identifier=self.name, branch_name=branch_name, exc=exc)
             get_run_logger().warning(progress.summary(branch_name=branch_name))
-            await self._mark_import_failed(branch_name=branch_name)
+            await self.mark_import_failed(branch_name=branch_name)
             raise import_error from exc
 
-    async def _mark_import_failed(self, branch_name: str) -> None:
+    async def mark_import_failed(self, branch_name: str) -> None:
         """Set the branch to `ERROR_IMPORT`, logging the failure of the write instead of raising it."""
         try:
             await self._update_sync_status(branch_name=branch_name, status=RepositorySyncStatus.ERROR_IMPORT)
@@ -1196,8 +1211,10 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
 
         # Valid data format of content
+        validation_warnings: list[SchemaValidationWarningDetail] = []
         for schema_file in schemas_data:
             result = validate_write_schema(schema=schema_file.content or {})
+            validation_warnings.extend(result.warnings)
             for warning in result.warnings:
                 log.warning(f"{schema_file.identifier}: {warning.message}")
             if not result.valid:
@@ -1226,6 +1243,15 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             raise ValidationError(
                 identifier=str(self.id), message=f"Unable to load the schema : {', '.join(error_messages)}"
             )
+
+        # The server repeats the read-only field warnings that the validation above already logged.
+        logged_messages = {
+            (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
+        }
+        for warning in response.warnings:
+            if (warning.type.value, warning.message) in logged_messages:
+                continue
+            log.warning(schema_load_warning_line(warning=warning))
 
         for schema_file in schemas_data:
             log.info(f"schema '{schema_file.identifier}' loaded successfully!")
@@ -2604,6 +2630,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if artifact.name.value != message.artifact_name:
             artifact.name.value = message.artifact_name
         await artifact.save(request_context=message.context.to_request_context())
+        await record_artifact_encryption(sdk=self.sdk, artifact_id=artifact.id, branch_name=message.branch_name)
 
         event_class = ArtifactCreatedEvent if artifact_created else ArtifactUpdatedEvent
         event_context = message.context.to_event_context()

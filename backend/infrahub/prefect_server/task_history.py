@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from cachetools import FIFOCache
 from fastapi import APIRouter, Depends, HTTPException, status
 from prefect.logging import get_logger
-from prefect.server.database import PrefectDBInterface, provide_database_interface
+from prefect.server.database import PrefectDBInterface, aprovide_database_interface
 from prefect.server.database.configurations import AsyncPostgresConfiguration
 from prefect.server.schemas.states import TERMINAL_STATES
 from prefect.server.utilities.database import get_max_query_parameters
@@ -307,7 +307,7 @@ class TaskHistoryTables:
                         sa.delete(db.FlowRun).where(db.FlowRun.id.in_(eligible)).returning(db.FlowRun.id)
                     )
                 ).all()
-                for flow_run_ids in itertools.batched(deleted, self._ids_per_statement):
+                for flow_run_ids in itertools.batched(deleted, self._ids_per_statement, strict=False):
                     await session.execute(sa.delete(db.Log).where(db.Log.flow_run_id.in_(flow_run_ids)))
                     await session.execute(sa.delete(db.Artifact).where(db.Artifact.flow_run_id.in_(flow_run_ids)))
         except DBAPIError as exc:
@@ -779,7 +779,7 @@ def get_cleanup_jobs() -> CleanupJobs:
     return _CLEANUP_JOBS
 
 
-def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(provide_database_interface)]) -> CleanupLock:
+def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)]) -> CleanupLock:
     if isinstance(db.database_config, AsyncPostgresConfiguration):
         return PostgresAdvisoryLock(
             db=_maintenance_database(db), key=_CLEANUP_LOCK_KEY, check_interval=_CLEANUP_LOCK_CHECK_INTERVAL
@@ -788,7 +788,7 @@ def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(provide_database_
 
 
 def build_task_history_cleanup(
-    db: Annotated[PrefectDBInterface, Depends(provide_database_interface)],
+    db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)],
 ) -> TaskHistoryCleanup:
     ids_per_statement = get_max_query_parameters()
     if isinstance(db.database_config, AsyncPostgresConfiguration):
@@ -855,7 +855,7 @@ async def start_cleanup(
 
 @router.get("/size")
 async def read_task_history_size(
-    db: Annotated[PrefectDBInterface, Depends(provide_database_interface)],
+    db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)],
 ) -> TaskHistorySize:
     """Return the disk space of the task history tables, which is not measured on SQLite, and how many runs are old.
 

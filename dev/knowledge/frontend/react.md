@@ -19,6 +19,11 @@ whether or not the hook is there. Mutation-test a stability assertion by removin
 to protect; if it still passes, it does not test that thing. Keep identity assertions that cover
 behavior other code owns, such as a function that reuses unchanged data across refetches.
 
+**`useDeferredValue` needs the slow part in its own component.** The compiler can group JSX that
+reads the urgent value and JSX that reads the deferred value into one cached block, which then
+rebuilds on every update. Render the slow part from a child component that receives only the deferred
+value; the compiler caches that child's element, so React skips it on the urgent render.
+
 ## React 19: No forwardRef
 
 `ref` is a regular prop in React 19.

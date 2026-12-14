@@ -17,6 +17,7 @@ compatibility: Requires the project to use Towncrier for changelog management �
 - You fixed a bug or added a feature and are about to commit or open a PR.
 - You're asked to "add a changelog entry", "create a news fragment", or "run towncrier".
 - A PR checklist or CI flags a missing changelog entry.
+- A change makes the product refuse an input that released versions accept, also when the refusal is a side effect of a feature: add a `changed` fragment that names the refused input and what the user does instead.
 
 When NOT to use: the project doesn't use Towncrier; pure internal refactors with no user-facing or maintenance impact; and changes the team has explicitly decided don't warrant an entry. (The boundary for internal maintenance is below — don't add a `housekeeping` fragment by default.)
 
@@ -106,6 +107,9 @@ uv run towncrier create -c "Migrated the frontend build to pnpm workspaces" +pnp
   objects" promises a speedup for every such update; if the fix engages only when the update omits the
   relationship fields, say so. The same goes for guarantees ("never serves", "also deletes"): qualify
   or drop any claim the code does not enforce.
+- **Guessing how long the old behavior existed.** Before describing the old behavior, find the
+  release where it started. When an earlier release behaved correctly, the change repairs a
+  regression: use `fixed` and name the release that introduced it, not `changed`.
 - **Calling a populated instance a "node".** A fragment follows *Infrahub Terminology* in `docs/AGENTS.md`.
 - **Wrong tense or multiple sentences.** One past-tense sentence.
 - **Duplicating an existing fragment.** On a feature branch spanning multiple PRs, list the fragments directory first — numbered (`NNNN.type.md`) and `+`-prefixed fragments all render into the changelog. If a fragment already describes the same user-visible change, extend or reconcile it instead of adding an overlapping one.

@@ -53,7 +53,8 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.utils import delete_all_nodes
-from infrahub.database import InfrahubDatabase
+from infrahub.database import InfrahubDatabase, load_signal_registry
+from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.git import InfrahubRepository
 from infrahub.graphql.manager import registry as graphql_registry
 from infrahub.lock import initialize_lock
@@ -79,6 +80,7 @@ from tests.helpers.constants import (
     PORT_MEMGRAPH,
     PORT_PREFECT,
     PORT_REDIS,
+    REDIS_IMAGE,
 )
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.diagnostics import install_redis_loop_diagnostics, register_known_loop
@@ -147,8 +149,13 @@ def dependency_provider() -> Provider:
     return provider
 
 
+@pytest.fixture(scope="class")
+def dependency_provider_scope_class() -> Provider:
+    return provider
+
+
 @pytest.fixture(autouse=True)
-def _dependency_overrides_are_restored() -> Generator[None, None, None]:
+def _dependency_overrides_are_restored() -> Generator[None]:
     """Fail the test that leaves a dependency override behind, and put the provider back."""
     overrides_before = dict(provider.overrides)
     workflow_before = config.OVERRIDE.workflow
@@ -175,7 +182,7 @@ def _dependency_overrides_are_restored() -> Generator[None, None, None]:
 @pytest.fixture(scope="module")
 async def db(
     neo4j: dict[int, int] | None, memgraph: dict[int, int] | None, reload_settings_before_each_module: None
-) -> AsyncGenerator[InfrahubDatabase, None]:
+) -> AsyncGenerator[InfrahubDatabase]:
     if INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.database.address = "localhost"
         if neo4j is not None:
@@ -255,15 +262,7 @@ async def do_default_branch(db: InfrahubDatabase) -> Branch:
 
 
 @pytest.fixture
-def query_limit_of_one() -> Generator[None, None, None]:
-    original_query_size_limit = config.SETTINGS.database.query_size_limit
-    config.SETTINGS.database.query_size_limit = 1
-    yield
-    config.SETTINGS.database.query_size_limit = original_query_size_limit
-
-
-@pytest.fixture
-def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None, None, None]:
+def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None]:
     original_neo4j_runtime = db.default_neo4j_runtime
     db.default_neo4j_runtime = Neo4jRuntime.PARALLEL
     yield
@@ -301,7 +300,7 @@ def _use_default_permission_backend() -> Generator[None, Any, Any]:
 
 
 @pytest.fixture
-async def default_permission_backend() -> AsyncGenerator[None, None]:
+async def default_permission_backend() -> AsyncGenerator[None]:
     with _use_default_permission_backend():
         yield
 
@@ -407,7 +406,7 @@ def neo4j(
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
-) -> Generator[dict[int, int] | None, None, None]:
+) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
         yield None
         return
@@ -433,7 +432,7 @@ def neo4j(
 
 
 @pytest.fixture(scope="session")
-def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None, None, None]:
+def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
         yield None
         return
@@ -476,12 +475,12 @@ def rabbitmq(
 
 # NOTE: This fixture needs to run before initialize_lock_fixture which is guaranteed to run after as it has a module scope.
 @pytest.fixture(scope="session")
-def redis_container(load_settings_before_session: None) -> Generator[dict[int, int] | None, None, None]:
+def redis_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS:
         yield None
         return
 
-    container = DockerContainer(image="redis:8.4.0").with_exposed_ports(PORT_REDIS)
+    container = DockerContainer(image=REDIS_IMAGE).with_exposed_ports(PORT_REDIS)
 
     container.start()
     wait_for_logs(container, "Ready to accept connections tcp")  # wait_container_is_ready does not seem to be enough
@@ -523,7 +522,7 @@ def wait_for_memgraph_ready(host: str, port: int, timeout: int = 15) -> bool:
 
 
 @pytest.fixture(scope="session")
-def memgraph(load_settings_before_session: None) -> Generator[dict[int, int] | None, None, None]:
+def memgraph(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type != "memgraph":
         yield None
         return
@@ -563,9 +562,7 @@ def prefect_container_class(
 
 
 @pytest.fixture(scope="module")
-def prefect(
-    prefect_container: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+def prefect(prefect_container: dict[int, int] | None, reload_settings_before_each_module: None) -> Generator[str]:
     if prefect_container:
         server_port = prefect_container[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -579,7 +576,7 @@ def prefect(
 @pytest.fixture(scope="class")
 def prefect_class(
     prefect_container_class: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+) -> Generator[str]:
     if prefect_container_class:
         server_port = prefect_container_class[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -1217,7 +1214,7 @@ async def standard_group_schema(db: InfrahubDatabase, default_branch: Branch, da
 
 
 @pytest.fixture(scope="module")
-def tmp_path_module_scope() -> Generator[Path, None, None]:
+def tmp_path_module_scope() -> Generator[Path]:
     """Fixture similar to tmp_path but with scope=module."""
     with TemporaryDirectory() as tmpdir:
         directory = tmpdir
@@ -1231,7 +1228,7 @@ def tmp_path_module_scope() -> Generator[Path, None, None]:
 
 
 @pytest.fixture(scope="module")
-def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path, None, None]:
+def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path]:
     repos_dir = tmp_path_module_scope / "repositories"
     repos_dir.mkdir()
 
@@ -1251,7 +1248,7 @@ def git_repos_source_dir_module_scope(tmp_path_module_scope: Path) -> Path:
 
 
 @pytest.fixture
-def git_repos_dir(tmp_path: Path) -> Generator[Path, None, None]:
+def git_repos_dir(tmp_path: Path) -> Generator[Path]:
     repos_dir = tmp_path / "repositories"
     repos_dir.mkdir()
     original = config.SETTINGS.git.repositories_directory
@@ -1391,7 +1388,7 @@ def fake_log() -> FakeLogger:
 
 
 @pytest.fixture
-def recording_lock_timeline() -> Generator[LockTimeline, None, None]:
+def recording_lock_timeline() -> Generator[LockTimeline]:
     """Swap the global lock registry for a recording one, restoring the original on teardown."""
     original = lock.registry
     timeline = install_recording_lock_registry()
@@ -1419,6 +1416,14 @@ def exclusive_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 def short_exclusive_lock_wait(exclusive_lock_wait: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Refuse an exclusive lock request after one second of waiting for shared holders."""
     monkeypatch.setattr(config.SETTINGS.cache, "exclusive_lock_wait_secs", 1)
+
+
+@pytest.fixture
+def stress_tracker(monkeypatch: pytest.MonkeyPatch) -> ReferenceQueryLoadTracker:
+    # A clock that never advances keeps every sample inside the window.
+    tracker = ReferenceQueryLoadTracker(observers=[], clock=lambda: 0.0)
+    monkeypatch.setattr(load_signal_registry, "_reference_query_load_tracker", tracker)
+    return tracker
 
 
 @pytest.fixture
@@ -1941,7 +1946,7 @@ async def schema_conversion_unidirectional_relationships(
 
 
 @pytest.fixture(scope="class")
-def git_global_config_env_setting() -> Generator[Any, None, None]:
+def git_global_config_env_setting() -> Generator[Any]:
     previous_git_config_global = os.getenv("GIT_CONFIG_GLOBAL")
     previous_git_global_config_file = config.SETTINGS.git.global_config_file
 
@@ -1968,7 +1973,7 @@ def git_global_config_env_setting() -> Generator[Any, None, None]:
 
 
 @pytest.fixture
-def git_user_config() -> Generator[None, None, None]:
+def git_user_config() -> Generator[None]:
     initial_user_name = config.SETTINGS.git.user_name
     initial_user_email = config.SETTINGS.git.user_email
     config.SETTINGS.git.user_email = "test@email.com"

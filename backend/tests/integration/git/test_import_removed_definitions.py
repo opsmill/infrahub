@@ -219,7 +219,7 @@ class TestImportRemovedDefinitions(TestInfrahubApp):
     @pytest.fixture(autouse=True)
     async def restore_base_config(
         self, client: InfrahubClient, service: InfrahubServices, repository_id: str, file_repo: FileRepo
-    ) -> AsyncGenerator[None, None]:
+    ) -> AsyncGenerator[None]:
         yield
         await self._commit_and_sync(
             client=client, service=service, repository_id=repository_id, file_repo=file_repo, config=BASE_CONFIG

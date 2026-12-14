@@ -284,7 +284,7 @@ def _seeded_events() -> dict[str, tuple[InfrahubEvent, timedelta]]:
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
@@ -578,6 +578,30 @@ async def _merged_event_ids(
         client=client, limit=limit, filters=filters, offset=offset, include_total=False
     )
     return [str(event.id) for event in response.events]
+
+
+async def test_branch_event_types_keep_their_own_branch_names_when_paging(
+    seeded: dict[str, str], prefect_client: PrefectClient
+) -> None:
+    event_filter = InfrahubEventFilter.from_filters(
+        order=EventSortOrder.DESC,
+        event_type_filter={
+            "branch_merged": {"branches": [OTHER_BRANCH[0]]},
+            "branch_rebased": {"branches": [MERGED_BRANCH[0]]},
+        },
+    )
+
+    for offset, key in enumerate(("other_merged", "rebased")):
+        page = await filter_events(
+            client=prefect_client,
+            event_filter=event_filter,
+            limit=1,
+            offset=offset,
+            read_range=READ_RANGE,
+            include_total=True,
+        )
+        assert page["total"] == 2
+        assert [event["id"] for event in page["events"]] == [seeded[key]]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FILTER_CASES])

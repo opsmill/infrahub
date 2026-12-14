@@ -97,6 +97,7 @@ file_path
 frontend
 generator_definitions
 GitHub
+glibc
 Grafana
 Graphql
 GraphQL
@@ -205,6 +206,7 @@ pre
 prebuilt
 precomputed
 prefilled
+prek
 pseudocode
 pydantic
 Pydantic
@@ -237,6 +239,7 @@ reusability
 ROADM
 ROADMs
 rollout
+rumdl
 Ryuk
 Schema
 schema_mapping
@@ -339,3 +342,8 @@ Streamable
 streamable
 syslog
 Syslog
+glibc
+Trivy
+uid
+userland
+Wolfi

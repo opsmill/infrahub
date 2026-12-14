@@ -29,17 +29,24 @@ def without_cache_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def prefect_client_without_retries() -> Generator[None, None, None]:
+def prefect_client_without_retries() -> Generator[None]:
     """Prefect's client raises a connection error at once, instead of retrying it with real waits once it has had an answer."""
     with temporary_settings(updates={PREFECT_CLIENT_MAX_RETRIES: 0}):
         yield
 
 
 @pytest.fixture
-def task_manager_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[None, None, None]:
+def task_manager_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[None]:
     """Start in an empty directory with no configuration loaded and no Prefect setting from any source, then restore the process state."""
     with unloaded_task_manager_retention(monkeypatch=monkeypatch, directory=tmp_path):
         yield
+
+
+@pytest.fixture
+def without_broker_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset every INFRAHUB_BROKER_* variable, so the shell running the tests cannot change what is loaded."""
+    for name in [name for name in os.environ if name.startswith("INFRAHUB_BROKER_")]:
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture

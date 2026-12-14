@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 import typer
@@ -133,7 +134,7 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading.
+        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -166,16 +167,17 @@ async def upgrade_cmd(
         await dbdriver.close()
         return
 
-    await _upgrade_execute(
-        db=dbdriver,
-        root_node_graph_version=root_node.graph_version,
-        rebase_branches=rebase_branches,
-        interactive=interactive,
-        verbose=verbose,
-        skip_task_history_cleanup=no_task_history_cleanup,
-    )
-
-    await dbdriver.close()
+    try:
+        await _upgrade_execute(
+            db=dbdriver,
+            root_node_graph_version=root_node.graph_version,
+            rebase_branches=rebase_branches,
+            interactive=interactive,
+            verbose=verbose,
+            skip_task_history_cleanup=no_task_history_cleanup,
+        )
+    finally:
+        await dbdriver.close()
 
 
 async def _upgrade_execute(
@@ -186,19 +188,19 @@ async def _upgrade_execute(
     verbose: bool = False,
     skip_task_history_cleanup: bool = False,
 ) -> None:
-    """Execute the full upgrade sequence with structured step output."""
+    """Execute the full upgrade sequence with structured step output.
+
+    Raises:
+        typer.Exit: If a database migration or the core schema update fails.
+
+    """
     console.log("[bold]Step 1/7: Database migrations[/bold]")
     migrations = await detect_migration_to_run(current_graph_version=root_node_graph_version)
 
-    if verbose:
+    with nullcontext() if verbose else suppress_internal_logs():
         if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
             console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-            return
-    else:
-        with suppress_internal_logs():
-            if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
-                console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-                return
+            raise typer.Exit(1)
 
     console.log("[bold]Step 2/7: Internal schema[/bold]")
     await initialize_internal_schema()

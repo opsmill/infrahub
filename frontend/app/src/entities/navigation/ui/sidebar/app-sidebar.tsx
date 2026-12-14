@@ -13,8 +13,8 @@ import { InfrahubLogo } from "@/shared/components/ui/infrahub-logo";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
-import { SearchAnywhere } from "@/entities/navigation/ui/search-anywhere/search-anywhere";
 import { SidebarMenu } from "@/entities/navigation/ui/sidebar/sidebar-menu";
+import { SearchAnywhere } from "@/entities/search/ui/search-anywhere/search-anywhere";
 import { AccountMenu } from "@/entities/user-profile/ui/account-menu";
 
 export function AppSidebar() {

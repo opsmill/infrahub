@@ -61,7 +61,7 @@ def drain_prefect_queue_services(timeout: float = DRAIN_TIMEOUT_SECONDS) -> None
 
 
 @contextmanager
-def prefect_api_target(server_api_url: str) -> Generator[str, None, None]:
+def prefect_api_target(server_api_url: str) -> Generator[str]:
     """Point Prefect at ``server_api_url`` for the duration of the block.
 
     Both the setting and the queue services follow, so events and logs emitted inside the block

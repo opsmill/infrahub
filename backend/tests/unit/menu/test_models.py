@@ -49,3 +49,39 @@ def test_menu_dict_get_item_location(menu_fixture_01_data: list[MenuItemDefiniti
     menu = MenuDict.from_definition_list(menu_fixture_01_data)
     assert menu.get_item_location("BuiltinArtifact") == ["BuiltinDeployment", "BuiltinArtifactMenu"]
     assert menu.get_item_location("UserdefinedTest") == []
+
+
+def _collapsed_group_definition() -> MenuItemDefinition:
+    return MenuItemDefinition(
+        namespace="Userdefined",
+        name="Group",
+        label="Group",
+        collapsed=True,
+        children=[MenuItemDefinition(namespace="Userdefined", name="Child", label="Child", collapsed=True)],
+    )
+
+
+def test_menu_item_dict_keeps_collapsed_from_definition() -> None:
+    menu_item = MenuItemDict.from_definition(definition=_collapsed_group_definition())
+
+    assert menu_item.collapsed is True
+    assert menu_item.children["UserdefinedChild"].collapsed is True
+
+
+def test_menu_item_to_list_includes_collapsed_for_parent_and_child() -> None:
+    menu_item_list = MenuItemDict.from_definition(definition=_collapsed_group_definition()).to_list()
+
+    assert menu_item_list.collapsed is True
+    assert menu_item_list.children[0].collapsed is True
+    assert menu_item_list.model_dump()["collapsed"] is True
+
+
+def test_menu_item_diff_attributes_reports_only_collapsed() -> None:
+    expanded = MenuItemDict.from_definition(
+        definition=MenuItemDefinition(namespace="Userdefined", name="Group", label="Group")
+    )
+    collapsed = MenuItemDict.from_definition(
+        definition=MenuItemDefinition(namespace="Userdefined", name="Group", label="Group", collapsed=True)
+    )
+
+    assert expanded.diff_attributes(other=collapsed) == {"collapsed": True}

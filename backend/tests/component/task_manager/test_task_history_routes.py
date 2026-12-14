@@ -9,7 +9,7 @@ import httpx
 import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
-from prefect.server.database import provide_database_interface
+from prefect.server.database import aprovide_database_interface
 from prefect.server.schemas.states import StateType
 from prefect.settings import temporary_settings
 from tests.adapters.task_history import (
@@ -86,12 +86,12 @@ async def cleanup_lock_held_elsewhere(cleanup_lock: ProcessCleanupLock) -> Async
 
 
 @pytest.fixture
-def app(db: PrefectDBInterface, cleanup_lock: ProcessCleanupLock) -> Generator[FastAPI, None, None]:
+def app(db: PrefectDBInterface, cleanup_lock: ProcessCleanupLock) -> Generator[FastAPI]:
     """Infrahub's task manager routes on the test's own database, cleanup registry and cleanup lock."""
     app = FastAPI()
     app.include_router(router)
     jobs = CleanupJobs(cancelled_step_time_limit=timedelta(seconds=30))
-    app.dependency_overrides[provide_database_interface] = lambda: db
+    app.dependency_overrides[aprovide_database_interface] = lambda: db
     app.dependency_overrides[get_cleanup_jobs] = lambda: jobs
     app.dependency_overrides[get_cleanup_lock] = lambda: cleanup_lock
     # The test session's environment turns off every one of Prefect's cleanups, which would refuse each start.

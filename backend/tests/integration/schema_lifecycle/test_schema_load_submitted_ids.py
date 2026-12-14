@@ -120,6 +120,7 @@ class TestSchemaLoadSubmittedIds(TestInfrahubApp):
         )
 
         assert is_valid is True
+        assert body is not None
         assert body["warnings"] == [
             {
                 "type": "deprecation",

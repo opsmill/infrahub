@@ -848,6 +848,24 @@ RETURN updated_at, updated_by
         if self.requested_order and self.requested_order.disable:
             return
 
+        if self.requested_order and self.requested_order.priority:
+            priority = self.requested_order.priority
+            subquery, subquery_params, subquery_result_name = await build_subquery_order(
+                db=db,
+                field=peer_schema.get_attribute(priority.attribute),
+                name=priority.attribute,
+                order_by="value",
+                branch_filter=branch_filter,
+                branch=self.branch,
+                node_alias="peer",
+                result_prefix="priority_order",
+            )
+            self.params.update(subquery_params)
+            self.params["priority_value"] = priority.value
+            self.add_subquery(subquery=subquery, node_alias="peer")
+            self.order_by.append(f"CASE WHEN {subquery_result_name} = $priority_value THEN 0 ELSE 1 END ASC")
+            return
+
         if self.requested_order and self.requested_order.by:
             await self._emit_peer_order_entries(
                 db=db,
@@ -1050,7 +1068,7 @@ RETURN updated_at, updated_by
         """Return a list of UUID of nodes associated with this relationship."""
         return [str(peer.peer_id) for peer in self.get_peers()]
 
-    def get_peers(self) -> Generator[RelationshipPeerData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeerData]:
         for result in self.get_results_group_by(("peer", "uuid"), ("source_node", "uuid")):
             rels = result.get_rel_collection("rels")
             source_node = result.get_node("source_node")
@@ -1128,10 +1146,26 @@ class RelationshipGetByIdentifierQuery(Query):
         identifiers: list[str] | None = None,
         full_identifiers: list[FullRelationshipIdentifier] | None = None,
         excluded_namespaces: list[str] | None = None,
+        node_ids: list[str] | None = None,
+        excluded_node_ids: list[str] | None = None,
         **kwargs: Any,
     ) -> None:
+        """Read the active relationships with the given identifiers, at most one row per Relationship vertex.
+
+        Args:
+            node_ids: Keep only the Relationship vertices linked to one of these node uuids by an edge of any
+                branch or time; the row of each one is unchanged.
+            excluded_node_ids: Leave out the Relationship vertices linked the same way to one of these node uuids.
+
+        Raises:
+            ValueError: When neither or both of `identifiers` and `full_identifiers` are given, or when
+                `excluded_node_ids` is given without `node_ids`.
+
+        """
         if (not identifiers and not full_identifiers) or (identifiers and full_identifiers):
             raise ValueError("one and only one of identifiers or full_identifiers is required")
+        if excluded_node_ids and node_ids is None:
+            raise ValueError("excluded_node_ids requires node_ids")
 
         if full_identifiers:
             self.identifiers = list({i.identifier for i in full_identifiers})
@@ -1140,6 +1174,8 @@ class RelationshipGetByIdentifierQuery(Query):
             self.identifiers = identifiers
             self.full_identifiers = []
         self.excluded_namespaces = excluded_namespaces or []
+        self.node_ids = node_ids
+        self.excluded_node_ids = excluded_node_ids or []
 
         super().__init__(**kwargs)
 
@@ -1157,9 +1193,29 @@ class RelationshipGetByIdentifierQuery(Query):
         )
         self.params.update(rels_params)
 
-        query = """
+        if self.node_ids is None:
+            start_query = """
         MATCH (rl:Relationship)
+        WHERE rl.name IN $identifiers"""
+        else:
+            # Not filtered by branch or time, so that every Relationship vertex a full read would return for
+            # these nodes is kept and the subquery below selects its row as it does without the limit.
+            self.params["node_ids"] = self.node_ids
+            start_query = """
+        MATCH (start:Node)
+        WHERE start.uuid IN $node_ids
+        MATCH (start)-[:IS_RELATED]-(rl:Relationship)
         WHERE rl.name IN $identifiers
+        WITH DISTINCT rl"""
+            if self.excluded_node_ids:
+                self.params["excluded_node_ids"] = self.excluded_node_ids
+                start_query += """
+        WHERE NOT EXISTS {
+            MATCH (rl)-[:IS_RELATED]-(excluded:Node)
+            WHERE excluded.uuid IN $excluded_node_ids
+        }"""
+
+        query = """%s
         CALL (rl) {
             MATCH (src:Node)-[r1:IS_RELATED]-(rl:Relationship)-[r2:IS_RELATED]-(dst:Node)
             WHERE (size($full_identifiers) = 0 OR [src.kind, rl.name, dst.kind] in $full_identifiers)
@@ -1172,12 +1228,12 @@ class RelationshipGetByIdentifierQuery(Query):
         }
         WITH src, dst, r1, r2, rl1 as rl
         WHERE r1.status = "active" AND r2.status = "active"
-        """ % ("\n AND ".join(rels_filter),)
+        """ % (start_query, "\n AND ".join(rels_filter))
 
         self.add_to_query(query)
         self.return_labels = ["src", "dst", "rl"]
 
-    def get_peers(self) -> Generator[RelationshipPeersData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeersData]:
         for result in self.get_results():
             yield RelationshipPeersData(
                 id=result.get_node("rl").get("uuid"),

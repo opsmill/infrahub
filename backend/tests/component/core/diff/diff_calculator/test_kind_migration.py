@@ -1507,7 +1507,7 @@ async def test_cleared_attribute_property_with_target_branch_kind_migration(
 
 
 @pytest.fixture
-def query_limit_of_two() -> Generator[None, None, None]:
+def query_limit_of_two() -> Generator[None]:
     original_query_size_limit = config.SETTINGS.database.query_size_limit
     config.SETTINGS.database.query_size_limit = 2
     yield

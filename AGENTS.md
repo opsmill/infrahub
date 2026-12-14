@@ -10,7 +10,7 @@ Style: be direct and substantive. Challenge flawed approaches and ask before gue
 
 Exact versions: `pyproject.toml` (Python) and `frontend/pnpm-workspace.yaml` / `frontend/package.json` / `frontend/app/package.json` (frontend; `frontend/package.json` also pins pnpm via `packageManager`).
 
-- **Backend:** Python 3.14, FastAPI, Neo4j 2026.10 (driver 6), Pydantic 2
+- **Backend:** Python (supported versions: `dev/guidelines/backend/supported-python-versions.md`), FastAPI, Neo4j 2026.10 (driver 6), Pydantic 2
 - **Frontend:** TypeScript 6, React 19, Vite 8, Tailwind CSS 4
 - **Testing:** pytest 9, Vitest 5, Playwright
 - **Linting:** ruff, mypy 2, Biome 2
@@ -113,6 +113,12 @@ cd frontend/app && pnpm build         # Build frontend
 cd docs && npm run build              # Build documentation
 ```
 
+### Run a released version
+
+To start a released version next to the stacks already running (for example to reproduce a report on
+that version), change its ports and remove only that stack, follow
+`dev/guides/running-a-released-version.md`.
+
 ## Submodules
 
 - `python_sdk/` → [opsmill/infrahub-sdk-python](https://github.com/opsmill/infrahub-sdk-python)
@@ -139,11 +145,13 @@ checkout.
 
 ## Coding Standards
 
-- Constants and literals: `dev/guidelines/constants.md` — avoid magic numbers; load before writing or reviewing code that introduces or uses domain limits, defaults, thresholds, or other policy values; create named constants and reuse existing owners
-- Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class or reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
+- Checks pipeline: `dev/guidelines/checks-pipeline.md` — load before planning, changing, or reviewing Infrahub's proposed-change checks or CI pipeline; assess other validator/check types and shared layers before choosing scope
+- Constants and literals: `dev/guidelines/constants.md` — avoid magic numbers; load before writing or reviewing code that introduces or uses domain limits, defaults, thresholds, other policy values, or a pattern for an identifier format; create named constants and reuse existing owners
+- Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/calls-per-item.md` (load before writing or reviewing code that makes the same call for several items, or moves a loop body into a function that runs once per item), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one), `dev/guidelines/backend/supported-python-versions.md` (load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
 - Frontend: `frontend/app/AGENTS.md`
 - Docstrings and comments: `dev/guidelines/code-doc-style.md` — load before writing or reviewing a docstring or comment
 - Git workflow: `dev/guidelines/git-workflow.md`
+- Pull request title and description: `dev/guidelines/pull-requests.md` — load before writing or updating a PR description, by hand or with the `pr` skill; it takes precedence over a skill's own PR body template
 - Markdown formatting: `dev/guidelines/markdown.md`
 - Internal docs (`dev/`, the `AGENTS.md` files, `.agents/`): `dev/guidelines/documentation.md` — load *Writing Style → For Internal Docs* and the *Don't* list before writing, editing or reviewing one
 
@@ -163,7 +171,8 @@ checkout.
 Regenerate backend (offline): `uv run invoke backend.generate`
 Export GraphQL schema: `uv run invoke schema.generate-graphqlschema`
 Export OpenAPI schema: `uv run invoke schema.generate-jsonschema`
-Regenerate frontend types (offline, reads local schema files): `cd frontend/app && pnpm codegen`
+Regenerate frontend GraphQL types (offline, reads `schema/schema.graphql` and the `graphql()` queries in `frontend/app/src/`): `cd frontend/app && pnpm codegen && pnpm codegen:graphql` — `pnpm codegen` writes `frontend/app/src/shared/api/graphql/generated/types.ts`, and `pnpm codegen:graphql` writes the gql.tada files `graphql-env.d.ts` and `graphql-cache.d.ts` in the same directory, which the `frontend-validate-graphql-types` CI job checks
+Regenerate frontend REST types (offline, reads `schema/openapi.json`): `cd frontend/app && pnpm codegen:openapi`, which writes `frontend/app/src/shared/api/rest/types.generated.ts`; the `frontend-validate-openapi-types` CI job checks it
 Regenerate reference docs (offline): `uv run invoke docs.generate`
 Regenerate the root compose env block: `uv run invoke release.gen-config-env --update-docker-file` (without the flag it renders nothing)
 

@@ -1,5 +1,7 @@
 from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.migrations.graph import MIGRATIONS
+from infrahub.core.migrations.graph.m085_rebase_open_branches_for_schema_changes import Migration085
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
 
 
 def test_graph_version_matches_migration_count() -> None:
@@ -23,3 +25,8 @@ def test_no_duplicate_migration_minimum_versions_and_number() -> None:
     assert not duplicate_versions, (
         f"Duplicate minimum_version and number values found: {sorted(set(duplicate_versions))}"
     )
+
+
+def test_graph_version_of_the_schema_change_records_is_the_number_of_its_migration() -> None:
+    assert Migration085.init().number == SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+    assert Migration085.init().minimum_version == SCHEMA_CHANGE_RECORDS_GRAPH_VERSION - 1

@@ -275,7 +275,7 @@ class TestPrefectEventTypes(TestInfrahubDockerClient, SchemaCarPerson):
         remote_backups_dir: Path,
         infrahub_version: str,
         deployment_type: str | None,
-    ) -> Generator[InfrahubDockerCompose, None, None]:
+    ) -> Generator[InfrahubDockerCompose]:
         # The compose file passes this variable from the environment that starts the stack into the task manager.
         with pytest.MonkeyPatch.context() as monkeypatch:
             monkeypatch.setenv("INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG", ACTIVITY_LOG_RETENTION)

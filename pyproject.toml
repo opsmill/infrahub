@@ -3,14 +3,13 @@ name = "infrahub-server"
 dynamic = ["version"]
 description = "Infrahub is taking a new approach to Infrastructure Management by providing a new generation of datastore to organize and control all the data that defines how an infrastructure should run."
 authors = [{ name = "OpsMill", email = "info@opsmill.com" }]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.13,<3.15"
 readme = "README.md"
 license = "Apache-2.0"
 
 classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
@@ -25,11 +24,11 @@ dependencies = [
     "structlog==24.1.0",
     "boto3==1.34.129",
     "email-validator>=2.1,<2.2",
-    "redis[hiredis]==8.1.0",
+    "redis[hiredis]==8.2.0",
     "typer==0.19.2",
     "click>=8.3,<9",
-    "prefect==3.8.6",
-    "prefect-redis==0.3.0",
+    "prefect==3.9.8",
+    "prefect-redis==0.5.0",
     "ujson>=5,<6",
     "Jinja2>=3,<4",
     "gitpython>=3.1.50,<4",
@@ -39,8 +38,9 @@ dependencies = [
     "httpx>=0.28.1",
     "psutil==6.1.0",
     # Dependencies specific to the API Server
-    "fastapi==0.141.1",
+    "fastapi==0.165.2", # Prefect 3.9.8 requires FastAPI 0.165
     "fastapi-storages>=0.3,<0.4",
+    "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
     "gunicorn>=23.0.0,<24",
     "lunr>=0.7.0.post1,<0.8",
@@ -64,13 +64,13 @@ dependencies = [
     # Dependencies specific to the SDK
     "rich>=13,<14",
     "dulwich==1.2.9",
-    "whenever==0.9.3",
+    "whenever==0.10.5",
     "netutils==1.12.0",
     "ariadne-codegen==0.18.0",
 ]
 
 [project.optional-dependencies]
-enterprise = ["bonsai>=1.5.5"]
+enterprise = ["bonsai>=1.6.0"]
 # pyarrow is only used by the SDK's line-delimited JSON importer (`infrahubctl object load`),
 # which is not exercised by the server or worker runtime. Keep it out of the default image and
 # install it explicitly (or via `infrahub-sdk[ctl]`) when the object-transfer tooling is needed.
@@ -101,8 +101,7 @@ dev = [
     "types-cachetools==6.2.0.20250827",
     "ruff==0.15.12",
     "invoke==2.2.1",
-    "pytest-benchmark>=4.0.0,<5",
-    "pytest-codspeed>=4.2.0,<5",
+    "pytest-codspeed>=5,<6",
     "polyfactory==2.16.2",
     "towncrier>=24.8,<25",
     "pytest-env>=1.1.3,<2",
@@ -120,7 +119,7 @@ dev = [
     "docker==7.1.0",
     "jwcrypto==1.5.7",
     "ty==0.0.69",
-    "prek>=0.3.0",
+    "prek>=0.4.1",
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
     "zizmor>=1.30.0",
@@ -377,16 +376,9 @@ disable_error_code = [
     "union-attr",
 ]
 
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.types.standard_node"
-disable_error_code = [
-    "attr-defined",
-    "call-arg",
-]
-
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py313"
 
 exclude = [
     ".git",
@@ -415,6 +407,7 @@ ignore = [
     "COM812",   # missing-trailing-comma
     "D203",     # incorrect-blank-line-before-class (incompatible with D211)
     "D213",     # multi-line-summary-second-line (incompatible with D212)
+    "SIM108",   # if-else-block-instead-of-if-exp (a ternary can be harder to read than an if-else block)
 
     ##################################################################################################
     # Rules below needs to be Investigated                                                           #
@@ -532,7 +525,6 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password
     "S311",     # Standard pseudo-random generators are not suitable for crypto
     "SIM103",   # Return the condition directly
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SIM114",   # Combine `if` branches using logical `or` operator
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
@@ -697,7 +689,6 @@ allow-dunder-method-names = [
     "N806",     # Variable in function should be lowercase
     "PLR6301",  # Method could be a function, class method, or static method
     "RUF029",   # Function is declared `async`, but doesn't `await`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SLF001",   # Private member accessed
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
@@ -892,7 +883,6 @@ allow-dunder-method-names = [
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "S108",     # Probable insecure usage of temporary file or directory
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "TID252",   # Replace relative imports from parent modules with absolute imports
@@ -984,7 +974,6 @@ allow-dunder-method-names = [
     "PLR0917",  # Too many positional arguments
     "PT028",    # Test function parameter has default argument (these are not tests)
     "S701",     # Jinja2 sets `autoescape` to `False`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SIM401",   # Use `dict.get(key, default)` instead of an `if` block
     "SLF001",   # Private member accessed
 ]
@@ -1008,9 +997,150 @@ allow-dunder-method-names = [
     "PLR0917",  # Too many positional arguments
     "PLR6301",  # Method could be a function, class method, or static method
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
+
+[tool.rumdl]
+disable = [
+  # line-length — https://rumdl.dev/md013/
+  "MD013",
+  # ol-prefix — https://rumdl.dev/md029/
+  "MD029",
+  # no-inline-html — https://rumdl.dev/md033/
+  "MD033",
+  # existing-relative-links — https://rumdl.dev/md057/
+  "MD057",
+  # table-format — https://rumdl.dev/md060/
+  "MD060",
+  # forbidden-terms — https://rumdl.dev/md061/
+  "MD061",
+  # link-destination-whitespace — https://rumdl.dev/md062/
+  "MD062",
+  # heading-capitalization — https://rumdl.dev/md063/
+  "MD063",
+  # no-multiple-consecutive-spaces — https://rumdl.dev/md064/
+  "MD064",
+  # blanks-around-horizontal-rules — https://rumdl.dev/md065/
+  "MD065",
+  # footnote-validation — https://rumdl.dev/md066/
+  "MD066",
+  # footnote-definition-order — https://rumdl.dev/md067/
+  "MD067",
+  # empty-footnote-definition — https://rumdl.dev/md068/
+  "MD068",
+  # no-duplicate-list-markers — https://rumdl.dev/md069/
+  "MD069",
+  # nested-code-fence — https://rumdl.dev/md070/
+  "MD070",
+  # blank-line-after-frontmatter — https://rumdl.dev/md071/
+  "MD071",
+  # frontmatter-key-sort — https://rumdl.dev/md072/
+  "MD072",
+  # toc-validation — https://rumdl.dev/md073/
+  "MD073",
+  # mkdocs-nav — https://rumdl.dev/md074/
+  "MD074",
+  # orphaned-table-rows — https://rumdl.dev/md075/
+  "MD075",
+  # list-item-spacing — https://rumdl.dev/md076/
+  "MD076",
+  # list-continuation-indent — https://rumdl.dev/md077/
+  "MD077",
+  # missing-chunk-labels — https://rumdl.dev/md078/
+  "MD078",
+  # chunk-label-spaces — https://rumdl.dev/md079/
+  "MD079",
+  # heading-anchor-collision — https://rumdl.dev/md080/
+  "MD080",
+  # no-excessive-emphasis — https://rumdl.dev/md081/
+  "MD081",
+  # no-empty-sections — https://rumdl.dev/md082/
+  "MD082",
+  # mojibake — https://rumdl.dev/md083/
+  "MD083",
+  # invisible-characters — https://rumdl.dev/md084/
+  "MD084",
+  # paragraph-continuation-indent — https://rumdl.dev/md085/
+  "MD085",
+  # no-unclosed-comments — https://rumdl.dev/md086/
+  "MD086",
+  # unused-disable-comment — https://rumdl.dev/md087/
+  "MD087",
+  # quotes-dashes — https://rumdl.dev/md088/
+  "MD088",
+  # cjk-spacing — https://rumdl.dev/md089/
+  "MD089",
+  # no-hr-before-heading — https://rumdl.dev/md090/
+  "MD090",
+  # no-markdown-in-html — https://rumdl.dev/md091/
+  "MD091",
+  # merge-conflict — https://rumdl.dev/md092/
+  "MD092",
+  # no-formatting-in-headings — https://rumdl.dev/md093/
+  "MD093",
+  # invalid-encoding — https://rumdl.dev/md094/
+  "MD094",
+]
+exclude = ["docs/docs/reference/**", "docs/docs/release-notes/**", "**/AGENTS.md", "CHANGELOG.md"]
+
+# no-duplicate-heading — https://rumdl.dev/md024/
+[tool.rumdl.MD024]
+siblings-only = true
+allow-different-link-anchors = false
+
+# single-title — https://rumdl.dev/md025/
+[tool.rumdl.MD025]
+front-matter-title = ""
+
+# Scope rumdl's parser and rule differences to the affected files to preserve existing markup.
+[tool.rumdl.per-file-ignores]
+# first-line-heading — https://rumdl.dev/md041/
+# Towncrier provides the headings; fragments contain only the entry text.
+"changelog/*.md" = ["MD041"]
+# link-fragments — https://rumdl.dev/md051/
+# The SDK anchor is on a different page, at a URL expanded by Docusaurus.
+"docs/docs/computed-attributes/overview.mdx" = ["MD051"]
+# code-block-style — https://rumdl.dev/md046/
+# rumdl reports the four-space-indented category examples as a code block.
+"docs/docs/development/changelog.mdx" = ["MD046"]
+# no-emphasis-as-heading — https://rumdl.dev/md036/
+# The bold option labels belong to a numbered step, not the page outline.
+"docs/docs/development/git-best-practices.mdx" = ["MD036"]
+# Indented content and repeated headings are scoped to separate MDX tabs.
+"docs/docs/deploy-manage/user-management/permissions-roles/manage-accounts-and-permissions.mdx" = [
+  # list-indent — https://rumdl.dev/md005/
+  "MD005",
+  # blanks-around-headings — https://rumdl.dev/md022/
+  "MD022",
+  # heading-start-left — https://rumdl.dev/md023/
+  "MD023",
+  # no-duplicate-heading — https://rumdl.dev/md024/
+  "MD024",
+]
+# blanks-around-tables — https://rumdl.dev/md058/
+# Tables sit directly against the opening and closing MDX tab tags.
+"docs/docs/deploy-manage/user-management/sso/configure-sso.mdx" = ["MD058"]
+# These pages indent list markers inside MDX content; rumdl expects column one.
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/git-integration/connect-repository.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/learn/tutorials/build-a-check.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/learn/tutorials/generators/build-your-first-generator.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/object-templates/allocate-resources-from-pools.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/object-templates/use.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/overview/quickstart.mdx" = ["MD005"]
+# list-indent — https://rumdl.dev/md005/
+"docs/docs/tutorials/getting-started/git-integration.mdx" = ["MD005"]
+# link-fragments — https://rumdl.dev/md051/
+# The CLI anchors are on a different page, at URLs expanded by Docusaurus.
+"docs/docs/objects/manage-from-cli.mdx" = ["MD051"]
+# blanks-around-tables — https://rumdl.dev/md058/
+# The schema snippet generator places tables directly against the MDX tab tags.
+"docs/docs/snippets/attribute-kind-params.mdx" = ["MD058"]
 
 [tool.towncrier]
 
@@ -1062,7 +1192,7 @@ showcontent = true
 [tool.ty]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.13"
 
 [tool.ty.src]
 exclude = [
@@ -1081,12 +1211,8 @@ include = ["tasks/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
-invalid-return-type = "ignore"
-invalid-type-form = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1101,7 +1227,6 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1112,7 +1237,6 @@ include = ["utilities/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-possibly-missing-submodule = "ignore"
 unresolved-import = "ignore"
 
 [[tool.ty.overrides]]
@@ -1125,7 +1249,6 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unresolved-import = "ignore"
 
@@ -1138,8 +1261,6 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-possibly-missing-submodule = "ignore"
-too-many-positional-arguments = "ignore"
 unresolved-attribute = "ignore"
 
 ##################################################################################################
@@ -1253,13 +1374,6 @@ include = [
 
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/core/schema/schema_branch.py"]
-
-[tool.ty.overrides.rules]
-not-subscriptable = "ignore"
-unsupported-operator = "ignore"
 
 ##################################################################################################
 # backend/infrahub/graphql/** type-check debt, scoped per file/module instead of graphql-wide.   #
@@ -1430,12 +1544,6 @@ include = [
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
 
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/types/standard_node.py"]
-
-[tool.ty.overrides.rules]
-invalid-context-manager = "ignore"
-
 ##################################################################################################
 # backend/infrahub/git/** type-check debt, scoped per file instead of module-wide.               #
 #                                                                                                #
@@ -1506,16 +1614,6 @@ invalid-argument-type = "ignore"
 # IndexManagerBase and its subclasses define a `list` method, which shadows the builtin for every
 # `list[...]` annotation in those class bodies. To remove this the method has to be renamed.
 invalid-type-form = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/services/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-await = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/proposed_change/**"]
@@ -1606,36 +1704,6 @@ include = ["backend/infrahub/transformations/**"]
 no-matching-overload = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/api/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/actions/tasks.py"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-assignment = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/actions/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-argument-type = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/*.py"]
 
 [tool.ty.overrides.rules]
@@ -1704,9 +1772,7 @@ include = ["backend/tests/integration/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-await = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unsupported-operator = "ignore"
 
@@ -1720,7 +1786,6 @@ include = ["backend/tests/functional/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
 unresolved-attribute = "ignore"
@@ -1781,17 +1846,6 @@ include = ["backend/tests/test_data/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/tests/query_benchmark/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
 unresolved-attribute = "ignore"
 
 [tool.hatch.build.targets.sdist]
