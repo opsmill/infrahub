@@ -78,7 +78,7 @@ and the [page request](data-model.md#activities-page-request-changed).
 
 **Language/Version**: Python 3.14 (backend), TypeScript 5.9 / React 19 (frontend)
 
-**Primary Dependencies**: FastAPI, Pydantic settings, Prefect 3.8.6 (embedded task manager), SQLAlchemy (through Prefect's database interface), TanStack Query
+**Primary Dependencies**: FastAPI, Pydantic settings, Prefect 3.9.8 (embedded task manager), SQLAlchemy (through Prefect's database interface), TanStack Query
 
 **Storage**: Prefect's task-manager database (Postgres 14 in the Helm chart, 18 in Compose; SQLite in the component test harness). No schema change.
 

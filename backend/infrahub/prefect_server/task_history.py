@@ -67,7 +67,7 @@ _MAX_CLEANUP_JOBS = 100
 _CLEANUP_LOCK_CHECK_INTERVAL = timedelta(seconds=30)
 # A step cancelled while the database does not answer ends only once it answers, so the job stops waiting for it after this long.
 _CANCELLED_STEP_TIME_LIMIT = timedelta(seconds=30)
-# Outlasts any maintenance statement and keys an engine of its own, since Prefect 3.8.6 caches engines by timeout: an omitted
+# Outlasts any maintenance statement and keys an engine of its own, since Prefect 3.9.8 caches engines by timeout: an omitted
 # timeout gives the API's 10 s engine, and None the one-connection engine of Prefect's vacuum.
 _MAINTENANCE_STATEMENT_TIMEOUT = timedelta(hours=24)
 # The tuple header and line pointer that Postgres stores with each row, which the size of its values leaves out.
@@ -233,7 +233,7 @@ def _close_at_once(dialect: Dialect, pooled: PoolProxiedConnection, closed: asyn
 
 
 class TaskHistoryTables:
-    """Deletes finished top-level runs on the same conditions as Prefect's own cleanup of old runs.
+    """Deletes finished top-level runs with a recorded end time before the cutoff.
 
     Args:
         lock_timeout: How long a delete waits for a lock that another session holds; None leaves the database's own

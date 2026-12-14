@@ -269,7 +269,7 @@ From the design doc's "Design changes for implementation" list, entries of 8 and
 ## Assumptions
 
 - The cleanup command submits a job to the task manager, which uses a dedicated maintenance pool. Separate background services also connect to this database.
-- The task manager's built-in cleanup of old runs follows the same rules in the pinned version as measured (finished top-level runs by end time, logs and artifacts with their runs).
+- Both cleanups remove finished top-level runs by end time with their logs and artifacts. For legacy terminal runs without an end time, only Prefect's hourly cleanup uses the timestamp of the terminal state.
 - Infrahub sets no custom run-state names, so the task manager's state events come only from its built-in states.
 - The command for old runs runs with the instance up, so tasks that read or write a table wait while it is rewritten. The upgrade's cleanup runs with the instance stopped on Docker Compose and with the instance up on Helm.
 - Nothing in Infrahub reads runs older than 30 days except to show them; whether customer tooling reads old runs through the task manager's API is unknown and is covered in the release notes.

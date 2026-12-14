@@ -42,7 +42,7 @@ _STATE_NAMES = (
     "TimedOut",
 )
 
-# Read from the source of Prefect 3.8.6, whose per-type event retention matches event names exactly.
+# Read from the source of Prefect 3.9.8, whose per-type event retention matches event names exactly.
 PREFECT_EVENT_TYPES: tuple[str, ...] = (
     *(f"prefect.{run}.{state}" for run in ("flow-run", "task-run") for state in _STATE_NAMES),
     "prefect.flow-run.heartbeat",

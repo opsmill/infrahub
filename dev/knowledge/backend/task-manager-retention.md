@@ -96,8 +96,9 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
   `403` with the reason and the size gives it as `deletion_off_reason`
   (`retention.py::task_run_deletion_off_reason`): Prefect's own cleanup then deletes no old task
   runs, so a job would delete runs that the hourly cleanup keeps.
-- **Deletes**: `TaskHistoryTables.delete_runs` uses the conditions of Prefect's
-  `vacuum_old_flow_runs` (top-level, terminal state, `end_time` before the cutoff). The job works one
+- **Deletes**. `TaskHistoryTables.delete_runs` selects top-level runs in a terminal state with
+  `end_time` before the cutoff. For legacy terminal runs without an end time, Prefect's hourly
+  vacuum uses `state_timestamp` instead. The on-demand job leaves these to Prefect. It works one
   day of end times at a time, from the oldest, with at most 1,000 runs per transaction
   (`_RUNS_PER_TRANSACTION`), the earliest ended first, and moves to the next day once a transaction
   deletes fewer, which leaves only runs that other sessions hold locked. It deletes the runs first,
@@ -109,7 +110,7 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
   that became top-level when their parent was deleted.
 - **Equivalence guard**: `backend/tests/component/task_manager/test_task_history_cleanup.py` runs
   Prefect's `vacuum_old_flow_runs` and the job on copies of the same data and compares what is left.
-  It fails when a Prefect upgrade changes the vacuum's rules.
+  This checks the shared cases, including preserving a run with neither timestamp.
 - **Rewrite**: `CleanupRewrite` is `never` or `if_freed`, which `--rewrite` sends. With
   `if_freed` the job rewrites each of `flow_run`, `flow_run_state`, `task_run`, `task_run_state`,
   `log`, `artifact`, `events` and `event_resources` whose live rows take less than half of its size
@@ -144,7 +145,7 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
   each of these; a lost connection, or an error without a SQLSTATE, fails the job.
 - **Database pool**: the deletes, the measurements, the rewrites and the cleanup lock use a small pool
   of their own (2 connections and 1 overflow) with a 24-hour statement timeout, which outlasts any
-  maintenance statement. Prefect 3.8.6 caches its engines by timeout, so this timeout also keeps the
+  maintenance statement. Prefect 3.9.8 caches its engines by timeout, so this timeout also keeps the
   pool apart from the engines of Prefect's API and of Prefect's own cleanup. Each delete transaction
   sets a 60-second `lock_timeout` for itself only (`_DELETE_LOCK_TIMEOUT`), because only the runs
   are selected with `SKIP LOCKED`: the cascaded task runs and states, the subflows whose parent is
@@ -226,7 +227,7 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
 
 ## Stuck runs
 
-The hourly vacuum deletes only runs in a terminal state with an end time, so a run left RUNNING or
+The hourly vacuum deletes only runs in a terminal state, so a run left RUNNING or
 PENDING by a dead worker stays. Two mechanisms move such runs to CRASHED, and Prefect's global
 policy then records an end time, after which the vacuum deletes them like any other finished run:
 
