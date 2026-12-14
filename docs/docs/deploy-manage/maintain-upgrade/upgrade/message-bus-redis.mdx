@@ -15,6 +15,17 @@ Up to Infrahub 1.12, the Docker Compose files and the Helm charts ran the messag
 
 This page explains how to move a running deployment from RabbitMQ to Redis.
 
+:::danger Breaking change
+An upgrade with the new Docker Compose file or the Helm charts 5.0.0 removes RabbitMQ from a running deployment:
+
+- Messages that are still queued in RabbitMQ when you stop it are lost.
+- When Redis requires a password or a user, the Infrahub server and the task workers cannot connect to the message bus until you set its connection.
+- With the Helm charts and your own Redis (`redis.enabled: false`), the charts do not set the address of the message bus, so Infrahub connects to its default address, `localhost`, until you set it.
+- A deployment that keeps RabbitMQ has to set `INFRAHUB_BROKER_DRIVER=rabbitmq` and run RabbitMQ itself.
+
+Follow the steps on this page before you upgrade.
+:::
+
 ## What to check before you move the message bus
 
 - Infrahub version: Infrahub 1.12 and earlier do not have the Redis driver. With `INFRAHUB_BROKER_DRIVER=redis`, they stop at startup with a validation error such as `Input should be 'rabbitmq'`. Move the message bus during the upgrade to this release, as the steps below do, or after it.
