@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub import config
 from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
@@ -42,7 +44,7 @@ from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, der
 from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -780,3 +782,18 @@ async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:
             return
         await asyncio.sleep(BLOCKED_TRANSACTION_POLL_SECONDS)
     raise AssertionError("No transaction waited for a lock")
+
+
+STOPPED_APPLY_GRACE_PERIOD_SECONDS = 60
+"""Shorter than the hour since a stopped apply of a test started."""
+
+
+@contextmanager
+def pinned_apply_grace_period() -> Iterator[None]:
+    """Hold the grace period of an apply below the hour since a stopped apply started, whatever the environment sets."""
+    original = config.SETTINGS.main.merge_failure_grace_period_seconds
+    config.SETTINGS.main.merge_failure_grace_period_seconds = STOPPED_APPLY_GRACE_PERIOD_SECONDS
+    try:
+        yield
+    finally:
+        config.SETTINGS.main.merge_failure_grace_period_seconds = original

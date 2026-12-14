@@ -95,7 +95,7 @@ class DeletedNothingCase:
     message: str
 
 
-DELETED_NOTHING_CASES = [
+DELETED_NOTHING_CASES: list[DeletedNothingCase] = [
     DeletedNothingCase(
         name="an_apply_that_started_after_the_first_read",
         second_read=build_staged(running_apply_started_at=NOW),

@@ -36,7 +36,8 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.adapters.workflow import ContextRecordingWorkflow
-from tests.helpers.schema_change import read_schema_change_records
+from tests.component.core.schema_change.helpers import pinned_apply_grace_period
+from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
 from tests.helpers.workflow_override import override_workflow
 from tests.unit.core.schema_change.staging.helpers import SequencedStagedSchemaChangeReader, SteppingClock
@@ -296,84 +297,60 @@ async def test_stage_is_refused_and_stores_nothing(
     assert application.staged_events() == []
 
 
-@dataclass(frozen=True)
-class UnfinishedApply:
-    name: str
-    started_hours_ago: int
-    lock_holder: str | None
-    """The worker that holds the lock of the apply; none when no worker holds it."""
-
-    message: str
+APPLY_STOPPED = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+    f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
+)
 
 
-UNFINISHED_APPLIES: list[UnfinishedApply] = [
-    UnfinishedApply(
-        name="while-an-apply-runs",
-        started_hours_ago=0,
-        lock_holder=None,
-        message=f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running.",
-    ),
-    UnfinishedApply(
-        name="after-an-apply-stopped",
-        started_hours_ago=1,
-        lock_holder=STOPPED_WORKER_ID,
-        message=(
-            f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
-            f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
-        ),
-    ),
-    UnfinishedApply(
-        name="after-an-apply-stopped-without-its-lock",
-        started_hours_ago=1,
-        lock_holder=None,
-        message=(
-            f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
-            f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
-        ),
-    ),
-]
+@pytest.fixture
+def apply_grace_period() -> Iterator[None]:
+    with pinned_apply_grace_period():
+        yield
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNFINISHED_APPLIES])
-async def test_stage_is_refused_for_an_apply_that_did_not_end_and_keeps_the_staged_change(
-    case: UnfinishedApply,
+@pytest.mark.usefixtures("apply_grace_period")
+async def test_stage_is_refused_after_an_apply_stopped_and_keeps_the_staged_change(
     db: InfrahubDatabase,
     staging_branch: Branch,
+    authentication_base: Node,
     application: StagingApplication,
     admin_headers: dict[str, str],
 ) -> None:
     portal = application.client.portal
     assert portal is not None
-    token = admin_headers["X-INFRAHUB-KEY"]
-    staged = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[WIDGET])
-    assert staged.status_code == 202
-    started_at = Timestamp().subtract(hours=case.started_hours_ago)
-    assert await build_schema_change_repository(db=db).start_staged_apply(
-        schema_change_id=staged.json()["schema_change_id"],
+    repository = build_schema_change_repository(db=db)
+    staged = await repository.stage_schema_change(
+        branch=BRANCH_NAME,
+        operations=build_seeded_operations(nbr_operations=2),
+        at=Timestamp(),
+        user_id=authentication_base.id,
+    )
+    assert staged is not None
+    started_at = Timestamp().subtract(hours=1)
+    assert await repository.start_staged_apply(
+        schema_change_id=staged.schema_change_id,
         branch=BRANCH_NAME,
         at=started_at,
         branch_schema_changed_at=None,
-        user_id=str(staging_branch.uuid),
+        user_id=authentication_base.id,
     )
     lock_key = get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-    if case.lock_holder is not None:
-        portal.call(
-            partial(application.service.cache.set, key=lock_key, value=f"{started_at.to_string()}::{case.lock_holder}")
-        )
+    portal.call(
+        partial(application.service.cache.set, key=lock_key, value=f"{started_at.to_string()}::{STOPPED_WORKER_ID}")
+    )
     before = await read_schema_change_records(db=db)
-    submitted_before = len(application.workflow.submit_calls)
-    events_before = application.staged_events()
 
     try:
-        response = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[GADGET])
+        response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[GADGET])
     finally:
         portal.call(partial(application.service.cache.delete, key=lock_key))
 
     assert response.status_code == 422
-    assert [error["message"] for error in response.json()["errors"]] == [case.message]
+    assert [error["message"] for error in response.json()["errors"]] == [APPLY_STOPPED]
     assert await read_schema_change_records(db=db) == before
-    assert len(application.workflow.submit_calls) == submitted_before
-    assert application.staged_events() == events_before
+    assert application.workflow.submit_calls == []
+    assert application.staged_events() == []
 
 
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
@@ -443,6 +420,7 @@ async def test_stage_is_refused_for_an_apply_that_started_while_the_request_wait
 async def test_stage_whose_statement_finds_a_running_apply_is_refused_and_keeps_the_staged_change(
     db: InfrahubDatabase,
     staging_branch: Branch,
+    authentication_base: Node,
     application: StagingApplication,
     admin_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
@@ -455,7 +433,7 @@ async def test_stage_whose_statement_finds_a_running_apply_is_refused_and_keeps_
         branch=BRANCH_NAME,
         at=Timestamp(),
         branch_schema_changed_at=None,
-        user_id=str(staging_branch.uuid),
+        user_id=authentication_base.id,
     )
     before = await read_schema_change_records(db=db)
     submitted_before = len(application.workflow.submit_calls)

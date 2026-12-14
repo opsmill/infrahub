@@ -68,6 +68,9 @@ if TYPE_CHECKING:
     )
     from infrahub.core.timestamp import Timestamp
 
+RELEASE_TIMEOUT_SECONDS = 10
+"""The longest a gated double waits to be released, so a test that never releases it fails instead of hanging."""
+
 TAG_STATUS_ATTRIBUTE = "status"
 DEVICE_SPARE_SFPS_RELATIONSHIP = "spare_sfps"
 
@@ -1367,7 +1370,7 @@ class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             final_step=None,
         )
         self.started.set()
-        await self.released.wait()
+        await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         if self.error is not None:
             raise self.error
         await self._run_final_step(final_step=final_step)

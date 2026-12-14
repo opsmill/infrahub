@@ -55,7 +55,7 @@ class ApplyStateCase:
     expected: StagedApplyState
 
 
-APPLY_STATE_CASES = [
+APPLY_STATE_CASES: list[ApplyStateCase] = [
     ApplyStateCase(
         name="no_running_apply",
         started_at=None,
@@ -107,7 +107,7 @@ APPLY_STATE_CASES = [
 ]
 
 
-@pytest.mark.parametrize("case", APPLY_STATE_CASES, ids=[case.name for case in APPLY_STATE_CASES])
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in APPLY_STATE_CASES])
 async def test_read_tells_a_running_apply_from_a_stopped_one(case: ApplyStateCase) -> None:
     state = await read_state(started_at=case.started_at, lock_holders=case.lock_holders)
 
@@ -131,32 +131,42 @@ async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_s
     assert state == StagedApplyState.STOPPED_WITHOUT_LOCK
 
 
-UNFINISHED_APPLY_TEXTS = [
-    (StagedApplyState.NONE, None),
-    (StagedApplyState.RUNNING, f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."),
-    (
-        StagedApplyState.STOPPED,
-        f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
+@dataclass(frozen=True)
+class UnfinishedApplyTextCase:
+    name: str
+    state: StagedApplyState
+    expected: str | None
+
+
+UNFINISHED_APPLY_TEXT_CASES: list[UnfinishedApplyTextCase] = [
+    UnfinishedApplyTextCase(name="no_apply", state=StagedApplyState.NONE, expected=None),
+    UnfinishedApplyTextCase(
+        name="running",
+        state=StagedApplyState.RUNNING,
+        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running.",
+    ),
+    UnfinishedApplyTextCase(
+        name="stopped",
+        state=StagedApplyState.STOPPED,
+        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
         f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back.",
     ),
-    (
-        StagedApplyState.STOPPED_WITHOUT_LOCK,
-        f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+    UnfinishedApplyTextCase(
+        name="stopped_without_lock",
+        state=StagedApplyState.STOPPED_WITHOUT_LOCK,
+        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
         f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back.",
     ),
-    (
-        StagedApplyState.LEFT_RUNNING,
-        f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
-        f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll "
-        "it back.",
+    UnfinishedApplyTextCase(
+        name="left_running",
+        state=StagedApplyState.LEFT_RUNNING,
+        expected=f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as "
+        f"running, but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' "
+        "to roll it back.",
     ),
 ]
 
 
-@pytest.mark.parametrize(
-    ("state", "expected"), UNFINISHED_APPLY_TEXTS, ids=[state.value for state, _ in UNFINISHED_APPLY_TEXTS]
-)
-def test_an_apply_that_did_not_end_is_described_with_the_command_that_recovers_it(
-    state: StagedApplyState, expected: str | None
-) -> None:
-    assert describe_unfinished_apply(branch_name=BRANCH_NAME, state=state) == expected
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNFINISHED_APPLY_TEXT_CASES])
+def test_each_state_of_an_apply_gives_its_refusal_text_and_no_apply_gives_none(case: UnfinishedApplyTextCase) -> None:
+    assert describe_unfinished_apply(branch_name=BRANCH_NAME, state=case.state) == case.expected

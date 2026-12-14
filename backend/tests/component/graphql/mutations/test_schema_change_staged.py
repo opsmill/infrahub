@@ -39,12 +39,14 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
-from tests.component.core.schema_change.helpers import complete_staged_impact
+from tests.component.core.schema_change.helpers import complete_staged_impact, pinned_apply_grace_period
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pydantic import JsonValue
 
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -89,14 +91,9 @@ EDIT_DEFAULT_BRANCH = GlobalPermission(
 NOT_STARTED_ERROR = "The calculation could not be started."
 STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
 STOPPED_WORKER_ID = "task-worker-stopped"
-APPLY_RUNNING_ERROR = "An apply of the schema change staged on branch '{branch}' is running."
 APPLY_STOPPED_ERROR = (
     "An apply of the schema change staged on branch '{branch}' stopped before it ended. "
     "Run 'infrahub recover apply {branch}' to roll it back."
-)
-APPLY_STOPPED_WITHOUT_LOCK_ERROR = (
-    "An apply of the schema change staged on branch '{branch}' stopped before it ended, and no worker holds its lock. "
-    "Run 'infrahub recover apply {branch} --force' to roll it back."
 )
 
 
@@ -120,14 +117,8 @@ class BranchState(StrEnum):
 
 class ApplyProgress(StrEnum):
     NOT_STARTED = "not-started"
-    RUNNING = "running"
-    """An apply started a moment ago."""
-
     STOPPED = "stopped"
     """An apply started an hour ago, and a worker that is not active holds its lock."""
-
-    STOPPED_WITHOUT_LOCK = "stopped-without-lock"
-    """An apply started an hour ago, and no worker holds its lock."""
 
 
 @dataclass(frozen=True)
@@ -166,9 +157,7 @@ class StagingEnvironment:
         """Leave the running records of an apply of the staged schema change, and its lock, as the progress describes."""
         if progress == ApplyProgress.NOT_STARTED:
             return
-        started_at = Timestamp()
-        if progress != ApplyProgress.RUNNING:
-            started_at = started_at.subtract(hours=1)
+        started_at = Timestamp().subtract(hours=1)
         started = await build_schema_change_repository(db=self.db).start_staged_apply(
             schema_change_id=staged.schema_change_id,
             branch=branch_name,
@@ -177,11 +166,10 @@ class StagingEnvironment:
             user_id=STAGING_ACCOUNT_ID,
         )
         assert started is not None
-        if progress == ApplyProgress.STOPPED:
-            await self.cache.set(
-                key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
-                value=f"{started_at.to_string()}::{STOPPED_WORKER_ID}",
-            )
+        await self.cache.set(
+            key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
+            value=f"{started_at.to_string()}::{STOPPED_WORKER_ID}",
+        )
 
     async def set_branch_state(self, branch_name: str, state: BranchState) -> None:
         match state:
@@ -290,6 +278,12 @@ async def environment(
     return StagingEnvironment(db=db, default_branch=default_branch_scope_class, sessions=sessions)
 
 
+@pytest.fixture
+def apply_grace_period() -> Iterator[None]:
+    with pinned_apply_grace_period():
+        yield
+
+
 @dataclass(frozen=True)
 class RefusalCase:
     name: str
@@ -319,17 +313,10 @@ MERGED_BRANCH = RefusalCase(
     branch_state=BranchState.MERGED,
     expected_error="Branch '{branch}' has been merged and is read-only. No modifications are allowed.",
 )
-UNFINISHED_APPLIES: list[RefusalCase] = [
-    RefusalCase(name="while-an-apply-runs", apply_progress=ApplyProgress.RUNNING, expected_error=APPLY_RUNNING_ERROR),
-    RefusalCase(
-        name="after-an-apply-stopped", apply_progress=ApplyProgress.STOPPED, expected_error=APPLY_STOPPED_ERROR
-    ),
-    RefusalCase(
-        name="after-an-apply-stopped-without-its-lock",
-        apply_progress=ApplyProgress.STOPPED_WITHOUT_LOCK,
-        expected_error=APPLY_STOPPED_WITHOUT_LOCK_ERROR,
-    ),
-]
+AFTER_AN_APPLY_STOPPED = RefusalCase(
+    name="after-an-apply-stopped", apply_progress=ApplyProgress.STOPPED, expected_error=APPLY_STOPPED_ERROR
+)
+"""The state of an apply that refuses a request; the unit tests of the gate cover every state."""
 
 BLOCKED_BRANCHES: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
@@ -353,9 +340,9 @@ BLOCKED_BRANCHES: list[RefusalCase] = [
     ),
 ]
 
-CALCULATE_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, *UNFINISHED_APPLIES]
-APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, *UNFINISHED_APPLIES]
-DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH, *UNFINISHED_APPLIES]
+CALCULATE_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED]
+APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED]
+DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH, AFTER_AN_APPLY_STOPPED]
 
 
 async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> str:
@@ -435,6 +422,7 @@ class TestSchemaChangeStagedImpactCalculate:
         assert environment.workflow.submit_calls == []
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CALCULATE_REFUSALS])
+    @pytest.mark.usefixtures("apply_grace_period")
     async def test_calculation_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
         branch_name = await prepare_refusal(environment=environment, case=case, prefix="calculate")
         before = await read_schema_change_records(db=environment.db)
@@ -473,6 +461,7 @@ class TestSchemaChangeStagedApply:
         assert environment.events.events == []
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in APPLY_REFUSALS])
+    @pytest.mark.usefixtures("apply_grace_period")
     async def test_apply_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
         branch_name = await prepare_refusal(environment=environment, case=case, prefix="apply")
         before = await read_schema_change_records(db=environment.db)
@@ -536,6 +525,7 @@ class TestSchemaChangeStagedDiscard:
         assert event.meta.context.branch.name == branch_name
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DISCARD_REFUSALS])
+    @pytest.mark.usefixtures("apply_grace_period")
     async def test_discard_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
         branch_name = await prepare_refusal(environment=environment, case=case, prefix="discard")
         before = await read_schema_change_records(db=environment.db)

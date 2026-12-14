@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
+    ApplyStateReader,
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
@@ -23,6 +24,7 @@ from infrahub.core.schema_change.protocols import (
     StepValidator,
 )
 from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
+from tests.unit.core.schema_change.helpers import RELEASE_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
@@ -299,17 +302,40 @@ class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
 class SequencedStagedSchemaChangeReader(StagedSchemaChangeReader):
     """Returns the staged schema changes it was built with, one for each read in their order, then the last one again.
 
-    A none in the sequence is a read that finds no staged schema change.
+    A none in the sequence is a read that finds no staged schema change. It sets `read` at the first read.
     """
 
     def __init__(self, *, sequence: Sequence[StagedSchemaChangeState | None]) -> None:
         self.sequence = list(sequence)
         self.nbr_reads = 0
+        self.read = asyncio.Event()
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         staged = self.sequence[min(self.nbr_reads, len(self.sequence) - 1)]
         self.nbr_reads += 1
+        self.read.set()
         return staged
+
+
+@dataclass(frozen=True)
+class ApplyStateReadCall:
+    branch: str
+    running_apply_started_at: Timestamp | None
+    now: Timestamp
+
+
+class FixedApplyStateReader(ApplyStateReader):
+    """Returns the state it was built with for every read, and keeps each read."""
+
+    def __init__(self, *, state: StagedApplyState) -> None:
+        self.state = state
+        self.calls: list[ApplyStateReadCall] = []
+
+    async def read(
+        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+    ) -> StagedApplyState:
+        self.calls.append(ApplyStateReadCall(branch=branch, running_apply_started_at=running_apply_started_at, now=now))
+        return self.state
 
 
 class SteppingClock:
@@ -415,7 +441,7 @@ class LockingBranchSchemaReader(BranchSchemaStateReader):
     async def read(self, *, branch: Branch) -> BranchSchemaState:
         if self.is_gated:
             self.started.set()
-            await self.released.wait()
+            await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         async with self.lock_registry.local_schema_lock():
             return self.states[branch.name]
 
@@ -543,16 +569,58 @@ class FixedImpactCalculator(ImpactCalculator):
         self.calls.append(ImpactCalculationCall(branch_name=branch_name, impact_id=impact_id, task_id=task_id))
         if self.is_gated:
             self.started.set()
-            await self.released.wait()
+            await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         if self.error is not None:
             raise self.error
         return self.outcome
 
 
 @dataclass(frozen=True)
-class ApplyRecorderCall:
-    method: str
-    arguments: dict[str, object]
+class ApplyStartCall:
+    schema_change_id: str
+    branch: str
+    at: Timestamp
+    branch_schema_changed_at: Timestamp | None
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyRefuseCall:
+    started: StartedApply
+    text: str
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyStartUpdateCall:
+    started: StartedApply
+    at: Timestamp
+
+
+@dataclass(frozen=True)
+class ApplyResolveVersionCall:
+    branch: Branch
+
+
+@dataclass(frozen=True)
+class ApplyCompleteCall:
+    started: StartedApply
+    version: SchemaChangeVersion
+    applied_at: Timestamp
+    user_id: str
+
+
+@dataclass(frozen=True)
+class ApplyFailCall:
+    started: StartedApply
+    error: str
+    user_id: str
+
+
+type ApplyEndCall = ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall
+"""A call that ends the application of an apply."""
+
+type ApplyRecorderCall = ApplyStartCall | ApplyStartUpdateCall | ApplyResolveVersionCall | ApplyEndCall
 
 
 @dataclass(frozen=True)
@@ -602,9 +670,9 @@ class RecordingStagedApplyRecorder(StagedApplyRecorder):
         self.start_released = asyncio.Event()
         self.calls: list[ApplyRecorderCall] = []
 
-    def _keep(self, method: str, **arguments: object) -> None:
+    def _keep(self, method: str, call: ApplyRecorderCall) -> None:
         self.journal.append(method)
-        self.calls.append(ApplyRecorderCall(method=method, arguments=arguments))
+        self.calls.append(call)
 
     async def start(
         self,
@@ -617,42 +685,46 @@ class RecordingStagedApplyRecorder(StagedApplyRecorder):
     ) -> StartedApply | None:
         self._keep(
             APPLY_START,
-            schema_change_id=schema_change_id,
-            branch=branch,
-            at=at,
-            branch_schema_changed_at=branch_schema_changed_at,
-            user_id=user_id,
+            ApplyStartCall(
+                schema_change_id=schema_change_id,
+                branch=branch,
+                at=at,
+                branch_schema_changed_at=branch_schema_changed_at,
+                user_id=user_id,
+            ),
         )
         if self.progress.is_start_gated:
             self.start_entered.set()
-            await self.start_released.wait()
+            await asyncio.wait_for(self.start_released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         return self.started
 
     async def refuse(self, *, started: StartedApply, text: str, user_id: str) -> bool:
-        self._keep(APPLY_REFUSE, started=started, text=text, user_id=user_id)
+        self._keep(APPLY_REFUSE, ApplyRefuseCall(started=started, text=text, user_id=user_id))
         if self.errors.refusal is not None:
             raise self.errors.refusal
         return True
 
     async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool:
-        self._keep(APPLY_START_UPDATE, started=started, at=at)
+        self._keep(APPLY_START_UPDATE, ApplyStartUpdateCall(started=started, at=at))
         if self.errors.update_start is not None:
             raise self.errors.update_start
         return self.progress.is_update_started
 
     async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion:
-        self._keep(APPLY_RESOLVE_VERSION, branch=branch)
+        self._keep(APPLY_RESOLVE_VERSION, ApplyResolveVersionCall(branch=branch))
         return self.version
 
     async def complete(
         self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
     ) -> None:
-        self._keep(APPLY_COMPLETE, started=started, version=version, applied_at=applied_at, user_id=user_id)
+        self._keep(
+            APPLY_COMPLETE, ApplyCompleteCall(started=started, version=version, applied_at=applied_at, user_id=user_id)
+        )
         if self.errors.completion is not None:
             raise self.errors.completion
 
     async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool:
-        self._keep(APPLY_FAIL, started=started, error=error, user_id=user_id)
+        self._keep(APPLY_FAIL, ApplyFailCall(started=started, error=error, user_id=user_id))
         if self.errors.failure is not None:
             raise self.errors.failure
         return True

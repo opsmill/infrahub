@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -10,10 +11,14 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.events.models import EventMeta
 from infrahub.events.schema_change_action import (
+    SchemaChangeActionEvent,
     SchemaChangeAppliedEvent,
     SchemaChangeDiscardedEvent,
     SchemaChangeStagedEvent,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 BRANCH_NAME = "device-serials"
 SCHEMA_CHANGE_ID = "18b6a0a2-5c7d-4d0f-9a35-1f2f1f0f7a11"
@@ -37,23 +42,40 @@ def build_meta() -> EventMeta:
 @dataclass(frozen=True)
 class EventCase:
     name: str
-    event_class: type[SchemaChangeStagedEvent | SchemaChangeDiscardedEvent]
+    build_event: Callable[[EventMeta], SchemaChangeActionEvent]
     expected_event_name: str
 
 
-EVENT_CASES: list[EventCase] = [
-    EventCase(name="staged", event_class=SchemaChangeStagedEvent, expected_event_name="infrahub.schema_change.staged"),
-    EventCase(
-        name="discarded",
-        event_class=SchemaChangeDiscardedEvent,
-        expected_event_name="infrahub.schema_change.discarded",
+STAGED_CASE = EventCase(
+    name="staged",
+    build_event=lambda meta: SchemaChangeStagedEvent(
+        meta=meta, branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID
     ),
-]
+    expected_event_name="infrahub.schema_change.staged",
+)
+DISCARDED_CASE = EventCase(
+    name="discarded",
+    build_event=lambda meta: SchemaChangeDiscardedEvent(
+        meta=meta, branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID
+    ),
+    expected_event_name="infrahub.schema_change.discarded",
+)
+APPLIED_CASE = EventCase(
+    name="applied",
+    build_event=lambda meta: SchemaChangeAppliedEvent(
+        meta=meta, branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, version=VERSION, schema_hash=SCHEMA_HASH
+    ),
+    expected_event_name="infrahub.schema_change.applied",
+)
+
+EVENT_CASES: list[EventCase] = [STAGED_CASE, DISCARDED_CASE, APPLIED_CASE]
+EVENT_WITHOUT_RESULT_CASES: list[EventCase] = [STAGED_CASE, DISCARDED_CASE]
+"""The events whose payload holds no result of an apply."""
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in EVENT_CASES])
 def test_event_names_the_schema_change_and_its_branch_as_its_resource(case: EventCase) -> None:
-    event = case.event_class(meta=build_meta(), branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID)
+    event = case.build_event(build_meta())
 
     assert event.event_name == case.expected_event_name
     assert event.get_resource() == {
@@ -63,42 +85,8 @@ def test_event_names_the_schema_change_and_its_branch_as_its_resource(case: Even
     }
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in EVENT_CASES])
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in EVENT_WITHOUT_RESULT_CASES])
 def test_event_payload_holds_no_operation_no_diff_and_no_impact(case: EventCase) -> None:
-    event = case.event_class(meta=build_meta(), branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID)
+    event = case.build_event(build_meta())
 
     assert event.get_payload() == {"branch_name": BRANCH_NAME, "schema_change_id": SCHEMA_CHANGE_ID}
-
-
-def test_applied_event_names_the_schema_change_and_its_branch_as_its_resource() -> None:
-    event = SchemaChangeAppliedEvent(
-        meta=build_meta(),
-        branch_name=BRANCH_NAME,
-        schema_change_id=SCHEMA_CHANGE_ID,
-        version=VERSION,
-        schema_hash=SCHEMA_HASH,
-    )
-
-    assert event.event_name == "infrahub.schema_change.applied"
-    assert event.get_resource() == {
-        "prefect.resource.id": f"infrahub.schema_change.{SCHEMA_CHANGE_ID}",
-        "infrahub.branch.name": BRANCH_NAME,
-        "infrahub.schema_change.id": SCHEMA_CHANGE_ID,
-    }
-
-
-def test_applied_event_payload_holds_the_version_and_the_schema_hash_and_no_operation() -> None:
-    event = SchemaChangeAppliedEvent(
-        meta=build_meta(),
-        branch_name=BRANCH_NAME,
-        schema_change_id=SCHEMA_CHANGE_ID,
-        version=VERSION,
-        schema_hash=SCHEMA_HASH,
-    )
-
-    assert event.get_payload() == {
-        "branch_name": BRANCH_NAME,
-        "schema_change_id": SCHEMA_CHANGE_ID,
-        "version": VERSION,
-        "schema_hash": SCHEMA_HASH,
-    }

@@ -69,8 +69,6 @@ from tests.unit.core.schema_change.replay.helpers import add_element, set_elemen
 from tests.unit.core.schema_change.staging.helpers import (
     ANNOUNCE_APPLIED,
     APPLY_COMPLETE,
-    APPLY_FAIL,
-    APPLY_REFUSE,
     APPLY_RESOLVE_VERSION,
     APPLY_START,
     APPLY_START_UPDATE,
@@ -80,8 +78,14 @@ from tests.unit.core.schema_change.staging.helpers import (
     READ_SCHEMA,
     REPLACE_IMPACT,
     AppliedAnnouncement,
+    ApplyCompleteCall,
+    ApplyEndCall,
+    ApplyFailCall,
     ApplyRecorderErrors,
     ApplyRecorderProgress,
+    ApplyRefuseCall,
+    ApplyStartCall,
+    ApplyStartUpdateCall,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedBranchWriteChecker,
@@ -132,8 +136,9 @@ UPDATED_HASH = "c41d7e90a2b3f568"
 VERSION = SchemaChangeVersion(version=4, parent_id=PARENT_ID)
 GRACE_PERIOD_SECONDS = 60
 LOCK_TTL_SECONDS = 60
-DEADLOCK_TIMEOUT_SECONDS = 10
-NBR_EVENT_LOOP_TURNS = 10
+WAIT_TIMEOUT_SECONDS = 10
+"""The longest a test waits for the apply or a double to reach a point, so a regression fails instead of hanging."""
+
 OPTIONAL_UPDATE = "attribute.optional.update"
 MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
@@ -256,9 +261,9 @@ def build_branch() -> Branch:
     )
 
 
-def build_gate(staged: Sequence[StagedSchemaChangeState | None]) -> StagedApplyGate:
+def build_gate(schema_changes: SequencedStagedSchemaChangeReader) -> StagedApplyGate:
     return StagedApplyGate(
-        schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
+        schema_changes=schema_changes,
         apply_state_reader=StagedApplyStateReader(
             cache=MemoryCache(),
             worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
@@ -311,6 +316,7 @@ class Apply:
     executor_calls: list[SchemaApplicationCall]
     announcer: RecordingStagedApplyAnnouncer
     lock_registry: InfrahubLockRegistry
+    staged_reader: SequencedStagedSchemaChangeReader
     clock: SteppingClock
     context: InfrahubContext
     requested_schema_change_id: str
@@ -324,10 +330,13 @@ class Apply:
             task_id=TASK_ID,
         )
 
-    def recorded(self) -> list[tuple[str, object]]:
-        """Return each call that ended the apply, with its text, its error or its `applied_at`."""
-        ends = {APPLY_REFUSE: "text", APPLY_FAIL: "error", APPLY_COMPLETE: "applied_at"}
-        return [(call.method, call.arguments[ends[call.method]]) for call in self.recorder.calls if call.method in ends]
+    def recorded(self) -> list[ApplyEndCall]:
+        """Return each call that ended the application of the apply, in their order."""
+        return [
+            call
+            for call in self.recorder.calls
+            if isinstance(call, ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall)
+        ]
 
 
 def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
@@ -366,8 +375,11 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         if setup.operations is None
         else build_staged(operations=setup.operations, running_apply_started_at=setup.running_apply_started_at)
     )
+    staged_reader = SequencedStagedSchemaChangeReader(
+        sequence=[staged] if setup.staged_under_lock is None else [staged, setup.staged_under_lock]
+    )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(staged=[staged] if setup.staged_under_lock is None else [staged, setup.staged_under_lock]),
+        gate=build_gate(schema_changes=staged_reader),
         locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         branch_reader=FixedBranchReader(branches=[branch], journal=journal),
         status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
@@ -393,10 +405,20 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         executor_calls=executor_calls,
         announcer=announcer,
         lock_registry=lock_registry,
+        staged_reader=staged_reader,
         clock=clock,
         context=context,
         requested_schema_change_id=setup.requested_schema_change_id,
     )
+
+
+async def wait_for_the_locks(apply: Apply) -> None:
+    """Wait until the apply waits for a lock that the test holds or runs past it.
+
+    Nothing between the read of the staged change and the locks suspends the apply, and a free local lock is taken at
+    once, so the apply resumes the test only once a lock suspends it.
+    """
+    await asyncio.wait_for(apply.staged_reader.read.wait(), timeout=WAIT_TIMEOUT_SECONDS)
 
 
 async def assert_every_lock_released(apply: Apply) -> None:
@@ -428,13 +450,13 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
         APPLY_COMPLETE,
         ANNOUNCE_APPLIED,
     ]
-    assert apply.recorder.calls[0].arguments == {
-        "schema_change_id": SCHEMA_CHANGE_ID,
-        "branch": BRANCH_NAME,
-        "at": STARTED_AT,
-        "branch_schema_changed_at": Timestamp(SCHEMA_CHANGED_AT),
-        "user_id": USER_ID,
-    }
+    assert apply.recorder.calls[0] == ApplyStartCall(
+        schema_change_id=SCHEMA_CHANGE_ID,
+        branch=BRANCH_NAME,
+        at=STARTED_AT,
+        branch_schema_changed_at=Timestamp(SCHEMA_CHANGED_AT),
+        user_id=USER_ID,
+    )
     assert apply.impacts.replacements == [
         ImpactReplacement(
             branch=BRANCH_NAME,
@@ -484,14 +506,10 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
         "user_id": USER_ID,
         "step_id": STEP_ID,
     }
-    update_calls = [
-        (call.method, call.arguments)
-        for call in apply.recorder.calls
-        if call.method in {APPLY_START_UPDATE, APPLY_COMPLETE}
-    ]
+    update_calls = [call for call in apply.recorder.calls if isinstance(call, ApplyStartUpdateCall | ApplyCompleteCall)]
     assert update_calls == [
-        (APPLY_START_UPDATE, {"started": STARTED, "at": UPDATE_AT}),
-        (APPLY_COMPLETE, {"started": STARTED, "version": VERSION, "applied_at": UPDATE_AT, "user_id": USER_ID}),
+        ApplyStartUpdateCall(started=STARTED, at=UPDATE_AT),
+        ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID),
     ]
     assert apply.clock.times == [STARTED_AT, UPDATE_AT]
 
@@ -502,11 +520,11 @@ async def test_node_created_on_the_branch_during_the_calculation_is_older_than_t
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_calculation_gated=True))
     apply.executor.released.set()
     running = asyncio.create_task(apply.run())
-    await apply.calculator.started.wait()
+    await asyncio.wait_for(apply.calculator.started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     node_created_at = apply.clock()
     apply.calculator.released.set()
 
-    result = await running
+    result = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
     (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
     update_at = execution["at"]
@@ -580,8 +598,7 @@ async def test_apply_is_refused_through_the_recorder_and_nothing_is_updated_for(
 
     result = await apply.run()
 
-    assert apply.recorded() == [(APPLY_REFUSE, case.expected_text)]
-    assert apply.recorder.calls[-1].arguments == {"started": STARTED, "text": case.expected_text, "user_id": USER_ID}
+    assert apply.recorded() == [ApplyRefuseCall(started=STARTED, text=case.expected_text, user_id=USER_ID)]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=case.expected_text)
     await assert_every_lock_released(apply)
@@ -597,7 +614,7 @@ async def test_step_that_the_planner_refuses_is_refused_with_its_refusal(equival
 
     result = await apply.run()
 
-    assert apply.recorded() == [(APPLY_REFUSE, expected_text)]
+    assert apply.recorded() == [ApplyRefuseCall(started=STARTED, text=expected_text, user_id=USER_ID)]
     assert apply.executor_calls == []
     assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=expected_text)
 
@@ -616,7 +633,15 @@ async def test_refusal_that_cannot_be_recorded_raises_its_error_and_records_no_f
     with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
         await apply.run()
 
-    assert [method for method, _ in apply.recorded()] == [APPLY_REFUSE]
+    assert apply.recorded() == [
+        ApplyRefuseCall(
+            started=STARTED,
+            text="The validation attribute.optional.update of the attribute 'part_number' of 'TestingDevice' failed "
+            "for 12 nodes. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
+            f"{FAILING_VALIDATIONS_ADVICE}",
+            user_id=USER_ID,
+        )
+    ]
     assert apply.executor_calls == []
     await assert_every_lock_released(apply)
 
@@ -635,8 +660,7 @@ async def test_update_that_raises_is_recorded_as_failed_with_its_error_is_not_an
     ):
         await apply.run()
 
-    assert apply.recorded() == [(APPLY_FAIL, MIGRATION_FAILURE)]
-    assert apply.recorder.calls[-1].arguments == {"started": STARTED, "error": MIGRATION_FAILURE, "user_id": USER_ID}
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert len(apply.executor_calls) == 1
     assert apply.announcer.announcements == []
     (failure,) = find_logged_events(
@@ -664,21 +688,26 @@ async def test_apply_whose_records_ended_before_the_update_fails_without_an_upda
 class RecordWriteErrorCase:
     name: str
     errors: ApplyRecorderErrors
-    expected_recorded: list[str]
+    expected_recorded: list[ApplyEndCall]
     nbr_updates: int
 
+
+DATABASE_ERROR_FAILURE = ApplyFailCall(started=STARTED, error=DATABASE_ERROR, user_id=USER_ID)
 
 RECORD_WRITE_ERROR_CASES: list[RecordWriteErrorCase] = [
     RecordWriteErrorCase(
         name="a_start_of_the_update",
         errors=ApplyRecorderErrors(update_start=DatabaseError(message=DATABASE_ERROR)),
-        expected_recorded=[APPLY_FAIL],
+        expected_recorded=[DATABASE_ERROR_FAILURE],
         nbr_updates=0,
     ),
     RecordWriteErrorCase(
         name="a_completion",
         errors=ApplyRecorderErrors(completion=DatabaseError(message=DATABASE_ERROR)),
-        expected_recorded=[APPLY_COMPLETE, APPLY_FAIL],
+        expected_recorded=[
+            ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID),
+            DATABASE_ERROR_FAILURE,
+        ],
         nbr_updates=1,
     ),
 ]
@@ -694,8 +723,7 @@ async def test_record_write_that_raises_fails_the_apply_and_announces_nothing_fo
     with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
         await apply.run()
 
-    assert [method for method, _ in apply.recorded()] == case.expected_recorded
-    assert apply.recorded()[-1] == (APPLY_FAIL, DATABASE_ERROR)
+    assert apply.recorded() == case.expected_recorded
     assert len([call for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]) == case.nbr_updates
     assert apply.announcer.announcements == []
 
@@ -718,6 +746,7 @@ async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_up
     ):
         await apply.run()
 
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert (
         len(
             find_logged_events(
@@ -765,7 +794,7 @@ async def test_apply_is_recorded_as_failed_and_nothing_is_updated_for(
 
     result = await apply.run()
 
-    assert apply.recorded() == [(APPLY_FAIL, case.expected_error)]
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=case.expected_error, user_id=USER_ID)]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     assert result == UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=case.expected_error)
     await assert_every_lock_released(apply)
@@ -798,7 +827,7 @@ async def test_apply_is_recorded_as_failed_nothing_is_updated_and_the_error_is_r
     with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
         await apply.run()
 
-    assert apply.recorded() == [(APPLY_FAIL, DATABASE_ERROR)]
+    assert apply.recorded() == [DATABASE_ERROR_FAILURE]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     await assert_every_lock_released(apply)
 
@@ -884,17 +913,17 @@ async def test_apply_is_refused_and_records_and_updates_nothing_for(
 async def test_apply_waits_for_the_apply_lock_of_its_branch(equivalence_base_schema: SchemaBranch) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     apply.executor.released.set()
+    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
     lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
 
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
         running = asyncio.create_task(apply.run(), context=contextvars.Context())
-        for _ in range(NBR_EVENT_LOOP_TURNS):
-            await asyncio.sleep(0)
-        journal_while_locked = list(apply.journal)
-    result = await running
+        await wait_for_the_locks(apply)
+        while_locked = (list(apply.journal), await impact_lock.locked())
+    result = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert journal_while_locked == []
+    assert while_locked == ([], True)
     assert isinstance(result, AppliedStagedChange)
 
 
@@ -908,10 +937,9 @@ async def test_apply_waits_for_the_schema_lock_while_it_holds_the_impact_and_app
 
     async with apply.lock_registry.global_schema_lock():
         running = asyncio.create_task(apply.run(), context=contextvars.Context())
-        for _ in range(NBR_EVENT_LOOP_TURNS):
-            await asyncio.sleep(0)
+        await wait_for_the_locks(apply)
         while_locked = (list(apply.journal), await impact_lock.locked(), await apply_lock.locked())
-    result = await running
+    result = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
     assert while_locked == ([], True, True)
     assert isinstance(result, AppliedStagedChange)
@@ -972,8 +1000,11 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
     executor = GatedSchemaUpdateExecutor(calls=[], updated_hash=UPDATED_HASH)
     executor.released.set()
     branch = build_branch()
+    staged_reader = SequencedStagedSchemaChangeReader(
+        sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
+    )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(staged=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]),
+        gate=build_gate(schema_changes=staged_reader),
         locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         branch_reader=FixedBranchReader(branches=[branch], journal=[]),
         status_checker=FixedBranchWriteChecker(journal=[]),
@@ -998,7 +1029,7 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         background.calculate(branch_name=BRANCH_NAME, impact_id=background_impact.uuid, task_id=BACKGROUND_TASK_ID),
         context=contextvars.Context(),
     )
-    await background_reader.started.wait()
+    await asyncio.wait_for(background_reader.started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     applying = asyncio.create_task(
         applier.apply(
             branch_name=BRANCH_NAME,
@@ -1009,11 +1040,11 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         ),
         context=contextvars.Context(),
     )
-    for _ in range(NBR_EVENT_LOOP_TURNS):
-        await asyncio.sleep(0)
+    # Nothing between the read of the staged change and the locks suspends the apply, so it then waits for a lock.
+    await asyncio.wait_for(staged_reader.read.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     background_reader.released.set()
 
-    async with asyncio.timeout(DEADLOCK_TIMEOUT_SECONDS):
+    async with asyncio.timeout(WAIT_TIMEOUT_SECONDS):
         outcome = await calculating
         result = await applying
 
@@ -1027,16 +1058,28 @@ async def test_apply_cancelled_during_the_update_is_completed_and_announced_then
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     running = asyncio.create_task(apply.run())
-    await apply.executor.started.wait()
+    await asyncio.wait_for(apply.executor.started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     running.cancel()
     await asyncio.sleep(0)
     apply.executor.released.set()
 
     with pytest.raises(asyncio.CancelledError, match=r"^$"):
-        await running
+        await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert [method for method, _ in apply.recorded()] == [APPLY_COMPLETE]
-    assert len(apply.announcer.announcements) == 1
+    assert apply.step is not None
+    assert apply.step.candidate is not None
+    assert apply.recorded() == [
+        ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID)
+    ]
+    assert apply.announcer.announcements == [
+        AppliedAnnouncement(
+            branch=apply.branch,
+            schema_change_id=SCHEMA_CHANGE_ID,
+            version=VERSION.version,
+            diff=apply.step.candidate.validation.diff,
+            context=apply.context,
+        )
+    ]
     await assert_every_lock_released(apply)
 
 
@@ -1049,14 +1092,14 @@ async def test_apply_cancelled_during_an_update_that_fails_is_recorded_as_failed
 
     with caplog.at_level(logging.ERROR, logger="infrahub"):
         running = asyncio.create_task(apply.run())
-        await apply.executor.started.wait()
+        await asyncio.wait_for(apply.executor.started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
         running.cancel()
         await asyncio.sleep(0)
         apply.executor.released.set()
         with pytest.raises(asyncio.CancelledError, match=r"^$"):
-            await running
+            await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [(APPLY_FAIL, MIGRATION_FAILURE)]
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert apply.announcer.announcements == []
     (failure,) = find_logged_events(caplog, event=CANCELLED_APPLY_FAILURE_EVENT, schema_change_id=SCHEMA_CHANGE_ID)
     assert failure["exc_info"]
@@ -1068,13 +1111,13 @@ async def test_apply_cancelled_during_the_calculation_is_recorded_as_failed_and_
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_calculation_gated=True))
     running = asyncio.create_task(apply.run())
-    await apply.calculator.started.wait()
+    await asyncio.wait_for(apply.calculator.started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     running.cancel()
 
     with pytest.raises(asyncio.CancelledError, match=r"^$"):
-        await running
+        await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [(APPLY_FAIL, APPLY_CANCELLED)]
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=APPLY_CANCELLED, user_id=USER_ID)]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     await assert_every_lock_released(apply)
 
@@ -1084,15 +1127,14 @@ async def test_apply_cancelled_while_its_start_is_written_is_recorded_as_failed_
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_start_gated=True))
     running = asyncio.create_task(apply.run())
-    await apply.recorder.start_entered.wait()
+    await asyncio.wait_for(apply.recorder.start_entered.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     running.cancel()
     await asyncio.sleep(0)
     apply.recorder.start_released.set()
 
     with pytest.raises(asyncio.CancelledError, match=r"^$"):
-        await running
+        await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [(APPLY_FAIL, APPLY_CANCELLED)]
-    assert apply.recorder.calls[-1].arguments == {"started": STARTED, "error": APPLY_CANCELLED, "user_id": USER_ID}
+    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=APPLY_CANCELLED, user_id=USER_ID)]
     assert (apply.calculator.calls, apply.executor_calls) == ([], [])
     await assert_every_lock_released(apply)
