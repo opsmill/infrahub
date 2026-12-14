@@ -2352,6 +2352,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         class_name: str,
         client: InfrahubClient,
         params: dict | None = None,
+        check_instance_id: str | None = None,
     ) -> InfrahubCheck:
         """Execute A Python Check stored in the repository.
 
@@ -2383,6 +2384,8 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             check = check_class(
                 root_directory=commit_worktree.directory, branch=branch_name, client=client, params=params
             )
+            # Set after construction because a user check class may override __init__ with a fixed parameter list.
+            check.check_instance = check_instance_id
             await check.run()
 
             return check

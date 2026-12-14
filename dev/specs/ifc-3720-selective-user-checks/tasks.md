@@ -330,7 +330,7 @@ definition on a branch and read the check instances and their query group subscr
   `backend/tests/component/checks/test_check_instance_lock.py`: two concurrent creations for the same
   definition on the same branch, each with its own database session, create one instance per member
   (research R8).
-- [ ] T028 [P] Component test in new module
+- [X] T028 [P] Component test in new module
   `backend/tests/component/git/test_user_check_result_lookup.py` for the result lookup in
   `git/graphql_queries.py`, against the database: it finds a result by `check_instance_id`; when
   none matches, it finds a result by display label only among results with no `check_instance_id`
@@ -429,18 +429,18 @@ definition on a branch and read the check instances and their query group subscr
   `UserCheckData.variables` is built with `member.extract(params=definition.parameters.value)` as
   today. `git/utils.py::fetch_check_definition_targets` may serve the second read when every member
   runs.
-- [ ] T041 Change `git/models.py::UserCheckData`: `validator_id`, `validator_execution_id`,
+- [X] T041 Change `git/models.py::UserCheckData`: `validator_id`, `validator_execution_id`,
   `check_execution_id`, `proposed_change` and `branch_diff` become optional; add
   `check_instance_id: str | None` and `run_reason: str`.
-- [ ] T042 Add a `check_instance_id` parameter to `git/integrator.py::InfrahubRepository::execute_python_check`,
+- [X] T042 Add a `check_instance_id` parameter to `git/integrator.py::InfrahubRepository::execute_python_check`,
   which sets `check.check_instance` after it builds the check and before `run()` (research R10).
-- [ ] T043 Change `git/tasks.py::run_user_check` as contracts/internal-interfaces.md, "`run_user_check`
+- [X] T043 Change `git/tasks.py::run_user_check` as contracts/internal-interfaces.md, "`run_user_check`
   behavior after the change", lists: write the check instance with
   `client.get(..., branch=model.branch_name)` and `save()`, because the instance is `LOCAL`; keep
   `CoreStandardCheck` on the default-branch client; with no validator, skip `StoredUserCheckQuery`;
   pass `add_tags(nodes=[...])` a list without `None` entries, because `add_tags` does not filter
   them; log `run_reason`; keep `WorkflowType.USER`.
-- [ ] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
+- [X] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
   `validator__ids` and `check_instance_id__value`, and when nothing is found, by `validator__ids`,
   `name__value` and `check_instance_id__isnull: true` (research R11).
 - [ ] T045 Implement `checks/tasks.py::request_check_definition_run(model: RequestCheckDefinitionRun)`

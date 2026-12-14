@@ -1033,6 +1033,33 @@ async def test_execute_python_check_valid(
     assert check.passed is False
 
 
+@pytest.mark.httpx_mock(should_mock=lambda request: "prefect" not in request.headers.get("User-Agent", ""))
+async def test_execute_python_check_registers_the_check_instance_as_subscriber(
+    client: InfrahubClient, prefect_test_fixture: None, git_repo_checks: InfrahubRepository, httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(
+        method="POST",
+        json={"data": {"mock": []}},
+        url="http://mock/api/query/my_query?branch=main&subscribers=instance-1&update_group=true",
+    )
+    repo = git_repo_checks
+    commit_main = repo.get_commit_value(branch_name="main", remote=False)
+
+    check = await repo.execute_python_check(
+        branch_name="main",
+        commit=commit_main,
+        location="check01.py",
+        class_name="Check01",
+        client=client,
+        check_instance_id="instance-1",
+    )
+
+    assert check.check_instance == "instance-1"
+    assert [str(request.url) for request in httpx_mock.get_requests()] == [
+        "http://mock/api/query/my_query?branch=main&update_group=true&subscribers=instance-1"
+    ]
+
+
 async def test_execute_python_check_file_missing(
     client: InfrahubClient, prefect_test_fixture: None, git_repo_checks: InfrahubRepository
 ) -> None:

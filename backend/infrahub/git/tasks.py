@@ -12,6 +12,7 @@ from infrahub_sdk.protocols import (
     CoreArtifact,
     CoreArtifactDefinition,
     CoreCheckDefinition,
+    CoreCheckInstance,
     CoreFileCheck,
     CoreGenericRepository,
     CoreProposedChange,
@@ -47,6 +48,7 @@ from infrahub.core.constants import (
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreGenericAccount
 from infrahub.core.regeneration.definitions import selects_repository
+from infrahub.core.regeneration.models import MemberRunReason
 from infrahub.core.registry import registry
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import (
@@ -1909,6 +1911,8 @@ async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionD
                 variables=await member.extract(params=definition.parameters.value),
                 branch_diff=model.branch_diff,
                 timeout=definition.timeout.value,
+                check_instance_id=None,
+                run_reason=MemberRunReason.EVERY_MEMBER,
             )
             check_models.append(check_model)
     else:
@@ -1931,6 +1935,8 @@ async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionD
                 proposed_change=model.proposed_change,
                 branch_diff=model.branch_diff,
                 timeout=definition.timeout.value,
+                check_instance_id=None,
+                run_reason=MemberRunReason.EVERY_MEMBER,
             )
         ]
 
@@ -2266,17 +2272,25 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
 
 @flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
+    await add_tags(
+        branches=[model.branch_name],
+        nodes=[node_id for node_id in (model.check_instance_id, model.proposed_change) if node_id is not None],
+    )
 
     log = get_run_logger()
+    log.info(f"The check of {model.name!r} runs because of: {model.run_reason}")
     client = get_client()
 
-    stored_check_query = StoredUserCheckQuery(validator_id=model.validator_id, name=model.name)
-    stored_check_id = stored_check_query.parse_response(
-        response=await client.execute_graphql(
-            query=stored_check_query.render_query(), variables=stored_check_query.variables()
+    stored_check_id: str | None = None
+    if model.validator_id is not None:
+        stored_check_query = StoredUserCheckQuery(
+            validator_id=model.validator_id, name=model.name, check_instance_id=model.check_instance_id
         )
-    )
+        stored_check_id = stored_check_query.parse_response(
+            response=await client.execute_graphql(
+                query=stored_check_query.render_query(), variables=stored_check_query.variables()
+            )
+        )
 
     repo = await get_initialized_repo(
         client=client,
@@ -2296,6 +2310,7 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
             client=client,
             commit=model.commit,
             params=model.variables,
+            check_instance_id=model.check_instance_id,
         )  # type: ignore[call-overload]
         if check_run.passed:
             conclusion = ValidatorConclusion.SUCCESS
@@ -2311,12 +2326,36 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
         log.error(exc.message)
         log_entries = f"FATAL Error/n:{exc.message}"
 
+    run_at = Timestamp().to_string()
+
+    if model.check_instance_id is not None:
+        # The check instance only exists on the branch of the run.
+        check_instance = await client.get(
+            kind=CoreCheckInstance, id=model.check_instance_id, branch=model.branch_name, raise_when_missing=False
+        )
+        if check_instance is None:
+            log.warning(
+                f"The check instance {model.check_instance_id} no longer exists on branch {model.branch_name!r}, "
+                "so the outcome of this run is not stored on it"
+            )
+        else:
+            check_instance.conclusion.value = conclusion.value
+            check_instance.severity.value = severity
+            check_instance.message.value = log_entries
+            check_instance.last_run_at.value = run_at
+            await check_instance.save()
+
+    if model.validator_id is None:
+        return conclusion
+
     if stored_check_id:
         check = await client.get(kind=CoreStandardCheck, id=stored_check_id)
-        check.created_at.value = Timestamp().to_string()
+        check.created_at.value = run_at
         check.message.value = log_entries
         check.conclusion.value = conclusion.value
         check.severity.value = severity
+        if model.check_instance_id is not None:
+            check.check_instance_id.value = model.check_instance_id
         await check.save()
     else:
         check = await client.create(
@@ -2326,11 +2365,12 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
                 "origin": model.repository_id,
                 "kind": "CheckDefinition",
                 "validator": model.validator_id,
-                "created_at": Timestamp().to_string(),
+                "created_at": run_at,
                 "message": log_entries,
                 "conclusion": conclusion.value,
                 "severity": severity,
-            },
+            }
+            | ({"check_instance_id": model.check_instance_id} if model.check_instance_id is not None else {}),
         )
         await check.save()
 
