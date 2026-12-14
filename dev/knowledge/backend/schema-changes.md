@@ -115,9 +115,9 @@ graph migration.
   impact, and the pages of its steps.
 - `SchemaChangeMigration(uuid)`: no query starts from it yet.
 - The indexes on `from` and on `to` of each edge type of the data graph:
-  `staging/data_change_counter.py::DataChangeCountQuery`, which counts the nodes that a branch
-  changed after a time. They hold the edges of every branch, so the query stops after a number of
-  edges read and then reports that each count is a lower bound.
+  `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
+  some kinds after a time. They hold the edges of every branch, so the query stops after a number
+  of edges read, and then reports that it could not tell when none of them changed such a node.
 
 Operations have no index, because every query reaches them through the edge from their schema
 change.

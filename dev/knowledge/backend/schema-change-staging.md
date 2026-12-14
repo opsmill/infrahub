@@ -193,22 +193,38 @@ The check follows these rules:
   generic that its kind inherits from. A change to a peer of another kind is not read, although a
   constraint can involve it.
 - A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
-  `HAS_ATTRIBUTE` and `IS_RELATED` from the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
-  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Creating a node, updating an
-  attribute, adding or removing a relationship and deleting a node each write such an edge on a
-  branch, and on the default branch except the removal of a relationship, which only sets `to` on
-  the `IS_RELATED` edges. An `IS_RELATED` edge whose `to` is after `calculated_at` also counts
-  (`test_edges_of_a_change.py` asserts which edges each change writes).
-- `DataChangedQuery` starts from the labels of the kinds, as label predicates in the pattern
-  (`n:A|B`), and expands to the edges of each node. It reads at most
-  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT` nodes and stops at the first node that changed.
-  When no node read changed and the kinds have more nodes than the limit, `data_changed` is null.
-  The nodes of every branch count towards the limit, because the label index holds them all.
-- A start from the range indexes on `from` of each edge type reads every edge that any branch
-  wrote after the calculation, because the indexes hold the edges of every branch and there is no
-  composite index on `branch` and `from`. With 440,000 edges written on another branch, that start
-  read 440,022 rows where the start from the labels read 1,884. The start from the labels reads in
-  proportion to the edges of the nodes of the kinds, which the limit bounds.
+  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
+  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Some changes only set `to`
+  on an edge and write none: removing a relationship on the default branch ends its `IS_RELATED`
+  edges, and clearing the source or the owner of an attribute or of a relationship ends its
+  `HAS_SOURCE` or `HAS_OWNER` edge on the default branch, and on a branch when that branch wrote
+  the edge (`AttributeClearNodePropertyQuery`, `RelationshipUpdatePropertyQuery`). An edge of these
+  three types whose `to` is after `calculated_at` and whose `from` is not also counts.
+  `test_edges_of_a_change.py` runs the checker after each kind of change, on a branch and on the
+  default branch.
+- `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
+  three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
+  otherwise seeks the edges that started before the time. Each read is ordered by the indexed
+  time, so the edges read first are the oldest of their type. It keeps the edges of the branch and
+  of `-global-`, in a filter of its own so that the planner does not expand the edges of other
+  branches, maps each edge to its node (either end of an edge of the node vertex, or the node of
+  the attribute or relationship that a property edge starts from), keeps a node that has one of
+  the kinds as a label predicate in the pattern, and stops at the first match.
+- The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
+  the query reads the edges that every branch wrote after the calculation. It reads at most
+  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
+  none of them changed a node of the kinds and more edges changed after the calculation,
+  `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
+  than the limit, to tell; that read does not map the edges, and took about half the time of the
+  first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
+  leads to at most two nodes. The reads run in the order of the edge types, so a change that writes
+  only an edge of a later type, such as an attribute update (`HAS_VALUE`), is read after the
+  changed edges of every earlier type.
+- A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
+  with many nodes it reads all of them before a node that a branch created, because the label index
+  is ordered by the internal ID; and it expands every edge of each node, which a kind with many
+  peers makes large. The start from the edges reads in proportion to what every branch wrote after
+  the calculation instead.
 
 ## Discarding
 

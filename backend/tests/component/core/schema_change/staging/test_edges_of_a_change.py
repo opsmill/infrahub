@@ -1,4 +1,4 @@
-"""Which edges of its node a change writes: one that starts at the time of the change, or only one that ends then."""
+"""Whether the check for data changes reads each kind of change of a node, on a branch and on the default branch."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.schema_change.staging.data_change_checker import DATA_CHANGE_EDGE_TYPES
+from infrahub.core.registry import registry
+from infrahub.core.relationship import Relationship
+from infrahub.core.schema_change.factory import build_staged_data_change_checker
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -26,24 +27,30 @@ CAR_KIND = "TestElectricCar"
 PERSON_KIND = "TestPerson"
 CREATE = "create"
 ATTRIBUTE_UPDATE = "attribute_update"
+ATTRIBUTE_SOURCE_CLEAR = "attribute_source_clear"
+ATTRIBUTE_OWNER_CLEAR = "attribute_owner_clear"
 RELATIONSHIP_ADD = "relationship_add"
 RELATIONSHIP_REMOVE = "relationship_remove"
+RELATIONSHIP_OWNER_CLEAR = "relationship_owner_clear"
 DELETE = "delete"
+PERSON_UPDATE = "person_update"
+CHANGES_OF_A_CAR = (
+    ATTRIBUTE_UPDATE,
+    ATTRIBUTE_SOURCE_CLEAR,
+    ATTRIBUTE_OWNER_CLEAR,
+    RELATIONSHIP_ADD,
+    RELATIONSHIP_REMOVE,
+    RELATIONSHIP_OWNER_CLEAR,
+    DELETE,
+)
+"""The changes of a car that exists before the branch, one car for each change on each branch."""
 
 
 @dataclass(frozen=True)
-class ChangeWindow:
-    node_id: str
-    """The car that the change changed."""
-
-    started: Timestamp
-    ended: Timestamp
-
-
-@dataclass(frozen=True)
-class EdgesOfChanges:
-    windows: dict[tuple[str, str], ChangeWindow]
-    """The window of each change, by the name of its branch and the name of the change."""
+class CheckedChanges:
+    changed: dict[tuple[str, str], bool | None]
+    """Whether the check after each change reads a change of a car since the start of the change, by the name of its
+    branch and the name of the change."""
 
 
 async def _create(*, db: InfrahubDatabase, branch: Branch, kind: str, **values: Any) -> Node:
@@ -57,198 +64,135 @@ async def _on_branch(db: InfrahubDatabase, branch: Branch, node: Node) -> Node:
     return await NodeManager.get_one(db=db, id=node.id, branch=branch, raise_on_error=True)
 
 
-async def _changed_node_ids(
-    db: InfrahubDatabase, branch: str, started: Timestamp, ended: Timestamp, edge_time: str
-) -> set[str]:
-    """Return the nodes that an edge of the branch or of the global branch that started or ended in the window belongs to.
-
-    Args:
-        edge_time: `from` for the edges that started in the window, `to` for those that ended in it.
-
-    """
-    edge_types = "|".join(edge_type.value for edge_type in DATA_CHANGE_EDGE_TYPES)
-    results = await db.execute_query(
-        query=f"""
-        MATCH (start)-[e:{edge_types}]->(end)
-        WHERE e.{edge_time} > $started AND e.{edge_time} <= $ended AND e.branch IN $branch_names
-        CALL (start, end) {{
-            UNWIND [start, end] AS n
-            WITH n WHERE n:Node
-            RETURN n
-            UNION
-            MATCH (start)<-[:HAS_ATTRIBUTE|IS_RELATED]-(n:Node)
-            RETURN n
-            UNION
-            MATCH (start)-[:IS_RELATED]->(n:Node)
-            RETURN n
-        }}
-        RETURN collect(DISTINCT n.uuid) AS node_ids
-        """,
-        params={
-            "started": started.to_string(),
-            "ended": ended.to_string(),
-            "branch_names": [branch, GLOBAL_BRANCH_NAME],
-        },
-        name="test_changed_node_ids",
-    )
-    return set(results[0]["node_ids"])
-
-
 @dataclass(frozen=True)
-class EdgeCase:
+class ChangeCase:
     name: str
     branch_name: str
     change: str
-    has_started: bool
-    """Whether an edge of the node started in the window of the change."""
-
-    has_ended: bool
-    """Whether an edge of the node ended in the window of the change."""
+    expected: bool
 
 
-EDGE_CASES = [
-    EdgeCase(name="create_on_a_branch", branch_name=BRANCH_NAME, change=CREATE, has_started=True, has_ended=False),
-    EdgeCase(
-        name="attribute_update_on_a_branch",
-        branch_name=BRANCH_NAME,
-        change=ATTRIBUTE_UPDATE,
-        has_started=True,
-        has_ended=False,
-    ),
-    EdgeCase(
-        name="relationship_add_on_a_branch",
-        branch_name=BRANCH_NAME,
-        change=RELATIONSHIP_ADD,
-        has_started=True,
-        has_ended=False,
-    ),
-    EdgeCase(
-        name="relationship_remove_on_a_branch",
-        branch_name=BRANCH_NAME,
-        change=RELATIONSHIP_REMOVE,
-        has_started=True,
-        has_ended=False,
-    ),
-    EdgeCase(name="delete_on_a_branch", branch_name=BRANCH_NAME, change=DELETE, has_started=True, has_ended=False),
-    EdgeCase(
-        name="create_on_the_default_branch",
+CHANGE_CASES: list[ChangeCase] = [
+    *[
+        ChangeCase(name=f"{change}_on_{label}", branch_name=branch_name, change=change, expected=True)
+        for branch_name, label in ((BRANCH_NAME, "a_branch"), (DEFAULT_BRANCH_NAME, "the_default_branch"))
+        for change in (CREATE, *CHANGES_OF_A_CAR)
+    ],
+    ChangeCase(name="person_update_on_a_branch", branch_name=BRANCH_NAME, change=PERSON_UPDATE, expected=False),
+    ChangeCase(
+        name="person_update_on_the_default_branch",
         branch_name=DEFAULT_BRANCH_NAME,
-        change=CREATE,
-        has_started=True,
-        has_ended=False,
-    ),
-    EdgeCase(
-        name="attribute_update_on_the_default_branch",
-        branch_name=DEFAULT_BRANCH_NAME,
-        change=ATTRIBUTE_UPDATE,
-        has_started=True,
-        has_ended=True,
-    ),
-    EdgeCase(
-        name="relationship_add_on_the_default_branch",
-        branch_name=DEFAULT_BRANCH_NAME,
-        change=RELATIONSHIP_ADD,
-        has_started=True,
-        has_ended=False,
-    ),
-    EdgeCase(
-        name="relationship_remove_on_the_default_branch",
-        branch_name=DEFAULT_BRANCH_NAME,
-        change=RELATIONSHIP_REMOVE,
-        has_started=False,
-        has_ended=True,
-    ),
-    EdgeCase(
-        name="delete_on_the_default_branch",
-        branch_name=DEFAULT_BRANCH_NAME,
-        change=DELETE,
-        has_started=True,
-        has_ended=True,
+        change=PERSON_UPDATE,
+        expected=False,
     ),
 ]
 
 
 class TestEdgesOfAChange:
-    """Each change of a car runs in a window of its own, on a branch and on the default branch."""
+    """Each change runs on its own car, and the check for a change of a car runs right after it."""
 
     @pytest.fixture(scope="class")
-    async def edges_of_changes(
+    async def checked_changes(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, generic_car_person_schema_scope_class: None
-    ) -> EdgesOfChanges:
+    ) -> CheckedChanges:
         main = default_branch_scope_class
         owner = await _create(db=db, branch=main, kind=PERSON_KIND, name="owner")
+        people = {
+            branch_name: await _create(db=db, branch=main, kind=PERSON_KIND, name=f"{branch_name}-person")
+            for branch_name in (BRANCH_NAME, DEFAULT_BRANCH_NAME)
+        }
         cars = {
             (branch_name, change): await _create(
-                db=db, branch=main, kind=CAR_KIND, name=f"{branch_name}-{change}", color="white"
+                db=db,
+                branch=main,
+                kind=CAR_KIND,
+                name=f"{branch_name}-{change}",
+                color={"value": "white", "source": owner.id, "owner": owner.id},
+                owner={"id": owner.id, "_relation__owner": owner.id}
+                if change in {RELATIONSHIP_REMOVE, RELATIONSHIP_OWNER_CLEAR}
+                else None,
             )
             for branch_name in (BRANCH_NAME, DEFAULT_BRANCH_NAME)
-            for change in (ATTRIBUTE_UPDATE, RELATIONSHIP_ADD, RELATIONSHIP_REMOVE, DELETE)
+            for change in CHANGES_OF_A_CAR
         }
-        for branch_name in (BRANCH_NAME, DEFAULT_BRANCH_NAME):
-            with_owner = cars[branch_name, RELATIONSHIP_REMOVE]
-            await with_owner.get_relationship(name="owner").update(db=db, data=owner)
-            await with_owner.save(db=db)
         branch = await create_branch(db=db, branch_name=BRANCH_NAME)
+        checker = build_staged_data_change_checker(db=db, schema_manager=registry.schema)
 
-        windows: dict[tuple[str, str], ChangeWindow] = {}
+        changed: dict[tuple[str, str], bool | None] = {}
         for changed_branch in (branch, main):
 
-            async def create(node: Node | None, on: Branch = changed_branch) -> Node:
-                return await _create(db=db, branch=on, kind=CAR_KIND, name=f"{on.name}-created", color="white")
+            async def create(node: Node | None, on: Branch = changed_branch) -> None:
+                await _create(db=db, branch=on, kind=CAR_KIND, name=f"{on.name}-created", color="white")
 
-            async def update(node: Node | None, on: Branch = changed_branch) -> Node:
+            async def update(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
                 car = await _on_branch(db=db, branch=on, node=node)
                 car.get_attribute(name="color").value = "red"
                 await car.save(db=db)
-                return car
 
-            async def add_relationship(node: Node | None, on: Branch = changed_branch) -> Node:
+            async def clear_source(node: Node | None, on: Branch = changed_branch) -> None:
+                assert node is not None
+                car = await _on_branch(db=db, branch=on, node=node)
+                car.get_attribute(name="color").clear_source()
+                await car.save(db=db)
+
+            async def clear_owner(node: Node | None, on: Branch = changed_branch) -> None:
+                assert node is not None
+                car = await _on_branch(db=db, branch=on, node=node)
+                car.get_attribute(name="color").clear_owner()
+                await car.save(db=db)
+
+            async def add_relationship(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
                 car = await _on_branch(db=db, branch=on, node=node)
                 await car.get_relationship(name="owner").update(db=db, data=owner)
                 await car.save(db=db)
-                return car
 
-            async def remove_relationship(node: Node | None, on: Branch = changed_branch) -> Node:
+            async def remove_relationship(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
                 car = await _on_branch(db=db, branch=on, node=node)
                 await car.get_relationship(name="owner").update(db=db, data=None)
                 await car.save(db=db)
-                return car
 
-            async def delete(node: Node | None, on: Branch = changed_branch) -> Node:
+            async def clear_relationship_owner(node: Node | None, on: Branch = changed_branch) -> None:
+                assert node is not None
+                car = await _on_branch(db=db, branch=on, node=node)
+                (relationship,) = await car.get_relationship(name="owner").get_relationships(db=db)
+                assert isinstance(relationship, Relationship)
+                relationship.clear_owner()
+                await car.save(db=db)
+
+            async def delete(node: Node | None, on: Branch = changed_branch) -> None:
                 assert node is not None
                 car = await _on_branch(db=db, branch=on, node=node)
                 await car.delete(db=db)
-                return car
 
-            changes: dict[str, Callable[[Node | None], Awaitable[Node]]] = {
+            async def update_person(node: Node | None, on: Branch = changed_branch) -> None:
+                person = await _on_branch(db=db, branch=on, node=people[on.name])
+                person.get_attribute(name="name").value = f"{on.name}-person-renamed"
+                await person.save(db=db)
+
+            changes: dict[str, Callable[[Node | None], Awaitable[None]]] = {
                 CREATE: create,
                 ATTRIBUTE_UPDATE: update,
+                ATTRIBUTE_SOURCE_CLEAR: clear_source,
+                ATTRIBUTE_OWNER_CLEAR: clear_owner,
                 RELATIONSHIP_ADD: add_relationship,
                 RELATIONSHIP_REMOVE: remove_relationship,
+                RELATIONSHIP_OWNER_CLEAR: clear_relationship_owner,
                 DELETE: delete,
+                PERSON_UPDATE: update_person,
             }
             for change, run in changes.items():
                 started = Timestamp()
-                changed = await run(cars.get((changed_branch.name, change)))
-                windows[changed_branch.name, change] = ChangeWindow(
-                    node_id=changed.id, started=started, ended=Timestamp()
+                await run(cars.get((changed_branch.name, change)))
+                changed[changed_branch.name, change] = await checker.has_changed(
+                    branch=changed_branch.name, kinds=[CAR_KIND], since=started
                 )
-        return EdgesOfChanges(windows=windows)
+        return CheckedChanges(changed=changed)
 
-    @pytest.mark.parametrize("case", EDGE_CASES, ids=lambda case: case.name)
-    async def test_change_writes_an_edge_of_its_node_that_starts_in_its_window_except_a_relationship_removal_on_the_default_branch(
-        self, db: InfrahubDatabase, edges_of_changes: EdgesOfChanges, case: EdgeCase
+    @pytest.mark.parametrize("case", CHANGE_CASES, ids=lambda case: case.name)
+    async def test_check_after_a_change_reads_it_when_it_changes_a_node_of_the_kinds(
+        self, checked_changes: CheckedChanges, case: ChangeCase
     ) -> None:
-        window = edges_of_changes.windows[case.branch_name, case.change]
-
-        started_ids, ended_ids = [
-            await _changed_node_ids(
-                db=db, branch=case.branch_name, started=window.started, ended=window.ended, edge_time=edge_time
-            )
-            for edge_time in ("from", "to")
-        ]
-
-        assert (window.node_id in started_ids, window.node_id in ended_ids) == (case.has_started, case.has_ended)
+        assert checked_changes.changed[case.branch_name, case.change] is case.expected

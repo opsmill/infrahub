@@ -237,7 +237,7 @@ Infrahub calculates the impact once, and the branch can change afterwards. Read 
 
 `data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-Infrahub reads at most 10,000 objects of these kinds, on every branch, and stops at the first object that changed. When none of the objects it read changed and the kinds have more objects, `data_changed` is `null`.
+Infrahub reads the changes made after the calculation on every branch, as edges of its graph: a change to one object writes or ends several edges. It reads at most 200,000 edges and stops at the first one that changes an object of these kinds. When none of the edges it read changes such an object and more edges were written or ended after the calculation, `data_changed` is `null`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
 
