@@ -91,7 +91,7 @@ def _build(
         log=log,
         global_branch=Branch(name=GLOBAL_BRANCH_NAME, is_global=True, uuid=uuid4()),
         delete_git_branch_after_merge=delete_git_branch_after_merge,
-        staged_schemas=staged_schemas or StagedSchemaCache(),
+        staged_schemas=StagedSchemaCache() if staged_schemas is None else staged_schemas,
     )
     return orchestrator, data_deleter, diff_freezer, workflow, events, log
 

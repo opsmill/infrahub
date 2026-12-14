@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
     from infrahub_sdk import InfrahubClient
+    from pytest_codspeed import BenchmarkFixture
 
     from infrahub.database import InfrahubDatabase
     from tests.adapters.workflow import HoldingWorkflowExecution
@@ -112,7 +113,7 @@ async def stage_with_held_calculation(
     branch_name: str,
     file: dict[str, Any],
 ) -> None:
-    """Create the branch and stage the file on it; its calculation is held and never runs, as the view does not read it."""
+    """Create the branch and stage the file on it; its calculation is held and never runs, as a read with `staged=true` does not use it."""
     await client.branch.create(branch_name=branch_name, sync_with_git=False)
     with workflow.hold() as held:
         staged = await test_client.post(
@@ -146,7 +147,7 @@ async def read_schemas(test_client: InfrahubTestClient, token: str, branch_name:
     )
 
 
-class StagedSchemaViewBenchmark(TestInfrahubAppHoldingWorkflows):
+class StagedSchemaReadBenchmark(TestInfrahubAppHoldingWorkflows):
     """Times `GET /api/schema` of a branch with a staged schema change, with and without `staged=true`, in one worker."""
 
     @pytest.fixture(scope="class")
@@ -174,7 +175,7 @@ class StagedSchemaViewBenchmark(TestInfrahubAppHoldingWorkflows):
         branch_prefix: str,
         file: dict[str, Any],
         title: str,
-        benchmark: Any,
+        benchmark: BenchmarkFixture,
         exec_async: Callable[..., Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -208,7 +209,7 @@ class StagedSchemaViewBenchmark(TestInfrahubAppHoldingWorkflows):
 
 
 @pytest.mark.timeout(3600)
-class TestBenchmarkStagedSchemaViewOfCoreModels(StagedSchemaViewBenchmark):
+class TestBenchmarkStagedSchemaReadsOfCoreModels(StagedSchemaReadBenchmark):
     """The core models, with one kind added by the staged change."""
 
     def test_schema_reads(
@@ -219,7 +220,7 @@ class TestBenchmarkStagedSchemaViewOfCoreModels(StagedSchemaViewBenchmark):
         workflow_local: HoldingWorkflowExecution,
         stored_default_branch_schema: None,
         scenario_numbers: itertools.count[int],
-        benchmark: Any,
+        benchmark: BenchmarkFixture,
         exec_async: Callable[..., Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -229,7 +230,7 @@ class TestBenchmarkStagedSchemaViewOfCoreModels(StagedSchemaViewBenchmark):
             token=api_admin_token,
             workflow=workflow_local,
             scenario_numbers=scenario_numbers,
-            branch_prefix="view-core",
+            branch_prefix="staged-core",
             file=widget_file([{"name": "name", "kind": "Text"}]),
             title="Schema reads of the core models, with a staged change that adds one kind",
             benchmark=benchmark,
@@ -239,7 +240,7 @@ class TestBenchmarkStagedSchemaViewOfCoreModels(StagedSchemaViewBenchmark):
 
 
 @pytest.mark.timeout(3600)
-class TestBenchmarkStagedSchemaViewOfBaseModels(StagedSchemaViewBenchmark):
+class TestBenchmarkStagedSchemaReadsOfBaseModels(StagedSchemaReadBenchmark):
     """The core models with `models/base/` and the extensions of `models/examples/`."""
 
     @pytest.fixture(scope="class")
@@ -258,7 +259,7 @@ class TestBenchmarkStagedSchemaViewOfBaseModels(StagedSchemaViewBenchmark):
         workflow_local: HoldingWorkflowExecution,
         base_models: None,
         scenario_numbers: itertools.count[int],
-        benchmark: Any,
+        benchmark: BenchmarkFixture,
         exec_async: Callable[..., Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -268,7 +269,7 @@ class TestBenchmarkStagedSchemaViewOfBaseModels(StagedSchemaViewBenchmark):
             token=api_admin_token,
             workflow=workflow_local,
             scenario_numbers=scenario_numbers,
-            branch_prefix="view-base",
+            branch_prefix="staged-base",
             file=staged_base_models_file(),
             title=(
                 "Schema reads of the core models, models/base and the models/examples extensions, with a staged "
@@ -281,8 +282,8 @@ class TestBenchmarkStagedSchemaViewOfBaseModels(StagedSchemaViewBenchmark):
 
 
 @pytest.mark.timeout(3600)
-class TestBenchmarkStagedSchemaViewOfGeneratedSchema(StagedSchemaViewBenchmark):
-    """The core models with a generated schema of many kinds and no node: the view reads no data."""
+class TestBenchmarkStagedSchemaReadsOfGeneratedSchema(StagedSchemaReadBenchmark):
+    """The core models with a generated schema of many kinds and no node: a read with `staged=true` reads no data."""
 
     @pytest.fixture(scope="class")
     def generated_schema(self) -> GeneratedSchema:
@@ -307,7 +308,7 @@ class TestBenchmarkStagedSchemaViewOfGeneratedSchema(StagedSchemaViewBenchmark):
         generated_schema: GeneratedSchema,
         generated_kinds: None,
         scenario_numbers: itertools.count[int],
-        benchmark: Any,
+        benchmark: BenchmarkFixture,
         exec_async: Callable[..., Any],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -317,7 +318,7 @@ class TestBenchmarkStagedSchemaViewOfGeneratedSchema(StagedSchemaViewBenchmark):
             token=api_admin_token,
             workflow=workflow_local,
             scenario_numbers=scenario_numbers,
-            branch_prefix="view-generated",
+            branch_prefix="staged-generated",
             file=generated_schema.staged_schema_file(),
             title=(
                 f"Schema reads of the core models and a generated schema of {generated_schema.kind_count} kinds, "

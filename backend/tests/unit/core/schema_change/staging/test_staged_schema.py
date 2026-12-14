@@ -112,7 +112,7 @@ def device_attribute_names(schema: SchemaBranch) -> list[str]:
 
 
 @dataclass
-class StagedView:
+class StagedBranch:
     """A provider of the staged schema of the branch, with the doubles that it reads and its cache."""
 
     provider: StagedSchemaProvider
@@ -129,18 +129,18 @@ class StagedView:
             self.versions.versions[BRANCH_NAME], schema_change_id=schema_change_id
         )
 
-    def another_process(self) -> StagedView:
+    def another_process(self) -> StagedBranch:
         """Return a provider of a second process, which reads the same database with a cache of its own."""
         cache = StagedSchemaCache()
-        return replace(self, provider=build_provider(view=self, cache=cache), cache=cache)
+        return replace(self, provider=build_provider(staged_branch=self, cache=cache), cache=cache)
 
 
-def build_provider(view: StagedView, cache: StagedSchemaCache) -> StagedSchemaProvider:
+def build_provider(staged_branch: StagedBranch, cache: StagedSchemaCache) -> StagedSchemaProvider:
     return StagedSchemaProvider(
-        versions=view.versions,
-        schema_changes=view.schema_changes,
-        branch_reader=view.provider.branch_reader,
-        schema_reader=view.provider.schema_reader,
+        versions=staged_branch.versions,
+        schema_changes=staged_branch.schema_changes,
+        branch_reader=staged_branch.provider.branch_reader,
+        schema_reader=staged_branch.provider.schema_reader,
         operation_checker=StagedOperationChecker(applier=SchemaChangeApplier(processor=SavedSchemaProcessor())),
         cache=cache,
         default_branch_name=DEFAULT_BRANCH_NAME,
@@ -148,9 +148,9 @@ def build_provider(view: StagedView, cache: StagedSchemaCache) -> StagedSchemaPr
 
 
 @pytest.fixture
-def view(equivalence_base_schema: SchemaBranch) -> StagedView:
+def staged_branch(equivalence_base_schema: SchemaBranch) -> StagedBranch:
     """A branch with no staged schema change, whose schema and that of the default branch are the base schema."""
-    return build_view(schema=equivalence_base_schema)
+    return build_staged_branch(schema=equivalence_base_schema)
 
 
 @pytest.fixture(scope="module")
@@ -182,8 +182,8 @@ def labelled_widget_schema() -> SchemaBranch:
     )
 
 
-def build_view(schema: SchemaBranch) -> StagedView:
-    """Return the view of a branch with no staged schema change, whose schema and that of the default branch are `schema`."""
+def build_staged_branch(schema: SchemaBranch) -> StagedBranch:
+    """Return a provider of the staged schema of a branch with no staged schema change, whose schema and that of the default branch are `schema`."""
     branch = Branch(name=BRANCH_NAME, is_default=False)
     default_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     journal: list[str] = []
@@ -213,7 +213,7 @@ def build_view(schema: SchemaBranch) -> StagedView:
         cache=cache,
         default_branch_name=DEFAULT_BRANCH_NAME,
     )
-    return StagedView(
+    return StagedBranch(
         provider=provider,
         branch=branch,
         branch_schema=schema,
@@ -223,25 +223,27 @@ def build_view(schema: SchemaBranch) -> StagedView:
     )
 
 
-async def test_branch_without_a_staged_schema_change_is_refused(view: StagedView) -> None:
+async def test_branch_without_a_staged_schema_change_is_refused(staged_branch: StagedBranch) -> None:
     with pytest.raises(
         StagedSchemaChangeNotFoundError, match=rf"^No schema change is staged on branch '{BRANCH_NAME}'\.$"
     ):
-        await view.provider.get(branch=view.branch)
+        await staged_branch.provider.get(branch=staged_branch.branch)
 
-    assert view.cache.get(branch=BRANCH_NAME) is None
-    assert view.versions.default_branches == [DEFAULT_BRANCH_NAME]
+    assert staged_branch.cache.get(branch=BRANCH_NAME) is None
+    assert staged_branch.versions.default_branches == [DEFAULT_BRANCH_NAME]
 
 
 async def test_staged_schema_is_stored_with_the_hashes_and_the_staged_schema_change_it_was_built_from(
-    view: StagedView,
+    staged_branch: StagedBranch,
 ) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
 
-    staged_schema = await view.provider.get(branch=view.branch)
+    staged_schema = await staged_branch.provider.get(branch=staged_branch.branch)
 
-    assert device_attribute_names(staged_schema) == sorted([*device_attribute_names(view.branch_schema), "serial"])
-    assert view.cache.get(branch=BRANCH_NAME) == StagedSchemaEntry(
+    assert device_attribute_names(staged_schema) == sorted(
+        [*device_attribute_names(staged_branch.branch_schema), "serial"]
+    )
+    assert staged_branch.cache.get(branch=BRANCH_NAME) == StagedSchemaEntry(
         schema_hash=BRANCH_SCHEMA_HASH,
         default_branch_schema_hash=DEFAULT_BRANCH_SCHEMA_HASH,
         schema_change_id=SCHEMA_CHANGE_ID,
@@ -249,11 +251,13 @@ async def test_staged_schema_is_stored_with_the_hashes_and_the_staged_schema_cha
     )
 
 
-async def test_staged_schema_keeps_in_its_node_cache_only_the_node_schemas_of_its_kinds(view: StagedView) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    device_hash_before = view.branch_schema.nodes[TestKind.DEVICE]
+async def test_staged_schema_keeps_in_its_node_cache_only_the_node_schemas_of_its_kinds(
+    staged_branch: StagedBranch,
+) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    device_hash_before = staged_branch.branch_schema.nodes[TestKind.DEVICE]
 
-    staged_schema = await view.provider.get(branch=view.branch)
+    staged_schema = await staged_branch.provider.get(branch=staged_branch.branch)
 
     used_hashes = {
         *staged_schema.nodes.values(),
@@ -263,86 +267,88 @@ async def test_staged_schema_keeps_in_its_node_cache_only_the_node_schemas_of_it
     }
     assert set(staged_schema._cache) == used_hashes
     assert device_hash_before not in used_hashes
-    assert device_hash_before in view.branch_schema._cache
-    assert sorted(staged_schema.all_names) == sorted(view.branch_schema.all_names)
+    assert device_hash_before in staged_branch.branch_schema._cache
+    assert sorted(staged_schema.all_names) == sorted(staged_branch.branch_schema.all_names)
 
 
 async def test_second_read_with_the_same_hashes_and_staged_schema_change_returns_the_cached_schema(
-    view: StagedView,
+    staged_branch: StagedBranch,
 ) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    first = await view.provider.get(branch=view.branch)
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    first = await staged_branch.provider.get(branch=staged_branch.branch)
 
-    second = await view.provider.get(branch=view.branch)
+    second = await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert second is first
 
 
-async def test_replaced_staged_schema_change_builds_the_schema_again(view: StagedView) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    before = await view.provider.get(branch=view.branch)
-    view.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG])
+async def test_replaced_staged_schema_change_builds_the_schema_again(staged_branch: StagedBranch) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    before = await staged_branch.provider.get(branch=staged_branch.branch)
+    staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG])
 
-    staged_schema = await view.provider.get(branch=view.branch)
+    staged_schema = await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert staged_schema is not before
-    assert device_attribute_names(staged_schema) == sorted([*device_attribute_names(view.branch_schema), "asset_tag"])
-    entry = view.cache.get(branch=BRANCH_NAME)
+    assert device_attribute_names(staged_schema) == sorted(
+        [*device_attribute_names(staged_branch.branch_schema), "asset_tag"]
+    )
+    entry = staged_branch.cache.get(branch=BRANCH_NAME)
     assert entry is not None
     assert (entry.schema, entry.schema_change_id) == (staged_schema, REPLACEMENT_SCHEMA_CHANGE_ID)
 
 
-async def test_changed_schema_of_the_default_branch_builds_the_schema_again(view: StagedView) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    before = await view.provider.get(branch=view.branch)
-    view.versions.versions[BRANCH_NAME] = replace(
-        view.versions.versions[BRANCH_NAME], default_branch_schema_hash=CHANGED_DEFAULT_BRANCH_SCHEMA_HASH
+async def test_changed_schema_of_the_default_branch_builds_the_schema_again(staged_branch: StagedBranch) -> None:
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    before = await staged_branch.provider.get(branch=staged_branch.branch)
+    staged_branch.versions.versions[BRANCH_NAME] = replace(
+        staged_branch.versions.versions[BRANCH_NAME], default_branch_schema_hash=CHANGED_DEFAULT_BRANCH_SCHEMA_HASH
     )
-    reader = view.provider.schema_reader
+    reader = staged_branch.provider.schema_reader
     assert isinstance(reader, FixedBranchSchemaReader)
     reader.states[DEFAULT_BRANCH_NAME] = replace(
         reader.states[DEFAULT_BRANCH_NAME], schema_hash=CHANGED_DEFAULT_BRANCH_SCHEMA_HASH
     )
 
-    staged_schema = await view.provider.get(branch=view.branch)
+    staged_schema = await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert staged_schema is not before
-    entry = view.cache.get(branch=BRANCH_NAME)
+    entry = staged_branch.cache.get(branch=BRANCH_NAME)
     assert entry is not None
     assert (entry.schema, entry.default_branch_schema_hash) == (staged_schema, CHANGED_DEFAULT_BRANCH_SCHEMA_HASH)
 
 
 async def test_two_processes_each_return_the_new_schema_after_a_replacement_through_the_other(
-    view: StagedView,
+    staged_branch: StagedBranch,
 ) -> None:
-    second = view.another_process()
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    await view.provider.get(branch=view.branch)
-    await second.provider.get(branch=view.branch)
+    second = staged_branch.another_process()
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    await staged_branch.provider.get(branch=staged_branch.branch)
+    await second.provider.get(branch=staged_branch.branch)
 
-    view.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG])
-    view.cache.clear(branch=BRANCH_NAME)
-    assert device_attribute_names(await second.provider.get(branch=view.branch)) == sorted(
-        [*device_attribute_names(view.branch_schema), "asset_tag"]
+    staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG])
+    staged_branch.cache.clear(branch=BRANCH_NAME)
+    assert device_attribute_names(await second.provider.get(branch=staged_branch.branch)) == sorted(
+        [*device_attribute_names(staged_branch.branch_schema), "asset_tag"]
     )
 
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
     second.cache.clear(branch=BRANCH_NAME)
-    assert device_attribute_names(await view.provider.get(branch=view.branch)) == sorted(
-        [*device_attribute_names(view.branch_schema), "serial"]
+    assert device_attribute_names(await staged_branch.provider.get(branch=staged_branch.branch)) == sorted(
+        [*device_attribute_names(staged_branch.branch_schema), "serial"]
     )
 
 
 async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_keeps_the_earlier_entry(
-    view: StagedView,
+    staged_branch: StagedBranch,
 ) -> None:
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    await view.provider.get(branch=view.branch)
-    earlier = view.cache.get(branch=BRANCH_NAME)
-    view.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG, REMOVE_MISSING])
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    await staged_branch.provider.get(branch=staged_branch.branch)
+    earlier = staged_branch.cache.get(branch=BRANCH_NAME)
+    staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=[ADD_ASSET_TAG, REMOVE_MISSING])
 
     with pytest.raises(StagedSchemaChangeInvalidError) as raised:
-        await view.provider.get(branch=view.branch)
+        await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert raised.value.message == (
         f"The operation at position 1 of the schema change staged on branch '{BRANCH_NAME}' no longer fits the "
@@ -355,7 +361,7 @@ async def test_operation_that_no_longer_fits_is_refused_with_the_operation_and_k
     )
     assert raised.value.schema_error is None
     assert earlier is not None
-    assert view.cache.get(branch=BRANCH_NAME) is earlier
+    assert staged_branch.cache.get(branch=BRANCH_NAME) is earlier
 
 
 @dataclass(frozen=True)
@@ -388,14 +394,16 @@ SCHEMA_ERROR_CASES = [
 async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_with_the_error_and_keep_the_earlier_entry(
     equivalence_base_schema: SchemaBranch, labelled_widget_schema: SchemaBranch, case: SchemaErrorCase
 ) -> None:
-    view = build_view(schema=labelled_widget_schema if case.is_labelled_widget_schema else equivalence_base_schema)
-    view.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
-    await view.provider.get(branch=view.branch)
-    earlier = view.cache.get(branch=BRANCH_NAME)
-    view.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=case.operations)
+    staged_branch = build_staged_branch(
+        schema=labelled_widget_schema if case.is_labelled_widget_schema else equivalence_base_schema
+    )
+    staged_branch.stage(schema_change_id=SCHEMA_CHANGE_ID, operations=[ADD_SERIAL])
+    await staged_branch.provider.get(branch=staged_branch.branch)
+    earlier = staged_branch.cache.get(branch=BRANCH_NAME)
+    staged_branch.stage(schema_change_id=REPLACEMENT_SCHEMA_CHANGE_ID, operations=case.operations)
 
     with pytest.raises(StagedSchemaChangeInvalidError) as raised:
-        await view.provider.get(branch=view.branch)
+        await staged_branch.provider.get(branch=staged_branch.branch)
 
     assert raised.value.message == (
         f"The schema change staged on branch '{BRANCH_NAME}' would produce a schema that is not valid: "
@@ -403,4 +411,4 @@ async def test_operations_that_produce_a_schema_that_is_not_valid_are_refused_wi
     )
     assert (raised.value.invalid_operations, raised.value.schema_error) == ((), case.schema_error)
     assert earlier is not None
-    assert view.cache.get(branch=BRANCH_NAME) is earlier
+    assert staged_branch.cache.get(branch=BRANCH_NAME) is earlier

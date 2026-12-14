@@ -86,7 +86,7 @@ def build_discarder(
             clock=SteppingClock(start=NOW, step_seconds=0),
         ),
         store=store,
-        staged_schemas=staged_schemas or build_staged_schemas(),
+        staged_schemas=build_staged_schemas() if staged_schemas is None else staged_schemas,
     )
 
 
