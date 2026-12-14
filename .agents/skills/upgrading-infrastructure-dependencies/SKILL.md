@@ -100,7 +100,8 @@ agree, as drafts that link the Infrahub pull request and name the release the up
     enterprise tests with the new version. Also run the smoke tests of
     `dev/guides/testing-service-upgrades.md` there, and post the results on the Infrahub pull
     request.
-  - Run the checks of its `AGENTS.md`. When `community` moves to a commit with changed settings,
+  - Run the checks of its `AGENTS.md` locally: a pull request that only moves `community` does not
+    start the lint jobs of its CI. When `community` moves to a commit with changed settings,
     `release.validate-dockercomposeenv` fails: run `uv run invoke release.gen-config-env -u`.
   - `develop` there also moves `community` while the pull request is open, so a merge of `develop`
     can conflict on `community`. Keep the commit of the upgrade branch when it already contains the
@@ -137,12 +138,49 @@ with the tag `dev-` followed by the first 7 characters of the commit. For an ima
 upgrade, run the "Publish development docker image" workflow of the same repository with a commit
 that does not have it.
 
+Start the runs on the self-hosted runners after the CI of the pull requests has finished. They
+share those runners, and a CI job on a host that also generates a dataset can run past its time
+limit. When the pull request moves to a later version, run the checks of the service notes and
+these runs again, or write in the description which runs used the earlier version: a patch
+release can bring a problem that the earlier runs could not show.
+
 - Performance: run the `Test dataset` workflow of `opsmill/infrahub-private-tests` (its
   `run-test-dataset` skill) with the new version and with the current one, on the same backup, and
   compare the failures and the durations. Its `infrahub_ref` input builds the image from the
   upgrade branch. For Neo4j, also set the `neo4j_image` input in both runs: the workflow takes
   Neo4j from the version of `infrahub-testcontainers` that the repository pins, not from the
   image. Check in the log of each run that it used the version you meant.
+- Dataset generation: run the `Generate dataset` workflow of `opsmill/infrahub-private-tests` (its
+  `run-create-dataset` skill) on the `large` profile with the new version and with the current one,
+  without uploading the backup. Generating a dataset runs many flow runs on the task workers.
+  - First compare the wall time of the "Create dataset backup" step.
+  - Then compare the CPU and the memory of each container over the run, the task workers first:
+    - the CPU-seconds and the average number of cores;
+    - the average and the peak memory;
+    - the memory at the start and at the end of the run, which shows memory that keeps growing.
+
+    Read them in the internal Grafana of OpsMill through its Grafana MCP server, on the "Compose
+    project container CPU and memory" dashboard. Select each run by its Docker Compose project,
+    whose name starts with `infrahub-test-`, and by the time of its "Create dataset backup" step.
+    The wall time can stay the same while the task workers use more CPU and memory to do the same
+    work, so a wall time without a regression does not end the check.
+  - Start the two runs of this comparison, and of the `Test dataset` one, at the same time. Pass
+    full commit SHAs, so that a later push to the branch does not change what they build. Runs of
+    the same version differ by up to about a tenth between hosts and times, and by more on a host
+    that also runs CI jobs. So only a larger difference between two runs started together points
+    at the upgrade.
+- Charts: run the end-to-end tests of `opsmill/infrahub-helm` on the images built from the
+  upgrade, `uv run pytest -v -m infrahub tests/e2e` and then `-m enterprise`, as its `AGENTS.md`
+  describes. Like its CI, these tests install the image that the chart sets by default, and they
+  have no input for another image. Pass the images through a local pytest plugin (`-p`) that wraps
+  `helm_install` of `tests/e2e/conftest.py`:
+  - It imports each image into the vcluster with `import_image_into_vcluster`.
+  - It adds a values file that sets the Infrahub image (`global.infrahubRepository` and
+    `global.infrahubTag`) and the Prefect server image
+    (`prefect-server.global.prefect.image.repository` and `prefectTag`). For the
+    `infrahub-enterprise` chart, these keys go under `infrahub:`.
+  - It prints the image of each pod after the install, which shows that the run tested the
+    upgrade.
 - High availability on Kubernetes: run the `Enterprise Neo4j HA E2E` workflow
   (`.github/workflows/ha-e2e.yml`) of `opsmill/infrahub-helm` by hand on the branch of the pull
   request there, or on `stable` when there is none. CI runs it on that pull request with the
@@ -169,6 +207,11 @@ that does not have it.
 It is ready for review when the CI of each pull request you opened and the
 `opsmill/infrahub-private` smoke tests pass and, for Neo4j and Prefect, the runs of step 7 pass.
 Write the link of each run in the description. Once the user agrees, mark it ready.
+
+Before you count a failure against the upgrade, look for it without the upgrade: in recent runs of
+the same job on `develop` and on other pull requests, and in the jobs that ran on the same host at
+the same time. When it also fails without the upgrade, or its host was generating a dataset, re-run
+it and write both runs in the description.
 
 Before you mark it ready, merge the latest `develop` into the branch and run the searches of step 4
 and of the service notes again. A pin that reaches `develop` while the branch is open is not in your
@@ -232,24 +275,127 @@ then the `opsmill/infrahub-private` one. The person who cuts the release merges 
 ### Prefect
 
 - The `prefect` package in the Infrahub image runs both the Prefect server and the task workers.
-  `opsmill/infrahub-private` has no pin: it takes Prefect from `community`.
-- Latest versions, then the release notes at <https://github.com/PrefectHQ/prefect/releases>. Read
-  every release in the range, because patch releases can contain breaking changes:
+  `opsmill/infrahub-private` has no pin: it takes Prefect from `community`. The `redis` extra of
+  `prefect` pins `prefect-redis`, so a Prefect upgrade can also upgrade `prefect-redis`.
+- Latest versions, then the release notes of `prefect` at
+  <https://github.com/PrefectHQ/prefect/releases> and of `prefect-redis`, whose releases have tags
+  `prefect-redis-<version>` in the same repository. Read every release in the range, because patch
+  releases can contain breaking changes:
 
   ```bash
   curl -s https://pypi.org/pypi/prefect/json | jq -r '.releases | keys[]' \
     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -5
   ```
 
+- A release note does not list every effect of a change, such as a new Redis command or new work
+  for each flow run, so also diff the code of the two versions. The compare view of GitHub lists at
+  most 300 files: download the wheel of each version into its own empty directory, unpack it
+  without installing it, and diff the modules that Infrahub imports, the worker and the flow
+  engine. For `prefect-redis`, use the same commands with that package name.
+
+  ```bash
+  for v in <current version> <new version>; do
+    mkdir -p "/tmp/prefect-$v"
+    curl -sL -o "/tmp/prefect-$v/prefect.whl" \
+      "$(curl -s "https://pypi.org/pypi/prefect/$v/json" | jq -r '.urls[] | select(.packagetype == "bdist_wheel") | .url')"
+    unzip -q -d "/tmp/prefect-$v" "/tmp/prefect-$v/prefect.whl"
+  done
+  diff -ru "/tmp/prefect-<current version>/prefect" "/tmp/prefect-<new version>/prefect"
+  ```
+
 - Find the pins with `git grep -nE 'prefect(-client|-redis)?==|prefecthq/prefect:'`, then run
   `uv lock` in the repository root and in `python_testcontainers/`. Comments and links that name
   the version: `git grep -nF '<current version>' -- ':!*.lock'`, with the exclusions of step 4.
+  List in the pull request the other packages that the lock file moves, and check that Infrahub
+  imports none of the packages it removes.
 - Check the methods that `backend/infrahub/workers/infrahub_async.py` overrides against
-  `src/prefect/workers/base.py` of the new version, and the facts that comments state about the
-  current version. Check the task manager migrations on a large task history, the health check
-  (`--with-healthcheck`), and the `PREFECT_` settings of each repository
-  (`git grep -lE 'PREFECT_|INFRAHUB_TASKMANAGER_'`). List in the pull request the other packages
-  that the lock file moves.
+  `src/prefect/workers/base.py` of the new version, the facts that comments state about the
+  current version, and the `PREFECT_` settings of each repository
+  (`git grep -lE 'PREFECT_|INFRAHUB_TASKMANAGER_'`).
+- A task worker whose startup does not finish must never pass its readiness probe in
+  `opsmill/infrahub-helm`. Otherwise a rolling update replaces the running task workers with ones
+  that never start. Prefect can change, also in a patch release, when
+  `prefect worker start --with-healthcheck` opens port 8080 and what `/health` answers before the
+  worker has started. A chart change that is not released yet can rely on the current behavior, so
+  read the changelog fragments of `opsmill/infrahub-helm` too. Check it in two ways:
+  - Compare what the two images answer: start a task worker of each with a Prefect API address
+    that does not answer, and request `/health` on port 8080 a few times during the first 30
+    seconds. A difference means that Prefect changed this behavior.
+  - Check a rolling update in a vcluster with the chart and the upgrade image. Set
+    `INFRAHUB_DB_ADDRESS` of the task worker deployment to an address that does not answer, which
+    starts a rolling update, and watch the pods for two minutes. The new task worker must stay not
+    ready, and the running ones must stay.
+- Check each Redis command that the new `prefect-redis` sends against the ACL line of the
+  least-privilege Redis user in the
+  [production deployment guide](../../../docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx).
+  A refused command does not stop the task manager at startup. Its message consumers log the error
+  and retry, and the activities, webhook logs and Profile changes that wait on them do not arrive.
+  The CI of this repository does not run the task manager with Redis messaging. Only the
+  end-to-end tests of `opsmill/infrahub-private`, which connect as that user, show the problem.
+  Find the new commands in the diff of `prefect_redis/`, and check each one with `ACL DRYRUN`. Use
+  the rules of the guide's ACL line, with `'>password'` and `'~*'` in quotes:
+
+  ```bash
+  docker run -d --name acl-check redis:<version of the Docker Compose stack>
+  docker exec acl-check redis-cli ACL SETUSER infrahub <rules of the ACL line in the guide>
+  docker exec acl-check redis-cli ACL DRYRUN infrahub <command> <arguments>
+  docker rm -f acl-check
+  ```
+
+  `ACL DRYRUN` answers `OK`, or `User infrahub has no permissions to run the '<command>' command`.
+  Grant a refused command in these places:
+  - the guide;
+  - `DOCUMENTED_ACL_RULES` of `backend/tests/component/services/adapters/redis/test_lock_shared.py`;
+  - `development/redis/users.acl` of `opsmill/infrahub-private`;
+  - a changelog fragment that tells deployments with a restricted Redis user to grant it.
+- The Prefect server applies its database migrations before its API answers. Measure that start on
+  a large task history with the `TestPrefectUpgrade` test of `opsmill/infrahub-private-tests`. Run
+  its `Test dataset` workflow with the `upgrade_from_version` input set to the current release, on
+  the `large` backup of that release. The test restores the backup on the current release, then
+  times the start of the task manager on the new image.
+  - With the size presets of the `infrahub-enterprise` chart, Infrahub runs these migrations under
+    its initialization lock.
+  - The startup probe of the `prefect-server` chart restarts a Prefect server that does not answer
+    within 5 minutes by default.
+  - The restarted server can then wait until the lock of the stopped one expires
+    (`init_lock_ttl_mins` of the cache settings, 20 minutes by default), and starts the migrations
+    again.
+
+  If the migrations take longer than the probe allows, raise
+  `infrahub.prefect-server.server.startupProbe.config.failureThreshold` in the chart. The
+  `gunicorn` timeout does not count the time the app takes to load, so it does not stop the
+  migrations.
+- A Prefect change can add work for each flow run inside the task worker, and the CI of the pull
+  requests does not measure its CPU or memory. So read the task workers first in the CPU and
+  memory comparison of the dataset generation runs. To reproduce a difference on a smaller host,
+  or to find its cause, compare the peak memory of a task worker locally:
+  - Run `TestCreateDataset` of `opsmill/infrahub-private-tests` locally, once with each image,
+    with the settings of "Run the tests locally" in its README and with
+    `INFRAHUB_TESTING_IMAGE_VER` set to the image tag. On a host with less memory than a runner,
+    lower the `INFRAHUB_TESTING_DB_*` memory settings. Use the `x-small` profile:
+    `uv run pytest tests/performance/ -k TestCreateDataset --performance-create-backup --performance-backup neo4j_database.backup --data-profile=x-small`.
+  - Meanwhile, record the task workers every 15 seconds:
+
+    ```bash
+    while sleep 15; do
+      docker stats --no-stream --format '{{.Name}},{{.MemUsage}},{{.CPUPerc}}' | grep task-worker
+    done >> task-worker-stats.csv
+    ```
+
+- When a measurement differs between the two images, find the Prefect release that changed it.
+  - Build images that change only `prefect` in the upgrade image, and run the same measurement on
+    each. Halve the range of versions each time.
+  - Inside one release, put back the files of one upstream change at a time.
+  - To run only the task workers on such an image, set `image` of the `task-worker` service in a
+    Docker Compose override file, and add the file to `COMPOSE_FILE`.
+
+  ```dockerfile
+  FROM <upgrade image>
+  USER root
+  RUN uv pip install --python /.venv/bin/python --no-deps "prefect==<version>"
+  USER infrahub
+  ```
+
 - The image is what changes the Prefect version in the test runs: the performance run with the
   current version needs an image without the upgrade. Change the `prefect-server` chart of
   `opsmill/infrahub-helm` only if the new version needs it.
