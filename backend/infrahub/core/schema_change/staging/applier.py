@@ -273,6 +273,8 @@ class StagedSchemaChangeApplier:
     ) -> StagedApplyResult:
         started = apply.started
         candidate = update.candidate
+        # The update changes the registry's schema object of the branch in place, so a failed update restores a copy.
+        origin_schema = update.origin_schema.duplicate()
         try:
             # The step holds the timestamp of the update before the update can write, because the recovery of a
             # stopped apply rolls back the writes at the timestamp of its step.
@@ -287,8 +289,8 @@ class StagedSchemaChangeApplier:
 
             await self.update_executor.execute(
                 branch=apply.branch,
-                origin_schema=update.origin_schema,
-                rollback_schema=update.origin_schema,
+                origin_schema=origin_schema,
+                rollback_schema=origin_schema,
                 candidate_schema=candidate.schema,
                 at=at,
                 context=context,

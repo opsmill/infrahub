@@ -17,6 +17,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.update_coordinator import WorkflowMigrations
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
@@ -106,7 +107,6 @@ from tests.unit.core.schema_change.staging.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import PlannedStep
@@ -492,11 +492,15 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
 
     assert apply.step is not None
     assert apply.step.candidate is not None
+    assert apply.step.origin_schema is not None
     (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
+    origin_schema = execution.pop("origin_schema")
+    assert isinstance(origin_schema, SchemaBranch)
+    assert execution.pop("rollback_schema") is origin_schema
+    assert origin_schema is not apply.step.origin_schema
+    assert origin_schema.get_hash() == apply.step.origin_schema.get_hash()
     assert execution == {
         "branch": apply.branch,
-        "origin_schema": apply.step.origin_schema,
-        "rollback_schema": apply.step.origin_schema,
         "candidate_schema": apply.step.candidate.schema,
         "at": UPDATE_AT,
         "context": apply.context,
