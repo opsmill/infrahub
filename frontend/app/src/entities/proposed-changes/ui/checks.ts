@@ -28,7 +28,13 @@ export const getValidatorsStats = (validators: any[]) => {
     (validator: any) => validator.state.value === VALIDATION_STATES.QUEUED
   );
 
-  if (!successValidators.length && !inProgressValidators.length && !failedValidators.length) {
+  if (
+    !successValidators.length &&
+    !inProgressValidators.length &&
+    !failedValidators.length &&
+    !queuedValidators.length &&
+    !unknownValidators.length
+  ) {
     return [
       {
         name: CHECKS_LABEL.EMPTY,
