@@ -184,6 +184,47 @@ The count follows these rules:
   hold the edges of every branch, so the limit counts the edges of every branch. When the read
   stopped at the limit, each count is a lower bound and `more` is true on every entry.
 
+## The staged schema view
+
+`GET /api/schema`, `GET /api/schema/summary` and `GET /api/schema/{schema_kind}` take `staged=true`
+to describe the schema that the staged schema change of the branch would produce, in the response
+model of the call without it and with the same access rule.
+`staging/staged_schema.py::StagedSchemaProvider.get` gives them that schema:
+
+- It reads the stored `schema_hash` of the branch and the ID of its staged schema change in one
+  statement (`SchemaChangeStagedVersionQuery`), on every request. A branch with no staged schema
+  change raises `StagedSchemaChangeNotFoundError` (404).
+- It returns the cached schema when the entry of the branch was built from the same hash and the
+  same ID, so a request never serves a replaced, discarded or applied change, even when this
+  process missed the broadcast below.
+- Otherwise it reads the schema of the branch through `BranchSchemaReader`, as the calculation does,
+  runs `StagedOperationChecker`, and applies the operations to a copy made with
+  `SchemaBranch.duplicate_with_own_cache`. The copy needs its own node cache, because
+  `SchemaManager.purge_inactive_branches` deletes from the registry's cache every node that no
+  branch of the registry uses. An invalid operation or a schema error raises
+  `StagedSchemaChangeInvalidError` (422), with one entry of `errors` for each invalid operation, whose
+  extensions hold its position, reason and `current_value`, or with the schema error.
+- The copy is processed with `SavedSchemaProcessor`, which first deletes every kind marked absent,
+  stored kinds included. Processing alone keeps a removed kind that has an ID, because the apply
+  deletes it when it saves the schema. The view is therefore the schema that the endpoints return
+  after the apply, but for the IDs: an attribute or relationship that the change adds has none, and
+  the hashes that include it differ.
+- A kind that the staged schema does not have, a removed kind included, gives the 422 of the call
+  without `staged`.
+
+Each process keeps at most one entry for each branch, in
+`staging/staged_schema_cache.py::StagedSchemaCache`, a process-global built on first use. The cache
+has no size limit: a newer build replaces the entry of its branch, and the clears below drop it. A first
+request processes the schema twice, once in the operation check and once in the apply of the
+operations; a later request with the same hash and ID returns the entry.
+
+The broadcast `RefreshRegistryStagedSchema` (`refresh.registry.staged_schema`, under the
+`refresh.registry.*` binding of every API server and task worker) drops the entry of a branch in
+every process. The events of a staging, a discard and an apply, and `BranchDeletedEvent`, send it in
+their `get_messages`, with the `initiator_id` of the sender. Its handler skips a message of its own
+process, so each sender clears its own entry before it sends the event. A lost broadcast leaves an
+entry in memory, which the check of the hash and the ID never serves.
+
 ## Discarding
 
 The mutation `SchemaChangeStagedDiscard` calls
