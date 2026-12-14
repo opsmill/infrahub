@@ -41,18 +41,6 @@ export function useBulkFields() {
   return { schema, fields };
 }
 
-/** The parts of a device whose owners and sources can change: one per attribute or relationship, without the bulk form's add and remove split. */
-export function useBulkParts() {
-  const { schema, fields } = useBulkFields();
-  const parts = new Map<string, string>();
-  for (const field of fields) {
-    const relationship = "relationship" in field ? field.relationship : undefined;
-    const name = relationship?.name ?? field.name;
-    if (!parts.has(name)) parts.set(name, relationship?.label ?? field.label ?? name);
-  }
-  return { schema, parts: [...parts].map(([name, label]) => ({ name, label })) };
-}
-
 /** The left card of the bulk panels: every selected object, as the real bulk edit lists them. */
 export function SelectedObjects({ selectedRows }: { selectedRows: Array<NodeCore> }) {
   return (
