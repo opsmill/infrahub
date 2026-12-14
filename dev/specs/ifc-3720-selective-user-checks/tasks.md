@@ -355,7 +355,7 @@ definition on a branch and read the check instances and their query group subscr
 
   Follow the repository fixtures of
   `backend/tests/integration/proposed_change/test_proposed_change_conflict.py`.
-- [ ] T030 [P] Component test in new module `backend/tests/component/checks/test_branch_not_rebased.py`
+- [X] T030 [P] Component test in new module `backend/tests/component/checks/test_branch_not_rebased.py`
   for the server-side schema check (research R19): a branch whose schema was loaded before the core
   schema update reports no `CoreCheckInstance`, using the steps in testing.md, "Test Schemas", to give
   the branch a divergent schema; a rebased branch reports it; a branch that this process has not
@@ -391,7 +391,7 @@ definition on a branch and read the check instances and their query group subscr
   `python_sdk/infrahub_sdk/schema/generated/` have the new node and attributes for the code below.
   Commit the SDK files on the SDK branch (T008). Never edit generated files by hand. Phase 10
   regenerates every generated file again at the end.
-- [ ] T037 [P] Create the package `backend/infrahub/checks/`, following the package layout of
+- [X] T037 [P] Create the package `backend/infrahub/checks/`, following the package layout of
   `backend/infrahub/generators/` and the package init rules in
   `dev/knowledge/backend/package-init-files.md`, with `models.py`:
   - `CheckDefinitionRunSource` (enum: `IMPORT`, `MERGE`, `USER`); it goes in `models.py` because the
@@ -407,7 +407,7 @@ definition on a branch and read the check instances and their query group subscr
   - a `Literal` discriminator field on `CheckDefinitionModel` and `QuerylessCheckDefinition`, because
     the second has a subset of the first's fields and Prefect decodes the union from JSON;
   - `CheckDefinitionRunSummary` (counts by reason).
-- [ ] T038 Add the server-side schema check for branches that are not rebased (contracts/internal-interfaces.md,
+- [X] T038 Add the server-side schema check for branches that are not rebased (contracts/internal-interfaces.md,
   "Schema check"): `await registry.get_branch(db=db, branch=name)` first, then
   `registry.schema.get_schema_branch(name=name).has(name=InfrahubKind.CHECKINSTANCE)`. Put it in
   `checks/` so both proposed change flows, `request_check_definition_run` and the mutation call the
