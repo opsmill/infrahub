@@ -300,7 +300,7 @@ definition on a branch and read the check instances and their query group subscr
 
 ### Tests for Phase 5
 
-- [ ] T025 [P] Component test in new module
+- [X] T025 [P] Component test in new module
   `backend/tests/component/core/diff/merge/test_check_instance_merge.py`: a check instance created
   and updated on a branch and on the default branch for the same member is not copied by the merge
   and gives no conflict; a branch and the default branch that store different `fingerprint` values on
@@ -363,10 +363,10 @@ definition on a branch and read the check instances and their query group subscr
 
 ### Implementation for Phase 5
 
-- [ ] T031 Point `python_sdk` at the pushed head commit of the SDK branch from T008 (an explicit
+- [X] T031 Point `python_sdk` at the pushed head commit of the SDK branch from T008 (an explicit
   submodule commit). Never point it at an unpushed commit. Reinstall the editable SDK.
-- [ ] T032 Add `CHECKINSTANCE = "CoreCheckInstance"` to `core/constants/infrahubkind.py`.
-- [ ] T033 Add `core_check_instance` to `core/schema/definitions/core/check.py` as data-model.md
+- [X] T032 Add `CHECKINSTANCE = "CoreCheckInstance"` to `core/constants/infrahubkind.py`.
+- [X] T033 Add `core_check_instance` to `core/schema/definitions/core/check.py` as data-model.md
   specifies, and register it in the imports and in `core_models_mixed["nodes"]` of
   `core/schema/definitions/core/__init__.py`: branch support `LOCAL`; inherits from `CoreTaskTarget`;
   `include_in_menu` `False` (and no entry in `menu/menu.py`, owner decision 8); display label
@@ -376,17 +376,17 @@ definition on a branch and read the check instances and their query group subscr
   Relationships: `definition` to `CoreCheckDefinition`, cardinality one, not optional, identifier
   `check_instance__check_definition`; `object` to `CoreNode`, cardinality one, optional ("empty for a
   global check"), identifier `check_instance__node`. Follow `core_generator_instance`.
-- [ ] T034 On `CoreCheckDefinition` in `core/schema/definitions/core/check.py`, add the optional
+- [X] T034 On `CoreCheckDefinition` in `core/schema/definitions/core/check.py`, add the optional
   attributes `fingerprint` (Text), `dependencies` (List) and `dependencies_complete` (Boolean), with
   the same definitions as on `CoreGeneratorDefinition`, and the relationship `instances` to
   `CoreCheckInstance`, `kind=RelKind.GENERIC`, cardinality many, optional, identifier
   `check_instance__check_definition`, delete behavior `CASCADE`, as on
   `CoreGeneratorDefinition.instances`.
-- [ ] T035 On `CoreStandardCheck` in `core/schema/definitions/core/propose_change_validator.py`, add
+- [X] T035 On `CoreStandardCheck` in `core/schema/definitions/core/propose_change_validator.py`, add
   the optional Text attribute `check_instance_id`. Add `(InfrahubKind.CHECKDEFINITION, "fingerprint")`
   to `core/diff/conflicts_enricher.py::_IMPORT_COMPUTED_ATTRIBUTES`; leave `dependencies` and
   `dependencies_complete` out (research R1, plan finding 12).
-- [ ] T036 Run `uv run invoke backend.generate` so `core/schema/generated/`, `core/protocols.py`,
+- [X] T036 Run `uv run invoke backend.generate` so `core/schema/generated/`, `core/protocols.py`,
   `backend/tests/protocols.py`, `python_sdk/infrahub_sdk/protocols.py` and
   `python_sdk/infrahub_sdk/schema/generated/` have the new node and attributes for the code below.
   Commit the SDK files on the SDK branch (T008). Never edit generated files by hand. Phase 10
