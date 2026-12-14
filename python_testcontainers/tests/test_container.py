@@ -95,17 +95,36 @@ class BrokerCase:
         BrokerCase(
             name="default",
             environment={},
-            expected={"INFRAHUB_TESTING_BROKER_DRIVER": "rabbitmq", "INFRAHUB_TESTING_BROKER_ADDRESS": "message-queue"},
+            expected={
+                "INFRAHUB_TESTING_BROKER_DRIVER": "rabbitmq",
+                "INFRAHUB_TESTING_BROKER_ADDRESS": "message-queue",
+                "INFRAHUB_TESTING_BROKER_USERNAME": "infrahub",
+                "INFRAHUB_TESTING_BROKER_PASSWORD": "infrahub",
+            },
         ),
         BrokerCase(
             name="redis_driver",
             environment={"INFRAHUB_TESTING_BROKER_DRIVER": "redis"},
-            expected={"INFRAHUB_TESTING_BROKER_DRIVER": "redis", "INFRAHUB_TESTING_BROKER_ADDRESS": "cache"},
+            expected={
+                "INFRAHUB_TESTING_BROKER_DRIVER": "redis",
+                "INFRAHUB_TESTING_BROKER_ADDRESS": "cache",
+                "INFRAHUB_TESTING_BROKER_USERNAME": "",
+                "INFRAHUB_TESTING_BROKER_PASSWORD": "",
+            },
         ),
         BrokerCase(
             name="redis_driver_with_broker_address",
             environment={"INFRAHUB_TESTING_BROKER_DRIVER": "redis", "INFRAHUB_TESTING_BROKER_ADDRESS": "broker"},
             expected={"INFRAHUB_TESTING_BROKER_DRIVER": "redis", "INFRAHUB_TESTING_BROKER_ADDRESS": "broker"},
+        ),
+        BrokerCase(
+            name="redis_driver_with_broker_credentials",
+            environment={
+                "INFRAHUB_TESTING_BROKER_DRIVER": "redis",
+                "INFRAHUB_TESTING_BROKER_USERNAME": "infrahub",
+                "INFRAHUB_TESTING_BROKER_PASSWORD": "s3cret",
+            },
+            expected={"INFRAHUB_TESTING_BROKER_USERNAME": "infrahub", "INFRAHUB_TESTING_BROKER_PASSWORD": "s3cret"},
         ),
     ],
     ids=lambda case: case.name,
@@ -113,7 +132,12 @@ class BrokerCase:
 def test_env_file_selects_the_broker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: BrokerCase) -> None:
     # Creating the env file records the image version in the module-level variables, so each case gets its own copy.
     monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
-    for name in ("INFRAHUB_TESTING_BROKER_DRIVER", "INFRAHUB_TESTING_BROKER_ADDRESS"):
+    for name in (
+        "INFRAHUB_TESTING_BROKER_DRIVER",
+        "INFRAHUB_TESTING_BROKER_ADDRESS",
+        "INFRAHUB_TESTING_BROKER_USERNAME",
+        "INFRAHUB_TESTING_BROKER_PASSWORD",
+    ):
         monkeypatch.delenv(name, raising=False)
     for name, value in case.environment.items():
         monkeypatch.setenv(name, value)
