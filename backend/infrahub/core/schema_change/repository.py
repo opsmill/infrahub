@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.constants import NULL_VALUE, SYSTEM_USER_ID
+from infrahub.core.models import SchemaBranchHash
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
@@ -30,6 +32,7 @@ from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
+from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -939,6 +942,56 @@ class SchemaChangeStagedQuery(Query):
         )
 
 
+@dataclass(frozen=True)
+class SchemaChangeStagedVersionQueryResult:
+    stored_schema_hash: str
+    """The schema hash that the branch stores, as JSON text."""
+
+    schema_change_id: str | None
+
+
+class SchemaChangeStagedVersionQuery(Query):
+    """Return the schema hash that a branch stores and the ID of its staged schema change, or none for the ID.
+
+    A branch that is being deleted gives no row. A branch that holds more than one staged schema change gives the one
+    created last.
+    """
+
+    name = "schema-change-staged-version"
+    type = QueryType.READ
+    insert_return = False
+
+    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        query = (
+            """
+        MATCH (branch:Branch {name: $branch_name})
+        WHERE branch.status <> $deleting_status
+        RETURN branch.schema_hash AS stored_schema_hash, head(COLLECT {
+            MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            RETURN schema_change.uuid AS schema_change_id
+            ORDER BY schema_change_id DESC
+            LIMIT 1
+        }) AS schema_change_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["stored_schema_hash", "schema_change_id"]
+
+    def get_data(self) -> SchemaChangeStagedVersionQueryResult | None:
+        result = self.get_result()
+        if result is None:
+            return None
+        return SchemaChangeStagedVersionQueryResult(
+            stored_schema_hash=result.get_as_type(label="stored_schema_hash", return_type=str),
+            schema_change_id=result.get_as_optional_type(label="schema_change_id", return_type=str),
+        )
+
+
 class SchemaChangeStagedDiscardQuery(Query):
     """Delete the staged schema change of a branch with its operations, its impact and the applies of it.
 
@@ -1402,6 +1455,17 @@ class StagedSchemaChangeState:
 
 
 @dataclass(frozen=True)
+class StagedSchemaVersion:
+    """What the staged schema of a branch is built from: the branch's schema and its staged schema change."""
+
+    schema_hash: str | None
+    """The hash of the schema that the branch stores; none when the branch stores no hash."""
+
+    schema_change_id: str | None
+    """The ID of the staged schema change of the branch; none when the branch holds none."""
+
+
+@dataclass(frozen=True)
 class AppliedSchemaChangeVersion:
     schema_change_id: str
     version: int
@@ -1601,6 +1665,26 @@ class SchemaChangeRepository:
             if stored.running_apply_at is not None
             else None,
         )
+
+    async def get_staged_schema_version(self, *, branch: str) -> StagedSchemaVersion:
+        """Return the schema hash that a branch stores and the ID of its staged schema change, in one statement.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
+            ValueError: When the stored schema hash cannot be read.
+
+        """
+        query = SchemaChangeStagedVersionQuery(branch_name=branch)
+        await query.execute(db=self.db)
+        stored = query.get_data()
+        if stored is None:
+            raise BranchNotFoundError(identifier=branch)
+        schema_hash = (
+            None
+            if stored.stored_schema_hash == NULL_VALUE
+            else SchemaBranchHash.model_validate_json(stored.stored_schema_hash).main
+        )
+        return StagedSchemaVersion(schema_hash=schema_hash, schema_change_id=stored.schema_change_id)
 
     async def discard_staged_schema_change(self, *, branch: str) -> str | None:
         """Delete the staged schema change of a branch with its operations and its impact, in one statement.

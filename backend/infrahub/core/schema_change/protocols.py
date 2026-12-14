@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StagedSchemaVersion, StartedApply
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
@@ -161,6 +161,19 @@ class StagedSchemaChangeReader(Protocol):
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         """Return the staged schema change of a branch with its operations in their stored order, or none."""
+        ...
+
+
+class StagedSchemaVersionReader(Protocol):
+    """Reads what the staged schema of a branch is built from."""
+
+    async def get_staged_schema_version(self, *, branch: str) -> StagedSchemaVersion:
+        """Return the schema hash that a branch stores and the ID of its staged schema change.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
+
+        """
         ...
 
 

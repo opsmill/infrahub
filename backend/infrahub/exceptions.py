@@ -8,9 +8,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from pydantic import JsonValue
+
     from infrahub.core.diff.model.diff import SchemaConflict
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+    from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.model import SchemaViolation
@@ -38,7 +41,7 @@ class Error(Exception):
     DESCRIPTION: str = "Unknown Error"
     message: str = ""
     errors: list | None = None
-    error_extensions: list[dict[str, str]] | None = None
+    error_extensions: list[dict[str, JsonValue]] | None = None
     """Fields added to the REST `extensions` of each entry of `errors`, in the same order."""
 
     def __reduce__(self) -> tuple[Any, ...]:
@@ -601,6 +604,51 @@ class StagedSchemaChangeNotFoundError(Error):
     def __init__(self, *, branch_name: str) -> None:
         self.branch_name = branch_name
         self.message = f"No schema change is staged on branch '{branch_name}'."
+        super().__init__(self.message)
+
+
+class StagedSchemaChangeInvalidError(Error):
+    """The schema change staged on a branch no longer fits the schema of the branch, or would produce a schema that is not valid."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(
+        self,
+        *,
+        branch_name: str,
+        invalid_operations: Sequence[StagedOperationProblem] = (),
+        schema_error: str | None = None,
+    ) -> None:
+        """Build the error of the operations that no longer fit, or of the schema error.
+
+        Each operation that no longer fits gives one entry of `errors`, whose extensions hold its position, its reason
+        and the branch's current value.
+
+        Raises:
+            ValueError: When both or neither of `invalid_operations` and `schema_error` are given.
+
+        """
+        if bool(invalid_operations) == (schema_error is not None):
+            raise ValueError("Give either the invalid operations or the schema error of a staged schema change")
+        self.branch_name = branch_name
+        self.invalid_operations = tuple(invalid_operations)
+        self.schema_error = schema_error
+        if schema_error is not None:
+            self.message = (
+                f"The schema change staged on branch '{branch_name}' would produce a schema that is not valid: "
+                f"{schema_error}"
+            )
+        else:
+            self.errors = [
+                f"The operation at position {problem.position} of the schema change staged on branch '{branch_name}' "
+                f"no longer fits the schema of the branch ({problem.reason.value})."
+                for problem in self.invalid_operations
+            ]
+            self.error_extensions = [
+                {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
+                for problem in self.invalid_operations
+            ]
+            self.message = " ".join(self.errors)
         super().__init__(self.message)
 
 

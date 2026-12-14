@@ -66,6 +66,7 @@ from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpac
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.recorder import StagedSchemaChangeRecorder
+from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.locks.cleaner import StaleLockCleaner
@@ -84,6 +85,7 @@ if TYPE_CHECKING:
     )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
+    from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.cache import InfrahubCache
@@ -320,6 +322,30 @@ def build_staged_schema_change_discarder(
 
 def build_staged_schema_change_guard(db: InfrahubDatabase) -> StagedSchemaChangeGuard:
     return StagedSchemaChangeGuard(schema_changes=build_schema_change_repository(db=db))
+
+
+def build_staged_schema_provider(
+    *,
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
+    default_branch_name: str,
+    cache: StagedSchemaCache,
+) -> StagedSchemaProvider:
+    repository = build_schema_change_repository(db=db)
+    return StagedSchemaProvider(
+        versions=repository,
+        schema_changes=repository,
+        branch_reader=build_stored_branch_reader(db=db),
+        schema_reader=build_branch_schema_reader(
+            db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+        ),
+        operation_checker=build_staged_operation_checker(),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
+        cache=cache,
+        default_branch_name=default_branch_name,
+    )
 
 
 def build_staged_schema_change_recorder(db: InfrahubDatabase, default_branch_name: str) -> StagedSchemaChangeRecorder:
