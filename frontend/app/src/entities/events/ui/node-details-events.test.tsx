@@ -11,11 +11,11 @@ vi.mock("@/entities/events/domain/use-cases/get-events", () => ({ getEvents: vi.
 
 const getEventsMock = vi.mocked(getEvents);
 
-function subActivities(count: number, event = "infrahub.test.first_page"): Array<EventType> {
+function subActivities(count: number): Array<EventType> {
   return Array.from({ length: count }, (_, index) =>
     generateEvent({
-      id: `${event}-${index}`,
-      event,
+      id: `child-${index}`,
+      event: `infrahub.test.child_${index}`,
       occurred_at: `2026-10-04T12:00:00.${String(1000 - index).padStart(6, "0")}+00:00`,
     })
   );
@@ -52,19 +52,22 @@ describe("NodeEvents", () => {
       .toBeVisible();
   });
 
-  it("shows the next sub-activities, older than the last one shown, when Load more is pressed", async () => {
+  it("appends older sub-activities without repeating the boundary event when Load more is pressed", async () => {
     // GIVEN
-    const firstPage = subActivities(50);
-    getEventsMock
-      .mockResolvedValueOnce(firstPage)
-      .mockResolvedValueOnce(subActivities(3, "infrahub.test.second_page"));
+    const activities = subActivities(53);
+    const firstPage = activities.slice(0, 50);
+    const secondPage = activities.slice(firstPage.length - 1);
+    getEventsMock.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);
     const component = await render(<NodeEvents parentId="parent-event" />);
 
     // WHEN
     await component.getByRole("button", { name: "Load more sub-activities" }).click();
 
     // THEN
-    await expect.element(component.getByText("infrahub.test.second_page").first()).toBeVisible();
+    const titles = component.getByText(/^infrahub\.test\.child_\d+$/);
+    await expect
+      .poll(() => titles.elements().map((title) => title.textContent))
+      .toEqual(activities.map((activity) => activity.event));
     expect(getEventsMock.mock.calls[1]?.[0]).toEqual({
       parentIds: ["parent-event"],
       relatedNodeIds: undefined,
@@ -81,7 +84,7 @@ describe("NodeEvents", () => {
     const component = await render(<NodeEvents parentId="parent-event" />);
 
     // THEN
-    await expect.element(component.getByText("infrahub.test.first_page").first()).toBeVisible();
+    await expect.element(component.getByText("infrahub.test.child_0")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: "Load more sub-activities" }))
       .not.toBeInTheDocument();
@@ -95,7 +98,7 @@ describe("NodeEvents", () => {
     const component = await render(<NodeEvents objectId="node-1" />);
 
     // THEN
-    await expect.element(component.getByText("infrahub.test.first_page").first()).toBeVisible();
+    await expect.element(component.getByText("infrahub.test.child_0")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: "Load more sub-activities" }))
       .not.toBeInTheDocument();
