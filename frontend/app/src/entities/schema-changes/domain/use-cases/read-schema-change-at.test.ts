@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import { SchemaChangeHistoryMovedError } from "@/entities/schema-changes/domain/model/schema-change-history-moved-error";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import { readSchemaChangeAt } from "@/entities/schema-changes/domain/use-cases/read-schema-change-at";
 
@@ -103,5 +104,47 @@ describe("readSchemaChangeAt", () => {
     // THEN
     expect(located).toEqual({ offset: 1, value: "value of change-b" });
     expect(readValue).not.toHaveBeenCalled();
+  });
+
+  test("searches again when a schema change created after the search moves the one found", async () => {
+    // GIVEN
+    let history = ["change-new-1", "change-b"];
+    listApiMock.mockImplementation(async () => {
+      const result: ListApiResult = generateSchemaChangesApiResult(
+        history.map((id) => generateSummaryWire({ id }))
+      );
+      history = ["change-new-2", "change-new-1", "change-b"];
+      return result;
+    });
+    const read = vi.fn(async (offset: number) => {
+      const schemaChangeId = history[offset];
+      return schemaChangeId
+        ? { schemaChangeId, readValue: () => `value of ${schemaChangeId}` }
+        : null;
+    });
+
+    // WHEN
+    const located = await readSchemaChangeAt(LOCATION, read);
+
+    // THEN
+    expect(located).toEqual({ offset: 2, value: "value of change-b" });
+    expect(listApiMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("raises a retryable error when new schema changes move the schema change after every search", async () => {
+    // GIVEN
+    const history = ["change-new", "change-b"];
+    mockHistoryPages(history);
+    const read = vi.fn(async () => ({
+      schemaChangeId: "change-other",
+      readValue: () => "value of change-other",
+    }));
+
+    // WHEN
+    const reading = readSchemaChangeAt(LOCATION, read);
+
+    // THEN
+    await expect(reading).rejects.toBeInstanceOf(SchemaChangeHistoryMovedError);
+    expect(listApiMock).toHaveBeenCalledTimes(3);
   });
 });

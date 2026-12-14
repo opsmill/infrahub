@@ -1,8 +1,12 @@
 import type { BranchContextParams } from "@/shared/api/types";
 
 import type { Located } from "@/entities/schema-changes/domain/model/schema-change";
+import { SchemaChangeHistoryMovedError } from "@/entities/schema-changes/domain/model/schema-change-history-moved-error";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import { getSchemaChanges } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
+
+// A schema change created between a search and the read after it moves the one found again.
+const SCHEMA_CHANGE_SEARCH_MAX_ATTEMPTS = 3;
 
 export interface SchemaChangeLocationParams extends BranchContextParams {
   schemaChangeId: string;
@@ -36,7 +40,8 @@ async function findSchemaChangeOffset({
 /**
  * Reads part of a schema change at the offset where the caller last saw it, and searches the
  * branch's history when newer schema changes moved it, because the API reads schema changes by offset only.
- * Throws SchemaChangeNotFoundError when the branch has no schema change with this ID.
+ * Throws SchemaChangeNotFoundError when the branch has no schema change with this ID, and
+ * SchemaChangeHistoryMovedError when new schema changes moved it after every search.
  */
 export async function readSchemaChangeAt<TValue>(
   { offsetHint, ...location }: SchemaChangeLocationParams,
@@ -47,10 +52,14 @@ export async function readSchemaChangeAt<TValue>(
     return { offset: offsetHint, value: atHint.readValue() };
   }
 
-  const offset = await findSchemaChangeOffset(location);
-  const atOffset = offset === null ? null : await read(offset);
-  if (offset === null || atOffset?.schemaChangeId !== location.schemaChangeId) {
-    throw new SchemaChangeNotFoundError(location);
+  for (let attempt = 0; attempt < SCHEMA_CHANGE_SEARCH_MAX_ATTEMPTS; attempt++) {
+    const offset = await findSchemaChangeOffset(location);
+    if (offset === null) throw new SchemaChangeNotFoundError(location);
+
+    const atOffset = await read(offset);
+    if (atOffset?.schemaChangeId === location.schemaChangeId) {
+      return { offset, value: atOffset.readValue() };
+    }
   }
-  return { offset, value: atOffset.readValue() };
+  throw new SchemaChangeHistoryMovedError(location);
 }
