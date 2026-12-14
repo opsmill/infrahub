@@ -3,11 +3,15 @@ import { type FieldValues, useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
+import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import { NameSelect } from "@/shared/components/form/name-select";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import {
+  getCurrentFieldValue,
+  getDefaultValueFromSchema,
+} from "@/shared/components/form/utils/getFieldDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -42,11 +46,16 @@ export const ObjectPermissionForm = ({
     relationshipName: "roles",
   });
 
+  const decisionSchema = schema?.attributes?.find((attribute) => attribute.name === "decision");
+  const decision =
+    getCurrentFieldValue("decision", currentObject) ??
+    (decisionSchema ? getDefaultValueFromSchema(decisionSchema) : null);
+
   const defaultValues = {
     namespace: getCurrentFieldValue("namespace", currentObject),
     name: getCurrentFieldValue("name", currentObject),
     action: getCurrentFieldValue("action", currentObject),
-    decision: getCurrentFieldValue("decision", currentObject),
+    decision,
     roles,
   };
 
@@ -137,13 +146,12 @@ export const ObjectPermissionForm = ({
         rules={{ required: true, validate: { required: isRequired } }}
       />
 
-      <DropdownField
+      <RadioCardField
         name="decision"
         label="Decision"
-        description={
-          schema?.attributes?.find((attribute) => attribute.name === "decision")?.description
-        }
+        description={decisionSchema?.description}
         items={objectDecisionOptions}
+        defaultValue={decision ?? undefined}
         rules={{ required: true, validate: { required: isRequired } }}
       />
 

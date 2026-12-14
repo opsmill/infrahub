@@ -62,6 +62,7 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 | `select.field.tsx` | Single-value dropdown |
 | `enum.field.tsx` | Enum value |
 | `dropdown.field.tsx` | Custom dropdown |
+| `radio-card.field.tsx` | One value from a short list, shown as `RadioCard`s with every option visible |
 | `datetime.field.tsx` | Date/time picker |
 | `color.field.tsx` | Color picker |
 | `file.field.tsx` | File upload (uses `FileDropzone`) |
