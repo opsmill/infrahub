@@ -52,10 +52,12 @@ from infrahub.exceptions import (
     BranchNotFoundError,
     CheckError,
     CommitNotFoundError,
+    FileOutOfRepositoryError,
     ReimportPendingPushesError,
     RepositoryConnectionError,
     RepositoryCredentialsError,
     RepositoryError,
+    RepositoryFileNotFoundError,
 )
 from infrahub.git.graphql_queries import GitRepositoryNodeQuery, StoredUserCheckQuery
 from infrahub.message_bus import Meta, messages
@@ -2102,6 +2104,16 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
     return validator_conclusion
 
 
+# The errors of loading the repository and the check file, and the task timeout; errors of the check code arrive as CheckError.
+USER_CHECK_RUN_ERRORS = (
+    TimeoutError,
+    RepositoryError,
+    CommitNotFoundError,
+    RepositoryFileNotFoundError,
+    FileOutOfRepositoryError,
+)
+
+
 @flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     await add_tags(
@@ -2124,17 +2136,17 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
             )
         )
 
-    repo = await get_initialized_repo(
-        client=client,
-        repository_id=model.repository_id,
-        name=model.repository_name,
-        repository_kind=model.repository_kind,
-        infrahub_branch_name=model.branch_name,
-        commit=model.commit,
-    )
     conclusion = ValidatorConclusion.FAILURE
     severity = "critical"
     try:
+        repo = await get_initialized_repo(
+            client=client,
+            repository_id=model.repository_id,
+            name=model.repository_name,
+            repository_kind=model.repository_kind,
+            infrahub_branch_name=model.branch_name,
+            commit=model.commit,
+        )
         check_run = await repo.execute_python_check.with_options(timeout_seconds=model.timeout)(
             branch_name=model.branch_name,
             location=model.file_path,
@@ -2157,7 +2169,40 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
         log.warning("The check failed to run")
         log.error(exc.message)
         log_entries = f"FATAL Error/n:{exc.message}"
+    except USER_CHECK_RUN_ERRORS as exc:
+        log.exception("The check could not run")
+        # A failure that is not stored would leave the outcome of the previous run on the instance and the result.
+        await _store_user_check_outcome(
+            client=client,
+            model=model,
+            stored_check_id=stored_check_id,
+            conclusion=ValidatorConclusion.FAILURE,
+            severity="critical",
+            message=f"FATAL Error/n:{exc}",
+        )
+        raise
 
+    await _store_user_check_outcome(
+        client=client,
+        model=model,
+        stored_check_id=stored_check_id,
+        conclusion=conclusion,
+        severity=severity,
+        message=log_entries,
+    )
+    return conclusion
+
+
+async def _store_user_check_outcome(
+    client: InfrahubClient,
+    model: UserCheckData,
+    stored_check_id: str | None,
+    conclusion: ValidatorConclusion,
+    severity: str,
+    message: str,
+) -> None:
+    """Write the outcome of a user check run on its check instance and, in a proposed change, on its result."""
+    log = get_run_logger()
     run_at = Timestamp().to_string()
 
     if model.check_instance_id is not None:
@@ -2173,17 +2218,17 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
         else:
             check_instance.conclusion.value = conclusion.value
             check_instance.severity.value = severity
-            check_instance.message.value = log_entries
+            check_instance.message.value = message
             check_instance.last_run_at.value = run_at
             await check_instance.save()
 
     if model.validator_id is None:
-        return conclusion
+        return
 
     if stored_check_id:
         check = await client.get(kind=CoreStandardCheck, id=stored_check_id)
         check.created_at.value = run_at
-        check.message.value = log_entries
+        check.message.value = message
         check.conclusion.value = conclusion.value
         check.severity.value = severity
         if model.check_instance_id is not None:
@@ -2198,12 +2243,10 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
                 "kind": "CheckDefinition",
                 "validator": model.validator_id,
                 "created_at": run_at,
-                "message": log_entries,
+                "message": message,
                 "conclusion": conclusion.value,
                 "severity": severity,
             }
             | ({"check_instance_id": model.check_instance_id} if model.check_instance_id is not None else {}),
         )
         await check.save()
-
-    return conclusion

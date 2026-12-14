@@ -35,6 +35,11 @@ conclusion, severity, message and `last_run_at`. The relationship `definition` i
   check instances.
 - `run_user_check` writes the outcome on the instance on `model.branch_name`. When the instance no
   longer exists, it logs a warning and returns the conclusion.
+- When the check cannot run (the repository or the commit cannot be loaded, the file is missing or
+  outside the repository, or the task times out), `run_user_check` writes the conclusion `failure`,
+  the severity `critical` and the error on the instance and on the result, then raises the error, so
+  the stored outcome of an earlier run does not stay in place. An error raised by the check's own
+  code arrives as `CheckError` and is stored the same way, but the flow returns `failure`.
 
 `checks/instances.py::CheckInstanceStore` is the only component that creates or deletes instances.
 `load` reads every instance of the given definitions in one request, without a lock. `write` runs

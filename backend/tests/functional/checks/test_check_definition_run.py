@@ -27,6 +27,7 @@ from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.regeneration.models import MemberRunReason
+from infrahub.exceptions import RepositoryFileNotFoundError
 from infrahub.git.models import UserCheckData
 from infrahub.git.tasks import run_user_check
 from infrahub.utils import get_fixtures_dir
@@ -422,6 +423,74 @@ class TestCheckDefinitionRun(TestInfrahubApp):
                 ),
             )
         assert len(runs) == 1
+
+    async def test_check_that_cannot_run_stores_its_failure_and_raises(
+        self, db: InfrahubDatabase, client: InfrahubClient, branch_data: dict[str, str]
+    ) -> None:
+        branch = branch_data["branch"]
+        instances = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch=branch)
+        john_instance = instances[branch_data["john"]]
+        assert john_instance.conclusion.value == ValidatorConclusion.SUCCESS.value
+        proposed_change = await Node.init(schema=InfrahubKind.PROPOSEDCHANGE, db=db)
+        await proposed_change.new(db=db, name=f"check-run-{uuid4()}", source_branch=branch, destination_branch="main")
+        await proposed_change.save(db=db)
+        validator = await client.create(
+            kind=InfrahubKind.USERVALIDATOR,
+            data={
+                "label": "Check: owner_age_check",
+                "proposed_change": proposed_change.id,
+                "check_definition": branch_data["targeted"],
+                "repository": branch_data["repository"],
+            },
+        )
+        await validator.save()
+        repository = await client.get(kind=InfrahubKind.REPOSITORY, id=branch_data["repository"], branch=branch)
+        commit = repository.commit.value
+        expected_message = (
+            f"FATAL Error/n:Unable to find the file at '{repository.name.value}::{commit}::checks/missing.py'."
+        )
+
+        with pytest.raises(
+            RepositoryFileNotFoundError, match=r"^Unable to find the file at '.+::checks/missing\.py'\.$"
+        ):
+            await run_user_check(
+                model=UserCheckData(
+                    validator_id=validator.id,
+                    check_definition_id=branch_data["targeted"],
+                    commit=commit,
+                    repository_id=branch_data["repository"],
+                    repository_name=repository.name.value,
+                    repository_kind=InfrahubKind.REPOSITORY,
+                    branch_name=branch,
+                    file_path="checks/missing.py",
+                    class_name="Check",
+                    proposed_change=proposed_change.id,
+                    variables={"owner": "John"},
+                    name="John",
+                    timeout=10,
+                    check_instance_id=john_instance.id,
+                    run_reason=MemberRunReason.IMPACTED,
+                )
+            )
+
+        after = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch=branch)
+        john_after = after[branch_data["john"]]
+        assert (john_after.conclusion.value, john_after.severity.value, john_after.message.value) == (
+            ValidatorConclusion.FAILURE.value,
+            "critical",
+            expected_message,
+        )
+        results = await client.filters(kind=CoreStandardCheck, validator__ids=[validator.id])
+        assert [
+            (
+                result.name.value,
+                result.conclusion.value,
+                result.severity.value,
+                result.message.value,
+                result.check_instance_id.value,
+            )
+            for result in results
+        ] == [("John", ValidatorConclusion.FAILURE.value, "critical", expected_message, john_instance.id)]
 
     async def test_run_after_the_check_instance_was_deleted(
         self,
