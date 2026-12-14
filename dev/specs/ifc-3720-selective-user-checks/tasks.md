@@ -872,7 +872,7 @@ members, and the task log states why.
 **Purpose**: every generated file that CI validates is committed in the right pull request. Runs
 after Phases 5 to 9.
 
-- [ ] T093 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-graphqlschema` and
+- [X] T093 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-graphqlschema` and
   `uv run invoke schema.generate-jsonschema`, then
   `cd frontend/app && pnpm codegen && pnpm codegen:graphql` (and `pnpm codegen:openapi` if
   `schema/openapi.json` changed). Commit in the backend pull request `core/schema/generated/`,
@@ -880,7 +880,7 @@ after Phases 5 to 9.
   `frontend/app/src/shared/api/graphql/generated/`. Commit
   `python_sdk/infrahub_sdk/protocols.py` and `python_sdk/infrahub_sdk/schema/generated/` on the SDK
   branch and move the pointer to its new head (T008). Do not edit generated files by hand.
-- [ ] T094 Run `uv run invoke docs.generate` and `uv run invoke docs.validate` so the schema,
+- [X] T094 Run `uv run invoke docs.generate` and `uv run invoke docs.validate` so the schema,
   configuration and events reference docs are current.
 
 ---
