@@ -28,7 +28,6 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR,
-    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
@@ -94,6 +93,11 @@ SERIAL_ATTRIBUTE = {"name": "serial", "kind": "Text", "optional": True, "default
 NBR_WIDGETS = 3
 ACTIVE_WORKER_ID = "task-worker-active"
 STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
+MIGRATION_UNFINISHED_REFUSAL = (
+    "A migration of the apply is recorded as waiting or running. Wait in the task list until every task "
+    "'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again "
+    "with --force."
+)
 BRANCH_STOPPED_DURING_THE_UPDATE = "apply-stopped-during-the-update"
 BRANCH_STOPPED_DURING_THE_CALCULATION = "apply-stopped-during-the-calculation"
 OTHER_RUN_ERROR = "Ended by another run of the recovery."
@@ -451,7 +455,7 @@ class TestRecoveryThatWaitsForAWorker:
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.REFUSED,
-                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
+                error=MIGRATION_UNFINISHED_REFUSAL,
             )
         ]
         assert await read_schema_change_records(db=db) == records
