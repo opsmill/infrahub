@@ -217,13 +217,13 @@ Webhook branch scoping matches an event against `meta.context.branch` (see [Webh
 
 | Situation | What happens |
 |---|---|
-| The Activities page loads its first page | The task manager reads newest first, one window at a time: the 2,000 newest events of the requested event types, then the next 48,000, then the rest of the range. It stops at the window that fills the page |
+| The Activities page loads its first page | The task manager targets 2,000 events of the requested types, then 48,000 more, then the rest of the range. Each window includes all events tied at its oldest timestamp. Reading stops when the page fills |
 | The user loads more events | The page sends the time of the oldest event shown as `until` (`since` in ascending order) and drops the events it already shows by ID |
 | Every event of a full page has the same time | The next request keeps that time and adds `offset`, the number of events of that time already shown, so the page continues inside that time. The task manager orders the events of one time by ID, so the offset skips exactly the events already shown. The page stops if a request adds no new event |
 | A filter names a branch | The resolver sends the ID of the current branch with that name, else the ID from the newest stored `infrahub.branch.deleted` event for that name, however old; with neither, it returns an empty page without querying |
 | A query sets no `since` | The task manager reads back to its event retention, and at least 180 days, Prefect's own default. The range does not depend on whether the process that serves the query deletes old events, because the background services that delete them can run in another container with other settings |
 | A query selects events by `ids` or `parent__ids` and sets no `since` | The resolver sends the earliest time as the start, so the query returns an event however old it is. A list reaches such an event by paging, because each request counts its range back from `until` |
-| An account, parent or branch filter holds `*` or `?`, or an account or parent ID starts with `!` | The resolver returns an error. These filters match exact IDs, and only a label match reads these characters as a pattern. A branch name can start with `!`, so a branch filter accepts it |
+| An account, parent, primary node or branch filter holds `*` or `?`, or an account, parent or primary node ID starts with `!` | The resolver returns an error. These filters match exact IDs, and only a label match reads these characters as a pattern. A branch name can start with `!`, so a branch filter accepts it |
 | A query selects `count` | The task manager counts the whole range; otherwise `total` is null and no count runs |
 | An API client pages with `offset` | Still accepted; each window is read from the newest event with the offset until one returns events, and the wider windows then add only older events, so the result equals one read of the whole range, but deep offsets get slower |
 
@@ -238,14 +238,14 @@ Events can be queried through:
 ### Query-path performance constraints
 
 The `/infrahub/events/filter` endpoint reads the `LIMIT`-ed page newest first, one window at a
-time, and runs an unbounded `count(*)` over the whole range when asked. A window holds a number of
-events, not a duration: the 2,000 newest events, at or before the filter's `until`, that have one
-of the filter's event types, then the next 48,000, then the rest of the range
-(`NEWEST_FIRST_WINDOW_EVENT_COUNTS`). For each window, one read finds the time span of its events
+time, and runs an unbounded `count(*)` over the whole range when asked. The first two windows target 2,000 and
+48,000 events of the requested types (`NEWEST_FIRST_WINDOW_EVENT_COUNTS`), starting at the
+filter's `until`. A tie at the oldest timestamp expands the window to include every event at
+that time. The final window covers the rest of the range. For each window, one read finds the time span of its events
 and a second reads the page in that span with the whole filter. The reads stop at the window that
 fills the page, or when the range holds no more events of those types; a range that holds none
 returns an empty page after the first read.
-A window of events costs the same whether its events are a minute or a month apart. A window of a
+Time gaps between events do not change the target number of events in a window. A window of a
 duration does not: when a few events are much newer than the rest, the narrow windows hold only
 those few and the page is read in the widest one. A login stores an `infrahub.account.logged_in`
 event, so one login on a restored backup has this effect.
@@ -294,10 +294,13 @@ without an index, so a label filter reads every related row in the range, while 
 | Merged, rebased or migrated by branch name | Resource ID `infrahub.branch.<name>` when every listed event type is a branch event; otherwise the `infrahub.branch.name` label, which other event types also have |
 | Primary node | Two filters (`InfrahubEventFilter.for_primary_nodes`). The first matches the resource ID forms `infrahub.node.<id>`, `<id>`, `infrahub.account.<id>` and `infrahub.proposed_change.<id>` plus the `infrahub.node.id` label, for every requested event type except `infrahub.branch.merged`, `infrahub.branch.deleted` and `infrahub.group.auto_created`, which have the node only in a label. The second lists those three event types, as far as the request asks for them, and matches the label alone. In both filters these conditions are added to the resource conditions that `event_type_filter` sets (the group auto-create labels, or the branch names of merged, rebased or migrated events), so an event must match both |
 
+- When merged, migrated and rebased events specify different branch lists, the task manager
+  applies each list to its own event type before counting and paging. An empty list leaves
+  that event type unrestricted.
 - Match the primary node with the `prefect.resource.id` label of `EventResourceFilter`, which Prefect
   looks up in the related-resources table, not with `EventResourceFilter.id`, which reads the
   `resource_id` column of the events table: the only index containing that column starts with the
-  event name, which PostgreSQL 14 cannot skip over.
+  event name, so it cannot provide a direct lookup by resource ID alone.
 - The two filters of a primary node are sent as two requests (`PrefectEvent.query_merged_events`).
   Each returns its events up to the end of the page, and the pages are merged by time and then ID,
   the order the task manager uses, before the offset is applied; a count is the sum of both
