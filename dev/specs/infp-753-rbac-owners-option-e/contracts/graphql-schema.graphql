@@ -83,7 +83,8 @@ type InfrahubFieldSources {
 #   A copy from an object template is not an own owner, so `owner` is null for it.
 #   A write replaces the own owners of the attribute.
 #   When one attribute input gives `owner` and `owners`, `owners` is written and `owner` is ignored (decision of 2026-11-26).
-# Attribute `is_protected` and its filter: deprecated.
+# Attribute `is_protected`, its filter and its input: deprecated.
+# `is_protected` of links and its input `_relation__is_protected`: deprecated (decision of 2026-12-14).
 
 # ---------- Deprecation that changes behaviour (decision of 2026-12-01) ----------
 #
@@ -205,7 +206,8 @@ input NodeMetadataInput {
 #   node_metadata__sources__ids: [ID]        A node matches if any of its sources matches.
 #
 # The filters apply before pagination, so `count` is correct.
-# The existing `<attribute>__owner__id` filter does not change.
+# The existing `<attribute>__owner__id` filter does not change. It matches the own owner edges of the attribute, also
+# a copy from an object template, and not the owners that the attribute inherits.
 
 # ---------- Object permission (from the core schema) ----------
 #

@@ -165,6 +165,7 @@ The maintainer decided the answers below on 2026-12-14.
 - Q: Which kinds do `sources` and the deprecated `source` of an attribute accept? → A: `sources` accepts the kinds of FR-033 only. The deprecated `source` accepts any node, as before, so existing clients do not break.
 - Q: In the relationship input, what do the `null` values mean, and do the `ranges` of `CoreNumberPool` get the same object? → A: `peer: null` removes the peer of a relationship of cardinality one. `peers: []` removes all peers of a relationship of cardinality many. A null relationship input, for example `site: null`, and `peers: null` are refused. The `ranges` also become `{ peers, owners, sources }`, so one rule applies to every relationship.
 - Q: How close to the final API is pull request 2? → A: As close as the SDK allows. Pull request 2 marks as deprecated the inputs and outputs that the relationship input pull request removes or refuses: `node_metadata.field_owners`, `properties { owner }` of links and `_relation__owner`. Their behaviour does not change until that pull request.
+- Q: Which inputs and outputs of `is_protected` does pull request 2 mark as deprecated? → A: All of them: the read and the filter of attributes, the input of attributes, and `is_protected` of links with its input `_relation__is_protected`. Owners replace `is_protected`, and a deprecation breaks no client. Their behaviour does not change.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -483,7 +484,7 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: user story 5, scenarios 3 to 5.
 - **FR-038**: A report available before the upgrade MUST list the repository owners, the relationships whose links have owners, and the values with `is_protected` set.
   - Check: run the report on a fixture that contains each case.
-- **FR-039**: `is_protected` and its filter MUST be marked as deprecated. Their behaviour MUST NOT change.
+- **FR-039**: `is_protected` of attributes, its filter and its input, and `is_protected` of links and its input `_relation__is_protected`, MUST be marked as deprecated. Their behaviour MUST NOT change.
   - Check: a test of the schema and of the existing behaviour.
 - **FR-040**: The owners of a node, of its attributes and of its relationship fields MUST follow the node when its kind changes, through a schema change or an object conversion. The owners that a profile or an object template gives MUST follow it in the same way.
   - Check: change the kind of a node whose node owners and `interfaces` field owners include the same account group. Both owner states are complete after the change.

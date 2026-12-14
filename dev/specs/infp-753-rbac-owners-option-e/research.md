@@ -161,7 +161,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
   - The queries read the open edges with the status "active" on every branch. They read no vertex and no edge that the upgrade adds. Not checked: a run on a database of the release before.
 - Deprecations (FR-014, FR-039): `owner` on attributes, `is_protected` and its filter. Their behaviour does not change.
   - `is_protected` has its deprecation reason on `graphql/types/attribute.py::AttributeInterface`, so every attribute type gets it. The filter has it in `types.py::InfrahubDataType.get_graphql_filters`. `graphql/manager.py` does not change for `is_protected`.
-  - Not deprecated: the inputs `is_protected` and `_relation__is_protected` of the mutations, and `is_protected` of `RelationshipProperty`.
+  - Since 2026-12-14, also deprecated: the input `is_protected` of attributes (`graphql/mutations/attribute.py`), the input `_relation__is_protected` (`graphql/types/attribute.py`), and `is_protected` of `RelationshipProperty` (`graphql/manager.py`).
 
 ## R-11: Kind change and schema migrations
 
