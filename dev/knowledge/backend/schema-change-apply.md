@@ -105,6 +105,44 @@ It reads the staged schema change of the branch and the state of its apply, and 
 The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
 merge](branch-status.md#failed-merge-detection).
 
+## Recovery of a stopped apply
+
+`infrahub recover apply [BRANCH] [--yes] [--force]` (`cli/recover.py`) runs
+`staging/apply_recoverer.py::StagedApplyRecoverer`. It reuses the components of [the recovery of a
+failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker`,
+`DestinationSchemaRealigner` and `StaleLockCleaner`. Nothing detects a stopped apply in the
+background; the state is read when a request or the command runs.
+
+- The recovery reads `list_running_staged_applies` for the branch given, or for every branch, and
+  the state of each apply. It skips an apply that is `RUNNING`. Without `--force` it refuses an apply
+  that is `STOPPED_WITHOUT_LOCK` (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR`), and one
+  with a migration record of its step `waiting` or `running`
+  (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR`), because a worker may still
+  write for it.
+- The command prints the preview, which writes nothing, and asks for confirmation unless `--yes`. It
+  then recovers only the applies that the preview listed as recoverable, so an apply that stops
+  between the preview and the confirmation is left for the next run. It prints one line for each
+  apply, and exits with status 1 when the confirmation is declined or an apply is refused or not
+  recovered.
+- Each apply is recovered on its own, in this order: it rolls back the writes at the `at` of the step
+  on the branch with `RollbackScope.AT_TIMESTAMP`, because other writers may still write on the
+  branch; it restores the schema hash with `branch_schema_changed_at`, as the realignment after a
+  merge does ([Destination schema metadata](merge-failure-recovery.md#destination-schema-metadata));
+  it clears the locks; then it calls `mark_stopped_apply_failed` with
+  `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`. The records are ended last, so a run that stops before
+  them finds the apply again. The schema change stays `staged`.
+- The locks: it deletes the impact lock, the apply lock of the branch and the global schema lock
+  when a worker that is not active holds them. With `--force` it also deletes the apply lock and the
+  global schema lock when their token names no worker; they have no time to live, and the impact
+  lock ends with its own.
+- A step that raises ends the recovery of that apply with a failure that names the step and the
+  error, and the next apply is still recovered. A failure of the records update, after the locks were
+  cleared, tells the operator to run again with `--force`, because a run without it finds no lock
+  and refuses. When `mark_stopped_apply_failed` writes nothing, because the apply already ended, the
+  recovery reports a failure (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`) after the
+  rollback.
+- A second run finds no `running` application and reports that there is nothing to recover.
+
 ## Requests refused while a schema change is staged
 
 While a branch holds a staged schema change, a merge of the branch and a change to its schema are
@@ -126,6 +164,10 @@ not be allowed to view the staged change. A forced request leaves the change sta
   before it sets `MERGING` or the write protection, because a staging can be accepted after the
   mutation checked and before the flow starts. Its refusal leaves the branch `OPEN`, and the
   proposed change merge flow sets the proposed change back to `open` and fails with the same text.
+
+- A Git repository sync loads the schema files of a branch with `force`
+  (`git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`), so a staged change does
+  not stop the import of a repository; the impact then reads `out_of_date`.
 
 A merge into the branch, a rebase and an upgrade of the branch are not refused.
 
