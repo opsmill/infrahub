@@ -48,6 +48,11 @@ export const router = createBrowserRouter([
                 index: true,
                 lazy: () => import("@/pages/homepage"),
               },
+              // PROTO link-permission: remove with src/pages/proto/link-permission
+              {
+                path: "/proto/link-permission",
+                lazy: () => import("@/pages/proto/link-permission"),
+              },
               // PROTO relationship-tab-metadata: remove with src/pages/proto/relationship-tab-metadata
               {
                 path: "/proto/relationship-tab-metadata",
