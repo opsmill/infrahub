@@ -72,8 +72,36 @@ Exception: a nested package with its *own* Towncrier config (e.g. a submodule li
 - Write from the user's perspective.
 - Focus on what changed, not how.
 - Use past tense ("Fixed", "Added", "Removed").
-- Keep it concise — one sentence.
+- Keep it concise — one sentence, plus the credit sentence below when it applies.
 - Avoid technical jargon.
+
+## Crediting External Contributors
+
+End the fragment with a credit sentence for every external contributor who wrote part of the
+change, including when a maintainer took over their pull request and finished it in a new one.
+The release notes are where contributors get public credit for their work.
+
+Before writing the fragment, find the external contributors:
+
+- The author of the current PR, when
+  `gh api repos/<owner>/<repo>/pulls/<PR> --jq '.user.login + " " + .author_association'` reports an
+  association other than `MEMBER`, `OWNER` or `COLLABORATOR`.
+- The author of any PR that the current one takes over, supersedes or builds on, as named in its
+  description ("takes over #N", "based on #N", "replaces #N"). Check that author's association the
+  same way.
+- Authors of commits on the branch, and `Co-authored-by` trailers, that belong to an external
+  account.
+
+Credit the contributor's own PR, not the takeover PR, so the link points to their work:
+
+```text
+✅ Fixed CSV previews dropping escaped double quotes inside cells. Contributed by @octocat in [#11806](https://github.com/opsmill/infrahub/pull/11806).
+✅ Added ... Contributed by @octocat in [#11500](https://github.com/opsmill/infrahub/pull/11500) and @hubot in [#11620](https://github.com/opsmill/infrahub/pull/11620).
+❌ Fixed CSV previews dropping escaped double quotes inside cells.   (work taken over from an external PR, no credit)
+```
+
+When the PR description or the commits leave it unclear whether an external contributor wrote part
+of the change, ask instead of leaving the credit out.
 
 ## Examples
 
@@ -111,7 +139,11 @@ uv run towncrier create -c "Migrated the frontend build to pnpm workspaces" +pnp
   release where it started. When an earlier release behaved correctly, the change repairs a
   regression: use `fixed` and name the release that introduced it, not `changed`.
 - **Calling a populated instance a "node".** A fragment follows *Infrahub Terminology* in `docs/AGENTS.md`.
-- **Wrong tense or multiple sentences.** One past-tense sentence.
+- **Wrong tense or multiple sentences.** One past-tense sentence, plus the contributor credit when
+  one applies.
+- **Dropping the credit of a taken-over contribution.** A PR that finishes an external
+  contributor's PR still credits that contributor; see
+  [Crediting External Contributors](#crediting-external-contributors).
 - **Duplicating an existing fragment.** On a feature branch spanning multiple PRs, list the fragments directory first — numbered (`NNNN.type.md`) and `+`-prefixed fragments all render into the changelog. If a fragment already describes the same user-visible change, extend or reconcile it instead of adding an overlapping one.
 
 ## See Also
