@@ -35,6 +35,7 @@ from infrahub.git.writeback.constants import NARROWED_HOLD_MAX_BYTES, NARROWED_H
 from infrahub.git.writeback.models import HeldItem, HeldRegeneration, HeldWiden, PendingMerge
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
     TRIGGER_CHECK_DEFINITION_RUN,
@@ -910,11 +911,13 @@ async def test_a_terminal_regeneration_holds_a_terminals_marker_for_each_pending
     }
 
 
-def _check_run(*, definition_id: str, target_members: list[str]) -> RequestCheckDefinitionRun:
+def _check_run(
+    *, definition_id: str, target_members: list[str], repository_id: str = REPOSITORY_X
+) -> RequestCheckDefinitionRun:
     return RequestCheckDefinitionRun(
         branch=TARGET_BRANCH,
         check_definition_id=definition_id,
-        repository_id=REPOSITORY_X,
+        repository_id=repository_id,
         target_members=target_members,
         source=CheckDefinitionRunSource.MERGE,
     )
@@ -980,3 +983,31 @@ async def test_a_full_regeneration_submits_the_check_definition_trigger_of_the_m
     assert [call["parameters"] for call in recorder.get_submit_calls_for(TRIGGER_CHECK_DEFINITION_RUN)] == [
         {"branch": TARGET_BRANCH, "source": CheckDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]}
     ]
+
+
+async def test_dispatch_requests_submits_the_check_runs_and_holds_the_one_of_a_pending_repository() -> None:
+    state = await _pending_delivery_state(REPOSITORY_X)
+    recorder = WorkflowRecorder()
+    dispatcher = _dispatcher(_FakePlanner(), _summary_cache(MemoryCache()), recorder, state=state)
+
+    await dispatcher.dispatch_requests(
+        context=_context(),
+        target_branch=TARGET_BRANCH,
+        generator_runs=[],
+        artifact_generates=[],
+        check_runs=[
+            _check_run(definition_id="cd-x", target_members=["m1"], repository_id=REPOSITORY_X),
+            _check_run(definition_id="cd-y", target_members=["m2"], repository_id=REPOSITORY_Y),
+        ],
+        releasing=None,
+        renew=None,
+    )
+
+    assert [call["parameters"] for call in recorder.get_submit_calls_for(REQUEST_CHECK_DEFINITION_RUN)] == [
+        {"model": _check_run(definition_id="cd-y", target_members=["m2"], repository_id=REPOSITORY_Y)}
+    ]
+    assert state.calls == ["pending_repository_ids", "hold"]
+    assert _held_by_repository(state) == {
+        REPOSITORY_X: HeldRegeneration(next_hold_seq=2, check_definitions=(HeldItem(id="cd-x", hold_seq=1),)),
+        REPOSITORY_Y: HeldRegeneration(),
+    }

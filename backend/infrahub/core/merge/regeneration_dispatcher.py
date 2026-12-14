@@ -437,12 +437,7 @@ class PostMergeRegenerationDispatcher:
         ]
 
     def _owned(self, *, request: RegenerationRequest) -> OwnedRegeneration[RegenerationRequest]:
-        """Pair the request with the held regeneration that names its definition.
-
-        Raises:
-            TypeError: The request is a check definition run, which a held regeneration cannot record.
-
-        """
+        """Pair the request with the held regeneration that names its definition."""
         match request:
             case RequestArtifactDefinitionGenerate():
                 return OwnedRegeneration(
@@ -463,7 +458,12 @@ class PostMergeRegenerationDispatcher:
                     union=self._join_requests,
                 )
             case RequestCheckDefinitionRun():
-                raise TypeError("A held regeneration cannot record a check definition run")
+                return OwnedRegeneration(
+                    repository_id=request.repository_id,
+                    held=HeldRegeneration(check_definitions=(HeldItem(id=request.check_definition_id, hold_seq=0),)),
+                    request=request,
+                    union=self._join_requests,
+                )
             case _:
                 assert_never(request)
 

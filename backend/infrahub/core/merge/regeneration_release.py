@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.client import InfrahubClient
     from pydantic import BaseModel
 
+    from infrahub.checks.models import CheckDefinitionModel, RequestCheckDefinitionRun
     from infrahub.context import InfrahubContext
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.generators.models import ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun
@@ -57,6 +58,9 @@ class HeldDefinitionSource(Protocol):
         A definition that exists but does not run after a merge maps to None.
         """
 
+    async def check_requests(self, *, branch: str, ids: Collection[str]) -> dict[str, RequestCheckDefinitionRun]:
+        """Return the request with no member narrowing of each check definition that runs after a merge, by its id."""
+
     async def python_attributes(self, *, branch: str, repository_id: str) -> list[DeclaredAttribute]:
         """Return the Python computed attributes whose transform the repository owns."""
 
@@ -68,11 +72,13 @@ class HeldDefinitionResolver:
         self,
         artifact_selector: DefinitionSelectorBase[ProposedChangeArtifactDefinition, RequestArtifactDefinitionGenerate],
         generator_selector: DefinitionSelectorBase[ProposedChangeGeneratorDefinition, RequestGeneratorDefinitionRun],
+        check_selector: DefinitionSelectorBase[CheckDefinitionModel, RequestCheckDefinitionRun],
         client: InfrahubClient,
         schema_manager: SchemaManager,
     ) -> None:
         self.artifact_selector = artifact_selector
         self.generator_selector = generator_selector
+        self.check_selector = check_selector
         self.client = client
         self.schema_manager = schema_manager
 
@@ -92,6 +98,9 @@ class HeldDefinitionResolver:
             existing = await self.client.filters(kind=CoreGeneratorDefinition, ids=missing, branch=branch)
             requests.update(dict.fromkeys((generator.id for generator in existing), None))
         return requests
+
+    async def check_requests(self, *, branch: str, ids: Collection[str]) -> dict[str, RequestCheckDefinitionRun]:
+        return await self._unnarrowed_requests(selector=self.check_selector, branch=branch, ids=ids)
 
     async def python_attributes(self, *, branch: str, repository_id: str) -> list[DeclaredAttribute]:
         transforms = await self.client.filters(kind=CoreTransformPython, branch=branch, repository__ids=[repository_id])
@@ -174,10 +183,14 @@ class HeldRegenerationReleaser:
         generators = await self.definitions.generator_requests(
             branch=self.default_branch_name, ids=[item.id for item in held.generator_definitions]
         )
+        checks = await self.definitions.check_requests(
+            branch=self.default_branch_name, ids=[item.id for item in held.check_definitions]
+        )
         await renew()
         unresolved = sorted(
             ({item.id for item in held.artifact_definitions} - artifacts.keys())
             | ({item.id for item in held.generator_definitions} - generators.keys())
+            | ({item.id for item in held.check_definitions} - checks.keys())
         )
         if unresolved:
             await self._release_repository(
@@ -204,9 +217,10 @@ class HeldRegenerationReleaser:
             if (request := generators[item.id]) is not None
         ]
         artifact_generates: list[RequestArtifactDefinitionGenerate] = []
+        check_runs: list[RequestCheckDefinitionRun] = []
         if terminals_reason is not None:
             log.info(
-                "Regenerating every artifact definition of the repository to release its held regeneration",
+                "Regenerating every artifact and check definition of the repository to release its held regeneration",
                 repository_id=repository_id,
                 reason=terminals_reason,
             )
@@ -227,8 +241,17 @@ class HeldRegenerationReleaser:
                 )
                 for item in held.artifact_definitions
             ]
+            check_runs = [
+                await self._narrowed_request(
+                    repository_id=repository_id,
+                    item=item,
+                    unnarrowed=checks[item.id],
+                    narrowing={"target_members"},
+                )
+                for item in held.check_definitions
+            ]
 
-        if generator_runs or artifact_generates:
+        if generator_runs or artifact_generates or check_runs:
             # The narrowed requests were read from the cache since the last renewal.
             await renew()
             await self.dispatcher.dispatch_requests(
@@ -236,7 +259,7 @@ class HeldRegenerationReleaser:
                 target_branch=self.default_branch_name,
                 generator_runs=generator_runs,
                 artifact_generates=artifact_generates,
-                check_runs=[],
+                check_runs=check_runs,
                 releasing=repository_id,
                 renew=renew,
             )
