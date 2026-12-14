@@ -6,7 +6,10 @@ from typing import TYPE_CHECKING, Protocol
 
 import pytest
 
+from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.models import SchemaBranchHash
 from infrahub.core.schema_change.enums import (
     SchemaChangeEdgeType,
     SchemaChangeImpactStatus,
@@ -32,10 +35,11 @@ from infrahub.core.schema_change.repository import (
     RunningStagedApply,
     SchemaChangeRepository,
     StagedSchemaChange,
+    StagedSchemaVersion,
     StartedApply,
 )
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import QueryError
+from infrahub.exceptions import BranchNotFoundError, QueryError
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
     NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
@@ -1515,6 +1519,111 @@ async def test_get_staged_schema_change_ignores_the_schema_changes_that_are_not_
     )
 
     assert await repository.get_staged_schema_change(branch=BRANCH_NAME) is None
+
+
+VERSION_DEFAULT_BRANCH_NAME = "main"
+VERSION_BRANCH_NAME = "staged-version"
+VERSION_BRANCH_WITHOUT_HASH = "staged-version-without-hash"
+VERSION_DELETING_BRANCH = "staged-version-deleting"
+VERSION_MISSING_BRANCH = "staged-version-missing"
+DEFAULT_BRANCH_MAIN_HASH = "1c7e9a03d5b84f62a0e3b9d81f47c256"
+BRANCH_MAIN_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
+
+
+@dataclass(frozen=True)
+class StagedVersions:
+    first_schema_change_id: str
+    second_schema_change_id: str
+    """The staged schema change that replaced the first one on the branch."""
+
+
+@pytest.fixture(scope="class")
+async def staged_versions(db: InfrahubDatabase, empty_database_scope_class: None) -> StagedVersions:
+    """Store the default branch, a branch staged twice, a branch with no schema hash, and a branch being deleted."""
+    for branch in (
+        Branch(
+            name=VERSION_DEFAULT_BRANCH_NAME,
+            is_default=True,
+            schema_hash=SchemaBranchHash(main=DEFAULT_BRANCH_MAIN_HASH),
+        ),
+        Branch(name=VERSION_BRANCH_NAME, schema_hash=SchemaBranchHash(main=BRANCH_MAIN_HASH)),
+        Branch(name=VERSION_BRANCH_WITHOUT_HASH),
+        Branch(name=VERSION_DELETING_BRANCH, schema_hash=SchemaBranchHash(main=BRANCH_MAIN_HASH)),
+    ):
+        await branch.save(db=db)
+    repository = build_schema_change_repository(db=db)
+    staged_ids: list[str] = []
+    for first_position in (0, 10):
+        staged = await repository.stage_schema_change(
+            branch=VERSION_BRANCH_NAME,
+            operations=_staged_operations(first_position=first_position),
+            at=Timestamp(),
+            user_id=SYSTEM_USER_ID,
+        )
+        assert staged is not None
+        staged_ids.append(staged.schema_change_id)
+    deleting = await repository.stage_schema_change(
+        branch=VERSION_DELETING_BRANCH,
+        operations=_staged_operations(first_position=0),
+        at=Timestamp(),
+        user_id=SYSTEM_USER_ID,
+    )
+    assert deleting is not None
+    deleting_branch = await Branch.get_by_name(db=db, name=VERSION_DELETING_BRANCH)
+    deleting_branch.status = BranchStatus.DELETING
+    await deleting_branch.save(db=db)
+    return StagedVersions(first_schema_change_id=staged_ids[0], second_schema_change_id=staged_ids[1])
+
+
+class TestGetStagedSchemaVersion:
+    async def test_version_of_a_branch_staged_twice_holds_both_hashes_and_the_second_staged_change(
+        self, db: InfrahubDatabase, staged_versions: StagedVersions
+    ) -> None:
+        version = await build_schema_change_repository(db=db).get_staged_schema_version(
+            branch=VERSION_BRANCH_NAME, default_branch=VERSION_DEFAULT_BRANCH_NAME
+        )
+
+        assert staged_versions.second_schema_change_id != staged_versions.first_schema_change_id
+        assert version == StagedSchemaVersion(
+            schema_hash=BRANCH_MAIN_HASH,
+            default_branch_schema_hash=DEFAULT_BRANCH_MAIN_HASH,
+            schema_change_id=staged_versions.second_schema_change_id,
+        )
+
+    async def test_version_of_the_default_branch_holds_its_hash_twice_and_no_staged_change(
+        self, db: InfrahubDatabase, staged_versions: StagedVersions
+    ) -> None:
+        version = await build_schema_change_repository(db=db).get_staged_schema_version(
+            branch=VERSION_DEFAULT_BRANCH_NAME, default_branch=VERSION_DEFAULT_BRANCH_NAME
+        )
+
+        assert version == StagedSchemaVersion(
+            schema_hash=DEFAULT_BRANCH_MAIN_HASH,
+            default_branch_schema_hash=DEFAULT_BRANCH_MAIN_HASH,
+            schema_change_id=None,
+        )
+
+    async def test_version_of_a_branch_that_stores_no_schema_hash_has_no_hash(
+        self, db: InfrahubDatabase, staged_versions: StagedVersions
+    ) -> None:
+        version = await build_schema_change_repository(db=db).get_staged_schema_version(
+            branch=VERSION_BRANCH_WITHOUT_HASH, default_branch=VERSION_DEFAULT_BRANCH_NAME
+        )
+
+        assert version == StagedSchemaVersion(
+            schema_hash=None, default_branch_schema_hash=DEFAULT_BRANCH_MAIN_HASH, schema_change_id=None
+        )
+
+    @pytest.mark.parametrize("branch_name", [VERSION_DELETING_BRANCH, VERSION_MISSING_BRANCH])
+    async def test_version_of_a_branch_being_deleted_or_not_stored_is_refused(
+        self, db: InfrahubDatabase, staged_versions: StagedVersions, branch_name: str
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+
+        with pytest.raises(BranchNotFoundError, match=rf"^Branch: {branch_name} not found\.$"):
+            await repository.get_staged_schema_version(branch=branch_name, default_branch=VERSION_DEFAULT_BRANCH_NAME)
+
+        assert await repository.get_staged_schema_change(branch=VERSION_DELETING_BRANCH) is not None
 
 
 async def test_staging_again_deletes_the_step_and_the_records_of_a_completed_impact(
