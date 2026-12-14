@@ -14,9 +14,10 @@ from infrahub.core.ownership.constants import (
     OWNERS_ISNULL_FILTER,
     SOURCES_IDS_FILTER,
 )
-from infrahub.core.ownership.models import NODE_SOURCES_HOLDER
+from infrahub.core.ownership.models import NODE_SOURCES_HOLDER, NODE_TARGET_HOLDER, HolderKey
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.helpers.ownership import add_node, assert_filter_agrees_with_resolver, set_owners
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
@@ -31,6 +32,7 @@ KINDS = ("TestSite", "TestTenant", "TestRack", "TestDevice", "TestLocation")
 SITES_WITH_OWNERS = tuple(f"site-{level}" for level in range(MAX_INHERITANCE_DEPTH + 1))
 SITE_BEYOND_DEPTH_LIMIT = f"site-{MAX_INHERITANCE_DEPTH + 1}"
 PAGE_SIZE = 5
+BEFORE_GROUP_DELETION = "before-group-deletion"
 
 
 @dataclass
@@ -38,6 +40,8 @@ class FilterDataset:
     branches: dict[str, Branch]
     ids: dict[str, str]
     """The ID of each group and each node, by name."""
+
+    times: dict[str, Timestamp]
 
     def names(self, node_ids: list[str]) -> list[str]:
         names_by_id = {node_id: name for name, node_id in self.ids.items()}
@@ -53,6 +57,8 @@ class FilterTestCase:
     """A list of group names for the owner filter and the source filter."""
 
     expected: tuple[str, ...]
+    at: str | None = None
+    """The name of a time of the dataset to read at, instead of now."""
 
 
 FILTER_TEST_CASES: list[FilterTestCase] = [
@@ -209,6 +215,49 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         expected=("rack-own-owners",),
     ),
     FilterTestCase(
+        name="owner_filter_and_source_filter_together",
+        branch=DEFAULT_BRANCH,
+        kind="TestRack",
+        filters={OWNERS_IDS_FILTER: ["dc-emea"], SOURCES_IDS_FILTER: ["security"]},
+        expected=("rack-own-owners",),
+    ),
+    FilterTestCase(
+        name="profile_that_gives_owners_only_to_an_attribute_does_not_hide_the_next_profile",
+        branch=DEFAULT_BRANCH,
+        kind="TestTenant",
+        filters={OWNERS_IDS_FILTER: ["network-emea"]},
+        expected=("tenant-a", "tenant-of-profiles"),
+    ),
+    FilterTestCase(
+        name="no_owner_at_a_past_time",
+        branch=DEFAULT_BRANCH,
+        kind="TestTenant",
+        filters={OWNERS_ISNULL_FILTER: True},
+        expected=("tenant-changed-after-branch", "tenant-without-owners"),
+        at=BEFORE_GROUP_DELETION,
+    ),
+    FilterTestCase(
+        name="branch_does_not_read_an_owner_set_on_the_default_branch_after_the_branch",
+        branch=OTHER_BRANCH,
+        kind="TestTenant",
+        filters={OWNERS_IDS_FILTER: ["security"]},
+        expected=("tenant-a",),
+    ),
+    FilterTestCase(
+        name="branch_moved_the_source",
+        branch=OTHER_BRANCH,
+        kind="TestRack",
+        filters={SOURCES_IDS_FILTER: ["security"]},
+        expected=("rack-a",),
+    ),
+    FilterTestCase(
+        name="branch_owner_filter_and_source_filter_together",
+        branch=OTHER_BRANCH,
+        kind="TestRack",
+        filters={OWNERS_IDS_FILTER: ["security"], SOURCES_IDS_FILTER: ["security"]},
+        expected=("rack-a",),
+    ),
+    FilterTestCase(
         name="branch_removed_the_owner",
         branch=OTHER_BRANCH,
         kind="TestRack",
@@ -267,8 +316,16 @@ class TestOwnerFilter:
             nodes[f"site-{level}"] = await add_node(
                 db=db, kind="TestSite", name=f"site-{level}", parent=nodes[f"site-{level - 1}"]
             )
-        for name in ("tenant-a", "tenant-without-owners", "tenant-of-deleted-group"):
+        for name in ("tenant-a", "tenant-without-owners", "tenant-of-deleted-group", "tenant-changed-after-branch"):
             nodes[name] = await add_node(db=db, kind="TestTenant", name=name)
+        for priority, name in enumerate(("attribute-profile", "tenant-profile"), start=1):
+            nodes[name] = await add_node(db=db, kind="ProfileTestTenant", profile_name=name, profile_priority=priority)
+        nodes["tenant-of-profiles"] = await add_node(
+            db=db,
+            kind="TestTenant",
+            name="tenant-of-profiles",
+            profiles=[nodes["attribute-profile"], nodes["tenant-profile"]],
+        )
         racks = {
             "rack-a": "tenant-a",
             "rack-own-owners": "tenant-a",
@@ -313,6 +370,22 @@ class TestOwnerFilter:
             holder=NODE_SOURCES_HOLDER,
         )
 
+        await set_owners(
+            db=db,
+            branch=branch,
+            node_id=ids["tenant-profile"],
+            owner_ids=(ids["network-emea"],),
+            holder=NODE_TARGET_HOLDER,
+        )
+        name_holder = HolderKey.for_field(
+            schema=registry.schema.get(name="TestTenant", branch=branch), field_name="name", given=True
+        )
+        assert name_holder is not None
+        await set_owners(
+            db=db, branch=branch, node_id=ids["attribute-profile"], owner_ids=(ids["security"],), holder=name_holder
+        )
+
+        times = {BEFORE_GROUP_DELETION: Timestamp()}
         await nodes["deleted-group"].delete(db=db)
 
         other_branch = await create_branch(branch_name=OTHER_BRANCH, db=db)
@@ -322,8 +395,15 @@ class TestOwnerFilter:
         await set_owners(db=db, branch=other_branch, node_id=ids["tenant-a"], owner_ids=(ids["security"],))
         await set_owners(db=db, branch=other_branch, node_id=ids["rack-no-owner"], owner_ids=None)
         await set_owners(db=db, branch=other_branch, node_id=ids["site-0"], owner_ids=())
+        await set_owners(
+            db=db, branch=other_branch, node_id=ids["rack-own-owners"], owner_ids=None, holder=NODE_SOURCES_HOLDER
+        )
+        await set_owners(
+            db=db, branch=other_branch, node_id=ids["rack-a"], owner_ids=(ids["security"],), holder=NODE_SOURCES_HOLDER
+        )
+        await set_owners(db=db, branch=branch, node_id=ids["tenant-changed-after-branch"], owner_ids=(ids["security"],))
 
-        return FilterDataset(branches={DEFAULT_BRANCH: branch, OTHER_BRANCH: other_branch}, ids=ids)
+        return FilterDataset(branches={DEFAULT_BRANCH: branch, OTHER_BRANCH: other_branch}, ids=ids, times=times)
 
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FILTER_TEST_CASES])
     async def test_filter_lists_and_counts_the_nodes_that_match(
@@ -337,8 +417,10 @@ class TestOwnerFilter:
         if "ids" in filters:
             filters["ids"] = [dataset.ids[name] for name in filters["ids"]]
 
-        nodes = await NodeManager.query(db=db, schema=test_case.kind, branch=branch, filters=filters)
-        count = await NodeManager.count(db=db, schema=test_case.kind, branch=branch, filters=filters)
+        at = dataset.times[test_case.at] if test_case.at else None
+
+        nodes = await NodeManager.query(db=db, schema=test_case.kind, branch=branch, filters=filters, at=at)
+        count = await NodeManager.count(db=db, schema=test_case.kind, branch=branch, filters=filters, at=at)
 
         assert dataset.names([node.id for node in nodes]) == sorted(test_case.expected)
         assert count == len(test_case.expected)
