@@ -6,12 +6,14 @@ title: Stage a schema change
 
 A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of nodes each migration would change, and the nodes that would fail a validation.
 
-Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time.
+Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
+
+While a schema change is staged on a branch, Infrahub refuses a merge of the branch and any other change to its schema, unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
 
 ## Prerequisites
 
 - A running Infrahub instance, and an API token of your account
-- The `manage_schema` permission, to stage, recalculate, or discard. On the default branch, your account also needs `edit_default_branch`. See [Permissions](../reference/permissions)
+- The `manage_schema` permission, to stage, recalculate, apply, or discard. On the default branch, your account also needs `edit_default_branch`. See [Permissions](../reference/permissions)
 
 ## Stage a schema file
 
@@ -288,6 +290,99 @@ Unable to find the schema 'InfraVendor' in the registry
 
 In both cases, stage the file again so that Infrahub builds the operations from the schema that the branch has now, or [discard the staged schema change](#discard-the-staged-schema-change). A recalculation alone gives the same result until the schema of the branch changes again.
 
+## Apply the staged schema change
+
+Applying a staged schema change updates the schema of its branch with the stored operations and runs their migrations, as a schema load of the same files does. Infrahub first calculates the impact again, on the nodes as they are when the apply runs, so after you fix the failing nodes you can apply again without recalculating first.
+
+Send the `SchemaChangeStagedApply` mutation to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`:
+
+```graphql
+mutation {
+  SchemaChangeStagedApply {
+    ok
+    task {
+      id
+    }
+  }
+}
+```
+
+Infrahub returns the task that runs the apply. Follow it in the [task list](../deploy-manage/run-observe/tasks) like any other task. While the apply runs, Infrahub refuses to stage, recalculate, discard, or apply on the branch, with the error `An apply of the schema change staged on branch '<branch>' is running.` A schema load on any branch waits until the apply ends.
+
+Infrahub refuses the mutation before it starts a task in these cases:
+
+- Your account does not have the `manage_schema` permission, or the branch is the default branch and your account does not have `edit_default_branch`.
+- The branch is merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery.
+- An apply of the staged schema change is running, or stopped before it ended. See [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped).
+- The branch holds no staged schema change.
+
+### Read the result of the apply
+
+Infrahub refuses the apply when the impact that it calculates holds an operation that no longer fits the schema, a `schema_error`, a change that Infrahub refuses to plan, or a validation that did not pass. The task ends in one of three ways:
+
+| Result | The task | The schema change | The branch |
+| --- | --- | --- | --- |
+| Applied | Completes | `APPLIED`, with the next version of the branch, the one that `expected_version` returned, and an `impact` of `null` | Has the new schema, and holds no staged schema change |
+| Refused | Fails with the reason for the refusal | Stays `STAGED`, with the impact that the apply calculated | Has not changed |
+| Failed | Fails with the error | Stays `STAGED`, with the impact that the apply calculated | Has not changed: Infrahub rolled back its schema and its data |
+
+Infrahub stores each apply that the impact refuses, and each apply that fails, as a step of the staged schema change. Query the steps to read the reason:
+
+```graphql
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        id
+        status
+        steps {
+          edges { node { status error application { type status at error } } }
+        }
+      }
+    }
+  }
+}
+```
+
+In the example, the 12 devices still have no serial, so the apply is refused. The step of the apply is `NOT_REACHED`, and its application has the type `APPLY`, the status `REFUSED`, and the reason as its `error`:
+
+```text
+The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' failed for 12 nodes. Cause: the change of 'optional' on the attribute 'serial' of 'InfraDevice'.
+Fix the nodes that fail these validations, and apply again.
+```
+
+The reason names each validation that did not pass and the number of its failing nodes. For a staged schema change that is no longer valid, it names each operation that no longer fits the schema, the schema error, or the reason why Infrahub refuses to plan the change, followed by `Stage the schema change again.` To view the failing nodes, [read the impact](#read-the-migrations-and-the-validations).
+
+When a migration or the update of the schema raises an error, the step and its application are `FAILED`, and both hold the error. Read the log of the task for the details, fix the cause, and apply again.
+
+## Recover an apply whose worker stopped
+
+When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch, and the error names the command that recovers the apply:
+
+```text
+An apply of the schema change staged on branch 'add-serial' stopped before it ended. Run 'infrahub recover apply add-serial' to roll it back.
+```
+
+Infrahub reports an apply as running, and not as stopped, until the time set by `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) has passed since it started. See [Configuration](../reference/configuration.mdx).
+
+An administrator recovers the apply with the [`infrahub recover apply`](../reference/infrahub-cli/infrahub-recover.mdx#infrahub-recover-apply) CLI command, run against the Infrahub server:
+
+```shell
+infrahub recover apply add-serial
+```
+
+Without a branch, the command recovers the stopped applies of every branch. It first lists each stopped apply with its branch and its timestamp, and asks for confirmation before it changes anything. `--yes` skips the confirmation.
+
+For each apply, the recovery rolls back the writes of the apply on the branch, restores the schema hash of the branch, and sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.` The schema change stays `STAGED`, so you can apply it again. When you run the command again, it reports `No stopped apply to recover.` and changes nothing.
+
+Pass `--force` in these cases:
+
+- The error of the refused request names `infrahub recover apply <branch> --force`. No worker holds the lock of the apply, so Infrahub cannot tell whether the apply still runs. Check that no task of the apply is running before you force the recovery.
+- The command refuses the recovery because a migration of the apply is recorded as waiting or running. Force it once no worker runs the migration.
+- A recovery failed after it cleared the locks of the apply, and its error says to run it again with `--force`.
+
+The command exits with a non-zero status when you decline the confirmation, or when it refuses or fails to recover an apply. A failure names the step of the recovery that failed and its error. Read the log of the command, then run it again.
+
 ## Discard the staged schema change
 
 The `SchemaChangeStagedDiscard` mutation deletes the staged schema change of the branch and its impact. Send it to the GraphQL endpoint of the branch:
@@ -310,7 +405,48 @@ The schema and the data of the branch stay as they are, as they did while the sc
 
 Unlike staging and recalculating, Infrahub accepts a discard on a branch that needs a rebase, while a merge is in progress, and while a failed merge waits for its recovery. It refuses a discard on a merged branch.
 
-When the branch holds no staged schema change, this mutation and `SchemaChangeStagedImpactCalculate` return the error `No schema change is staged on branch '<branch>'.`
+When the branch holds no staged schema change, this mutation, `SchemaChangeStagedImpactCalculate`, and `SchemaChangeStagedApply` return the error `No schema change is staged on branch '<branch>'.`
+
+## Actions refused while a schema change is staged
+
+The impact of a staged schema change describes the schema of the branch at the time of the calculation. To keep the staged schema change from being applied to a schema it was not calculated on, Infrahub refuses these actions on a branch that holds a staged schema change, unless the request forces them:
+
+| Action | How to force it |
+| --- | --- |
+| `BranchMerge` of the branch | `BranchMerge(data: { name: "add-serial" }, force: true)` |
+| `CoreProposedChangeMerge` of a Proposed Change whose source branch is the branch | `CoreProposedChangeMerge(data: { id: "<id>" }, force: true)` |
+| An update of a Proposed Change that sets its state to `merged` | The update takes no `force`. Merge the Proposed Change with `CoreProposedChangeMerge` or `BranchMerge` and `force: true` |
+| A schema load with `POST /api/schema/load` | The query parameter `force=true` |
+| A schema load with `infrahubctl schema load` | The option `--force` |
+| `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, and `SchemaEnumRemove` | `force: true` |
+
+The refusal names the branch, and no detail of the staged schema change, which your account may not be allowed to view. A schema load answers with HTTP 422:
+
+```text
+A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to true.
+```
+
+The refusal of an update of a Proposed Change to `merged` ends with `or merge the proposed change with CoreProposedChangeMerge(force: true) or BranchMerge(force: true).` The web interface merges a Proposed Change with this update, and merges a branch and adds dropdown and enum values without `force`, so it shows the refusal and has no option to force the action.
+
+Infrahub accepts these actions without `force`:
+
+- A schema load whose files change nothing on the branch. It returns the unchanged schema hash.
+- The import of the schema files of a Git repository into the branch, which loads them with `force`.
+- A merge of another branch into the default branch while a schema change is staged on the default branch, and a rebase of the branch. A rebase sets `out_of_date` of the impact to `true`, and so does a merge that changes the schema of the default branch.
+
+A forced action leaves the schema change staged. After a forced schema load or dropdown or enum change, `out_of_date` of the impact is `true`: [recalculate the impact](#recalculate-the-impact) before you apply. A forced merge merges the branch without the staged schema change, and Infrahub refuses both an apply and a discard on a merged branch. Discard a staged schema change that you no longer need before you force the merge.
+
+When Infrahub refuses an action because of a staged schema change, find that change with a query of the schema changes of the branch with the status `STAGED`, on the GraphQL endpoint of the branch:
+
+```graphql
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { id summary created_at impact { status out_of_date } } }
+  }
+}
+```
+
+Then [view its impact](#view-the-impact), and apply or discard it.
 
 ## Known limitations
 
@@ -323,3 +459,5 @@ When the branch holds no staged schema change, this mutation and `SchemaChangeSt
 - [Schema migration](./migration): the validations and migrations that a change to the schema runs, and how to remove or rename an element
 - [Branch-agnostic data](../branches/branch-agnostic-data.mdx): the attributes and relationships whose values every branch shares
 - [Tasks](../deploy-manage/run-observe/tasks): where to view a task and its log
+- [Merge a branch](../branches/merge.mdx): how a merge runs, and how an administrator recovers a failed merge
+- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx): the arguments and options of `infrahub recover apply`
