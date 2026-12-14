@@ -134,12 +134,17 @@ function StepCard({
       )}
 
       {step.validations.count > 0 && (
-        <SchemaChangeValidations title="Validations" validations={step.validations} />
+        <SchemaChangeValidations
+          title="Validations"
+          validations={step.validations}
+          branchName={application.branch}
+        />
       )}
       {isMerge && application.final_validations.count > 0 && (
         <SchemaChangeValidations
           title="Validations of the merge"
           validations={application.final_validations}
+          branchName={application.branch}
         />
       )}
     </li>

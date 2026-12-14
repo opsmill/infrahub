@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
@@ -23,6 +24,7 @@ import {
 import { SchemaChangesPage } from "./schema-changes-page";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
+vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
@@ -104,6 +106,7 @@ function mockHistory() {
 describe("SchemaChangesPage", () => {
   beforeEach(() => {
     mockAuthentication(true);
+    vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
   });
 
   afterEach(() => {
@@ -248,6 +251,7 @@ describe("SchemaChangesPage", () => {
 
   test("shows the steps that applied the schema change, with the nodes that fail a validation", async () => {
     // GIVEN
+    window.history.replaceState(null, "", "?branch=branch-1");
     mockHistory();
     detailApiMock.mockResolvedValue(
       generateSchemaChangeApiResult(
@@ -311,6 +315,9 @@ describe("SchemaChangesPage", () => {
     await expect.element(component.getByText("2 nodes have no shortname")).toBeVisible();
     await expect.element(component.getByText("2 failing nodes")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "Paris" })).toBeVisible();
+    // The merge validated the data of the default branch, whatever branch the page shows.
+    const href = component.getByRole("link", { name: "Paris" }).element().getAttribute("href");
+    expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBeNull();
     await expect.element(component.getByText("1 node you cannot view")).toBeVisible();
   });
 
@@ -419,5 +426,70 @@ describe("SchemaChangesPage", () => {
     await expect
       .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
       .toBeNull();
+  });
+
+  test("links a failing node to the branch whose data the load validated", async () => {
+    // GIVEN
+    mockHistory();
+    detailApiMock.mockResolvedValue(
+      generateSchemaChangeApiResult(
+        generateDetailWire({
+          ...NEWEST,
+          steps: {
+            count: 1,
+            edges: [
+              {
+                node: generateStepWire({
+                  status: "FAILED",
+                  application: {
+                    ...generateStepWire().application,
+                    branch: "branch-1",
+                    status: "FAILED",
+                  },
+                  validations: {
+                    count: 1,
+                    edges: [
+                      {
+                        node: {
+                          id: "validation-1",
+                          constraint_name: "attribute.optional.update",
+                          path: "schema/LocationSite/shortname/optional",
+                          result: "FAILED",
+                          error: null,
+                          failing_nodes: {
+                            count: 1,
+                            hidden_count: 0,
+                            total: 1,
+                            edges: [
+                              {
+                                node: {
+                                  id: "site-1",
+                                  kind: "LocationSite",
+                                  display_label: "Paris",
+                                  detail: null,
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    ],
+                  },
+                }),
+              },
+            ],
+          },
+        })
+      )
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const link = component.getByRole("link", { name: "Paris" });
+    await expect.element(link).toBeVisible();
+    const href = link.element().getAttribute("href");
+    expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBe("branch-1");
   });
 });
