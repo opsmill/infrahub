@@ -1,0 +1,22 @@
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_11317ba4495467::t_90411ade8f0ab1 75,78-85,88-104
+  s_11317ba4495467::t_e0f4e86ddfd777 142-146
+  s_11317ba4495467::t_a93a7ee0b8a069 86-87
+  s_11317ba4495467::t_e2ce0f37363438 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "678d9375f4c08d9f956b7cd300e7d6df2bd2cf97",
+  "prompts": {},
+  "sessions": {
+    "s_11317ba4495467": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a763a58d-59d7-4d8e-b683-b482213117f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
