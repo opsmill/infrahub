@@ -173,7 +173,7 @@ repository checks.
 **Independent test**: retry each group in a proposed change and list the workflows that start
 (quickstart scenario 7).
 
-- [ ] T009 [US4] Component test in new module
+- [X] T009 [US4] Component test in new module
   `backend/tests/component/proposed_change/test_repository_checks_retry_split.py`, using
   `WorkflowRecorder`, not mocks:
   - `check_type=REPOSITORY` submits `GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER` for each repository and
@@ -185,22 +185,22 @@ repository checks.
     one other type (for example `ARTIFACT`) still submit internal checks, as today.
 
   Assert the exact list of submitted workflows.
-- [ ] T010 [US4] Add the required fields `run_internal_checks: bool` and `run_user_checks: bool` to
+- [X] T010 [US4] Add the required fields `run_internal_checks: bool` and `run_user_checks: bool` to
   `proposed_change/models.py::RequestProposedChangeRepositoryChecks`, and set them at every caller:
   `(True, False)` for `REPOSITORY` and `(False, True)` for `USER` in
   `proposed_change/tasks.py::run_proposed_change_pipeline`, `(True, True)` in
   `proposed_change/tasks.py::run_generators`.
-- [ ] T011 [US4] In `proposed_change/tasks.py::repository_checks`, guard the submission of
+- [X] T011 [US4] In `proposed_change/tasks.py::repository_checks`, guard the submission of
   `GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER` with `run_internal_checks` and the submission of
   `GIT_REPOSITORY_USER_CHECKS_TRIGGER` with `run_user_checks`. (T088 replaces the user check
   submission with one submission of `REQUEST_PROPOSED_CHANGE_USER_CHECKS` after the loop.)
-- [ ] T012 [US4] In `proposed_change/tasks.py::run_proposed_change_pipeline`, change the early return
+- [X] T012 [US4] In `proposed_change/tasks.py::run_proposed_change_pipeline`, change the early return
   on merge conflicts: for `check_type=USER`, submit nothing and log the reason; for every other
   `check_type`, keep submitting internal checks as today (owner decision 2).
-- [ ] T013 [P] [US4] Extend
+- [X] T013 [P] [US4] Extend
   `backend/tests/integration/message_bus/operations/request/test_proposed_change.py::test_run_generators_validate_requested_jobs`
   to assert that `run_generators` sends `run_internal_checks=True` and `run_user_checks=True`.
-- [ ] T014 [P] [US4] Add a `changed` changelog fragment in `changelog/` (use the
+- [X] T014 [P] [US4] Add a `changed` changelog fragment in `changelog/` (use the
   `creating-changelog-entries` skill): retrying the User checks of a proposed change no longer runs
   the repository checks, and retrying the Repository checks no longer runs the user checks.
 

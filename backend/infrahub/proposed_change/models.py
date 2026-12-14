@@ -36,6 +36,9 @@ class RequestProposedChangeRunGenerators(BaseProposedChangeWithDiffMessage):
 class RequestProposedChangeRepositoryChecks(BaseProposedChangeWithDiffMessage):
     """Sent when a proposed change is created to trigger additional checks."""
 
+    run_internal_checks: bool = Field(..., description="Whether to run the internal checks of each repository")
+    run_user_checks: bool = Field(..., description="Whether to run the user checks of the repositories")
+
 
 class RequestProposedChangeSchemaIntegrity(BaseProposedChangeWithDiffMessage):
     """Sent trigger schema integrity checks for a proposed change."""

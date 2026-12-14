@@ -553,6 +553,8 @@ async def run_generators(model: RequestProposedChangeRunGenerators, context: Inf
             source_branch_sync_with_git=model.source_branch_sync_with_git,
             destination_branch=model.destination_branch,
             branch_diff=model.branch_diff,
+            run_internal_checks=True,
+            run_user_checks=True,
         )
         await get_workflow().submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
@@ -695,38 +697,40 @@ async def repository_checks(model: RequestProposedChangeRepositoryChecks, contex
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
 
     for repository in model.branch_diff.repositories:
-        trigger_internal_checks_model = TriggerRepositoryInternalChecks(
-            proposed_change=model.proposed_change,
-            repository=repository.repository_id,
-            source_branch=model.source_branch,
-            target_branch=model.destination_branch,
-            check_merge_conflicts=(
-                model.source_branch_sync_with_git
-                and not repository.read_only
-                and repository.internal_status == RepositoryInternalStatus.ACTIVE.value
-            ),
-        )
-        await get_workflow().submit_workflow(
-            workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
-            context=context,
-            parameters={"model": trigger_internal_checks_model},
-        )
+        if model.run_internal_checks:
+            trigger_internal_checks_model = TriggerRepositoryInternalChecks(
+                proposed_change=model.proposed_change,
+                repository=repository.repository_id,
+                source_branch=model.source_branch,
+                target_branch=model.destination_branch,
+                check_merge_conflicts=(
+                    model.source_branch_sync_with_git
+                    and not repository.read_only
+                    and repository.internal_status == RepositoryInternalStatus.ACTIVE.value
+                ),
+            )
+            await get_workflow().submit_workflow(
+                workflow=GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
+                context=context,
+                parameters={"model": trigger_internal_checks_model},
+            )
 
-        trigger_user_checks_model = TriggerRepositoryUserChecks(
-            proposed_change=model.proposed_change,
-            repository_id=repository.repository_id,
-            repository_name=repository.repository_name,
-            repository_kind=InfrahubKind.READONLYREPOSITORY if repository.read_only else InfrahubKind.REPOSITORY,
-            source_branch=model.source_branch,
-            source_branch_sync_with_git=model.source_branch_sync_with_git,
-            target_branch=model.destination_branch,
-            branch_diff=model.branch_diff,
-        )
-        await get_workflow().submit_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECKS_TRIGGER,
-            context=context,
-            parameters={"model": trigger_user_checks_model},
-        )
+        if model.run_user_checks:
+            trigger_user_checks_model = TriggerRepositoryUserChecks(
+                proposed_change=model.proposed_change,
+                repository_id=repository.repository_id,
+                repository_name=repository.repository_name,
+                repository_kind=InfrahubKind.READONLYREPOSITORY if repository.read_only else InfrahubKind.REPOSITORY,
+                source_branch=model.source_branch,
+                source_branch_sync_with_git=model.source_branch_sync_with_git,
+                target_branch=model.destination_branch,
+                branch_diff=model.branch_diff,
+            )
+            await get_workflow().submit_workflow(
+                workflow=GIT_REPOSITORY_USER_CHECKS_TRIGGER,
+                context=context,
+                parameters={"model": trigger_user_checks_model},
+            )
 
 
 @flow(name="proposed-changed-user-tests", flow_run_name="Run unit tests in repositories")
@@ -1648,6 +1652,9 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
     if model.source_branch_sync_with_git and await _validate_repository_merge_conflicts(
         repositories=repositories, client=client
     ):
+        if model.check_type is CheckType.USER:
+            get_run_logger().warning("User checks cannot run while a repository has merge conflicts")
+            return
         for repo in repositories:
             trigger_repo_checks_model = TriggerRepositoryInternalChecks(
                 proposed_change=model.proposed_change,
@@ -1741,6 +1748,8 @@ async def run_proposed_change_pipeline(model: RequestProposedChangePipeline, con
             source_branch_sync_with_git=model.source_branch_sync_with_git,
             destination_branch=model.destination_branch,
             branch_diff=branch_diff,
+            run_internal_checks=model.check_type is CheckType.REPOSITORY,
+            run_user_checks=model.check_type is CheckType.USER,
         )
         await get_workflow().submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
