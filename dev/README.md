@@ -121,6 +121,10 @@ Backend guides in [guides/backend/](guides/backend/):
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
 
+Local environment guides in [guides/](guides/):
+
+- [running-a-released-version.md](guides/running-a-released-version.md) - Start a released version next to other stacks and remove only that stack
+
 ## Current Commands
 
 Agent commands live in [../.agents/commands/](../.agents/commands/); run one by its name:
