@@ -194,7 +194,7 @@ infrahubTaskWorker:
 
 ### Move a high-availability deployment
 
-The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) installs a RabbitMQ cluster and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. Its values select RabbitMQ with `INFRAHUB_BROKER_DRIVER`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`. To run the message bus on the same Redis as the cache, set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME`, `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_QUEUE_TYPE`:
+The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) of Infrahub 1.12 and earlier installs a RabbitMQ cluster, the `messagequeue` release, and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. The guide of this release runs the message bus on the same Redis Sentinel deployment. To move a deployment installed from the earlier guide, set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME`, `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_QUEUE_TYPE`:
 
 ```yaml
 INFRAHUB_BROKER_DRIVER: redis

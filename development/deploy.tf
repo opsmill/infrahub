@@ -29,7 +29,7 @@ locals {
 ### Infrahub
 
 resource "helm_release" "infrahub_ha" {
-  depends_on = [helm_release.cache_ha, helm_release.messagequeue_ha, helm_release.database_ha, helm_release.objectstore_ha, kubectl_manifest.taskmanagerdb_ha]
+  depends_on = [helm_release.cache_ha, helm_release.database_ha, helm_release.objectstore_ha, kubectl_manifest.taskmanagerdb_ha]
 
   name    = "infrahub"
   chart   = "oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise"
@@ -53,10 +53,8 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_DRIVER: rabbitmq # the broker settings default to the redis driver
-        INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
-        INFRAHUB_BROKER_USERNAME: infrahub # the user of the messagequeue release; the broker credentials default to empty
-        INFRAHUB_BROKER_PASSWORD: infrahub
+        INFRAHUB_BROKER_DRIVER: redis
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
@@ -91,10 +89,8 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
-        INFRAHUB_BROKER_DRIVER: rabbitmq # the broker settings default to the redis driver
-        INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
-        INFRAHUB_BROKER_USERNAME: infrahub # the user of the messagequeue release; the broker credentials default to empty
-        INFRAHUB_BROKER_PASSWORD: infrahub
+        INFRAHUB_BROKER_DRIVER: redis
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
@@ -127,7 +123,7 @@ infrahub:
   neo4j:
     enabled: false
   rabbitmq:
-    enabled: false
+    enabled: false # infrahub-enterprise charts earlier than 5.0.0 install RabbitMQ unless it is disabled
   prefect-server:
     global:
       prefect:
@@ -239,34 +235,6 @@ volumes:
 services:
   neo4j:
     enabled: false
-EOT
-  ]
-}
-
-resource "helm_release" "messagequeue_ha" {
-  name    = "messagequeue"
-  chart   = "oci://registry-1.docker.io/bitnamicharts/rabbitmq"
-  version = "14.4.1"
-
-  create_namespace = true
-  namespace        = local.target_namespace
-
-  values = [
-    <<EOT
-replicaCount: 3
-podLabels:
-  infrahub/service: message-queue
-image:
-  repository: bitnamilegacy/rabbitmq
-  tag: 4.1.3-debian-12-r1
-auth:
-  username: infrahub
-  password: infrahub
-metrics:
-  enabled: true
-startupProbe:
-  enabled: true
-podAntiAffinityPreset: hard
 EOT
   ]
 }
