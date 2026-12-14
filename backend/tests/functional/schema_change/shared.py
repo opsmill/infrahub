@@ -127,11 +127,20 @@ def without_attribute(definition: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 async def load_kinds(
-    client: InfrahubClient, *nodes: dict[str, Any], branch_name: str, generics: Sequence[dict[str, Any]] = ()
+    client: InfrahubClient,
+    *nodes: dict[str, Any],
+    branch_name: str,
+    generics: Sequence[dict[str, Any]] = (),
+    force: bool = False,
 ) -> None:
-    """Load one schema file that holds these definitions on a branch, which must change the schema of the branch."""
+    """Load one schema file that holds these definitions on a branch, which must change the schema of the branch.
+
+    Args:
+        force: Load the file although a schema change is staged on the branch.
+
+    """
     schema_file = {"version": SCHEMA_FILE_VERSION, "generics": deepcopy(list(generics)), "nodes": deepcopy(list(nodes))}
-    response = await client.schema.load(schemas=[schema_file], branch=branch_name)
+    response = await client.schema.load(schemas=[schema_file], branch=branch_name, force=force)
     assert response.errors == {}, response.errors
     assert response.schema_updated
 

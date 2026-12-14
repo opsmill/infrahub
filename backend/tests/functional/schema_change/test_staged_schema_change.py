@@ -1,16 +1,31 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+import infrahub.core.migrations.schema.tasks as migration_tasks
+from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
+from infrahub.core.migrations.shared import MigrationResult
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.database.validation import verify_graph
-from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent, SchemaChangeStagedEvent
+from infrahub.events.schema_action import SchemaUpdatedEvent
+from infrahub.events.schema_change_action import (
+    SchemaChangeAppliedEvent,
+    SchemaChangeDiscardedEvent,
+    SchemaChangeStagedEvent,
+)
+from infrahub.exceptions import MigrationError, StagedSchemaChangeNotAppliedError
+from infrahub.workers.dependencies import build_event_service
 from tests.adapters.event import ForwardingInfrahubEvent
+from tests.helpers.dependency_override import override_dependency
+from tests.helpers.schema_change import read_applications_with_migrations
 from tests.helpers.schema_load import schema_file
 from tests.helpers.test_app import TestInfrahubAppHoldingWorkflows
 
@@ -34,14 +49,19 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     import httpx
+    from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
+    from infrahub.core.branch import Branch
+    from infrahub.core.migrations.query import MigrationBaseQuery
+    from infrahub.core.migrations.shared import MigrationInput
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
-    from tests.adapters.workflow import HoldingWorkflowExecution
+    from tests.adapters.workflow import HeldWorkflow, HoldingWorkflowExecution
     from tests.helpers.test_client import InfrahubTestClient
 
 SERIAL_BRANCH = "add-serial"
+LABEL_CHANGED_BRANCH = "label-changed-after-staging"
 NBR_CARDS = 12
 NBR_CARDS_CHANGED_ON_BRANCH = 4
 
@@ -96,6 +116,16 @@ def asset_tag_definition(order_weight: int) -> dict[str, Any]:
 
 
 EMPTY_DIFF: dict[str, Any] = {"added": {}, "changed": {}, "removed": {}}
+
+INVALID_CHANGE_REFUSAL = (
+    "Operation 1 of the staged schema change no longer fits the schema of the branch: value_changed.\n"
+    "Stage the schema change again."
+)
+MISSING_SERIAL_REFUSAL = (
+    f"The validation attribute.optional.update of the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}' failed for "
+    f"{NBR_CARDS} nodes. Cause: the change of 'optional' on the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}'.\n"
+    "Fix the nodes that fail these validations, and apply again."
+)
 
 
 def card_attributes_diff(*, added: list[str], changed: dict[str, list[str]]) -> dict[str, Any]:
@@ -181,6 +211,42 @@ DISCARD = """
 mutation {
   SchemaChangeStagedDiscard { ok }
 }
+"""
+
+APPLY = """
+mutation {
+  SchemaChangeStagedApply { ok task { id } }
+}
+"""
+
+SCHEMA_CHANGES_QUERY = """
+query {
+  InfrahubSchemaChange(limit: 50) {
+    edges {
+      node {
+        id
+        status
+        version
+        applied_at
+        parent { id version }
+        impact { id status steps { edges { node { status } } } }
+        steps { edges { node { status at error application { type status at error } } } }
+      }
+    }
+  }
+}
+"""
+
+APPLIED_QUERY = """
+query {
+  InfrahubSchemaChange(status: [APPLIED], limit: 50) { edges { node { id version } } }
+}
+"""
+
+CARDS_QUERY = f"""
+query {{
+  {CARD_KIND} {{ edges {{ node {{ id name {{ value }} {SERIAL_ATTRIBUTE} {{ value }} }} }} }}
+}}
 """
 
 
@@ -337,19 +403,124 @@ def discard_events(events: ForwardingInfrahubEvent) -> list[tuple[str, str]]:
     ]
 
 
-class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBase):
-    """Stages schema changes on branches of a schema whose card has an optional serial, with twelve cards without one.
+async def request_apply(
+    *, client: InfrahubClient, workflow_local: HoldingWorkflowExecution, branch_name: str
+) -> HeldWorkflow:
+    """Request the apply of the schema change staged on a branch, and return its workflow, held and not run."""
+    with workflow_local.hold() as held:
+        result = await client.execute_graphql(query=APPLY, branch_name=branch_name)
+    assert result["SchemaChangeStagedApply"]["ok"] is True
+    assert result["SchemaChangeStagedApply"]["task"]["id"]
+    [apply] = held
+    return apply
 
-    The tests run in the order of the file: each test of the branch `add-serial` reads what the tests before it left.
-    """
+
+async def read_schema_change(*, client: InfrahubClient, branch_name: str, schema_change_id: str) -> dict[str, Any]:
+    """Return one schema change that the query lists on a branch, with its impact and the steps of its applications."""
+    result = await client.execute_graphql(query=SCHEMA_CHANGES_QUERY, branch_name=branch_name)
+    [schema_change] = [
+        edge["node"] for edge in result["InfrahubSchemaChange"]["edges"] if edge["node"]["id"] == schema_change_id
+    ]
+    return schema_change
+
+
+def application_steps(schema_change: dict[str, Any]) -> list[tuple[str, str, str, str | None]]:
+    """Return the status of each step of a schema change, with the type, the status and the error of its application."""
+    return [
+        (
+            edge["node"]["status"],
+            edge["node"]["application"]["type"],
+            edge["node"]["application"]["status"],
+            edge["node"]["application"]["error"],
+        )
+        for edge in schema_change["steps"]["edges"]
+    ]
+
+
+def exactly(text: str) -> str:
+    """Return a pattern that matches only this text."""
+    return f"^{re.escape(text)}$"
+
+
+async def read_latest_applied(*, client: InfrahubClient, branch_name: str) -> dict[str, Any]:
+    """Return the ID and the version of the applied schema change with the highest version that the query lists on a branch."""
+    result = await client.execute_graphql(query=APPLIED_QUERY, branch_name=branch_name)
+    return max((edge["node"] for edge in result["InfrahubSchemaChange"]["edges"]), key=itemgetter("version"))
+
+
+def planned_node_counts(staged: dict[str, Any]) -> list[tuple[str, list[tuple[str, int, int]]]]:
+    """Return the name of each migration that an impact plans, with the kind, the node count and the deleted count of each kind."""
+    [step] = staged["impact"]["steps"]["edges"]
+    return sorted(
+        (
+            migration["node"]["migration_name"],
+            [
+                (kind_count["kind"], kind_count["node_count"], kind_count["deleted_count"])
+                for kind_count in migration["node"]["kind_counts"]
+            ],
+        )
+        for migration in step["node"]["migrations"]["edges"]
+    )
+
+
+async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
+    """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
+    applications = (await read_applications_with_migrations(db=db, schema_change_ids=[schema_change_id]))[
+        schema_change_id
+    ]
+    [applied] = [
+        application
+        for application in applications
+        if (application.application.application_type, application.application.status)
+        == (SchemaChangeApplicationType.APPLY, SchemaChangeApplicationStatus.APPLIED)
+    ]
+    return sorted(
+        (migration.migration_name, migration.schema_kind, migration.nbr_migrations_executed)
+        for migration in applied.migrations
+    )
+
+
+APPLY_MIGRATION_FAILURE = "The asset tag of the cards could not be added"
+
+
+class CardAttributeAddMigrationThatFailsAfterItsWrites(NodeAttributeAddMigration):
+    """Adds the attribute as usual, then reports an error on the card."""
+
+    async def execute(
+        self,
+        migration_input: MigrationInput,
+        branch: Branch,
+        queries: Sequence[type[MigrationBaseQuery]] | None = None,
+    ) -> MigrationResult:
+        result = await super().execute(migration_input=migration_input, branch=branch, queries=queries)
+        if self.schema_path.schema_kind == CARD_KIND:
+            return MigrationResult(errors=[APPLY_MIGRATION_FAILURE])
+        return result
+
+
+@pytest.fixture
+def card_attribute_add_migration_that_fails() -> Iterator[None]:
+    original_map = migration_tasks.MIGRATION_MAP.copy()
+    migration_tasks.MIGRATION_MAP["node.attribute.add"] = CardAttributeAddMigrationThatFailsAfterItsWrites
+    try:
+        yield
+    finally:
+        migration_tasks.MIGRATION_MAP.clear()
+        migration_tasks.MIGRATION_MAP.update(original_map)
+
+
+class TestStagedSchemaChangeBase(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBase):
+    """Gives the card of the rack schema an optional serial, with twelve cards without one on the default branch."""
 
     @pytest.fixture(scope="class")
-    def events(self, service: InfrahubServices) -> Iterator[ForwardingInfrahubEvent]:
+    def events(self, service: InfrahubServices, dependency_provider: Provider) -> Iterator[ForwardingInfrahubEvent]:
+        """Records the events that the API and the flows send."""
         original = service.event
         recorder = ForwardingInfrahubEvent(delegate=original)
         service.event = recorder
         try:
-            yield recorder
+            with override_dependency(build_event_service, lambda: recorder, dependency_provider=dependency_provider):
+                yield recorder
         finally:
             service.event = original
 
@@ -363,6 +534,13 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
             branch_name=registry.default_branch,
         )
         return sorted([*schema_change_dataset.card_ids, *created])
+
+
+class TestStagedSchemaChange(TestStagedSchemaChangeBase):
+    """Stages schema changes on branches of a schema whose card has an optional serial, with twelve cards without one.
+
+    The tests run in the order of the file: each test of the branch `add-serial` reads what the tests before it left.
+    """
 
     @pytest.fixture(scope="class")
     async def staged_serial(
@@ -541,10 +719,10 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         assert impact["data_changes"] == [{"kind": CARD_KIND, "count": NBR_CARDS_CHANGED_ON_BRANCH, "more": False}]
         assert impact["out_of_date"] is False
 
-    async def test_schema_load_on_the_branch_sets_the_impact_out_of_date(
+    async def test_forced_schema_load_on_the_branch_keeps_the_change_staged_and_sets_its_impact_out_of_date(
         self, db: InfrahubDatabase, client: InfrahubClient, staged_serial: StagedChange
     ) -> None:
-        await load_kinds(client, RACK_WITH_HEIGHT, branch_name=SERIAL_BRANCH)
+        await load_kinds(client, RACK_WITH_HEIGHT, branch_name=SERIAL_BRANCH, force=True)
         await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
         staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
@@ -764,13 +942,13 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         api_admin_token: str,
         card_ids: list[str],
     ) -> None:
-        branch_name = "label-changed-after-staging"
+        branch_name = LABEL_CHANGED_BRANCH
         await client.branch.create(branch_name=branch_name)
         response = await stage(
             test_client=test_client, token=api_admin_token, branch_name=branch_name, nodes=[CARD_WITH_SERIAL_LABEL]
         )
         assert response.status_code == 202
-        await load_kinds(client, kind_with("Card", {**SERIAL, "label": "S/N"}), branch_name=branch_name)
+        await load_kinds(client, kind_with("Card", {**SERIAL, "label": "S/N"}), branch_name=branch_name, force=True)
         await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
         await recalculate(client=client, branch_name=branch_name)
@@ -780,6 +958,28 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         assert staged["impact"] == impact_without_step(
             invalid_operations=[{"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"}]
         )
+
+    async def test_apply_of_a_staged_change_whose_operation_no_longer_fits_is_refused_and_sends_no_event(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        workflow_local: HoldingWorkflowExecution,
+        events: ForwardingInfrahubEvent,
+    ) -> None:
+        staged = await read_one_staged(client=client, branch_name=LABEL_CHANGED_BRANCH)
+        nbr_events_before = len(events.events)
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=LABEL_CHANGED_BRANCH)
+
+        with pytest.raises(StagedSchemaChangeNotAppliedError, match=exactly(INVALID_CHANGE_REFUSAL)):
+            await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        schema_change = await read_schema_change(
+            client=client, branch_name=LABEL_CHANGED_BRANCH, schema_change_id=staged["id"]
+        )
+        assert (schema_change["status"], schema_change["version"]) == ("STAGED", None)
+        assert application_steps(schema_change) == [("NOT_REACHED", "APPLY", "REFUSED", INVALID_CHANGE_REFUSAL)]
+        assert events.events[nbr_events_before:] == []
 
     async def test_impact_holds_the_schema_error_of_a_relationship_to_a_kind_the_branch_removed(
         self,
@@ -796,7 +996,7 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
             test_client=test_client, token=api_admin_token, branch_name=branch_name, nodes=[CARD_WITH_VENDOR]
         )
         assert response.status_code == 202
-        await load_kinds(client, {**kind_with("Vendor"), "state": "absent"}, branch_name=branch_name)
+        await load_kinds(client, {**kind_with("Vendor"), "state": "absent"}, branch_name=branch_name, force=True)
         await verify_graph(db=db, kinds=VERIFIED_KINDS)
 
         await recalculate(client=client, branch_name=branch_name)
@@ -835,3 +1035,217 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         staged = await read_one_staged(client=client, branch_name=registry.default_branch)
         assert staged["id"] == response.json()["schema_change_id"]
         assert staged["impact"]["out_of_date"] is True
+
+
+class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
+    """Applies the change staged on `add-serial` that makes the serial of the card mandatory and adds an asset tag.
+
+    The tests run in the order of the file: each one continues from the schema, the data and the records that the
+    tests before it left on the branch.
+    """
+
+    @pytest.fixture(scope="class")
+    async def staged_serial(
+        self, client: InfrahubClient, test_client: InfrahubTestClient, api_admin_token: str, card_ids: list[str]
+    ) -> dict[str, Any]:
+        """The staged change, with its impact as the staging calculated it, on a new branch."""
+        await client.branch.create(branch_name=SERIAL_BRANCH)
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=SERIAL_BRANCH,
+            nodes=[CARD_WITH_MANDATORY_SERIAL_AND_ASSET_TAG],
+        )
+        assert response.status_code == 202
+        return await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+
+    @pytest.fixture(scope="class")
+    async def serials_on_the_branch(
+        self, client: InfrahubClient, card_ids: list[str], staged_serial: dict[str, Any]
+    ) -> None:
+        await set_serials(client=client, card_ids=card_ids, branch_name=SERIAL_BRANCH)
+
+    async def test_apply_while_the_cards_have_no_serial_is_refused_and_the_change_stays_staged(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        workflow_local: HoldingWorkflowExecution,
+        events: ForwardingInfrahubEvent,
+        staged_serial: dict[str, Any],
+    ) -> None:
+        nbr_events_before = len(events.events)
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+
+        with pytest.raises(StagedSchemaChangeNotAppliedError, match=exactly(MISSING_SERIAL_REFUSAL)):
+            await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        schema_change = await read_schema_change(
+            client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged_serial["id"]
+        )
+        assert (schema_change["status"], schema_change["version"]) == ("STAGED", None)
+        assert application_steps(schema_change) == [("NOT_REACHED", "APPLY", "REFUSED", MISSING_SERIAL_REFUSAL)]
+        assert events.events[nbr_events_before:] == []
+        card_schema = registry.schema.get(name=CARD_KIND, branch=SERIAL_BRANCH, duplicate=False)
+        assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).optional is True
+        assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == ["name", SERIAL_ATTRIBUTE]
+
+    @pytest.mark.usefixtures("serials_on_the_branch", "card_attribute_add_migration_that_fails")
+    async def test_apply_whose_migration_fails_rolls_back_the_schema_and_the_data_and_keeps_the_recalculated_impact(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        workflow_local: HoldingWorkflowExecution,
+        events: ForwardingInfrahubEvent,
+        staged_serial: dict[str, Any],
+    ) -> None:
+        branch = await registry.get_branch(db=db, branch=SERIAL_BRANCH)
+        schema_summary_before = await read_schema_summary(
+            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH
+        )
+        stored_hash_before = (await registry.schema.load_schema_from_db(db=db, branch=branch)).get_hash()
+        cards_before = await client.execute_graphql(query=CARDS_QUERY, branch_name=SERIAL_BRANCH)
+        impact_before = (
+            await read_schema_change(client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged_serial["id"])
+        )["impact"]
+        nbr_events_before = len(events.events)
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+
+        with pytest.raises(MigrationError, match=exactly(APPLY_MIGRATION_FAILURE)):
+            await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        assert (
+            await read_schema_summary(test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH)
+            == schema_summary_before
+        )
+        assert (await registry.schema.load_schema_from_db(db=db, branch=branch)).get_hash() == stored_hash_before
+        assert await client.execute_graphql(query=CARDS_QUERY, branch_name=SERIAL_BRANCH) == cards_before
+        assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == ["name", SERIAL_ATTRIBUTE]
+        schema_change = await read_schema_change(
+            client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged_serial["id"]
+        )
+        assert (schema_change["status"], schema_change["version"]) == ("STAGED", None)
+        assert application_steps(schema_change) == [
+            ("NOT_REACHED", "APPLY", "REFUSED", MISSING_SERIAL_REFUSAL),
+            ("FAILED", "APPLY", "FAILED", APPLY_MIGRATION_FAILURE),
+        ]
+        assert schema_change["impact"]["id"] != impact_before["id"]
+        assert schema_change["impact"]["status"] == "DONE"
+        assert schema_change["impact"]["steps"] == {"edges": [{"node": {"status": "PASSES"}}]}
+        assert events.events[nbr_events_before:] == []
+
+    @pytest.mark.usefixtures("serials_on_the_branch")
+    async def test_apply_of_the_cards_with_a_serial_makes_the_change_the_next_applied_version_of_the_branch(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        workflow_local: HoldingWorkflowExecution,
+        events: ForwardingInfrahubEvent,
+        staged_serial: dict[str, Any],
+    ) -> None:
+        latest_before = await read_latest_applied(client=client, branch_name=registry.default_branch)
+        calculated = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+        nbr_events_before = len(events.events)
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+
+        await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        schema_change = await read_schema_change(
+            client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged_serial["id"]
+        )
+        assert staged_serial["expected_version"] == latest_before["version"] + 1
+        assert (
+            schema_change["status"],
+            schema_change["version"],
+            schema_change["parent"],
+            schema_change["impact"],
+        ) == (
+            "APPLIED",
+            staged_serial["expected_version"],
+            latest_before,
+            None,
+        )
+        *_, applied_step = schema_change["steps"]["edges"]
+        assert application_steps(schema_change)[-1] == ("APPLIED", "APPLY", "APPLIED", None)
+        assert applied_step["node"]["at"] == schema_change["applied_at"]
+        assert applied_step["node"]["application"]["at"] < schema_change["applied_at"]
+        assert await read_staged(client=client, branch_name=SERIAL_BRANCH) == []
+        impacts = build_schema_change_impact_repository(db=db)
+        assert await impacts.get_impact(impact_id=calculated["impact"]["id"]) is None
+
+        card_schema = registry.schema.get(name=CARD_KIND, branch=SERIAL_BRANCH, duplicate=False)
+        assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).optional is False
+        assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == [ASSET_TAG_ATTRIBUTE, "name", SERIAL_ATTRIBUTE]
+        assert planned_node_counts(calculated) == [
+            ("attribute.optional.update", []),
+            ("node.attribute.add", [(CARD_KIND, NBR_CARDS, 0)]),
+        ]
+        assert await applied_node_counts(db=db, schema_change_id=staged_serial["id"]) == [
+            ("attribute.optional.update", CARD_KIND, 0),
+            ("node.attribute.add", CARD_KIND, NBR_CARDS),
+        ]
+
+        schema_hash = (
+            await read_schema_summary(test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH)
+        )["main"]
+        applied_event, updated_event = events.events[nbr_events_before:]
+        assert isinstance(applied_event, SchemaChangeAppliedEvent)
+        assert applied_event.get_payload() == {
+            "branch_name": SERIAL_BRANCH,
+            "schema_change_id": staged_serial["id"],
+            "version": staged_serial["expected_version"],
+            "schema_hash": schema_hash,
+        }
+        assert isinstance(updated_event, SchemaUpdatedEvent)
+        assert (updated_event.branch_name, updated_event.schema_hash, updated_event.meta.parent) == (
+            SERIAL_BRANCH,
+            schema_hash,
+            applied_event.meta.id,
+        )
+
+    @pytest.mark.usefixtures("serials_on_the_branch")
+    async def test_apply_of_a_staged_attribute_removal_deletes_as_many_values_as_its_impact_counted(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        workflow_local: HoldingWorkflowExecution,
+        staged_serial: dict[str, Any],
+    ) -> None:
+        response = await stage(
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=SERIAL_BRANCH,
+            nodes=[without_attribute(CARD_WITH_SERIAL, SERIAL_ATTRIBUTE)],
+        )
+        assert response.status_code == 202
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+        cards = (await client.execute_graphql(query=CARDS_QUERY, branch_name=SERIAL_BRANCH))[CARD_KIND]["edges"]
+        nbr_serials = len([card for card in cards if card["node"][SERIAL_ATTRIBUTE]["value"] is not None])
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+
+        await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        assert planned_node_counts(staged) == [("node.attribute.remove", [(CARD_KIND, NBR_CARDS, nbr_serials)])]
+        assert nbr_serials == NBR_CARDS
+        assert await applied_node_counts(db=db, schema_change_id=staged["id"]) == [
+            ("node.attribute.remove", CARD_KIND, NBR_CARDS)
+        ]
+        schema_change = await read_schema_change(
+            client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged["id"]
+        )
+        assert (schema_change["status"], schema_change["version"], schema_change["parent"]) == (
+            "APPLIED",
+            staged_serial["expected_version"] + 1,
+            {"id": staged_serial["id"], "version": staged_serial["expected_version"]},
+        )
+        assert staged["expected_version"] == schema_change["version"]
+        assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == [ASSET_TAG_ATTRIBUTE, "name"]
