@@ -8,7 +8,6 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
 import pytest
-import yaml
 
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT
@@ -18,15 +17,18 @@ from infrahub.core.schema_change.staging.data_change_counter import DATA_CHANGE_
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
-from infrahub.utils import get_models_dir
 from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubAppHoldingWorkflows
 
 from .merge_part_timer import OTHER, CallTimer, TimedFunction, report_line
+from .staged_schema_files import (
+    BASE_KIND,
+    BASE_MODELS_FILE,
+    base_models_files,
+    load_schema_files,
+    staged_base_models_file,
+)
 from .staged_schema_generator import (
-    ADDED_ATTRIBUTE_DEFAULT_VALUE,
-    ADDED_ATTRIBUTE_NAME,
-    CHANGED_ATTRIBUTE_MAX_LENGTH,
     STAGED_BENCHMARK_GENERATED_KIND_COUNT,
     STAGED_BENCHMARK_NODES_PER_KIND,
     GeneratedSchema,
@@ -62,9 +64,6 @@ IMPACT_PARTS: dict[str, TimedFunction] = {
 }
 """The functions that the report of a calculation times, by the name of the part that each one does, in their order."""
 
-BASE_MODELS_FILE = "organization.yml"
-BASE_GENERIC = "OrganizationGeneric"
-BASE_KIND = "OrganizationManufacturer"
 BASE_NODE_COUNTS = [1000, 10000]
 
 DATA_CHANGE_KIND_COUNT = 4
@@ -158,15 +157,6 @@ def schema_request(file: dict[str, Any]) -> dict[str, Any]:
     return {"schemas": [file]}
 
 
-async def load_schema_files(test_client: InfrahubTestClient, token: str, files: list[dict[str, Any]]) -> float:
-    """Load the schema files on the default branch in one request, and return its duration."""
-    started = perf_counter()
-    response = await test_client.post("/api/schema/load", json={"schemas": files}, headers={"X-INFRAHUB-KEY": token})
-    seconds = perf_counter() - started
-    assert response.status_code == HTTPStatus.OK, response.text
-    return seconds
-
-
 async def stage_with_held_calculation(
     *,
     test_client: InfrahubTestClient,
@@ -224,31 +214,6 @@ def assert_impact_counts_the_nodes(impact: dict[str, Any], extended_kind: str, n
         for count in edge["node"]["kind_counts"]
     }
     assert counts == {extended_kind: nodes}
-
-
-def base_models_files() -> list[dict[str, Any]]:
-    return [
-        yaml.safe_load(path.read_text(encoding="utf-8"))
-        for path in sorted((get_models_dir() / "base").iterdir())
-        if path.suffix == ".yml"
-    ]
-
-
-def staged_base_models_file() -> dict[str, Any]:
-    """Return the organization file with a maximum length on the description and a new attribute on the manufacturer.
-
-    The maximum length runs a validation on the nodes of each kind of organization, and the new attribute, which has
-    a default value, a migration on the manufacturers.
-    """
-    file = yaml.safe_load((get_models_dir() / "base" / BASE_MODELS_FILE).read_text(encoding="utf-8"))
-    [generic] = [generic for generic in file["generics"] if f"{generic['namespace']}{generic['name']}" == BASE_GENERIC]
-    [description] = [attribute for attribute in generic["attributes"] if attribute["name"] == "description"]
-    description["max_length"] = CHANGED_ATTRIBUTE_MAX_LENGTH
-    [manufacturer] = [node for node in file["nodes"] if f"{node['namespace']}{node['name']}" == BASE_KIND]
-    manufacturer["attributes"] = [
-        {"name": ADDED_ATTRIBUTE_NAME, "kind": "Text", "optional": True, "default_value": ADDED_ATTRIBUTE_DEFAULT_VALUE}
-    ]
-    return file
 
 
 class StagedImpactBenchmark(TestInfrahubAppHoldingWorkflows):
