@@ -716,7 +716,7 @@ members, and the task log states why.
 
 ### Tests for Phase 9
 
-- [ ] T077 [P] [US1] Functional test in new module
+- [X] T077 [P] [US1] Functional test in new module
   `backend/tests/functional/checks/test_selective_user_checks.py`, async tasks inline:
   - with check instances on the default branch, a branch that changes one member that is the root
     node of the query runs that member only, and the definition task log reads "1 member ran:
