@@ -234,7 +234,9 @@ class Events(ObjectType):
             offset=offset,
         )
         edges = prefect_tasks.get("edges", [])
-        await _show_owner_labels(graphql_context=info.context, edges=edges)
+        # The events always carry their attributes, so only the selection tells whether the labels are needed.
+        if "attributes" in fields.get("edges", {}).get("node", {}):
+            await _show_owner_labels(graphql_context=info.context, edges=edges)
         return {
             "count": prefect_tasks.get("count", 0),
             "edges": edges,
