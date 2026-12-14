@@ -68,7 +68,8 @@ SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
     "A migration of the apply is recorded as waiting or running. "
-    "Recover the apply with --force once no worker runs the migration."
+    "Check in the task list that no task 'Apply schema migrations' of the branch is SCHEDULED, PENDING or RUNNING, "
+    "then run the recovery again with --force."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "

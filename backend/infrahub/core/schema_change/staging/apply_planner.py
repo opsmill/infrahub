@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.timestamp import Timestamp
 
-APPLY_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and apply again."
+APPLY_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 APPLY_REFUSED_AS_INVALID_ADVICE = "Stage the schema change again."
 
 

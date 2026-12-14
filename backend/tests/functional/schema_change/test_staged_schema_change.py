@@ -124,7 +124,7 @@ INVALID_CHANGE_REFUSAL = (
 MISSING_SERIAL_REFUSAL = (
     f"The validation attribute.optional.update of the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}' failed for "
     f"{NBR_CARDS} nodes. Cause: the change of 'optional' on the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}'.\n"
-    "Fix the nodes that fail these validations, and apply again."
+    "Fix the objects that fail these validations, and apply again."
 )
 
 

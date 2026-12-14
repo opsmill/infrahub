@@ -164,7 +164,7 @@ APPLY_ENDED = (
     "changed."
 )
 NOT_CALCULATED = "The impact of the staged schema change could not be calculated."
-FAILING_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and apply again."
+FAILING_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 STAGE_AGAIN_ADVICE = "Stage the schema change again."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
 
