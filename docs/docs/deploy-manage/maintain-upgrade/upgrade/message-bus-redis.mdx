@@ -11,7 +11,7 @@ Up to Infrahub 1.12, Infrahub, its Docker Compose files and its Helm charts ran 
 - Infrahub defaults to the Redis message bus driver: `INFRAHUB_BROKER_DRIVER` defaults to `redis` instead of `rabbitmq`. `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value instead of `infrahub`, like the username and password of the cache.
 - The Docker Compose files run the message bus on their `cache` Redis service, and no longer start the RabbitMQ `message-queue` service.
 - The `infrahub` and `infrahub-enterprise` Helm charts 5.0.0 run the message bus on the Redis that the chart installs, and no longer install RabbitMQ.
-- RabbitMQ stays supported. To keep it, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the address, username and password of your RabbitMQ, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
+- RabbitMQ stays supported in this release, but it is deprecated and will be removed in a later version. Plan to move your deployment to Redis. To keep RabbitMQ until then, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the address, username and password of your RabbitMQ, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
 
 This page explains how to move a running deployment from RabbitMQ to Redis.
 
