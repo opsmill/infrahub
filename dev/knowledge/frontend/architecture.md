@@ -82,4 +82,5 @@ See `entities-structure.md` for the full layer import rules, the data-flow, and 
 - `src/shared/api/rest/types.generated.ts` — REST types
 
 Generated types are the backend↔frontend contract and **may be used directly in `domain/`** (see
-`entities-structure.md`). Regenerate with `pnpm codegen`.
+`entities-structure.md`). [Code generation](../backend/code-generation.md) lists the command that
+regenerates each of them.

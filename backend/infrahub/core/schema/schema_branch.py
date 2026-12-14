@@ -80,6 +80,8 @@ from infrahub.core.schema.derivation import (
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.core.schema_change.enums import SchemaOperationSection
+from infrahub.core.schema_change.schema_elements import find_element
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
 from infrahub.core.validators.schema_branch.hierarchical_nodes_restricted_words_validator import (
@@ -129,6 +131,8 @@ from .schema_branch_display import DisplayLabels
 from .schema_branch_hfid import HFIDs
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
+
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
@@ -229,6 +233,10 @@ class SchemaBranch:
         return [g for g in self.generic_names if not g.startswith("Template")]
 
     @property
+    def node_and_generic_names(self) -> list[str]:
+        return self.node_names + self.generic_names_without_templates
+
+    @property
     def profile_names(self) -> list[str]:
         return list(self.profiles.keys())
 
@@ -239,7 +247,7 @@ class SchemaBranch:
     def get_all_kind_id_map(self, nodes_and_generics_only: bool = False) -> dict[str, str | None]:
         kind_id_map = {}
         if nodes_and_generics_only:
-            names = self.node_names + self.generic_names_without_templates
+            names = self.node_and_generic_names
         else:
             names = self.all_names
         for name in names:
@@ -471,6 +479,13 @@ class SchemaBranch:
         schema_hash = schema.get_hash()
         if schema_hash not in self._cache:
             self._cache[schema_hash] = schema
+        else:
+            # The hash leaves out the ID of the generic's attribute that an inherited attribute comes from.
+            linked_schema = self._with_missing_source_attribute_ids(
+                cached_schema=self._cache[schema_hash], schema=schema
+            )
+            if linked_schema is not None:
+                self._cache[schema_hash] = linked_schema
 
         if "Node" in schema.__class__.__name__:
             self.nodes[name] = schema_hash
@@ -482,6 +497,37 @@ class SchemaBranch:
             self.templates[name] = schema_hash
 
         return schema_hash
+
+    def _with_missing_source_attribute_ids(
+        self, cached_schema: MainSchemaTypes, schema: MainSchemaTypes
+    ) -> MainSchemaTypes | None:
+        """Return a copy of the cached schema with the links of inherited attributes that only the schema holds.
+
+        A link is the ID of the generic's attribute that an inherited attribute comes from. Returns None when the
+        cached schema lacks no link that the schema holds.
+        """
+        if cached_schema is schema:
+            return None
+        source_attribute_ids = {
+            attribute.name: attribute.source_attribute_id
+            for attribute in schema.attributes
+            if attribute.inherited and attribute.source_attribute_id is not None
+        }
+        if not source_attribute_ids:
+            return None
+        unlinked_attribute_names = {
+            attribute.name
+            for attribute in cached_schema.attributes
+            if attribute.inherited and attribute.source_attribute_id is None and attribute.name in source_attribute_ids
+        }
+        if not unlinked_attribute_names:
+            return None
+
+        linked_schema = cached_schema.duplicate()
+        for attribute in linked_schema.attributes:
+            if attribute.inherited and attribute.name in unlinked_attribute_names:
+                attribute.source_attribute_id = source_attribute_ids[attribute.name]
+        return linked_schema
 
     def get(self, name: str, duplicate: bool = True) -> MainSchemaTypes:
         """Access a specific NodeSchema or GenericSchema, defined by its kind.
@@ -612,14 +658,8 @@ class SchemaBranch:
             del self.generics[template_kind]
 
     def get_by_id(self, id: str, duplicate: bool = True) -> MainSchemaTypes:
-        for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
-            if node.id != id:
-                continue
-            if duplicate is False:
-                return node
-            return self.get(name=name, duplicate=True)
-
+        if (node := self._find_by_id(id=id, names=self.all_names, duplicate=duplicate)) is not None:
+            return node
         raise SchemaNotFoundError(
             branch_name=self.name,
             identifier=id,
@@ -679,14 +719,64 @@ class SchemaBranch:
         except SchemaNotFoundError:
             return False
 
+    def has_node_or_generic(
+        self, name: str, section: SchemaOperationSection | None = None, field_name: str | None = None
+    ) -> bool:
+        """Return whether the schema holds this node or generic, and its attribute or relationship when `section` and `field_name` are given."""
+        if name not in self.nodes and name not in self.generics:
+            return False
+        if section is None or field_name is None:
+            return True
+        return find_element(node=self.get(name=name, duplicate=False), section=section, name=field_name) is not None
+
+    def get_node_or_generic_by_id_or_none(self, id: str, duplicate: bool = True) -> NodeSchema | GenericSchema | None:
+        """Return the node or the generic, other than a template, that has this ID, or `None` when the schema holds none."""
+        node = self._find_by_id(id=id, names=self.node_and_generic_names, duplicate=duplicate)
+        return node if isinstance(node, NodeSchema | GenericSchema) else None
+
+    def _find_by_id(self, id: str, names: list[str], duplicate: bool) -> MainSchemaTypes | None:
+        for name in names:
+            if self.get(name=name, duplicate=False).id == id:
+                return self.get(name=name, duplicate=duplicate)
+        return None
+
+    def get_kinds_inheriting(self, name: str) -> list[str]:
+        """Return the kinds that inherit from this generic, empty when the schema holds no generic of this name."""
+        if name not in self.generics:
+            return []
+        return list(self.get_generic(name=name, duplicate=False).used_by)
+
+    def get_node_or_generic_definition(
+        self, name: str, section: SchemaOperationSection | None = None, field_name: str | None = None
+    ) -> dict[str, JsonValue]:
+        """Return the processed definition of a node or a generic, or of its attribute or relationship, empty when the schema does not hold it.
+
+        Each attribute in the definition of a kind has the parameters of its own kind, as a schema read from the
+        database holds them: a schema in memory keeps the parameters of the first kind of an attribute whose kind was
+        changed.
+        """
+        if not self.has_node_or_generic(name=name):
+            return {}
+        node = self.get(name=name, duplicate=False)
+        if section is None or field_name is None:
+            definition: dict[str, JsonValue] = node.model_dump(mode="json")
+            definition[SchemaOperationSection.ATTRIBUTES.value] = [
+                get_attribute_schema_class_for_kind(kind=attribute.kind)
+                .model_validate(attribute.model_dump())
+                .model_dump(mode="json")
+                for attribute in node.attributes
+            ]
+            return definition
+        element = find_element(node=node, section=section, name=field_name)
+        if element is None:
+            return {}
+        return element.model_dump(mode="json")
+
     def get_dependent_kinds(self, name: str) -> frozenset[str]:
         """Return the kinds whose vertices hold the data of a kind: the kind, the kinds that inherit from it, and their profile and template kinds."""
         if not self.has(name=name):
             return frozenset()
-        schema = self.get(name=name, duplicate=False)
-        node_kinds = [name]
-        if isinstance(schema, GenericSchema):
-            node_kinds.extend(schema.used_by)
+        node_kinds = [name, *self.get_kinds_inheriting(name=name)]
         return frozenset(
             kind
             for node_kind in node_kinds

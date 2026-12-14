@@ -5,17 +5,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.factory import build_merge_application_repository
+from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.services.component import InfrahubComponent
     from tests.adapters.cache import MemoryCache
@@ -25,14 +29,14 @@ if TYPE_CHECKING:
 GRACE_PERIOD_SECONDS = 180
 
 
-class InMemorySchemaRealigner(DestinationSchemaRealigner):
-    """Schema metadata realignment that recomputes the hash from the in-memory registry instead of the database.
+class RegistrySchemaReader(StoredSchemaReader):
+    """Returns the schema that the registry holds for a branch, whatever the time, in place of the schema in the database.
 
     Loading the schema from the database is a slow round-trip; the recovery logic under test does not
     depend on that round-trip, so the schema is read from the registry to keep these tests fast.
     """
 
-    async def _load_schema(self, branch: Branch) -> SchemaBranch:
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
         return registry.schema.get_schema_branch(name=branch.name)
 
 
@@ -73,6 +77,8 @@ def build_identifier(
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         default_branch=default_branch,
         grace_period_seconds=grace_period_seconds,
+        merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )
 
 
@@ -99,7 +105,9 @@ def build_recovery(
         default_branch=default_branch,
         cache=cache,
         rollbacker=GraphRollbacker(db=db),
-        schema_realigner=schema_realigner or InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
+        schema_realigner=schema_realigner or DestinationSchemaRealigner(db=db, schema_reader=RegistrySchemaReader()),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
+        merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )

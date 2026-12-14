@@ -10,7 +10,7 @@ from typing import Any, override
 import pytest
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.exceptions import ServerNotResponsiveError, TrackingGroupCleanupError, ValidationError
-from infrahub_sdk.schema import NodeSchemaAPI
+from infrahub_sdk.schema import NodeSchemaAPI, SchemaWarning, SchemaWarningKind, SchemaWarningType
 from infrahub_sdk.schema.repository import (
     InfrahubJinja2TransformConfig,
     InfrahubRepositoryArtifactDefinitionConfig,
@@ -27,6 +27,7 @@ from infrahub.git.integrator import (
     ImportSummaryStep,
     InfrahubRepositoryIntegrator,
     collect_artifact_definitions,
+    schema_load_warning_line,
     serialize_artifact_content,
     validate_jinja2_transform_against_schema,
 )
@@ -372,3 +373,22 @@ class TestImportFilePaths:
             await git_repo_01._import_file_paths(
                 branch_name="main", commit="", files_pathes=[], object_type=RepositoryObjects.OBJECT
             )
+
+
+@pytest.mark.parametrize(
+    ("kinds", "expected"),
+    [
+        pytest.param(
+            [SchemaWarningKind(kind="TestingWidget", field="name"), SchemaWarningKind(kind="TestingGadget")],
+            "schema load: the value is ignored (TestingWidget.name, TestingGadget)",
+            id="with-kinds",
+        ),
+        pytest.param([], "schema load: the value is ignored", id="without-kinds"),
+    ],
+)
+def test_schema_load_warning_line_names_the_kinds_only_when_the_warning_has_some(
+    kinds: list[SchemaWarningKind], expected: str
+) -> None:
+    warning = SchemaWarning(type=SchemaWarningType.IGNORED_VALUE, kinds=kinds, message="the value is ignored")
+
+    assert schema_load_warning_line(warning=warning) == expected

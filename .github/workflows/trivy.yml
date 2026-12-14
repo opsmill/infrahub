@@ -56,6 +56,10 @@ jobs:
           TRIVY_IGNOREFILE: "${{ runner.temp }}/trivy-trusted/ignore"
           TRIVY_CONFIG: "${{ runner.temp }}/trivy-trusted/config.yaml"
           TRIVY_SECRET_CONFIG: "${{ runner.temp }}/trivy-trusted/secret.yaml"
+        # The report and the database cache are written outside the workspace:
+        # a report file committed by a PR cannot be published as the result of
+        # a failed scan, and the scan does not read a database cache committed
+        # in the repository.
         with:
           scan-type: "fs"
           scan-ref: "."
@@ -63,14 +67,18 @@ jobs:
           severity: "CRITICAL,HIGH"
           ignore-unfixed: true
           format: "table"
-          output: "trivy-filesystem-results.txt"
+          output: "${{ runner.temp }}/trivy-filesystem-results.txt"
+          cache-dir: "${{ runner.temp }}/trivy-cache"
           exit-code: "1"
           hide-progress: true
           timeout: "12m"
       - name: "Publish report to the job summary"
         if: always()
+        env:
+          TRIVY_OUTCOME: "${{ steps.trivy.outcome }}"
+          TRIVY_REPORT: "${{ runner.temp }}/trivy-filesystem-results.txt"
         run: |
-          if [[ -s trivy-filesystem-results.txt ]]; then
+          if [[ -s "$TRIVY_REPORT" ]]; then
             {
               echo "### Trivy filesystem scan"
               echo ""
@@ -79,7 +87,7 @@ jobs:
               echo "<details><summary>Report</summary>"
               echo ""
               echo "<pre>"
-              sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' trivy-filesystem-results.txt
+              sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' "$TRIVY_REPORT"
               echo "</pre>"
               echo "</details>"
             } >> "$GITHUB_STEP_SUMMARY"
@@ -87,7 +95,7 @@ jobs:
             {
               echo "### Trivy filesystem scan"
               echo ""
-              echo "The scan did not produce a report (scanner outcome: ${{ steps.trivy.outcome }}). See the step log."
+              echo "The scan did not produce a report (scanner outcome: ${TRIVY_OUTCOME}). See the step log."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: "Upload report"
@@ -95,9 +103,9 @@ jobs:
         # The artifact is a convenience; a failing artifact service must not
         # turn this informational check into a failing one.
         continue-on-error: true
-        uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a" # v7.0.1
+        uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
         with:
           name: "trivy-filesystem-results"
-          path: "trivy-filesystem-results.txt"
+          path: "${{ runner.temp }}/trivy-filesystem-results.txt"
           retention-days: 7
           if-no-files-found: "warn"

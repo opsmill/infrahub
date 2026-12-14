@@ -108,6 +108,7 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
             branch_name=branch.name,
             at=at,
             user_id=migration_input.user_id,
+            schema_branch=migration_input.get_new_schema_branch(),
         )
 
         await update_branch_registry(db=db, branch=branch)
