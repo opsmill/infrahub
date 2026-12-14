@@ -947,7 +947,7 @@ after Phases 5 to 9.
 
 **Purpose**: keep the existing suites green, then land both pull requests in the order plan.md sets.
 
-- [ ] T101 Run the backend tests that this feature adds or changes:
+- [X] T101 Run the backend tests that this feature adds or changes:
   `backend/tests/unit/core/regeneration/`, `backend/tests/unit/core/merge/`,
   `backend/tests/unit/git/writeback/`, `backend/tests/unit/git/fingerprint/`,
   `backend/tests/component/checks/`, `backend/tests/component/proposed_change/`,
