@@ -6,12 +6,11 @@ from prefect import flow, get_run_logger
 
 from infrahub import lock
 from infrahub.context import InfrahubContext  # noqa: TC001 needed for prefect flow
-from infrahub.exceptions import BranchNeedsRebaseError
 from infrahub.workers.dependencies import get_client, get_database, get_workflow
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from infrahub.workflows.utils import add_tags
 
-from .branch_schema import branch_has_check_instances
+from .branch_schema import ensure_branch_has_check_instances
 from .instances import CheckInstanceStore
 from .members import CheckMemberLoader
 from .models import (
@@ -34,11 +33,7 @@ async def request_check_definition_run(
 
     database = await get_database()
     async with database.start_session(read_only=True) as db:
-        if not await branch_has_check_instances(db=db, branch_name=model.branch):
-            raise BranchNeedsRebaseError(
-                identifier=model.branch,
-                message=f"Rebase the branch {model.branch} to run check definitions on it",
-            )
+        await ensure_branch_has_check_instances(db=db, branch_name=model.branch)
 
     client = get_client()
     client.request_context = context.to_request_context()
