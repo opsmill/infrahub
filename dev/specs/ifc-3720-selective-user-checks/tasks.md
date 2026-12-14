@@ -757,12 +757,12 @@ members, and the task log states why.
     result (owner decision 10, SC-005);
   - each deleted result and validator has a task log line with its reason;
   - a failed check instance on the default branch adds no result to the proposed change.
-- [ ] T079 [P] [US1] Component test in new module
+- [X] T079 [P] [US1] Component test in new module
   `backend/tests/component/proposed_change/test_user_check_validation_lock.py`, following
   `test_artifact_retry_concurrency.py`: two runs of the same definition in the same proposed change
   do not overlap (FR-008), and a cancelled run does not release the lock while member checks still
   write.
-- [ ] T080 [P] [US1] Component test in `backend/tests/component/checks/test_branch_not_rebased.py`
+- [X] T080 [P] [US1] Component test in `backend/tests/component/checks/test_branch_not_rebased.py`
   (from T030), with `WorkflowRecorder`: on a branch that is not rebased,
   `REQUEST_PROPOSED_CHANGE_USER_CHECKS` submits `REQUEST_USER_CHECK_DEFINITION_CHECK` for every
   definition with every member selected and reason `BRANCH_NOT_REBASED`, and logs that the branch must
@@ -791,7 +791,7 @@ members, and the task log states why.
   `run_checks_and_update_validator`, with public names and their timeouts as named constants
   (`dev/guidelines/constants.md`). Update the artifact callers and move the tests in
   `backend/tests/unit/proposed_change/test_tasks.py` that import `_wait_for_check_run` (research R2).
-- [ ] T085 [US1] Implement `proposed_change/tasks.py::request_proposed_change_user_checks` with the
+- [X] T085 [US1] Implement `proposed_change/tasks.py::request_proposed_change_user_checks` with the
   seven steps in research R14, using T039, T040 and T083: schema check first, with the path for a
   branch that is not rebased (every definition, every member, reason `BRANCH_NOT_REBASED`); one query
   for every check definition; one read of the member IDs of every target group; one read of the check
@@ -804,7 +804,7 @@ members, and the task log states why.
   `RequestUserCheckValidatorDeletion` for each unselected definition that has a validator; log each
   definition that does not run, with its reason. Keep the selection loop in a component, not in the
   flow body (`dev/guidelines/backend/component-design.md`).
-- [ ] T086 [US1] Implement `proposed_change/tasks.py::validate_user_check_definition` with the nine
+- [X] T086 [US1] Implement `proposed_change/tasks.py::validate_user_check_definition` with the nine
   steps in research R14, under
   `lock.registry.get(name=f"{proposed_change_id}:{check_definition_id}", namespace="user-check-validation")`,
   taking the `check-instance` lock (inside T039) after it, never the other way round:
