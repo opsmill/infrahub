@@ -267,7 +267,7 @@ If you installed the cluster with the Terraform example, set `version` of the `h
 
 ## Connecting Infrahub to a RabbitMQ cluster
 
-This example runs the message bus on a RabbitMQ cluster and pins the `infrahub-enterprise` chart to a version earlier than 5.0.0. The charts 5.0.0 and later run the message bus on Redis unless `INFRAHUB_BROKER_DRIVER` is set to `rabbitmq`. To run the message bus on the Redis Sentinel deployment of this example instead, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
+This example runs the message bus on a RabbitMQ cluster. Its values set `INFRAHUB_BROKER_DRIVER`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, because Infrahub defaults to the Redis driver and to an empty broker username and password, and the `infrahub-enterprise` charts 5.0.0 and later set the Redis driver unless the values select another one. To run the message bus on the Redis Sentinel deployment of this example instead, see [Move a high-availability deployment](../../maintain-upgrade/upgrade/message-bus-redis.mdx#move-a-high-availability-deployment).
 
 RabbitMQ 4.0 removed classic queue mirroring. A classic queue is stored on one node of the cluster: when that node stops, the queue is unavailable, and Infrahub cannot send or receive the messages that use it until the node is back. A quorum queue stores a copy of its messages on several nodes, and RabbitMQ elects a new leader for the queue when the node of the current leader stops.
 

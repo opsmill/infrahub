@@ -15,7 +15,7 @@ For installation instructions, please refer to our [Enterprise installation guid
 Follow the instructions below for your current release version and deployment method.
 
 :::danger Breaking change: the message bus moves from RabbitMQ to Redis
-From this release, the Docker Compose file and the Helm chart 5.0.0 run the message bus on Redis and no longer start RabbitMQ. Messages that are still queued in RabbitMQ when you stop it are lost. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ.
+From this release, Infrahub runs the message bus on Redis by default: `INFRAHUB_BROKER_DRIVER` defaults to `redis`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value, and the Docker Compose file and the Helm chart 5.0.0 no longer start RabbitMQ. Messages that are still queued in RabbitMQ when you stop it are lost. Before you upgrade from Infrahub 1.12, follow [Move the message bus from RabbitMQ to Redis](./message-bus-redis.mdx): it replaces the steps below for this upgrade, explains which settings to change when your Redis requires a password or runs outside Docker Compose, and shows how to keep RabbitMQ, which now needs these three settings.
 :::
 
 :::info
