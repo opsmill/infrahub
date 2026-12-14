@@ -1,0 +1,156 @@
+# Applying a Staged Schema Change
+
+> Part of: `dev/knowledge/backend/` | Related: [schema-change-staging.md](schema-change-staging.md), [schema-changes.md](schema-changes.md), [branch-status.md](branch-status.md), [merge-failure-recovery.md](merge-failure-recovery.md)
+
+The apply of a staged schema change updates the schema of its branch with the stored operations,
+runs their migrations, and gives the schema change the next version of the branch, as a schema load
+does. It calculates the impact again first, and is refused when the impact holds an invalid
+operation, a schema error, a step that the planner refuses, or a validation that did not pass. How a
+schema change is staged and how its impact is calculated is in [Staged Schema
+Changes](schema-change-staging.md). The code is in `backend/infrahub/core/schema_change/staging/`.
+
+## The request
+
+The mutation `SchemaChangeStagedApply` submits the flow `schema-change-staged-apply` with the branch
+and the ID of the staged schema change, and returns its task. It needs `manage_schema`, runs
+`BranchStatusChecker.check`, and is in no allowlist of [the GraphQL
+middleware](branch-status.md#1-graphql-middleware-catch-all), so it is refused on a merged branch,
+on a branch that needs a rebase, and while a merge runs. It raises `StagedSchemaChangeNotFoundError`
+when the branch holds no staged schema change, and is refused while an apply runs and after an apply
+stopped ([the states that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)). The
+mutation writes no record: the flow creates the application of the apply.
+
+The flow raises `StagedSchemaChangeNotAppliedError` for every apply that the applier returns as not
+applied: a refusal, or a failure that it records without an error to raise, such as an impact that
+could not be calculated or an application that ended before the update. The task then fails with the
+text of the refusal or of the failure. An error that the calculation or the update raises fails the
+task with that error.
+
+## The steps of an apply
+
+- Before it waits for the locks, and again under them, the apply refuses a branch with no staged
+  schema change, a staged schema change other than the one the mutation read
+  (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. Under the
+  locks it also refuses a branch that `BranchStatusChecker.check` refuses. These refusals write no
+  record. The read before the locks keeps a second apply from waiting behind the lock of a worker
+  that stopped. Under the apply lock no other apply runs, so a `running` application found there is
+  one that an earlier apply left, and it is refused with the text of `LEFT_RUNNING`.
+- The application of the apply is created `running` before the impact is calculated, with the
+  `schema_changed_at` of the branch before the apply. Its step holds the time the apply started.
+  While the application is `running`, the discard, a new staging, and the replacement of the impact
+  by a recalculation write nothing. The schema change stays `staged` until the apply succeeds.
+- The apply replaces the impact and calculates it in the same process, with the calculator of [How
+  the impact is calculated](schema-change-staging.md#how-the-impact-is-calculated). An invalid
+  schema change, a step that the planner refuses, and a validation that did not pass set the
+  application to `refused` with a text that names each one and the number of its failing nodes
+  (`staging/apply_planner.py::build_apply_refusal_text`). The text holds no value of a node.
+- After the calculation, the apply takes a second timestamp, and writes it on the step of the
+  application in a statement that commits before the update. A node that is created on the branch
+  during the calculation is then older than the update, so the migrations change it, and a recovery
+  that rolls back the writes at the timestamp of the step finds the writes of the update. When the
+  application is no longer `running`, the statement writes nothing and the apply fails with
+  `SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR` without an update.
+- The update runs through `SchemaUpdateCoordinator.execute` with the candidate of the planned step,
+  at the second timestamp. The next version of the branch is read before the update, and the schema
+  lock keeps it unchanged. The completion of the records is the final step of the update, so a
+  completion that fails rolls the schema and the data back. It gives the schema change that version,
+  sets `applied_at` to the second timestamp, and deletes the impact.
+- An update that raises has already been rolled back by the coordinator. The apply sets the
+  application to `failed` with the text of the error, and raises the error again. The schema change
+  stays `staged`, with the impact that the apply calculated.
+- A cancellation while the application is written does not stop the write, and then sets the
+  application to `failed`. Once the update starts, a cancellation does not stop it or the events
+  after it, as for [a load](schema-change-recording.md#how-a-load-records-its-schema-change). A
+  cancellation during the calculation sets the application to `failed`, because an application left
+  `running` reads as an apply whose worker stopped. A worker that stops leaves the application
+  `running`.
+- After the update, the worker refreshes its cached branch and schema hash, sends
+  `SchemaChangeAppliedEvent`, then sends `SchemaUpdatedEvent` as its child. The meta of the child is
+  built before the applied event is sent, because building it sets `has_children` on the parent. A
+  refused or failed apply sends no event.
+
+## The locks of an apply
+
+- The apply holds three locks until it ends, in this order: the impact lock of the branch
+  (`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE`), the apply lock of the branch
+  (`SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE`), then the global schema lock. A calculation of the
+  impact holds the impact lock, then waits for the local schema lock when it reloads the schema, so
+  an apply that took the schema lock first and then waited for the impact lock would never end. The
+  calculation that the apply runs enters the impact lock that the apply holds. The schema lock keeps
+  a schema load from changing the schema of the branch between the calculation and the update.
+- The apply lock has no time to live, because the worker that holds it is what shows whether an
+  apply still runs or whether its worker stopped (`staging/apply_state.py::StagedApplyStateReader`).
+  The impact lock has the time to live of a calculation,
+  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`. On a Redis lock, an apply that runs for longer
+  loses the impact lock: a calculation that another worker submitted before the apply can then take
+  it, but it stores nothing because the apply replaced its impact, and staging and recalculation are
+  refused while the apply runs. The release of the expired lock logs `Lock expired before it could
+  be released`. A local lock has no time to live.
+
+## Refusals while an apply runs or after it stopped
+
+Staging, `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, and
+`SchemaChangeStagedDiscard` call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
+It reads the staged schema change of the branch and the state of its apply, and raises
+`StagedSchemaChangeApplyUnfinishedError` (422) with the text of
+`staging/apply_state.py::describe_unfinished_apply`:
+
+| State | When | The text names |
+| --- | --- | --- |
+| `RUNNING` | The application of an apply is `running`, and it started less than the grace period ago or an active worker holds the apply lock | No command |
+| `STOPPED` | The application is `running`, the grace period has passed, and a worker that is not active holds the apply lock | `infrahub recover apply <branch>` |
+| `STOPPED_WITHOUT_LOCK` | The application is `running`, the grace period has passed, and the apply lock is absent or its token names no worker | `infrahub recover apply <branch> --force` |
+| `LEFT_RUNNING` | The apply holds the apply lock and finds a `running` application; it reads neither the lock nor the workers | `infrahub recover apply <branch> --force` |
+
+The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
+merge](branch-status.md#failed-merge-detection).
+
+## The records of an apply
+
+An apply is an application of type `apply` with one `direct` step, linked to the staged schema
+change. `SchemaChangeRepository` writes and reads them:
+
+- `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
+  type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
+  step with the same timestamp, linked to the staged schema change, whose summary it takes. The
+  application keeps that timestamp as the start of the apply. The schema change stays `staged`. It
+  returns `None` and creates nothing when the schema change is not stored, is not `staged` on the
+  branch given, or already has a `running` `apply` application.
+- `set_staged_apply_update_at` (`SchemaChangeStagedApplyUpdateStartQuery`): sets the `at` and
+  `updated_at` of the step of the running application to the timestamp of the update.
+- `mark_staged_applied` (`SchemaChangeStagedApplyMarkAppliedQuery`): sets the schema change, the
+  step and the application to `applied`, with the version, `applied_at` and the parent, and deletes
+  the impact with its step and records. The applications of earlier applies of the schema change
+  stay. It writes nothing when the parent is not stored.
+- `mark_staged_refused` (`SchemaChangeStagedApplyEndQuery`): sets the application to `refused` with
+  the text as its error, and its step to `not_reached` with no error.
+- `mark_staged_failed` and `mark_stopped_apply_failed` (the same query): set the application and its
+  step to `failed` with the error, and close the migration records of the step as the failure of a
+  load does ([When each status is set](schema-change-recording.md#when-each-status-is-set)). The
+  schema change stays `staged` and keeps its impact.
+- `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
+  applications of the staged schema change of one branch, or of every branch, in the order of the
+  branch: the IDs of the schema change, the application and the step, the `at` of the step (the
+  timestamp of the update once the update started, or else the start of the apply),
+  `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running`.
+  With no branch, it reads every `SchemaChange` vertex, because no index holds the status; the
+  recovery command that calls it runs by hand and rarely.
+
+`set_staged_apply_update_at` and the four statements that end an apply take the ID of its
+application, and write only when it is the `running` application of an `apply` whose schema change
+is `staged`; each returns whether it wrote.
+
+The statements that write an apply take the write lock of the schema change first, and read the
+status of the schema change and of the application only after a new match. `start_staged_apply`
+links its step to the schema change in the same statement. So a staging, a discard, or a
+recalculation that waits behind the start of an apply finds its `running` application, and writes
+nothing. A start that waits behind a discard finds no schema change and creates nothing. Of two
+statements that end the same apply, the second finds the application no longer `running` and writes
+nothing. `mark_staged_applied` takes the lock of the schema change, then that of the impact.
+
+The application and its step are set:
+
+- `running`: by `start_staged_apply`;
+- `applied`: by `mark_staged_applied`, with the schema change;
+- `refused`, with the step `not_reached`: by `mark_staged_refused`;
+- `failed`: by `mark_staged_failed` or `mark_stopped_apply_failed`.
