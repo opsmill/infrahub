@@ -48,6 +48,7 @@ Mark deprecated docs clearly. Don't delete—update with pointers to replacement
 - **Repository Organization**: [guidelines/repository-organization.md](guidelines/repository-organization.md) - How to organize content in dev/
 - **Constants and Literals**: [guidelines/constants.md](guidelines/constants.md) - When to create and reuse named values
 - **Python Backend**: [guidelines/backend/python.md](guidelines/backend/python.md)
+- **Supported Python Versions**: [guidelines/backend/supported-python-versions.md](guidelines/backend/supported-python-versions.md) - Where each package defines its Python versions, and what changes with them
 - **Python Typing**: [guidelines/backend/typing.md](guidelines/backend/typing.md)
 - **Python Exception Handling**: [guidelines/backend/exceptions.md](guidelines/backend/exceptions.md)
 - **ASGI Middleware**: [guidelines/backend/asgi-middleware.md](guidelines/backend/asgi-middleware.md)
