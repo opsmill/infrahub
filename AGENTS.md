@@ -113,6 +113,12 @@ cd frontend/app && pnpm build         # Build frontend
 cd docs && npm run build              # Build documentation
 ```
 
+### Run a released version
+
+To start a released version next to the stacks already running (for example to reproduce a report on
+that version), change its ports and remove only that stack, follow
+`dev/guides/running-a-released-version.md`.
+
 ## Submodules
 
 - `python_sdk/` → [opsmill/infrahub-sdk-python](https://github.com/opsmill/infrahub-sdk-python)
