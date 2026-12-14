@@ -48,7 +48,7 @@ from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuil
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
-from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor, SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
@@ -343,7 +343,7 @@ def build_staged_schema_provider(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),
         operation_checker=build_staged_operation_checker(),
-        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
+        applier=SchemaChangeApplier(processor=SavedSchemaProcessor()),
         cache=cache,
         default_branch_name=default_branch_name,
     )

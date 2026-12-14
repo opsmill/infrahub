@@ -26,7 +26,7 @@ from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBl
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
@@ -1258,6 +1258,9 @@ _RELABEL_COLOR_FROM_SHADE = SchemaOperation(
     value="Paint",
     previous_value="Shade",
 )
+_REMOVE_WIDGET = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_REMOVE, kind=_VIEW_WIDGET_KIND, node_type=SchemaOperationNodeType.NODE
+)
 _ADD_RACK = SchemaOperation(
     operation_type=SchemaOperationType.ELEMENT_ADD,
     kind=_VIEW_WIDGET_KIND,
@@ -1365,6 +1368,30 @@ async def test_schema_kind_with_staged_refuses_a_kind_that_the_staged_schema_doe
             ],
         },
     )
+
+
+async def test_schema_kind_with_staged_refuses_a_kind_that_the_staged_change_removes_as_an_unknown_kind(
+    db: InfrahubDatabase, staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    await _stage_on_view_branch(db=db, operations=[_REMOVE_WIDGET])
+
+    with client:
+        staged = client.get(f"/api/schema/{_VIEW_WIDGET_KIND}?branch={_VIEW_BRANCH}&staged=true", headers=admin_headers)
+        current = client.get(f"/api/schema/{_VIEW_WIDGET_KIND}?branch={_VIEW_BRANCH}", headers=admin_headers)
+
+    assert (staged.status_code, staged.json()) == (
+        422,
+        {
+            "data": None,
+            "errors": [
+                {
+                    "message": f"Unable to find the schema '{_VIEW_WIDGET_KIND}' in the registry",
+                    "extensions": {"code": 422},
+                }
+            ],
+        },
+    )
+    assert current.status_code == 200
 
 
 async def test_schema_read_endpoints_with_staged_refuse_an_operation_that_no_longer_fits_with_its_position_and_current_value(

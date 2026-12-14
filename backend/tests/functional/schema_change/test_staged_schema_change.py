@@ -81,6 +81,7 @@ CARD_WITH_VENDOR = {
     "relationships": [{"name": "vendor", "peer": VENDOR_KIND, "cardinality": "one", "optional": True}],
 }
 RACK_WITH_HEIGHT = kind_with("Rack", HEIGHT)
+RACK_WITHOUT_SLOTS = {**kind_with("Rack"), "relationships": [{"name": "slots", "peer": SLOT_KIND, "state": "absent"}]}
 SLOT_OF_A_BOARD = {
     **kind_with("Slot"),
     "relationships": [
@@ -1232,7 +1233,10 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         workflow_local: HoldingWorkflowExecution,
     ) -> None:
         response = await stage(
-            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_SERIAL_LABEL]
+            test_client=test_client,
+            token=api_admin_token,
+            branch_name=SERIAL_BRANCH,
+            nodes=[CARD_WITH_SERIAL_LABEL, RACK_WITHOUT_SLOTS],
         )
         assert response.status_code == 202
         await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
@@ -1255,5 +1259,7 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
             kind=CARD_KIND,
             attribute_name=SERIAL_ATTRIBUTE,
         )
+        rack = registry.schema.get(name=RACK_KIND, branch=SERIAL_BRANCH, duplicate=False)
+        assert "slots" not in rack.relationship_names
         card_schema = registry.schema.get(name=CARD_KIND, branch=SERIAL_BRANCH, duplicate=False)
         assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).label == SERIAL_LABEL

@@ -12,6 +12,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
+    SchemaOperationNodeType,
     SchemaOperationSection,
     SchemaOperationType,
 )
@@ -24,7 +25,7 @@ from infrahub.database.validation import verify_graph
 from infrahub.exceptions import StagedSchemaChangeInvalidError, StagedSchemaChangeNotFoundError
 from infrahub.tasks.registry import reload_branch_registry
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.schema_load import store_default_branch_schema, widget_file
+from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema, widget_file
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,6 +36,8 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 WIDGET_KIND = "TestingWidget"
+MAKER_KIND = "TestingMaker"
+TAGGED_KIND = "TestingTagged"
 BRANCH_NAME = "staged-widgets"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
@@ -58,6 +61,19 @@ REMOVE_MISSING = SchemaOperation(
     kind=WIDGET_KIND,
     section=SchemaOperationSection.ATTRIBUTES,
     element_name="missing",
+)
+MAKER: dict[str, Any] = {"name": "maker", "peer": MAKER_KIND, "cardinality": "one", "optional": True}
+REMOVE_MAKER_RELATIONSHIP = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+    kind=WIDGET_KIND,
+    section=SchemaOperationSection.RELATIONSHIPS,
+    element_name="maker",
+)
+REMOVE_MAKER = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_REMOVE, kind=MAKER_KIND, node_type=SchemaOperationNodeType.NODE
+)
+REMOVE_TAGGED = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_REMOVE, kind=TAGGED_KIND, node_type=SchemaOperationNodeType.GENERIC
 )
 ADD_RACK = SchemaOperation(
     operation_type=SchemaOperationType.ELEMENT_ADD,
@@ -92,6 +108,10 @@ def widget_attribute_names(schema: SchemaBranch) -> list[str]:
     return sorted(attribute.name for attribute in schema.get(name=WIDGET_KIND, duplicate=False).attributes)
 
 
+def widget_relationship_names(schema: SchemaBranch) -> list[str]:
+    return sorted(relationship.name for relationship in schema.get(name=WIDGET_KIND, duplicate=False).relationships)
+
+
 class TestStagedSchemaProvider:
     """The tests share one stored schema and run in order: the later ones stage again and load a schema on the branch."""
 
@@ -102,9 +122,17 @@ class TestStagedSchemaProvider:
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
     ) -> Branch:
-        """Store the schema of the default branch with the widget kind, and create a branch from it."""
+        """Store the schema of the default branch with the widget, its maker and a generic, and create a branch from it."""
         await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
-        await load_schema_file(db=db, branch=default_branch_scope_class, schema_file=widget_file([NAME, COLOR]))
+        await load_schema_file(
+            db=db,
+            branch=default_branch_scope_class,
+            schema_file=schema_file(
+                kind_definition("Widget", attributes=[NAME, COLOR], relationships=[MAKER]),
+                kind_definition("Maker", attributes=[NAME]),
+                generics=[kind_definition("Tagged", attributes=[COLOR])],
+            ),
+        )
         return await create_branch(db=db, branch_name=BRANCH_NAME)
 
     @pytest.fixture(scope="class")
@@ -242,3 +270,26 @@ class TestStagedSchemaProvider:
 
         assert raised.value.invalid_operations == ()
         assert raised.value.schema_error == "Unable to find the schema 'TestingRack' in the registry"
+
+    async def test_removed_kinds_and_relationship_are_left_out_of_the_staged_schema(
+        self, db: InfrahubDatabase, branch: Branch, cache: StagedSchemaCache
+    ) -> None:
+        await stage(db=db, operations=[REMOVE_MAKER_RELATIONSHIP, REMOVE_MAKER, REMOVE_TAGGED])
+        branch_schema = registry.schema.get_schema_branch(name=BRANCH_NAME)
+
+        staged_schema = await build_provider(db=db, cache=cache).get(branch=branch)
+
+        assert sorted(set(branch_schema.all_names) - set(staged_schema.all_names)) == [
+            "ProfileTestingMaker",
+            "ProfileTestingTagged",
+            MAKER_KIND,
+            TAGGED_KIND,
+        ]
+        assert sorted(set(staged_schema.all_names) - set(branch_schema.all_names)) == []
+        assert widget_relationship_names(staged_schema) == ["member_of_groups", "profiles", "subscriber_of_groups"]
+        assert widget_relationship_names(branch_schema) == [
+            "maker",
+            "member_of_groups",
+            "profiles",
+            "subscriber_of_groups",
+        ]

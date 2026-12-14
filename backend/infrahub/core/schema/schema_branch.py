@@ -2678,10 +2678,11 @@ class SchemaBranch:
             if updated_node:
                 self.set(name=name, schema=updated_node)
 
-    def process_nodes_state(self) -> None:
+    def process_nodes_state(self, include_stored: bool = False) -> None:
+        """Delete the kinds marked absent; a stored kind stays unless `include_stored` is set, because saving the schema deletes it."""
         for name in self.node_names + self.generic_names_without_templates:
             node = self.get(name=name, duplicate=False)
-            if not node.id and node.state == HashableModelState.ABSENT:
+            if node.state == HashableModelState.ABSENT and (include_stored or not node.id):
                 self.delete(name=name)
 
     def _generate_weight_generics(self) -> None:
