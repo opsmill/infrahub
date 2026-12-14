@@ -69,8 +69,9 @@ change, its application, its step or its impact.
   path is stored as its parts, without the schema ID. `kind_counts` is JSON text: for a `planned`
   record of an impact, one entry for each kind with the number of nodes the migration would change
   (`node_count`) and the number of values it would delete (`deleted_count`), ordered by kind; `[]`
-  for every other record. How the entries are counted, and for which migrations a count differs
-  from what the migration changes, is in
+  for every other record. A `planned` record that is not counted holds `[]` and
+  `kind_counts_unknown_reason`. How the entries are counted, and which migrations are not counted,
+  is in
   [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
@@ -594,8 +595,8 @@ records:
 - `migrations` of a step, and `validations` of a step or `final_validations` of an application, by
   position: default 50, maximum 500. A page of validation records leaves out their failing nodes.
   `validations` of a step takes `constraint_name`, and then pages and counts only the records of
-  that constraint. A planned migration gives its `kind_counts`; a migration that ran gives an empty
-  list;
+  that constraint. A planned migration gives its `kind_counts`, or null with
+  `kind_counts_unknown_reason` when it is not counted; a migration that ran gives an empty list;
 - `failing_nodes` of a validation record: default 10, maximum 100;
 - `migrations` of an operation, by the `at` of the application, then its `uuid`, then the position
   of the step, then the position of the migration: default 50, maximum 500. Each edge holds the

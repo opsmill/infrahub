@@ -103,11 +103,23 @@ count of them, because they select the same nodes, and the sum of their deleted 
 query deletes other values. A kind with no node to change has no entry.
 
 Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
-that selects nodes by a kind or a name that an earlier migration of the same schema change writes
-is therefore counted before that write, and its count is not what applying the schema change would
-change. When a schema change renames the kind `TestCar` to `TestAuto` and removes its attribute
-`color`, the removal is counted on `TestAuto`, which no node has yet, and has no entry. A migration
-that is alone on its kind and its field in the schema change is not affected.
+that selects nodes by what a migration of an earlier phase (`core/migrations/schema/phases.py`) of
+the same schema change writes would be counted before that write, and its count would not be what
+applying the schema change changes. `staging/migration_dependency.py::MigrationCountDependencyDetector`
+finds these migrations from the migrations of the candidate and the schemas before and after it.
+`SchemaChangeImpactBuilder` does not count them: their record has no `kind_counts` entry and a
+`kind_counts_unknown_reason`, and GraphQL returns `kind_counts` as null with the reason. The other
+migrations keep their counts. A migration of a later phase is not counted when an earlier migration:
+
+| Earlier migration | Later migration not counted | Reason |
+| --- | --- | --- |
+| Renames a kind (`node.name.update`, `node.namespace.update`) | Any migration on the renamed kind, which selects by the new name | `kind_renamed` |
+| Renames an attribute (`attribute.name.update`) | A migration on that attribute of the same kind, or on the kind as a whole, which selects by the new name | `attribute_renamed` |
+| Changes `inherit_from` (`node.inherit_from.update`) | A migration on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
+| Removes a kind (`node.remove`) | A migration on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
+
+A migration that is alone on its kind and its field in the schema change is counted. Counting a
+migration under the names before a rename is not implemented.
 
 ## Invalid operations and the schema error
 

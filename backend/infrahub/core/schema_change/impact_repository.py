@@ -564,6 +564,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             property_name=path.property_name,
             status=SchemaChangeMigrationStatus.PLANNED,
             kind_counts=planned.kind_counts,
+            kind_counts_unknown_reason=planned.kind_counts_unknown_reason,
             created_at=created_at,
             updated_at=created_at,
         )

@@ -30,6 +30,9 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason as SchemaChangeInvalidOperationReasonEnum,
 )
 from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason as SchemaChangeLeftOutReasonEnum
+from infrahub.core.schema_change.enums import (
+    SchemaChangeMigrationCountUnknownReason as SchemaChangeMigrationCountUnknownReasonEnum,
+)
 from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus as SchemaChangeMigrationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeSource as SchemaChangeSourceEnum
 from infrahub.core.schema_change.enums import SchemaChangeStatus as SchemaChangeStatusEnum
@@ -236,6 +239,32 @@ SchemaChangeInvalidOperationReason = Enum.from_enum(
     ),
 )
 
+SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
+    SchemaChangeMigrationCountUnknownReasonEnum,
+    description=_describe_values(
+        description=(
+            "Why the impact does not count a planned migration: it selects objects by what an earlier migration of "
+            "the same schema change writes, and the impact counts every migration before any of them runs."
+        ),
+        values={
+            SchemaChangeMigrationCountUnknownReasonEnum.KIND_RENAMED: (
+                "An earlier migration renames the kind that this migration selects."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.ATTRIBUTE_RENAMED: (
+                "An earlier migration renames the attribute that this migration selects, on the same kind."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.INHERITANCE_CHANGED: (
+                "An earlier migration adds or removes the generic that this migration selects in the inherit_from of "
+                "a kind."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.KIND_REMOVED: (
+                "An earlier migration removes a kind whose objects this migration selects, through a generic that the "
+                "kind inherits from or as the peers of a relationship."
+            ),
+        },
+    ),
+)
+
 SchemaChangeMigrationStatus = Enum.from_enum(
     SchemaChangeMigrationStatusEnum,
     description=_describe_values(
@@ -334,10 +363,16 @@ class InfrahubSchemaChangeMigration(ObjectType):
     updated_at = DateTime(required=True, description="Time of the last status change.")
     kind_counts = List(
         of_type=NonNull(InfrahubSchemaChangeMigrationKindCount),
-        required=True,
+        required=False,
         description=(
-            "For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran."
+            "For a planned migration, one entry for each kind of object it would change. Empty for a migration that "
+            "ran. Null when the count is not known: kind_counts_unknown_reason then says why."
         ),
+    )
+    kind_counts_unknown_reason = Field(
+        SchemaChangeMigrationCountUnknownReason,
+        required=False,
+        description="Why the impact does not count this planned migration. Null when kind_counts is set.",
     )
 
 

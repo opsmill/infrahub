@@ -18856,8 +18856,10 @@ export type InfrahubSchemaChangeMigration = {
   errors: Array<Scalars['String']['output']>;
   field_name: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  /** For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran. */
-  kind_counts: Array<InfrahubSchemaChangeMigrationKindCount>;
+  /** For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why. */
+  kind_counts: Maybe<Array<InfrahubSchemaChangeMigrationKindCount>>;
+  /** Why the impact does not count this planned migration. Null when kind_counts is set. */
+  kind_counts_unknown_reason: Maybe<SchemaChangeMigrationCountUnknownReason>;
   /** For example "node.attribute.add". */
   migration_name: Scalars['String']['output'];
   /** Text form of the schema path, for example "schema/DcimCloudDevice/serial". */
@@ -40752,6 +40754,19 @@ export const SchemaChangeMigrationCause = {
 } as const;
 
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
+/** Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs. */
+export const SchemaChangeMigrationCountUnknownReason = {
+  /** An earlier migration renames the attribute that this migration selects, on the same kind. */
+  ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
+  /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind. */
+  INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',
+  /** An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship. */
+  KIND_REMOVED: 'KIND_REMOVED',
+  /** An earlier migration renames the kind that this migration selects. */
+  KIND_RENAMED: 'KIND_RENAMED'
+} as const;
+
+export type SchemaChangeMigrationCountUnknownReason = typeof SchemaChangeMigrationCountUnknownReason[keyof typeof SchemaChangeMigrationCountUnknownReason];
 /** Status of one migration that a step runs on the data of a branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',

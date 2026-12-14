@@ -14,6 +14,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
     SchemaChangeLeftOutReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -324,6 +325,9 @@ class SchemaChangeRecordSerializer:
                 "nbr_migrations_executed": record.nbr_migrations_executed,
                 "errors": list(record.errors),
                 "kind_counts": self.kind_counts_to_text(kind_counts=record.kind_counts),
+                "kind_counts_unknown_reason": (
+                    record.kind_counts_unknown_reason.value if record.kind_counts_unknown_reason is not None else None
+                ),
                 "created_at": record.created_at,
                 "updated_at": record.updated_at,
             }
@@ -350,6 +354,11 @@ class SchemaChangeRecordSerializer:
             nbr_migrations_executed=reader.optional_integer("nbr_migrations_executed"),
             errors=reader.texts("errors"),
             kind_counts=self.kind_counts_from_text(text=reader.text("kind_counts")),
+            kind_counts_unknown_reason=(
+                SchemaChangeMigrationCountUnknownReason(reason)
+                if (reason := reader.optional_text("kind_counts_unknown_reason")) is not None
+                else None
+            ),
             created_at=reader.text("created_at"),
             updated_at=reader.text("updated_at"),
         )

@@ -4,7 +4,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.models import SchemaDiff
-from infrahub.core.schema_change.enums import SchemaChangeStepStatus, SchemaChangeValidationResult
+from infrahub.core.schema_change.enums import (
+    SchemaChangeMigrationCountUnknownReason,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -15,6 +19,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import MigrationCounter, StepValidator
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
     from infrahub.core.timestamp import Timestamp
 
 
@@ -26,7 +31,10 @@ class PlannedMigration:
     """The migration of the candidate of the step, whose causes name stored positions."""
 
     kind_counts: tuple[MigrationKindCount, ...]
-    """One entry for each kind that has a node the migration would change."""
+    """One entry for each kind that has a node the migration would change; empty when the migration is not counted."""
+
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    """Why the migration is not counted: it selects nodes by what a migration of an earlier phase writes."""
 
 
 @dataclass(frozen=True)
@@ -77,12 +85,18 @@ class ImpactMigrationCountError(Exception):
 class SchemaChangeImpactBuilder:
     """Builds the impact of planned steps on a branch: what each would migrate, and whether its validations pass.
 
-    It reads the nodes of the branch through its two collaborators only, and stores nothing.
+    It reads the nodes of the branch through its validation runner and its migration counter only, and stores nothing.
     """
 
-    def __init__(self, validation_runner: StepValidator, migration_counter: MigrationCounter) -> None:
+    def __init__(
+        self,
+        validation_runner: StepValidator,
+        migration_counter: MigrationCounter,
+        dependency_detector: MigrationCountDependencyDetector,
+    ) -> None:
         self.validation_runner = validation_runner
         self.migration_counter = migration_counter
+        self.dependency_detector = dependency_detector
 
     async def build(
         self, *, steps: Sequence[PlannedStep], branch: Branch, is_isolated: bool, at: Timestamp
@@ -133,11 +147,15 @@ class SchemaChangeImpactBuilder:
 
         migrations = candidate.validation.migrations
         try:
+            unknown_reasons = self.dependency_detector.detect(
+                migrations=migrations, previous_schema=step.origin_schema, new_schema=candidate.schema
+            )
+            counted_positions = [position for position, reason in enumerate(unknown_reasons) if reason is None]
             kind_counts = await self.migration_counter.count(
                 branch=branch,
                 previous_schema=step.origin_schema,
                 new_schema=candidate.schema,
-                migrations=migrations,
+                migrations=[migrations[position] for position in counted_positions],
                 at=at,
             )
         # A count builds the queries of a migration and reads the database, so no narrower type covers what it raises.
@@ -146,13 +164,20 @@ class SchemaChangeImpactBuilder:
                 f"The migrations of the schema change {schema_change_id} could not be counted"
             ) from exc
 
+        counts_by_position = dict(zip(counted_positions, kind_counts, strict=True))
+        planned = tuple(
+            PlannedMigration(
+                migration=migration,
+                kind_counts=counts_by_position.get(position, ()),
+                kind_counts_unknown_reason=unknown_reasons[position],
+            )
+            for position, migration in enumerate(migrations)
+        )
+
         has_passed = all(outcome.result is SchemaChangeValidationResult.PASSED for outcome in validations)
         return BuiltImpactStep(
             step=step,
             status=SchemaChangeStepStatus.PASSES if has_passed else SchemaChangeStepStatus.WOULD_FAIL,
-            migrations=tuple(
-                PlannedMigration(migration=migration, kind_counts=counts)
-                for migration, counts in zip(migrations, kind_counts, strict=True)
-            ),
+            migrations=planned,
             validations=tuple(validations),
         )

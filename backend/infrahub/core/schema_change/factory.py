@@ -52,6 +52,7 @@ from infrahub.core.schema_change.staging.calculator import StagedImpactCalculato
 from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
@@ -235,7 +236,11 @@ def build_staged_operation_checker() -> StagedOperationChecker:
 def build_schema_change_impact_builder(
     validation_runner: StepValidator, migration_counter: MigrationCounter
 ) -> SchemaChangeImpactBuilder:
-    return SchemaChangeImpactBuilder(validation_runner=validation_runner, migration_counter=migration_counter)
+    return SchemaChangeImpactBuilder(
+        validation_runner=validation_runner,
+        migration_counter=migration_counter,
+        dependency_detector=MigrationCountDependencyDetector(),
+    )
 
 
 def build_staged_impact_calculator(

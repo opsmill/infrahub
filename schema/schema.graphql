@@ -9866,9 +9866,13 @@ type InfrahubSchemaChangeMigration {
   field_name: String
   id: ID!
   """
-  For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran.
+  For a planned migration, one entry for each kind of object it would change. Empty for a migration that ran. Null when the count is not known: kind_counts_unknown_reason then says why.
   """
-  kind_counts: [InfrahubSchemaChangeMigrationKindCount!]!
+  kind_counts: [InfrahubSchemaChangeMigrationKindCount!]
+  """
+  Why the impact does not count this planned migration. Null when kind_counts is set.
+  """
+  kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason
   """For example "node.attribute.add"."""
   migration_name: String!
   """
@@ -29187,6 +29191,26 @@ enum SchemaChangeMigrationCause {
   The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes.
   """
   STATED
+}
+
+"""
+Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs.
+"""
+enum SchemaChangeMigrationCountUnknownReason {
+  """
+  An earlier migration renames the attribute that this migration selects, on the same kind.
+  """
+  ATTRIBUTE_RENAMED
+  """
+  An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind.
+  """
+  INHERITANCE_CHANGED
+  """
+  An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship.
+  """
+  KIND_REMOVED
+  """An earlier migration renames the kind that this migration selects."""
+  KIND_RENAMED
 }
 
 """Status of one migration that a step runs on the data of a branch."""

@@ -21,6 +21,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeStatus,
     SchemaChangeStepStatus,
@@ -3030,6 +3031,7 @@ query($steps_limit: Int, $steps_offset: Int) {
                       field_name
                       status
                       kind_counts { kind node_count deleted_count }
+                      kind_counts_unknown_reason
                     }
                   }
                 }
@@ -3278,6 +3280,7 @@ class TestStagedSchemaChangeQuery:
                                     causes=[stated_cause(position=1)],
                                 ),
                                 kind_counts=(),
+                                kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
                             ),
                         ),
                         validations=(
@@ -3533,7 +3536,7 @@ class TestStagedSchemaChangeQuery:
             }
         }
 
-    async def test_step_of_an_impact_has_no_application_and_returns_its_planned_migrations_with_their_kind_counts(
+    async def test_step_of_an_impact_has_no_application_and_returns_its_planned_migrations_with_their_kind_counts_or_the_reason_they_are_not_known(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         seeded = seeded_staged_changes
@@ -3569,6 +3572,7 @@ class TestStagedSchemaChangeQuery:
                                         "field_name": "color",
                                         "status": "PLANNED",
                                         "kind_counts": STAGED_KIND_COUNTS,
+                                        "kind_counts_unknown_reason": None,
                                     }
                                 },
                                 {
@@ -3578,7 +3582,8 @@ class TestStagedSchemaChangeQuery:
                                         "schema_kind": TAG_KIND,
                                         "field_name": "name",
                                         "status": "PLANNED",
-                                        "kind_counts": [],
+                                        "kind_counts": None,
+                                        "kind_counts_unknown_reason": "ATTRIBUTE_RENAMED",
                                     }
                                 },
                             ],

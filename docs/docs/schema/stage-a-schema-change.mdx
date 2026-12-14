@@ -125,7 +125,9 @@ query {
               node {
                 status
                 migrations {
-                  edges { node { migration_name path kind_counts { kind node_count deleted_count } } }
+                  edges {
+                    node { migration_name path kind_counts { kind node_count deleted_count } kind_counts_unknown_reason }
+                  }
                 }
                 validations {
                   edges {
@@ -174,14 +176,16 @@ For the example, the step is `WOULD_FAIL`:
         "node": {
           "migration_name": "node.attribute.add",
           "path": "schema/InfraDevice/asset_tag",
-          "kind_counts": [{ "kind": "InfraDevice", "node_count": 12, "deleted_count": 0 }]
+          "kind_counts": [{ "kind": "InfraDevice", "node_count": 12, "deleted_count": 0 }],
+          "kind_counts_unknown_reason": null
         }
       },
       {
         "node": {
           "migration_name": "attribute.optional.update",
           "path": "schema/InfraDevice/serial/optional",
-          "kind_counts": []
+          "kind_counts": [],
+          "kind_counts_unknown_reason": null
         }
       }
     ]
@@ -217,7 +221,7 @@ For the example, the step is `WOULD_FAIL`:
 
 The example output shows one of the 12 failing nodes.
 
-- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing.
+- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
 - **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
 - **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out: the nodes of a kind that your account cannot view on the branch, the nodes that no longer exist, and the nodes of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
@@ -314,7 +318,11 @@ When the branch holds no staged schema change, this mutation and `SchemaChangeSt
 
 ## Known limitations
 
-- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. When a staged schema change renames a kind or an attribute and also changes it in another way, the second migration selects nodes by the new name, which no node has yet. Its `kind_counts` is then empty, although the migration would change nodes.
+- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects nodes by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
+  - `KIND_RENAMED`: the staged schema change renames the kind of the migration.
+  - `ATTRIBUTE_RENAMED`: the staged schema change renames the attribute of the migration.
+  - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind.
+  - `KIND_REMOVED`: the staged schema change removes a kind that inherits from the generic of the migration, or that is the peer of the relationship that the migration removes.
 - **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.
 
 ## Related concepts

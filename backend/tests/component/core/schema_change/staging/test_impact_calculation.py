@@ -8,11 +8,22 @@ import pytest
 
 from infrahub import lock
 from infrahub.core.initialization import create_branch
+from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.models import SchemaDiff
+from infrahub.core.node import Node
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaOperationType
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY,
+)
+from infrahub.core.schema_change.enums import (
+    SchemaChangeImpactStatus,
+    SchemaChangeMigrationCountUnknownReason,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
 from infrahub.core.schema_change.factory import (
+    build_schema_change_history_reader,
     build_schema_change_impact_repository,
     build_schema_change_repository,
     build_staged_impact_calculator,
@@ -30,7 +41,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.models import SchemaChangeImpact
+    from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration
     from infrahub.database import InfrahubDatabase
 
 BRANCH_NAME = "slot-removal"
@@ -48,6 +59,20 @@ POWER_SLOT: dict[str, Any] = {
     "namespace": "Testing",
     "inherit_from": [SLOT_KIND],
     "attributes": [{"name": "watts", "kind": "Number", "optional": True}],
+}
+
+
+RENAME_BRANCH_NAME = "car-rename"
+CAR_KIND = "TestingCar"
+AUTO_KIND = "TestingAuto"
+NBR_CARS = 3
+CAR: dict[str, Any] = {
+    "name": "Car",
+    "namespace": "Testing",
+    "attributes": [
+        {"name": "name", "kind": "Text", "unique": True},
+        {"name": "color", "kind": "Text", "optional": True},
+    ],
 }
 
 
@@ -125,3 +150,70 @@ class TestStagedKindRemovalImpact:
             "'TestingSlot' has been removed but is still referenced in 'TestingPowerSlot.inherit_from'; keep it or "
             "remove the inherit_from reference"
         )
+
+
+async def list_planned_migrations(db: InfrahubDatabase, impact_id: str) -> list[SchemaChangeMigration]:
+    reader = build_schema_change_history_reader(db=db)
+    impact_steps = await reader.list_impact_steps(impact_ids=[impact_id], limit=1, offset=0)
+    (step,) = impact_steps[impact_id].steps
+    pages = await reader.list_migrations(step_ids=[step.uuid], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0)
+    return pages[step.uuid].migrations
+
+
+class TestStagedKindRenameImpact:
+    """The tests share a branch that holds cars, whose kind a staged schema change renames."""
+
+    @pytest.fixture(scope="class")
+    async def branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> Branch:
+        await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
+        await load_schema_file(db=db, branch=default_branch_scope_class, schema_file=schema_file(CAR))
+        branch = await create_branch(db=db, branch_name=RENAME_BRANCH_NAME)
+        car_schema = registry.schema.get_node_schema(name=CAR_KIND, branch=branch)
+        for index in range(NBR_CARS):
+            car = await Node.init(db=db, schema=car_schema, branch=branch)
+            await car.new(db=db, name=f"car-{index}", color="red")
+            await car.save(db=db)
+        return branch
+
+    async def test_removal_of_an_attribute_of_the_renamed_kind_has_no_count_and_the_rename_keeps_its_count(
+        self, db: InfrahubDatabase, branch: Branch
+    ) -> None:
+        impact = await stage_and_calculate(
+            db=db,
+            branch=branch,
+            operations=[
+                SchemaOperation(
+                    operation_type=SchemaOperationType.NODE_RENAME,
+                    kind=CAR_KIND,
+                    value={"name": "Auto", "namespace": "Testing"},
+                ),
+                SchemaOperation(
+                    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+                    kind=AUTO_KIND,
+                    section=SchemaOperationSection.ATTRIBUTES,
+                    element_name="color",
+                ),
+            ],
+        )
+
+        assert (impact.status, impact.error, impact.schema_error) == (SchemaChangeImpactStatus.DONE, None, None)
+        assert sorted(
+            (migration.migration_name, migration.kind_counts, migration.kind_counts_unknown_reason)
+            for migration in await list_planned_migrations(db=db, impact_id=impact.uuid)
+        ) == [
+            (
+                "node.attribute.remove",
+                (),
+                SchemaChangeMigrationCountUnknownReason.KIND_RENAMED,
+            ),
+            (
+                "node.name.update",
+                (MigrationKindCount(kind=CAR_KIND, node_count=NBR_CARS, deleted_count=0),),
+                None,
+            ),
+        ]

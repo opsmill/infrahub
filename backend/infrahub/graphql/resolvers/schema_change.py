@@ -197,10 +197,15 @@ def _migration_to_graphql(migration: SchemaChangeMigration) -> dict[str, Any]:
         "status": migration.status.value,
         "errors": list(migration.errors),
         "updated_at": _to_datetime(migration.updated_at),
-        "kind_counts": [
+        "kind_counts": None
+        if migration.kind_counts_unknown_reason is not None
+        else [
             {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
             for entry in migration.kind_counts
         ],
+        "kind_counts_unknown_reason": (
+            migration.kind_counts_unknown_reason.value if migration.kind_counts_unknown_reason is not None else None
+        ),
     }
 
 
