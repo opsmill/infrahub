@@ -30,6 +30,7 @@ ignores:  # existing violations, to be fixed and removed
   - "backend/tests/unit/core/schema/test_schema_root.py"
   - "backend/tests/unit/core/test_attribute.py"
   - "backend/tests/unit/core/test_path.py"
+  - "backend/tests/unit/graphql/queries/test_search.py"
 message: Use named dataclass cases for tables with more than three scenarios.
 files:
   - backend/tests/unit/**/*.py
@@ -40,12 +41,13 @@ files:
   - python_testcontainers/tests/**/*.py
 rule:
   kind: list
-  has:
-    kind: tuple
-    nthChild: 4
   inside:
     kind: argument_list
   all:
+    - has:
+        kind: tuple
+    - has:
+        nthChild: 4
     - inside:
         pattern: pytest.mark.parametrize($$$)
         stopBy: end

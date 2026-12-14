@@ -21,6 +21,7 @@ ignores:  # existing violations, to be fixed and removed
   - "backend/tests/component/graphql/mutations/test_file_object.py"
   - "backend/tests/component/graphql/mutations/test_profile_resource_pool_validation.py"
   - "backend/tests/component/graphql/mutations/test_proposed_change.py"
+  - "backend/tests/component/graphql/mutations/test_repository.py"
   - "backend/tests/component/graphql/mutations/test_schema.py"
   - "backend/tests/component/graphql/profiles/test_query.py"
   - "backend/tests/component/graphql/resource_manager/number_pools/test_pool_create.py"
@@ -52,4 +53,5 @@ rule:
   any:
     - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX])
     - pattern: assert $EXPECTED in $RESULT.errors[$INDEX].message
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX].message)
     - pattern: assert $EXPECTED in str($ERROR.value)

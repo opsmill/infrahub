@@ -24,6 +24,10 @@ replace("module.method", return_value=logging.getLogger())
 replace("module.get_run_logger", return_value=logging.getLogger())
 # ok: no-mocking
 httpx_mock.add_response(json={})
+# ruleid: no-mocking
+mocker.patch.object(module, "attr")
+# ruleid: no-mocking
+mocker.patch.dict(module.settings, {})
 # ruleid: no-freezegun
 from freezegun import freeze_time
 # ruleid: no-test-startup
@@ -35,6 +39,9 @@ with provider.scope(dependency, override):
 # ruleid: xfail-reason, xfail-strict
 @pytest.mark.xfail()
 def test_gap(): pass
+# ruleid: xfail-reason, xfail-strict
+@pytest.mark.xfail
+def test_bare_gap(): pass
 # ruleid: xfail-not-strict
 @pytest.mark.xfail(strict=False, reason="Not implemented")
 def test_gap(): pass

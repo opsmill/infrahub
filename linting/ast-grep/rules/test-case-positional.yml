@@ -11,7 +11,9 @@ files:
   - backend/tests/integration_docker/**/*.py
   - python_testcontainers/tests/**/*.py
 rule:
-  pattern: $CASE($FIRST, $$$REST)
+  any:
+    - pattern: $CASE($FIRST, $$$REST)
+    - pattern: $CASE($FIRST)
 constraints:
   CASE:
     regex: 'TestCase$'

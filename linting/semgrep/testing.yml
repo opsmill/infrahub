@@ -22,7 +22,6 @@ rules:
         - backend/tests/component/core/convert_object_type/test_convert_object_type.py
         - backend/tests/component/core/diff/merge/_validators.py
         - backend/tests/component/core/diff/merge/test_manual_conflict_resolution.py
-        - backend/tests/component/core/diff/merge/test_multi_migration.py
         - backend/tests/component/core/diff/repository/test_diff_repository.py
         - backend/tests/component/core/diff/test_diff_init.py
         - backend/tests/component/core/hierarchy/test_hierarchy_create.py
@@ -107,12 +106,10 @@ rules:
         - backend/tests/integration/merge/test_failed_merge_protection.py
         - backend/tests/integration/merge/test_merge_uniqueness_field_scoping.py
         - backend/tests/integration/profiles/test_profile_lifecycle.py
-        - backend/tests/integration/proposed_change/test_proposed_change_conflict.py
         - backend/tests/integration/proposed_change/test_proposed_change_repository_import_status.py
         - backend/tests/integration/schema_lifecycle/test_migration_kind_update.py
         - backend/tests/integration/schema_lifecycle/test_number_pool_branch_merge.py
         - backend/tests/integration/schema_lifecycle/test_number_pool_scope_migration.py
-        - backend/tests/integration/schema_lifecycle/test_schema_duplicate_merge.py
         - backend/tests/integration/schema_lifecycle/test_schema_migration_branch.py
         - backend/tests/integration/schema_lifecycle/test_schema_validator_common_parent_rel.py
         - backend/tests/integration/schema_lifecycle/test_schema_validator_generic_uniqueness.py
@@ -134,7 +131,6 @@ rules:
         - backend/tests/unit/computed_attribute/test_tasks.py
         - backend/tests/unit/config/test_config.py
         - backend/tests/unit/config/test_log_forwarding.py
-        - backend/tests/unit/core/schema_change/test_application_runner.py
         - backend/tests/unit/core/schema_change/test_candidate.py
         - backend/tests/unit/core/test_constants.py
         - backend/tests/unit/database/test_retry_db_transaction.py
@@ -287,6 +283,7 @@ rules:
           - pattern: unittest.mock.patch.object(...)
           - pattern: unittest.mock.patch.dict(...)
           - pattern: mocker.$API(...)
+          - pattern: mocker.$A.$B(...)
       - pattern-not-regex: >-
           (?sx)\(["\x27][\w.]+\.get_run_logger["\x27],\s*return_value\s*=\s*
           logging\.getLogger\([^)]*\)\s*\)
@@ -348,9 +345,13 @@ rules:
       - python
     severity: ERROR
     message: Explain the mechanism behind an expected failure.
-    patterns:
-      - pattern: pytest.mark.xfail(...)
-      - pattern-not: pytest.mark.xfail(..., reason=$REASON, ...)
+    pattern-either:
+      - patterns:
+          - pattern: pytest.mark.xfail(...)
+          - pattern-not: pytest.mark.xfail(..., reason=$REASON, ...)
+      - patterns:
+          - pattern: pytest.mark.xfail
+          - pattern-not-inside: pytest.mark.xfail(...)
   - id: xfail-not-strict
     paths:
       include:

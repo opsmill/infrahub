@@ -9,7 +9,7 @@ ignores:  # existing violations, to be fixed and removed
   - "backend/tests/integration_docker/test_file_object.py"
   - "backend/tests/integration_docker/test_propose_change_repository.py"
   - "backend/tests/unit/errors/test_export.py"
-message: Assert the complete expected collection instead of a subset.
+message: Assert the complete expected collection instead of a subset or a non-emptiness check.
 files:
   - backend/tests/unit/**/*.py
   - backend/tests/component/**/*.py

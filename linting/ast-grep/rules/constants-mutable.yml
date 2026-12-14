@@ -20,6 +20,7 @@ rule:
     - kind: set
   inside:
     kind: assignment
+    stopBy: end
   not:
     inside:
       kind: call

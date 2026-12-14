@@ -23,4 +23,6 @@ files: &tests
   - backend/tests/integration_docker/**/*.py
   - python_testcontainers/tests/**/*.py
 rule:
-  pattern: assert $A or $B
+  any:
+    - pattern: assert $A or $B
+    - pattern: assert $A or $B, $MSG

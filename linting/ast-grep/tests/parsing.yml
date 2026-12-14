@@ -8,5 +8,8 @@ valid: ['const value: string = "hello";']
 invalid: ['const = ;']
 ---
 id: tsx-parse-error
-valid: ['const view = <div />;']
+valid:
+  - 'const view = <div />;'
+  - 'const view = <div>Users & Permissions</div>;'
+  - 'const value = importOriginal<typeof import("a")>();'
 invalid: ['const = ;']

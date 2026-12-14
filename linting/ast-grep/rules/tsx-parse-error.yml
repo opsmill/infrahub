@@ -6,4 +6,6 @@ message: The source parser could not understand this TSX syntax.
 rule:
   kind: ERROR
   not:
+    # tree-sitter reports valid TSX as an error node for a bare `&` in JSX text and for
+    # `importOriginal<typeof import("x")>()`; the tests cover both.
     regex: '^(& [A-Za-z ]+|>\(\))$'

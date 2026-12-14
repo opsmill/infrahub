@@ -27,3 +27,66 @@ invalid:
     class ParseTestCase:
         value: str
         name: str
+---
+id: assert-wall-clock
+valid:
+  - 'assert clock() == 42'
+invalid:
+  - 'assert monotonic() - start < 2'
+  - 'assert perf_counter() - start < 1'
+---
+id: constants-runtime
+valid:
+  - 'VALUE = 3'
+invalid:
+  - 'VALUE = getenv("LIMIT")'
+---
+id: test-case-tuples
+valid:
+  - 'pytest.mark.parametrize("a", [1, 2, 3, 4])'
+invalid:
+  - 'pytest.mark.parametrize("a,b", [(1, 2), (3, 4), (5, 6), pytest.param(7, 8)])'
+---
+id: assert-message-fragment
+valid:
+  - 'assert str(result.errors[0].message) == "denied"'
+invalid:
+  - 'assert "denied" in str(result.errors[0].message)'
+---
+id: constants-mutable
+valid:
+  - 'VALUE = (1, (2, 3))'
+invalid:
+  - 'VALUE = ([1, 2], 3)'
+  - 'VALUE = ("a", ["b"])'
+---
+id: assert-alternatives
+valid:
+  - 'assert result == expected, "message"'
+invalid:
+  - 'assert a or b, "message"'
+---
+id: test-case-positional
+valid:
+  - 'ParserTestCase(name="empty")'
+invalid:
+  - 'ParserTestCase(schema)'
+---
+id: python-work-items
+valid:
+  - '# Uses UTC-7 and SHA-1 as references.'
+invalid:
+  - '# See IFC-123 for details'
+---
+id: typescript-work-items
+valid:
+  - 'test("converts a date", () => { format("INFP-556"); });'
+  - 'const zone = "UTC-4"; // fixed offset'
+invalid:
+  - 'test(`INFP-556 converts`, () => {});'
+---
+id: tsx-work-items
+valid:
+  - 'test("converts a date", () => { format("INFP-556"); });'
+invalid:
+  - 'it("INBOX-12 renders", () => <div />);'
