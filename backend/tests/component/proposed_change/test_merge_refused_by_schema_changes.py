@@ -341,7 +341,7 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
             "Schema change 'testingwidget_name_update_and_1_more' (version 2): The validation "
             "attribute.parameters.max_length.update of the attribute 'name' of 'TestingWidget' failed for 1 object. "
             "Cause: the change of 'parameters.max_length' on the attribute 'name' of 'TestingWidget'.\n"
-            "Fix the nodes that fail these validations, and merge again."
+            "Fix the objects that fail these validations, and merge again."
         )
         assert NAME_LONGER_THAN_THE_BRANCH_ALLOWS not in attempt.state.message
         assert attempt.proposed_change_state_before == "merging"
