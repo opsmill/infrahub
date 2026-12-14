@@ -1539,6 +1539,7 @@ jobs:
   # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
   # Template: opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
   # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
+  # The reviewer is .github/workflows/bug-agent-review.md; CONTRIBUTING.md describes it.
   bug-pipeline-review:
     # `!cancelled()`: run after the needed jobs whatever their result (a red check
     # on a test-only PR is the expected signal, and a suite skipped because its
