@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch.data_deleter import BranchDataDeleterInterface, BranchDeleteResult, LoggerInterface
     from infrahub.core.branch.models import Branch
+    from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
@@ -38,6 +39,7 @@ class BranchDeleteOrchestrator:
         log: LoggerInterface,
         global_branch: Branch,
         delete_git_branch_after_merge: bool,
+        staged_schemas: StagedSchemaCache,
     ) -> None:
         self.data_deleter = data_deleter
         self.diff_freezer = diff_freezer
@@ -46,6 +48,7 @@ class BranchDeleteOrchestrator:
         self.log = log
         self.global_branch = global_branch
         self.delete_git_branch_after_merge = delete_git_branch_after_merge
+        self.staged_schemas = staged_schemas
 
     async def delete(
         self,
@@ -54,7 +57,7 @@ class BranchDeleteOrchestrator:
         delete_from_git: bool = False,
         proposed_change_id: str | None = None,
     ) -> BranchDeleteResult:
-        """Remove the branch, then cancel its proposed changes, announce it, and drop its Git branch.
+        """Remove the branch, then cancel its proposed changes, drop its staged schema, announce it, and drop its Git branch.
 
         Raises:
             ValidationError: When the branch is the default branch or an internal one.
@@ -75,6 +78,8 @@ class BranchDeleteOrchestrator:
             await self.workflow.submit_workflow(
                 workflow=BRANCH_CANCEL_PROPOSED_CHANGES, context=context, parameters={"branch_name": branch.name}
             )
+            # This process ignores the message that the event sends to every process.
+            self.staged_schemas.clear(branch=branch.name)
             await self.event_service.send(
                 event=BranchDeletedEvent(
                     branch_name=branch.name,

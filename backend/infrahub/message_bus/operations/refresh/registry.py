@@ -1,3 +1,4 @@
+from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
 from infrahub.log import get_logger
 from infrahub.message_bus import messages
 from infrahub.tasks.registry import refresh_branches
@@ -32,3 +33,13 @@ async def rebased_branch(message: messages.RefreshRegistryRebasedBranch) -> None
 
     component = await get_component()
     await component.refresh_schema_hash()
+
+
+async def staged_schema(message: messages.RefreshRegistryStagedSchema) -> None:
+    if message.meta and message.meta.initiator_id == WORKER_IDENTITY:
+        get_logger().info(
+            "Ignoring refresh of the staged schema for request originating from self", worker=WORKER_IDENTITY
+        )
+        return
+
+    get_staged_schema_cache().clear(branch=message.branch)

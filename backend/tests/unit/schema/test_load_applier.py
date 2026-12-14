@@ -20,6 +20,7 @@ from infrahub.core.schema_change.application_runner import SchemaChangeApplicati
 from infrahub.core.schema_change.candidate import SchemaCandidate
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
 from infrahub.events.models import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
@@ -258,11 +259,21 @@ async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_even
     journal: list[str] = []
     refresher = JournalingSchemaHashRefresher(journal=journal)
     events = JournalingEventService(journal=journal)
+    staged_schemas = StagedSchemaCache()
+    staged_schemas.store(
+        branch=BRANCH_NAME,
+        entry=StagedSchemaEntry(
+            schema_hash="hash-before-the-apply",
+            schema_change_id=SCHEMA_CHANGE_ID,
+            schema=SchemaBranch(cache={}, name=BRANCH_NAME),
+        ),
+    )
     notifier = SchemaChangeAppliedNotifier(
         schema_update_notifier=SchemaUpdateNotifier(
             branch_registry=branch_registry, schema_hash_refresher=refresher, event_service=events
         ),
         event_service=events,
+        staged_schemas=staged_schemas,
     )
 
     await notifier.announce_applied(
@@ -274,6 +285,7 @@ async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_even
     )
 
     assert journal == [REFRESH_SCHEMA_HASH, "infrahub.schema_change.applied", "infrahub.schema.updated"]
+    assert staged_schemas.get(branch=BRANCH_NAME) is None
     assert branch_registry.branch[BRANCH_NAME] is branch
     assert refresher.refreshed == [[BRANCH_NAME]]
     applied, updated = events.events

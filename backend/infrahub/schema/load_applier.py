@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.update_coordinator import MigrationsRun
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.protocols import SchemaUpdateAnnouncer
+    from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.services.adapters.event import InfrahubEventService
 
 
@@ -87,12 +88,20 @@ class SchemaUpdateNotifier:
 class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
     """Refreshes this worker's cached branch and schema hash after the apply of a staged schema change, and sends the events.
 
-    The applied event is sent first, and the schema update event as its child.
+    The applied event is sent first, and the schema update event as its child. The staged schema of the branch leaves
+    the cache of this worker before, because the worker ignores the message that the applied event sends.
     """
 
-    def __init__(self, *, schema_update_notifier: SchemaUpdateNotifier, event_service: InfrahubEventService) -> None:
+    def __init__(
+        self,
+        *,
+        schema_update_notifier: SchemaUpdateNotifier,
+        event_service: InfrahubEventService,
+        staged_schemas: StagedSchemaCache,
+    ) -> None:
         self.schema_update_notifier = schema_update_notifier
         self.event_service = event_service
+        self.staged_schemas = staged_schemas
 
     async def announce_applied(
         self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
@@ -107,6 +116,7 @@ class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
         )
         # The meta of the child marks the applied event as a parent, so it is built before that event is sent.
         schema_update_meta = EventMeta.from_parent(parent=applied_event)
+        self.staged_schemas.clear(branch=branch.name)
         await self.event_service.send(event=applied_event)
         await self.schema_update_notifier.send_schema_updated(branch=branch, diff=diff, meta=schema_update_meta)
 

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -21,10 +23,15 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaCache,
+    StagedSchemaEntry,
+    get_staged_schema_cache,
+)
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from infrahub_sdk import InfrahubClient
 
@@ -444,3 +451,21 @@ def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[st
             assert blocks, f"The refusal does not start with the line of a failed validation:\n{refusal}"
             blocks[-1][1].append(line)
     return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]
+
+
+@contextmanager
+def staged_schemas_of_this_process(branch_names: Sequence[str]) -> Iterator[StagedSchemaCache]:
+    """Store a staged schema for each branch in the cache of this process, and drop the entries of these branches afterwards."""
+    cache = get_staged_schema_cache()
+    for branch_name in branch_names:
+        cache.store(
+            branch=branch_name,
+            entry=StagedSchemaEntry(
+                schema_hash="hash-1", schema_change_id="change-1", schema=SchemaBranch(cache={}, name=branch_name)
+            ),
+        )
+    try:
+        yield cache
+    finally:
+        for branch_name in branch_names:
+            cache.clear(branch=branch_name)

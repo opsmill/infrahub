@@ -13,6 +13,7 @@ from infrahub.core.schema_change.factory import (
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_discarder,
 )
+from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
@@ -161,7 +162,10 @@ class SchemaChangeStagedDiscard(Mutation):
 
         service = graphql_context.active_service
         discarder = build_staged_schema_change_discarder(
-            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+            db=graphql_context.db,
+            cache=service.cache,
+            worker_liveness=service.component,
+            staged_schemas=get_staged_schema_cache(),
         )
         discarded_id = await discarder.discard(branch_name=branch.name)
 

@@ -72,6 +72,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_schema_change_guard,
 )
+from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -713,6 +714,7 @@ async def delete_branch(
             log=log,
             global_branch=registry.get_global_branch(),
             delete_git_branch_after_merge=config.SETTINGS.git.delete_git_branch_after_merge,
+            staged_schemas=get_staged_schema_cache(),
         )
         low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
         await orchestrator.delete(

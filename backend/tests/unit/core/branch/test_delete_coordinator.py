@@ -9,6 +9,8 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.data_deleter import BranchDeleteResult
 from infrahub.core.branch.delete_coordinator import BranchDeleteOrchestrator
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SYSTEM_USER_ID
+from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
 from infrahub.events.branch_action import BranchDeletedEvent
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
 from tests.adapters.event import MemoryInfrahubEvent
@@ -46,10 +48,23 @@ def context() -> InfrahubContext:
     )
 
 
+def _staged_schemas(branch_names: list[str]) -> StagedSchemaCache:
+    staged_schemas = StagedSchemaCache()
+    for branch_name in branch_names:
+        staged_schemas.store(
+            branch=branch_name,
+            entry=StagedSchemaEntry(
+                schema_hash="hash-1", schema_change_id="change-1", schema=SchemaBranch(cache={}, name=branch_name)
+            ),
+        )
+    return staged_schemas
+
+
 def _build(
     *,
     branch_deleted: bool,
     delete_git_branch_after_merge: bool = False,
+    staged_schemas: StagedSchemaCache | None = None,
 ) -> tuple[
     BranchDeleteOrchestrator,
     RecordingDataDeleter,
@@ -73,6 +88,7 @@ def _build(
         log=log,
         global_branch=Branch(name=GLOBAL_BRANCH_NAME, is_global=True, uuid=uuid4()),
         delete_git_branch_after_merge=delete_git_branch_after_merge,
+        staged_schemas=staged_schemas or StagedSchemaCache(),
     )
     return orchestrator, data_deleter, diff_freezer, workflow, events, log
 
@@ -99,6 +115,19 @@ async def test_delete_runs_post_delete_work(context: InfrahubContext) -> None:
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
         {"branch": branch.name}
     ]
+
+
+async def test_delete_drops_the_staged_schema_of_the_deleted_branch_only(context: InfrahubContext) -> None:
+    branch = _branch()
+    staged_schemas = _staged_schemas(branch_names=[branch.name, "other-branch"])
+    other_entry = staged_schemas.get(branch="other-branch")
+    orchestrator, _, _, _, _, _ = _build(branch_deleted=True, staged_schemas=staged_schemas)
+
+    await orchestrator.delete(branch=branch, context=context)
+
+    assert staged_schemas.get(branch=branch.name) is None
+    assert other_entry is not None
+    assert staged_schemas.get(branch="other-branch") is other_entry
 
 
 async def test_delete_names_the_requesting_account_to_the_data_deleter(context: InfrahubContext) -> None:

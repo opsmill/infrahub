@@ -312,11 +312,12 @@ def build_staged_apply_gate(
 
 
 def build_staged_schema_change_discarder(
-    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness, staged_schemas: StagedSchemaCache
 ) -> StagedSchemaChangeDiscarder:
     return StagedSchemaChangeDiscarder(
         gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
         store=build_schema_change_repository(db=db),
+        staged_schemas=staged_schemas,
     )
 
 

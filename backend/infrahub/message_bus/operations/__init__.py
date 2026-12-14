@@ -23,6 +23,7 @@ COMMAND_MAP: dict[str, MessageHandler] = {
     "refresh.git.branch_deleted": git.repository.branch_deleted,
     "refresh.registry.branches": refresh.registry.branches,
     "refresh.registry.rebased_branch": refresh.registry.rebased_branch,
+    "refresh.registry.staged_schema": refresh.registry.staged_schema,
     "refresh.settings.response_delay": refresh.settings.response_delay,
     "refresh.settings.trace_sample_ratio": refresh.settings.trace_sample_ratio,
     "send.echo.request": send.echo.request,

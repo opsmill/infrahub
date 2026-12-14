@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass
 from operator import itemgetter
@@ -11,6 +12,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
+from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
 from infrahub.database.validation import verify_graph
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import (
@@ -469,6 +471,25 @@ async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) ->
         (migration.migration_name, migration.schema_kind, migration.nbr_migrations_executed)
         for migration in applied.migrations
     )
+
+
+def with_the_id_that_the_store_gave(
+    *, staged_schema: dict[str, Any], applied_schema: dict[str, Any], kind: str, attribute_name: str
+) -> dict[str, Any]:
+    """Return a copy of a staged schema response with the ID that the apply stored for an added attribute, and the hashes that include it.
+
+    The staged schema cannot hold the ID, which the database gives the attribute when the apply stores it.
+    """
+    expected = copy.deepcopy(staged_schema)
+    [staged_node] = [node for node in expected["nodes"] if node["kind"] == kind]
+    [applied_node] = [node for node in applied_schema["nodes"] if node["kind"] == kind]
+    [staged_attribute] = [attribute for attribute in staged_node["attributes"] if attribute["name"] == attribute_name]
+    [applied_attribute] = [attribute for attribute in applied_node["attributes"] if attribute["name"] == attribute_name]
+    assert staged_attribute["id"] is None
+    staged_attribute["id"] = applied_attribute["id"]
+    staged_node["hash"] = applied_node["hash"]
+    expected["main"] = applied_schema["main"]
+    return expected
 
 
 APPLY_MIGRATION_FAILURE = "The asset tag of the cards could not be added"
@@ -1200,3 +1221,39 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         )
         assert staged["expected_version"] == schema_change["version"]
         assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == [ASSET_TAG_ATTRIBUTE, "name"]
+
+    @pytest.mark.usefixtures("serials_on_the_branch")
+    async def test_staged_schema_read_before_an_apply_is_the_schema_read_after_it_and_leaves_the_cache_with_the_apply(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        test_client: InfrahubTestClient,
+        api_admin_token: str,
+        workflow_local: HoldingWorkflowExecution,
+    ) -> None:
+        response = await stage(
+            test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH, nodes=[CARD_WITH_SERIAL_LABEL]
+        )
+        assert response.status_code == 202
+        await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+        headers = {"X-INFRAHUB-KEY": api_admin_token}
+        staged_schema = await test_client.get(f"/api/schema?branch={SERIAL_BRANCH}&staged=true", headers=headers)
+        assert staged_schema.status_code == 200
+        cached_before_the_apply = get_staged_schema_cache().get(branch=SERIAL_BRANCH)
+        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+
+        await workflow_local.run(apply)
+
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        assert cached_before_the_apply is not None
+        assert get_staged_schema_cache().get(branch=SERIAL_BRANCH) is None
+        applied_schema = await test_client.get(f"/api/schema?branch={SERIAL_BRANCH}", headers=headers)
+        assert applied_schema.status_code == 200
+        assert applied_schema.json() == with_the_id_that_the_store_gave(
+            staged_schema=staged_schema.json(),
+            applied_schema=applied_schema.json(),
+            kind=CARD_KIND,
+            attribute_name=SERIAL_ATTRIBUTE,
+        )
+        card_schema = registry.schema.get(name=CARD_KIND, branch=SERIAL_BRANCH, duplicate=False)
+        assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).label == SERIAL_LABEL

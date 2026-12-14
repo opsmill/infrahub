@@ -37,7 +37,11 @@ from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import pinned_apply_grace_period
-from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
+from tests.helpers.schema_change import (
+    build_seeded_operations,
+    read_schema_change_records,
+    staged_schemas_of_this_process,
+)
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
 from tests.helpers.workflow_override import override_workflow
 from tests.unit.core.schema_change.staging.helpers import SequencedStagedSchemaChangeReader, SteppingClock
@@ -127,7 +131,10 @@ async def staging_branch(db: InfrahubDatabase, authentication_base: Node) -> Bra
 async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_calculation_and_sends_one_event(
     db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
 ) -> None:
-    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+    with staged_schemas_of_this_process(branch_names=[BRANCH_NAME, "other-branch"]) as staged_schemas:
+        other_entry = staged_schemas.get(branch="other-branch")
+        response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+        staged_schemas_after = (staged_schemas.get(branch=BRANCH_NAME), staged_schemas.get(branch="other-branch"))
 
     assert response.status_code == 202
     body = response.json()
@@ -146,6 +153,8 @@ async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_
     ]
     assert application.staged_events() == [(BRANCH_NAME, schema_change_id)]
     assert not registry.schema.get_schema_branch(name=BRANCH_NAME).has(name="TestingWidget")
+    assert other_entry is not None
+    assert staged_schemas_after == (None, other_entry)
 
 
 async def test_stage_of_a_file_that_changes_nothing_returns_null_ids_and_stores_nothing(

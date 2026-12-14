@@ -5,12 +5,14 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError, StagedSchemaChangeNotFoundError
 from tests.adapters.cache import MemoryCache
@@ -22,6 +24,7 @@ from tests.unit.core.schema_change.staging.helpers import (
 )
 
 BRANCH_NAME = "device-serials"
+OTHER_BRANCH_NAME = "tag-colors"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
@@ -50,8 +53,24 @@ def build_staged(running_apply_started_at: Timestamp | None) -> StagedSchemaChan
     )
 
 
+def build_staged_schemas() -> StagedSchemaCache:
+    """A cache that holds a staged schema for the branch of the discard and for another branch."""
+    staged_schemas = StagedSchemaCache()
+    for branch_name in (BRANCH_NAME, OTHER_BRANCH_NAME):
+        staged_schemas.store(
+            branch=branch_name,
+            entry=StagedSchemaEntry(
+                schema_hash="hash-1", schema_change_id=SCHEMA_CHANGE_ID, schema=SchemaBranch(cache={}, name=branch_name)
+            ),
+        )
+    return staged_schemas
+
+
 def build_discarder(
-    *, staged: list[StagedSchemaChangeState | None], store: RecordingDiscardStore
+    *,
+    staged: list[StagedSchemaChangeState | None],
+    store: RecordingDiscardStore,
+    staged_schemas: StagedSchemaCache | None = None,
 ) -> StagedSchemaChangeDiscarder:
     return StagedSchemaChangeDiscarder(
         gate=StagedApplyGate(
@@ -64,17 +83,25 @@ def build_discarder(
             clock=SteppingClock(start=NOW, step_seconds=0),
         ),
         store=store,
+        staged_schemas=staged_schemas or build_staged_schemas(),
     )
 
 
-async def test_discard_returns_the_id_that_the_statement_deleted() -> None:
+async def test_discard_returns_the_id_that_the_statement_deleted_and_drops_the_staged_schema_of_the_branch() -> None:
     store = RecordingDiscardStore(discarded_id=SCHEMA_CHANGE_ID)
-    discarder = build_discarder(staged=[build_staged(running_apply_started_at=None)], store=store)
+    staged_schemas = build_staged_schemas()
+    other_entry = staged_schemas.get(branch=OTHER_BRANCH_NAME)
+    discarder = build_discarder(
+        staged=[build_staged(running_apply_started_at=None)], store=store, staged_schemas=staged_schemas
+    )
 
     discarded_id = await discarder.discard(branch_name=BRANCH_NAME)
 
     assert discarded_id == SCHEMA_CHANGE_ID
     assert store.branches == [BRANCH_NAME]
+    assert staged_schemas.get(branch=BRANCH_NAME) is None
+    assert other_entry is not None
+    assert staged_schemas.get(branch=OTHER_BRANCH_NAME) is other_entry
 
 
 async def test_discard_is_refused_before_the_statement_while_an_apply_runs() -> None:
@@ -116,9 +143,17 @@ async def test_discard_whose_statement_deleted_nothing_reads_the_apply_again_and
     case: DeletedNothingCase,
 ) -> None:
     store = RecordingDiscardStore(discarded_id=None)
-    discarder = build_discarder(staged=[build_staged(running_apply_started_at=None), case.second_read], store=store)
+    staged_schemas = build_staged_schemas()
+    entry = staged_schemas.get(branch=BRANCH_NAME)
+    discarder = build_discarder(
+        staged=[build_staged(running_apply_started_at=None), case.second_read],
+        store=store,
+        staged_schemas=staged_schemas,
+    )
 
     with pytest.raises(case.error, match=f"^{re.escape(case.message)}$"):
         await discarder.discard(branch_name=BRANCH_NAME)
 
     assert store.branches == [BRANCH_NAME]
+    assert entry is not None
+    assert staged_schemas.get(branch=BRANCH_NAME) is entry

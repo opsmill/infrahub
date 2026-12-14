@@ -42,7 +42,11 @@ from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact, pinned_apply_grace_period
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
-from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
+from tests.helpers.schema_change import (
+    build_seeded_operations,
+    read_schema_change_records,
+    staged_schemas_of_this_process,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -507,10 +511,16 @@ class TestSchemaChangeStagedDiscard:
         with_both = await read_schema_change_records(db=environment.db)
         await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
 
-        try:
-            outcome = await environment.run(DISCARD, branch_name=branch_name, requester=case.requester)
-        finally:
-            await environment.end_merge()
+        with staged_schemas_of_this_process(branch_names=[branch_name, f"kept-{case.name}"]) as staged_schemas:
+            kept_entry = staged_schemas.get(branch=f"kept-{case.name}")
+            try:
+                outcome = await environment.run(DISCARD, branch_name=branch_name, requester=case.requester)
+            finally:
+                await environment.end_merge()
+            staged_schemas_after = (
+                staged_schemas.get(branch=branch_name),
+                staged_schemas.get(branch=f"kept-{case.name}"),
+            )
 
         assert outcome.errors == []
         assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
@@ -523,6 +533,8 @@ class TestSchemaChangeStagedDiscard:
         assert event.get_payload() == {"branch_name": branch_name, "schema_change_id": staged.schema_change_id}
         assert event.meta.account_id == environment.sessions[case.requester].account_id
         assert event.meta.context.branch.name == branch_name
+        assert kept_entry is not None
+        assert staged_schemas_after == (None, kept_entry)
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DISCARD_REFUSALS])
     @pytest.mark.usefixtures("apply_grace_period")

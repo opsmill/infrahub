@@ -1,7 +1,8 @@
 import asyncio
 import threading
 import typing
-from collections.abc import Callable, Generator
+from collections.abc import AsyncGenerator, Callable, Generator
+from typing import Any
 
 import anyio
 import httpx
@@ -25,14 +26,19 @@ from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBl
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.component.core.schema_change.helpers import load_schema_file
 from tests.conftest import BusRPCMock, TestHelper
 from tests.helpers.schema_change import build_seeded_operations, refusal_blocks_with_sorted_messages
+from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -1229,3 +1235,200 @@ async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_stag
     stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
     assert await _read_staged_id(db=db) == staged_id
+
+
+_VIEW_BRANCH = "staged-view"
+_VIEW_WIDGET_KIND = "TestingWidget"
+_VIEW_WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
+_VIEW_WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
+_VIEW_ENDPOINTS = ["/api/schema", "/api/schema/summary", f"/api/schema/{_VIEW_WIDGET_KIND}"]
+_ADD_FINISH = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_ADD,
+    kind=_VIEW_WIDGET_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="finish",
+    value={"name": "finish", "kind": "Text", "optional": True},
+)
+_RELABEL_COLOR_FROM_SHADE = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=_VIEW_WIDGET_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="color",
+    property_name="label",
+    value="Paint",
+    previous_value="Shade",
+)
+_ADD_RACK = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_ADD,
+    kind=_VIEW_WIDGET_KIND,
+    section=SchemaOperationSection.RELATIONSHIPS,
+    element_name="rack",
+    value={"name": "rack", "peer": "TestingRack", "cardinality": "one", "optional": True},
+)
+
+
+@pytest.fixture
+async def staged_view_branch(
+    db: InfrahubDatabase, default_branch: Branch, authentication_base: Node
+) -> AsyncGenerator[Branch]:
+    """A branch created from a stored default branch schema with the widget kind; its staged schema leaves the cache afterwards."""
+    await store_default_branch_schema(db=db, default_branch=default_branch)
+    await load_schema_file(
+        db=db, branch=default_branch, schema_file=widget_file([_VIEW_WIDGET_NAME, _VIEW_WIDGET_COLOR])
+    )
+    branch = await create_branch(branch_name=_VIEW_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    yield branch
+    get_staged_schema_cache().clear(branch=_VIEW_BRANCH)
+
+
+async def _stage_on_view_branch(db: InfrahubDatabase, operations: list[SchemaOperation]) -> None:
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=_VIEW_BRANCH, operations=operations, at=Timestamp(), user_id=_STAGING_ACCOUNT_ID
+    )
+    assert staged is not None
+
+
+def _widget_attribute_names(schema: dict[str, Any]) -> list[str]:
+    [widget] = [node for node in schema["nodes"] if node["kind"] == _VIEW_WIDGET_KIND]
+    return sorted(attribute["name"] for attribute in widget["attributes"])
+
+
+async def test_schema_read_endpoints_with_staged_return_the_schema_that_the_staged_change_would_produce(
+    db: InfrahubDatabase, staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    await _stage_on_view_branch(db=db, operations=[_ADD_FINISH])
+
+    with client:
+        responses = {
+            (endpoint, staged): client.get(f"{endpoint}?branch={_VIEW_BRANCH}&staged={staged}", headers=admin_headers)
+            for endpoint in _VIEW_ENDPOINTS
+            for staged in ("true", "false")
+        }
+
+    assert {key: response.status_code for key, response in responses.items()} == dict.fromkeys(responses, 200)
+    schema, current_schema = (responses["/api/schema", staged].json() for staged in ("true", "false"))
+    summary, current_summary = (responses["/api/schema/summary", staged].json() for staged in ("true", "false"))
+    widget, current_widget = (
+        responses[f"/api/schema/{_VIEW_WIDGET_KIND}", staged].json() for staged in ("true", "false")
+    )
+    assert (_widget_attribute_names(schema), _widget_attribute_names(current_schema)) == (
+        ["color", "finish", "name"],
+        ["color", "name"],
+    )
+    assert sorted(attribute["name"] for attribute in widget["attributes"]) == ["color", "finish", "name"]
+    assert sorted(attribute["name"] for attribute in current_widget["attributes"]) == ["color", "name"]
+    assert (schema.keys(), summary.keys(), widget.keys()) == (
+        current_schema.keys(),
+        current_summary.keys(),
+        current_widget.keys(),
+    )
+    assert summary["main"] == schema["main"]
+    assert current_summary["main"] == current_schema["main"]
+    assert schema["main"] != current_schema["main"]
+    assert summary["nodes"][_VIEW_WIDGET_KIND] == widget["hash"]
+    assert current_summary["nodes"][_VIEW_WIDGET_KIND] == current_widget["hash"]
+    assert widget["hash"] != current_widget["hash"]
+    assert current_schema["main"] == registry.schema.get_schema_branch(name=_VIEW_BRANCH).get_hash()
+
+
+async def test_schema_read_endpoints_with_staged_refuse_a_branch_without_a_staged_change(
+    staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    with client:
+        responses = [
+            client.get(f"{endpoint}?branch={_VIEW_BRANCH}&staged=true", headers=admin_headers)
+            for endpoint in _VIEW_ENDPOINTS
+        ]
+
+    expected_body = {
+        "data": None,
+        "errors": [{"message": f"No schema change is staged on branch '{_VIEW_BRANCH}'.", "extensions": {"code": 404}}],
+    }
+    assert [(response.status_code, response.json()) for response in responses] == [(404, expected_body)] * 3
+
+
+async def test_schema_kind_with_staged_refuses_a_kind_that_the_staged_schema_does_not_have(
+    db: InfrahubDatabase, staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    await _stage_on_view_branch(db=db, operations=[_ADD_FINISH])
+
+    with client:
+        response = client.get(f"/api/schema/TestingGadget?branch={_VIEW_BRANCH}&staged=true", headers=admin_headers)
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {
+            "data": None,
+            "errors": [
+                {"message": "Unable to find the schema 'TestingGadget' in the registry", "extensions": {"code": 422}}
+            ],
+        },
+    )
+
+
+async def test_schema_read_endpoints_with_staged_refuse_an_operation_that_no_longer_fits_with_its_position_and_current_value(
+    db: InfrahubDatabase, staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    await _stage_on_view_branch(db=db, operations=[_ADD_FINISH, _RELABEL_COLOR_FROM_SHADE])
+
+    with client:
+        responses = [
+            client.get(f"{endpoint}?branch={_VIEW_BRANCH}&staged=true", headers=admin_headers)
+            for endpoint in _VIEW_ENDPOINTS
+        ]
+
+    expected_body = {
+        "data": None,
+        "errors": [
+            {
+                "message": f"The operation at position 1 of the schema change staged on branch '{_VIEW_BRANCH}' no "
+                "longer fits the schema of the branch (value_changed).",
+                "extensions": {"code": 422, "position": 1, "reason": "value_changed", "current_value": "Color"},
+            }
+        ],
+    }
+    assert [(response.status_code, response.json()) for response in responses] == [(422, expected_body)] * 3
+
+
+async def test_schema_read_endpoints_with_staged_refuse_a_change_that_produces_a_schema_that_is_not_valid(
+    db: InfrahubDatabase, staged_view_branch: Branch, admin_headers: dict[str, str], client: TestClient
+) -> None:
+    await _stage_on_view_branch(db=db, operations=[_ADD_RACK])
+
+    with client:
+        responses = [
+            client.get(f"{endpoint}?branch={_VIEW_BRANCH}&staged=true", headers=admin_headers)
+            for endpoint in _VIEW_ENDPOINTS
+        ]
+
+    expected_body = {
+        "data": None,
+        "errors": [
+            {
+                "message": f"The schema change staged on branch '{_VIEW_BRANCH}' would produce a schema that is not "
+                "valid: Unable to find the schema 'TestingRack' in the registry",
+                "extensions": {"code": 422},
+            }
+        ],
+    }
+    assert [(response.status_code, response.json()) for response in responses] == [(422, expected_body)] * 3
+
+
+@pytest.mark.parametrize("allow_anonymous_access", [False, True])
+async def test_schema_read_endpoints_with_staged_keep_the_anonymous_access_rule(
+    db: InfrahubDatabase,
+    staged_view_branch: Branch,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    allow_anonymous_access: bool,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
+    await _stage_on_view_branch(db=db, operations=[_ADD_FINISH])
+
+    with client:
+        statuses = [
+            client.get(f"{endpoint}?branch={_VIEW_BRANCH}&staged=true").status_code for endpoint in _VIEW_ENDPOINTS
+        ]
+
+    assert statuses == [200 if allow_anonymous_access else 401] * 3

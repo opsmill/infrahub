@@ -62,11 +62,17 @@ from infrahub.core.schema_change.factory import (
     build_staged_apply_gate,
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_guard,
+    build_staged_schema_provider,
 )
 from infrahub.core.schema_change.repository import SchemaChangeRepository  # noqa: TC001
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # noqa: TC001
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
+from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider  # noqa: TC001
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaCache,
+    get_staged_schema_cache,
+)
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
@@ -83,6 +89,7 @@ from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
 from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
 from infrahub.schema.read_schema import build_read_schema
+from infrahub.tasks.registry import reload_branch_registry
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
@@ -344,18 +351,47 @@ async def build_candidate_from_submitted_schemas(
     return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
 
+def get_staged_schema_provider(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaProvider:
+    return build_staged_schema_provider(
+        db=db,
+        schema_manager=registry.schema,
+        lock_registry=lock.registry,
+        registry_reloader=reload_branch_registry,
+        default_branch_name=registry.default_branch,
+        cache=get_staged_schema_cache(),
+    )
+
+
+_STAGED_QUERY = Query(
+    default=False,
+    description="Describe the schema that the schema change staged on the branch would produce.",
+)
+
+
+async def _read_schema_branch(
+    branch: Branch, staged: bool, staged_schema_provider: StagedSchemaProvider
+) -> SchemaBranch:
+    if staged:
+        return await staged_schema_provider.get(branch=branch)
+    return registry.schema.get_schema_branch(name=branch.name)
+
+
 @router.get("")
 async def get_schema(
     branch: Branch = Depends(get_branch_dep),
     namespaces: list[str] | None = Query(default=None),
+    staged: bool = _STAGED_QUERY,
+    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
     _: AccountSession = Depends(get_current_user),
 ) -> SchemaReadAPI:
-    log.debug("schema_request", branch=branch.name)
-    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    log.debug("schema_request", branch=branch.name, staged=staged)
+    schema_branch = await _read_schema_branch(
+        branch=branch, staged=staged, staged_schema_provider=staged_schema_provider
+    )
     all_schemas = schema_branch.get_schemas_for_namespaces(namespaces=namespaces)
 
     return SchemaReadAPI(
-        main=registry.schema.get_schema_branch(name=branch.name).get_hash(),
+        main=schema_branch.get_hash(),
         nodes=[
             build_read_schema(model=NodeSchemaRead, schema=value)
             for value in all_schemas
@@ -382,10 +418,15 @@ async def get_schema(
 
 @router.get("/summary")
 async def get_schema_summary(
-    branch: Branch = Depends(get_branch_dep), _: AccountSession = Depends(get_current_user)
+    branch: Branch = Depends(get_branch_dep),
+    staged: bool = _STAGED_QUERY,
+    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
+    _: AccountSession = Depends(get_current_user),
 ) -> SchemaBranchHash:
-    log.debug("schema_summary_request", branch=branch.name)
-    schema_branch = registry.schema.get_schema_branch(name=branch.name)
+    log.debug("schema_summary_request", branch=branch.name, staged=staged)
+    schema_branch = await _read_schema_branch(
+        branch=branch, staged=staged, staged_schema_provider=staged_schema_provider
+    )
     return schema_branch.get_hash_full()
 
 
@@ -407,11 +448,20 @@ async def export_schema(
 
 @router.get("/{schema_kind}")
 async def get_schema_by_kind(
-    schema_kind: str, branch: Branch = Depends(get_branch_dep), _: AccountSession = Depends(get_current_user)
+    schema_kind: str,
+    branch: Branch = Depends(get_branch_dep),
+    staged: bool = _STAGED_QUERY,
+    staged_schema_provider: StagedSchemaProvider = Depends(get_staged_schema_provider),
+    _: AccountSession = Depends(get_current_user),
 ) -> ProfileSchemaRead | NodeSchemaRead | GenericSchemaRead | TemplateSchemaRead:
-    log.debug("schema_kind_request", branch=branch.name)
+    log.debug("schema_kind_request", branch=branch.name, staged=staged)
 
-    schema = registry.schema.get(name=schema_kind, branch=branch, duplicate=False)
+    if staged:
+        # The staged schema holds every kind of the branch, so a kind that it lacks is not read from another branch.
+        staged_schema = await staged_schema_provider.get(branch=branch)
+        schema = staged_schema.get(name=schema_kind, duplicate=False)
+    else:
+        schema = registry.schema.get(name=schema_kind, branch=branch, duplicate=False)
 
     api_schema: dict[str, type[ProfileSchemaRead | NodeSchemaRead | GenericSchemaRead | TemplateSchemaRead]] = {
         "profile": ProfileSchemaRead,
@@ -649,6 +699,7 @@ async def stage_schema(
     repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
     submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
     apply_gate: StagedApplyGate = Depends(get_staged_apply_gate),
+    staged_schemas: StagedSchemaCache = Depends(get_staged_schema_cache),
 ) -> SchemaStageResponse:
     service: InfrahubServices = request.app.state.service
     branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
@@ -715,6 +766,8 @@ async def stage_schema(
         if staged is None:
             await apply_gate.refuse_apply_found_running(branch_name=stored_branch.name)
 
+    # This process ignores the message that the event sends to every process.
+    staged_schemas.clear(branch=stored_branch.name)
     # The event tells that the schema change is stored, so it is sent whether or not the calculation then starts.
     await service.event.send(
         event=SchemaChangeStagedEvent(
