@@ -328,10 +328,10 @@ class NodeCreateAllQuery(NodeQuery):
                 SET reserved.allocated_values = CASE WHEN prop.allocated_value IS NULL THEN [] ELSE [prop.allocated_value] END
                 %(stamp_pool)s
             }""" % {
-            "number_pool": InfrahubKind.NUMBERPOOL,
-            "stamp_pool": stamp_pool,
-            "pool_index_hint": db.dialect.index_hint(variable="pool", label="Node", prop="uuid", seek=True),
-        }
+                "number_pool": InfrahubKind.NUMBERPOOL,
+                "stamp_pool": stamp_pool,
+                "pool_index_hint": db.dialect.index_hint(variable="pool", label="Node", prop="uuid", seek=True),
+            }
 
         rel_vertex_prop_str = "{ uuid: rel.uuid, name: rel.name, branch_support: rel.branch_support"
         if self.branch.is_default or self.branch.is_global:
