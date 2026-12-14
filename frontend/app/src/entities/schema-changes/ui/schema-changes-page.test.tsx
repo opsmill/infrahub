@@ -644,25 +644,6 @@ describe("SchemaChangesPage", () => {
       .not.toBeInTheDocument();
   });
 
-  test("links a schema change of a branch to the comparison of the branch's schema with the default branch", async () => {
-    // GIVEN
-    mockHistory();
-    detailApiMock.mockResolvedValue(
-      generateSchemaChangeApiResult(generateDetailWire({ ...NEWEST, branch: "test-branch" }))
-    );
-
-    // WHEN
-    const component = await render(<SchemaChangesPage />);
-
-    // THEN
-    const link = component.getByRole("link", {
-      name: "Compare the schema of the branch with main",
-    });
-    await expect.element(link).toBeVisible();
-    const href = link.element().getAttribute("href") ?? "";
-    expect(new URL(href, window.location.origin).pathname).toBe("/branches/test-branch/schema");
-  });
-
   test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {
     // GIVEN
     mockHistory();

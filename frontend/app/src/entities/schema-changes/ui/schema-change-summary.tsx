@@ -1,4 +1,4 @@
-import { Button, buttonVariants, LinkButton } from "@infrahub/ui";
+import { Button, buttonVariants } from "@infrahub/ui";
 import type { MouseEvent, ReactNode } from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
@@ -9,8 +9,6 @@ import { Badge, type BadgeProps } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   formatSchemaChangeVersion,
@@ -305,27 +303,15 @@ function SummaryActions({
   isParentListed: boolean;
   onSelect: (schemaChangeId: string) => void;
 }) {
-  const defaultBranch = useDefaultBranch();
   const parent = isParentListed ? change.parent : null;
-  const comparedBranch =
-    defaultBranch && change.branch !== defaultBranch.name ? defaultBranch.name : null;
-
-  if (!parent && !comparedBranch) return null;
+  if (!parent) return null;
 
   return (
     <div className="flex flex-wrap gap-2 border-t px-4 py-3 sm:px-5">
-      {parent && (
-        <Button variant="outline" size="sm" onPress={() => onSelect(parent.id)}>
-          <Icon icon="mdi:arrow-down" aria-hidden="true" />
-          View the parent revision {formatSchemaChangeVersion(parent.version)}
-        </Button>
-      )}
-      {comparedBranch && (
-        <LinkButton variant="outline" size="sm" href={getBranchDetailsUrl(change.branch, "schema")}>
-          <Icon icon="mdi:file-compare" aria-hidden="true" />
-          Compare the schema of the branch with {comparedBranch}
-        </LinkButton>
-      )}
+      <Button variant="outline" size="sm" onPress={() => onSelect(parent.id)}>
+        <Icon icon="mdi:arrow-down" aria-hidden="true" />
+        View the parent revision {formatSchemaChangeVersion(parent.version)}
+      </Button>
     </div>
   );
 }
