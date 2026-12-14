@@ -37,7 +37,8 @@ export const radioCardIndicatorVariants = tv({
   },
 });
 
-export interface RadioCardGroupProps extends AriaRadioGroupProps {}
+/** Stacked vertically only, so the horizontal orientation of the radio group is not offered. */
+export interface RadioCardGroupProps extends Omit<AriaRadioGroupProps, "orientation"> {}
 
 export function RadioCardGroup({ className, ...props }: RadioCardGroupProps) {
   return (
