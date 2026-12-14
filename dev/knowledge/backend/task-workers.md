@@ -114,8 +114,9 @@ worker claimed the same run.
 ## Health check
 
 Probe a worker's readiness on `GET /health`, which `prefect worker start --with-healthcheck` serves on
-port 8080: the port opens when the process starts, and the worker answers 503 until its startup has
-finished, so only a worker that can run flows passes. Once started, the worker answers 503 when it has
+port 8080: the port opens when the process starts. Once the worker exists, it answers 503 until its
+startup has finished, so a worker that fails its startup does not pass. Before the worker exists,
+Prefect answers 200 (see [Known gaps](#known-gaps)). Once started, the worker answers 503 when it has
 not polled for 30 polling intervals.
 
 ## Known gaps

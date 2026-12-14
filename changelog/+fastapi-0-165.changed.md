@@ -1,0 +1,1 @@
+Upgraded FastAPI from 0.141.1 to 0.165.2, the version that Prefect 3.9.8 requires. The REST endpoint `POST /api/storage/upload/file` now returns HTTP 422 when a browser form is submitted with no file selected, instead of storing an empty file.
