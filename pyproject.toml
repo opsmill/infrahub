@@ -1677,11 +1677,21 @@ missing-union-attribute = "ignore"
 # enforced.                                                                                      #
 ##################################################################################################
 
-# A subclass narrows a mutable attribute (a `value`, `data`, `queries` or `parameters` field) that the base
-# class declares with a wider type. Fixing it means making the base attribute generic or read-only.
+# A subclass declares a `value` or `Meta` attribute with a type that its base class does not accept.
+# Fixing it means making the base attribute generic or read-only.
 [[tool.ty.overrides]]
 include = [
     "backend/infrahub/core/attribute.py",
+    "backend/infrahub/graphql/types/branch.py",
+]
+
+[tool.ty.overrides.rules]
+incompatible-attribute-override = "ignore"
+
+# A subclass narrows a mutable attribute (`data`, `queries` or `parameters` field) that the base class
+# declares with a wider type. Fixing it means making the base attribute generic or read-only.
+[[tool.ty.overrides]]
+include = [
     "backend/infrahub/core/diff/model/path.py",
     "backend/infrahub/core/migrations/schema/attribute_kind_update.py",
     "backend/infrahub/core/migrations/schema/attribute_name_update.py",
@@ -1690,7 +1700,6 @@ include = [
     "backend/infrahub/core/migrations/schema/node_relationship_remove.py",
     "backend/infrahub/core/migrations/schema/node_remove.py",
     "backend/infrahub/core/schema/attribute_schema.py",
-    "backend/infrahub/graphql/types/branch.py",
     "backend/infrahub/message_bus/messages/git_commit_log_get.py",
     "backend/infrahub/message_bus/messages/git_file_get.py",
     "backend/infrahub/message_bus/messages/git_repository_connectivity.py",
@@ -1701,24 +1710,38 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-incompatible-attribute-override = "ignore"
 incompatible-mutable-override = "ignore"
+
 # `core/attribute.py` assigns a class to the `value` field, which the base class types as `None | tuple[None]`.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/attribute.py",
+]
+
+[tool.ty.overrides.rules]
 invalid-assignment = "ignore"
 
 # Prefect's `DateTime` (a pendulum `DateTime` before Python 3.13) and the standard-library `datetime` are
-# not assignable to each other, and ty reports a recursive type variable in `get_all_subclasses`.
+# not assignable to each other. `utils.py` also has a recursive type variable in `get_all_subclasses`.
 [[tool.ty.overrides]]
 include = [
     "backend/infrahub/tasks/zombie_flow_runs.py",
     "backend/infrahub/utils.py",
     "backend/tests/unit/task_manager/flow_run/test_reader.py",
     "backend/tests/unit/task_manager/flow_run/test_zombie.py",
-    "backend/tests/unit/graphql/queries/test_task.py",
 ]
 
 [tool.ty.overrides.rules]
 invalid-argument-type = "ignore"
+
+# A `DateTime` default value is not assignable to the `DateTime` parameter type (see `invalid-argument-type` above).
+[[tool.ty.overrides]]
+include = [
+    "backend/tests/unit/graphql/queries/test_task.py",
+    "backend/tests/unit/task_manager/flow_run/test_zombie.py",
+]
+
+[tool.ty.overrides.rules]
 invalid-parameter-default = "ignore"
 
 [tool.hatch.build.targets.sdist]
