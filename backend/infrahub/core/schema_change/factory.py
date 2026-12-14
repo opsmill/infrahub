@@ -57,6 +57,7 @@ from infrahub.core.schema_change.staging.calculation_submitter import StagedImpa
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
+from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
@@ -310,6 +311,10 @@ def build_staged_schema_change_discarder(
         gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
         store=build_schema_change_repository(db=db),
     )
+
+
+def build_staged_schema_change_guard(db: InfrahubDatabase) -> StagedSchemaChangeGuard:
+    return StagedSchemaChangeGuard(schema_changes=build_schema_change_repository(db=db))
 
 
 def build_staged_schema_change_recorder(db: InfrahubDatabase, default_branch_name: str) -> StagedSchemaChangeRecorder:

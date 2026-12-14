@@ -49,6 +49,20 @@ SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT = 200_000
 SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
 """The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
 
+SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Apply or discard it, or retry with force."
+)
+"""The refusal of a merge, a schema load or a dropdown or enum change of a branch that holds a staged schema change.
+
+It names no detail of the staged schema change, which the refused user may not be allowed to view.
+"""
+
+SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Apply or discard it, or merge the proposed change with "
+    "CoreProposedChangeMerge(force: true) or BranchMerge(force: true)."
+)
+"""The refusal of the update of a proposed change to merged, which takes no force, while a schema change is staged."""
+
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."

@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+import pytest
+
+from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.models import SchemaChange
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
+from infrahub.exceptions import StagedSchemaChangeRefusedError
+from tests.unit.core.schema_change.staging.helpers import FixedStagedSchemaChangeReader
+
+BRANCH_NAME = "device-serials"
+OTHER_BRANCH_NAME = "site-codes"
+STAGED_AT = "2026-03-02T09:00:00.000000Z"
+USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+REFUSAL = "A schema change is staged on branch 'device-serials'. Apply or discard it, or retry with force."
+
+STAGED = StagedSchemaChangeState(
+    schema_change=SchemaChange(
+        uuid="18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d",
+        branch=BRANCH_NAME,
+        status=SchemaChangeStatus.STAGED,
+        source=SchemaChangeSource.USER,
+        summary="Add the serial of a device",
+        format_version=1,
+        created_at=STAGED_AT,
+        created_by=USER_ID,
+        updated_at=STAGED_AT,
+        updated_by=USER_ID,
+    ),
+    operations=(),
+    running_apply_started_at=None,
+)
+
+
+def build_guard() -> StagedSchemaChangeGuard:
+    return StagedSchemaChangeGuard(schema_changes=FixedStagedSchemaChangeReader(staged={BRANCH_NAME: STAGED}))
+
+
+async def test_refuses_a_branch_with_a_staged_change_without_force() -> None:
+    with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(REFUSAL)}$"):
+        await build_guard().refuse_unless_forced(branch=BRANCH_NAME, force=False)
+
+
+@dataclass(frozen=True)
+class AcceptedCase:
+    name: str
+    branch: str
+    force: bool
+
+
+ACCEPTED_CASES: list[AcceptedCase] = [
+    AcceptedCase(name="staged_change_with_force", branch=BRANCH_NAME, force=True),
+    AcceptedCase(name="no_staged_change_without_force", branch=OTHER_BRANCH_NAME, force=False),
+    AcceptedCase(name="no_staged_change_with_force", branch=OTHER_BRANCH_NAME, force=True),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ACCEPTED_CASES])
+async def test_accepts_a_forced_request_and_a_branch_without_a_staged_change(case: AcceptedCase) -> None:
+    await build_guard().refuse_unless_forced(branch=case.branch, force=case.force)
