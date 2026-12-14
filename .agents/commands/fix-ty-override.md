@@ -1,6 +1,6 @@
 ---
 description: Find and fix the ty violations hidden by a [[tool.ty.overrides]] block in pyproject.toml
-allowed-tools: Bash(uv run ty:*), Bash(uv run invoke backend.ty), Read, Edit, Glob
+allowed-tools: Bash(uv run ty:*), Bash(uv run invoke backend.ty), Bash(uv run invoke backend.lint), Read, Edit, Glob
 argument-hint: <rule-name and file or glob, e.g., missing-union-attribute backend/infrahub/core/node/**>
 ---
 
