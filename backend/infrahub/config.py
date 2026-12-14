@@ -261,8 +261,9 @@ class MainSettings(BaseSettings):
     )
     selective_execution_after_merge: bool = Field(
         default=True,
-        description="When enabled, only the generators and artifact definitions affected by a merge "
-        "are re-executed; when disabled, every generator and artifact definition is re-executed.",
+        description="When enabled, only the generators, artifact definitions and check definitions affected by a "
+        "merge are re-executed; when disabled, every generator, artifact definition and check definition is "
+        "re-executed.",
     )
     merge_failure_grace_period_seconds: int = Field(
         default=180,
