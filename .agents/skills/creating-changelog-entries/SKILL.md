@@ -89,7 +89,10 @@ Before writing the fragment, list the people who wrote part of the change:
   PR that the description only mentions, or that merged on its own, is not one of them.
 - The authors of the commits of these PRs, and the people in their `Co-authored-by` trailers.
   `gh api repos/<owner>/<repo>/pulls/<PR>/commits --paginate` returns each commit with its author
-  login (`null` when the email has no GitHub account), its message and its parents.
+  login (`null` when the email has no GitHub account), its message and its parents. It stops at 250
+  commits: when `gh api repos/<owner>/<repo>/pulls/<PR> --jq .commits` reports more, fetch the PR
+  with `git fetch origin pull/<PR>/head`, list its commits with `git log <base>..FETCH_HEAD`, and
+  read each author's login with `gh api repos/<owner>/<repo>/commits/<sha> --jq .author.login`.
 
 Leave out:
 
@@ -101,11 +104,14 @@ Leave out:
 Then check each remaining login against the organization that owns the repository:
 
 ```bash
-gh api orgs/<org>/members/<login> --silent 2>/dev/null && echo member || echo external
+gh api -i orgs/<org>/members/<login> 2>/dev/null | head -1
 ```
 
-Run the check on your own login first. When it does not report `member`, your token cannot see the
-private members of the organization and every login reports `external`: ask who is external instead.
+`204` means a member and `404` means external. Any other status, or no output, is an API error
+such as expired credentials or a rate limit: stop and ask instead of counting the login as external.
+
+Run the check on your own login first. When it does not report `204`, your token cannot see the
+private members of the organization and every login reports `404`: ask who is external instead.
 Do not use the `author_association` of a pull request: GitHub reports `CONTRIBUTOR` for an
 organization member whose membership is private, depending on who asks.
 
