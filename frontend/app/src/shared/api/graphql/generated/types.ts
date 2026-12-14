@@ -218,7 +218,10 @@ export type AnyAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -1402,7 +1405,10 @@ export type CheckboxAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -1410,23 +1416,31 @@ export type CheckboxAttribute = AttributeInterface & {
 };
 
 export type CheckboxAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type CheckboxAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -17588,7 +17602,10 @@ export type Dropdown = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18588,7 +18605,10 @@ export type IpAddress = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18647,7 +18667,10 @@ export type IpHost = AttributeInterface & {
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -18675,7 +18698,10 @@ export type IpNetwork = AttributeInterface & {
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -20438,7 +20464,10 @@ export type JsonAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -20446,23 +20475,31 @@ export type JsonAttribute = AttributeInterface & {
 };
 
 export type JsonAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
 export type JsonAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
@@ -20497,7 +20534,10 @@ export type ListAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -20505,23 +20545,31 @@ export type ListAttribute = AttributeInterface & {
 };
 
 export type ListAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
 export type ListAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
@@ -20549,7 +20597,10 @@ export type MacAddress = AttributeInterface & {
   permissions: Maybe<PermissionType>;
   /** Format used by UNIX based systems */
   semicolon_notation: Maybe<Scalars['String']['output']>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Format used by PostgreSQL */
   split_notation: Maybe<Scalars['String']['output']>;
   /** Date/Time when the attribute was last modified by a user or a system task */
@@ -23072,6 +23123,8 @@ export type NestedEdgedBuiltinIpAddress = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -23083,6 +23136,8 @@ export type NestedEdgedBuiltinIpNamespace = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -23094,6 +23149,8 @@ export type NestedEdgedBuiltinIpPrefix = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -23105,6 +23162,8 @@ export type NestedEdgedBuiltinTag = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -23116,6 +23175,8 @@ export type NestedEdgedCoreAccount = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group of users to manage common permissions */
@@ -23127,6 +23188,8 @@ export type NestedEdgedCoreAccountGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -23138,6 +23201,8 @@ export type NestedEdgedCoreAccountRole = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that can be executed by a trigger */
@@ -23149,6 +23214,8 @@ export type NestedEdgedCoreAction = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -23160,6 +23227,8 @@ export type NestedEdgedCoreArtifact = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to an artifact */
@@ -23171,6 +23240,8 @@ export type NestedEdgedCoreArtifactCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -23182,6 +23253,8 @@ export type NestedEdgedCoreArtifactDefinition = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with artifacts */
@@ -23193,6 +23266,8 @@ export type NestedEdgedCoreArtifactTarget = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -23204,6 +23279,8 @@ export type NestedEdgedCoreArtifactThread = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the artifacts */
@@ -23215,6 +23292,8 @@ export type NestedEdgedCoreArtifactValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission grants right to an account */
@@ -23226,6 +23305,8 @@ export type NestedEdgedCoreBasePermission = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on proposed change */
@@ -23237,6 +23318,8 @@ export type NestedEdgedCoreChangeComment = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on proposed change */
@@ -23248,6 +23331,8 @@ export type NestedEdgedCoreChangeThread = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -23259,6 +23344,8 @@ export type NestedEdgedCoreCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -23270,6 +23357,8 @@ export type NestedEdgedCoreCheckDefinition = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on a Proposed Change */
@@ -23281,6 +23370,8 @@ export type NestedEdgedCoreComment = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A credential that could be referenced to access external services. */
@@ -23292,6 +23383,8 @@ export type NestedEdgedCoreCredential = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23303,6 +23396,8 @@ export type NestedEdgedCoreCustomWebhook = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to some Data */
@@ -23314,6 +23409,8 @@ export type NestedEdgedCoreDataCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -23325,6 +23422,8 @@ export type NestedEdgedCoreDataValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -23336,6 +23435,8 @@ export type NestedEdgedCoreEnvKeyValue = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -23347,6 +23448,8 @@ export type NestedEdgedCoreFileCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -23358,6 +23461,8 @@ export type NestedEdgedCoreFileObject = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -23369,6 +23474,8 @@ export type NestedEdgedCoreFileThread = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -23380,6 +23487,8 @@ export type NestedEdgedCoreGeneratorAction = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -23391,6 +23500,8 @@ export type NestedEdgedCoreGeneratorAwareGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a Generator instance */
@@ -23402,6 +23513,8 @@ export type NestedEdgedCoreGeneratorCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -23413,6 +23526,8 @@ export type NestedEdgedCoreGeneratorDefinition = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -23424,6 +23539,8 @@ export type NestedEdgedCoreGeneratorGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -23435,6 +23552,8 @@ export type NestedEdgedCoreGeneratorInstance = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to generators */
@@ -23446,6 +23565,8 @@ export type NestedEdgedCoreGeneratorValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -23457,6 +23578,8 @@ export type NestedEdgedCoreGenericAccount = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -23468,6 +23591,8 @@ export type NestedEdgedCoreGenericRepository = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -23479,6 +23604,8 @@ export type NestedEdgedCoreGlobalPermission = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -23490,6 +23617,8 @@ export type NestedEdgedCoreGraphQlQuery = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -23501,6 +23630,8 @@ export type NestedEdgedCoreGraphQlQueryGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Group Object. */
@@ -23512,6 +23643,8 @@ export type NestedEdgedCoreGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -23523,6 +23656,8 @@ export type NestedEdgedCoreGroupAction = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -23534,6 +23669,8 @@ export type NestedEdgedCoreGroupTriggerRule = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP address resources */
@@ -23545,6 +23682,8 @@ export type NestedEdgedCoreIpAddressPool = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -23556,6 +23695,8 @@ export type NestedEdgedCoreIpPool = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP prefix resources */
@@ -23567,6 +23708,8 @@ export type NestedEdgedCoreIpPrefixPool = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -23578,6 +23721,8 @@ export type NestedEdgedCoreKeyValue = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Element of the Menu */
@@ -23589,6 +23734,8 @@ export type NestedEdgedCoreMenu = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Menu Item */
@@ -23600,6 +23747,8 @@ export type NestedEdgedCoreMenuItem = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Node in Infrahub. */
@@ -23611,6 +23760,8 @@ export type NestedEdgedCoreNode = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against attribute changes on a node */
@@ -23622,6 +23773,8 @@ export type NestedEdgedCoreNodeTriggerAttributeMatch = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match condition related to changes to nodes within the Infrahub database */
@@ -23633,6 +23786,8 @@ export type NestedEdgedCoreNodeTriggerMatch = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -23644,6 +23799,8 @@ export type NestedEdgedCoreNodeTriggerRelationshipMatch = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -23655,6 +23812,8 @@ export type NestedEdgedCoreNodeTriggerRule = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of number resources */
@@ -23666,6 +23825,8 @@ export type NestedEdgedCoreNumberPool = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -23677,6 +23838,8 @@ export type NestedEdgedCoreNumberPoolRange = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -23688,6 +23851,8 @@ export type NestedEdgedCoreObjectComponentTemplate = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -23699,6 +23864,8 @@ export type NestedEdgedCoreObjectPermission = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -23710,6 +23877,8 @@ export type NestedEdgedCoreObjectTemplate = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -23721,6 +23890,8 @@ export type NestedEdgedCoreObjectThread = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Username/Password based credential */
@@ -23732,6 +23903,8 @@ export type NestedEdgedCorePasswordCredential = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Profile in Infrahub. */
@@ -23743,6 +23916,8 @@ export type NestedEdgedCoreProfile = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Metadata related to a proposed change */
@@ -23754,6 +23929,8 @@ export type NestedEdgedCoreProposedChange = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -23765,6 +23942,8 @@ export type NestedEdgedCoreReadOnlyRepository = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -23776,6 +23955,8 @@ export type NestedEdgedCoreRepository = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -23787,6 +23968,8 @@ export type NestedEdgedCoreRepositoryGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a specific repository */
@@ -23798,6 +23981,8 @@ export type NestedEdgedCoreRepositoryValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -23809,6 +23994,8 @@ export type NestedEdgedCoreResourcePool = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to the schema */
@@ -23820,6 +24007,8 @@ export type NestedEdgedCoreSchemaCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the schema */
@@ -23831,6 +24020,8 @@ export type NestedEdgedCoreSchemaValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A standard check */
@@ -23842,6 +24033,8 @@ export type NestedEdgedCoreStandardCheck = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes of any kind. */
@@ -23853,6 +24046,8 @@ export type NestedEdgedCoreStandardGroup = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23864,6 +24059,8 @@ export type NestedEdgedCoreStandardWebhook = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair with a plain-text value */
@@ -23875,6 +24072,8 @@ export type NestedEdgedCoreStaticKeyValue = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with tasks */
@@ -23886,6 +24085,8 @@ export type NestedEdgedCoreTaskTarget = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on a Proposed Change */
@@ -23897,6 +24098,8 @@ export type NestedEdgedCoreThread = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -23908,6 +24111,8 @@ export type NestedEdgedCoreThreadComment = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -23919,6 +24124,8 @@ export type NestedEdgedCoreTransformJinja2 = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A transform function written in Python */
@@ -23930,6 +24137,8 @@ export type NestedEdgedCoreTransformPython = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Transformation Object. */
@@ -23941,6 +24150,8 @@ export type NestedEdgedCoreTransformation = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met. */
@@ -23952,6 +24163,8 @@ export type NestedEdgedCoreTriggerRule = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -23963,6 +24176,8 @@ export type NestedEdgedCoreUserValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -23974,6 +24189,8 @@ export type NestedEdgedCoreValidator = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -23985,6 +24202,8 @@ export type NestedEdgedCoreWebhook = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Resource to be used in a pool, its weight is used to determine its priority on allocation. */
@@ -23996,6 +24215,8 @@ export type NestedEdgedCoreWeightedPoolResource = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Token for User Account */
@@ -24007,6 +24228,8 @@ export type NestedEdgedInternalAccountToken = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** External authentication provider identity linked to an account */
@@ -24018,6 +24241,8 @@ export type NestedEdgedInternalExternalIdentity = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network which has not been allocated yet */
@@ -24029,6 +24254,8 @@ export type NestedEdgedInternalIpPrefixAvailable = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Range of IPv4 or IPv6 addresses which has not been allocated yet */
@@ -24040,6 +24267,8 @@ export type NestedEdgedInternalIpRangeAvailable = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Refresh Token */
@@ -24051,6 +24280,8 @@ export type NestedEdgedInternalRefreshToken = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A namespace that segments IPAM */
@@ -24062,6 +24293,8 @@ export type NestedEdgedIpamNamespace = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that is responsible for some data. */
@@ -24073,6 +24306,8 @@ export type NestedEdgedLineageOwner = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that stores or produces data. */
@@ -24084,6 +24319,8 @@ export type NestedEdgedLineageSource = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -24095,6 +24332,8 @@ export type NestedEdgedProfileBuiltinIpAddress = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -24106,6 +24345,8 @@ export type NestedEdgedProfileBuiltinIpPrefix = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinTag */
@@ -24117,6 +24358,8 @@ export type NestedEdgedProfileBuiltinTag = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for IpamNamespace */
@@ -24128,6 +24371,8 @@ export type NestedEdgedProfileIpamNamespace = {
   ownership: Maybe<InfrahubOwnership>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 address */
@@ -24137,6 +24382,8 @@ export type NestedPaginatedBuiltinIpAddress = {
   edges: Maybe<Array<NestedEdgedBuiltinIpAddress>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A generic container for IP prefixes and IP addresses */
@@ -24146,6 +24393,8 @@ export type NestedPaginatedBuiltinIpNamespace = {
   edges: Maybe<Array<NestedEdgedBuiltinIpNamespace>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network */
@@ -24155,6 +24404,8 @@ export type NestedPaginatedBuiltinIpPrefix = {
   edges: Maybe<Array<NestedEdgedBuiltinIpPrefix>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Standard Tag object to attach to other objects to provide some context. */
@@ -24165,6 +24416,8 @@ export type NestedPaginatedBuiltinTag = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -24175,6 +24428,8 @@ export type NestedPaginatedCoreAccount = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group of users to manage common permissions */
@@ -24185,6 +24440,8 @@ export type NestedPaginatedCoreAccountGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A role defines a set of permissions to grant to a group of accounts */
@@ -24195,6 +24452,8 @@ export type NestedPaginatedCoreAccountRole = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that can be executed by a trigger */
@@ -24204,6 +24463,8 @@ export type NestedPaginatedCoreAction = {
   edges: Maybe<Array<NestedEdgedCoreAction>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file generated by a transformation, associated with a specific object */
@@ -24214,6 +24475,8 @@ export type NestedPaginatedCoreArtifact = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to an artifact */
@@ -24224,6 +24487,8 @@ export type NestedPaginatedCoreArtifactCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines how artifacts are generated from a transformation for a group of targets */
@@ -24234,6 +24499,8 @@ export type NestedPaginatedCoreArtifactDefinition = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with artifacts */
@@ -24243,6 +24510,8 @@ export type NestedPaginatedCoreArtifactTarget = {
   edges: Maybe<Array<NestedEdgedCoreArtifactTarget>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an artifact on a proposed change */
@@ -24253,6 +24522,8 @@ export type NestedPaginatedCoreArtifactThread = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the artifacts */
@@ -24263,6 +24534,8 @@ export type NestedPaginatedCoreArtifactValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission grants right to an account */
@@ -24272,6 +24545,8 @@ export type NestedPaginatedCoreBasePermission = {
   edges: Maybe<Array<NestedEdgedCoreBasePermission>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on proposed change */
@@ -24282,6 +24557,8 @@ export type NestedPaginatedCoreChangeComment = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on proposed change */
@@ -24292,6 +24569,8 @@ export type NestedPaginatedCoreChangeThread = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check result within a validator that reports on specific validation outcomes */
@@ -24301,6 +24580,8 @@ export type NestedPaginatedCoreCheck = {
   edges: Maybe<Array<NestedEdgedCoreCheck>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a user-defined check that validates data in a proposed change */
@@ -24311,6 +24592,8 @@ export type NestedPaginatedCoreCheckDefinition = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on a Proposed Change */
@@ -24320,6 +24603,8 @@ export type NestedPaginatedCoreComment = {
   edges: Maybe<Array<NestedEdgedCoreComment>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A credential that could be referenced to access external services. */
@@ -24329,6 +24614,8 @@ export type NestedPaginatedCoreCredential = {
   edges: Maybe<Array<NestedEdgedCoreCredential>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -24339,6 +24626,8 @@ export type NestedPaginatedCoreCustomWebhook = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to some Data */
@@ -24349,6 +24638,8 @@ export type NestedPaginatedCoreDataCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check to validate the data integrity between two branches */
@@ -24359,6 +24650,8 @@ export type NestedPaginatedCoreDataValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair whose value is resolved from an environment variable at send time */
@@ -24369,6 +24662,8 @@ export type NestedPaginatedCoreEnvKeyValue = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a file in a Git Repository */
@@ -24379,6 +24674,8 @@ export type NestedPaginatedCoreFileCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file object for storing and managing file attachments */
@@ -24388,6 +24685,8 @@ export type NestedPaginatedCoreFileObject = {
   edges: Maybe<Array<NestedEdgedCoreFileObject>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to a file on a proposed change */
@@ -24398,6 +24697,8 @@ export type NestedPaginatedCoreFileThread = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An action that runs a generator definition once triggered */
@@ -24408,6 +24709,8 @@ export type NestedPaginatedCoreGeneratorAction = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (Aware) */
@@ -24418,6 +24721,8 @@ export type NestedPaginatedCoreGeneratorAwareGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to a Generator instance */
@@ -24428,6 +24733,8 @@ export type NestedPaginatedCoreGeneratorCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Defines a generator that creates or updates objects based on a GraphQL query */
@@ -24438,6 +24745,8 @@ export type NestedPaginatedCoreGeneratorDefinition = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes that are created by a generator. (local) */
@@ -24448,6 +24757,8 @@ export type NestedPaginatedCoreGeneratorGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** An instance of a generator execution for a specific object */
@@ -24458,6 +24769,8 @@ export type NestedPaginatedCoreGeneratorInstance = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to generators */
@@ -24468,6 +24781,8 @@ export type NestedPaginatedCoreGeneratorValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** User Account for Infrahub */
@@ -24477,6 +24792,8 @@ export type NestedPaginatedCoreGenericAccount = {
   edges: Maybe<Array<NestedEdgedCoreGenericAccount>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -24486,6 +24803,8 @@ export type NestedPaginatedCoreGenericRepository = {
   edges: Maybe<Array<NestedEdgedCoreGenericRepository>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants global rights to perform actions in Infrahub */
@@ -24496,6 +24815,8 @@ export type NestedPaginatedCoreGlobalPermission = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pre-defined GraphQL Query */
@@ -24506,6 +24827,8 @@ export type NestedPaginatedCoreGraphQlQuery = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given GraphQLQuery. */
@@ -24516,6 +24839,8 @@ export type NestedPaginatedCoreGraphQlQueryGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Group Object. */
@@ -24525,6 +24850,8 @@ export type NestedPaginatedCoreGroup = {
   edges: Maybe<Array<NestedEdgedCoreGroup>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A group action that adds or removes members from a group once triggered */
@@ -24535,6 +24862,8 @@ export type NestedPaginatedCoreGroupAction = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that matches against updates to memberships within groups */
@@ -24545,6 +24874,8 @@ export type NestedPaginatedCoreGroupTriggerRule = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP address resources */
@@ -24555,6 +24886,8 @@ export type NestedPaginatedCoreIpAddressPool = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP resources (prefixes or addresses). */
@@ -24564,6 +24897,8 @@ export type NestedPaginatedCoreIpPool = {
   edges: Maybe<Array<NestedEdgedCoreIpPool>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of IP prefix resources */
@@ -24574,6 +24909,8 @@ export type NestedPaginatedCoreIpPrefixPool = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A reusable key-value pair for associating named values with other objects */
@@ -24583,6 +24920,8 @@ export type NestedPaginatedCoreKeyValue = {
   edges: Maybe<Array<NestedEdgedCoreKeyValue>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Element of the Menu */
@@ -24592,6 +24931,8 @@ export type NestedPaginatedCoreMenu = {
   edges: Maybe<Array<NestedEdgedCoreMenu>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Menu Item */
@@ -24602,6 +24943,8 @@ export type NestedPaginatedCoreMenuItem = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Node in Infrahub. */
@@ -24611,6 +24954,8 @@ export type NestedPaginatedCoreNode = {
   edges: Maybe<Array<NestedEdgedCoreNode>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against attribute changes on a node */
@@ -24621,6 +24966,8 @@ export type NestedPaginatedCoreNodeTriggerAttributeMatch = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match condition related to changes to nodes within the Infrahub database */
@@ -24630,6 +24977,8 @@ export type NestedPaginatedCoreNodeTriggerMatch = {
   edges: Maybe<Array<NestedEdgedCoreNodeTriggerMatch>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger match that matches against relationship changes on a node */
@@ -24640,6 +24989,8 @@ export type NestedPaginatedCoreNodeTriggerRelationshipMatch = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
@@ -24650,6 +25001,8 @@ export type NestedPaginatedCoreNodeTriggerRule = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A pool of number resources */
@@ -24660,6 +25013,8 @@ export type NestedPaginatedCoreNumberPool = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A range of numbers a number pool allocates from */
@@ -24670,6 +25025,8 @@ export type NestedPaginatedCoreNumberPoolRange = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Component template to create pre-shaped objects. */
@@ -24679,6 +25036,8 @@ export type NestedPaginatedCoreObjectComponentTemplate = {
   edges: Maybe<Array<NestedEdgedCoreObjectComponentTemplate>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A permission that grants rights to perform actions on objects */
@@ -24689,6 +25048,8 @@ export type NestedPaginatedCoreObjectPermission = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Template to create pre-shaped objects. */
@@ -24698,6 +25059,8 @@ export type NestedPaginatedCoreObjectTemplate = {
   edges: Maybe<Array<NestedEdgedCoreObjectTemplate>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread related to an object on a proposed change */
@@ -24708,6 +25071,8 @@ export type NestedPaginatedCoreObjectThread = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Username/Password based credential */
@@ -24718,6 +25083,8 @@ export type NestedPaginatedCorePasswordCredential = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Base Profile in Infrahub. */
@@ -24727,6 +25094,8 @@ export type NestedPaginatedCoreProfile = {
   edges: Maybe<Array<NestedEdgedCoreProfile>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Metadata related to a proposed change */
@@ -24737,6 +25106,8 @@ export type NestedPaginatedCoreProposedChange = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
@@ -24747,6 +25118,8 @@ export type NestedPaginatedCoreReadOnlyRepository = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Git Repository integrated with Infrahub */
@@ -24757,6 +25130,8 @@ export type NestedPaginatedCoreRepository = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes associated with a given repository. */
@@ -24767,6 +25142,8 @@ export type NestedPaginatedCoreRepositoryGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a specific repository */
@@ -24777,6 +25154,8 @@ export type NestedPaginatedCoreRepositoryValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** The resource manager contains pools of resources to allow for automatic assignments. */
@@ -24786,6 +25165,8 @@ export type NestedPaginatedCoreResourcePool = {
   edges: Maybe<Array<NestedEdgedCoreResourcePool>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A check related to the schema */
@@ -24796,6 +25177,8 @@ export type NestedPaginatedCoreSchemaCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator related to the schema */
@@ -24806,6 +25189,8 @@ export type NestedPaginatedCoreSchemaValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A standard check */
@@ -24816,6 +25201,8 @@ export type NestedPaginatedCoreStandardCheck = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Group of nodes of any kind. */
@@ -24826,6 +25213,8 @@ export type NestedPaginatedCoreStandardGroup = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -24836,6 +25225,8 @@ export type NestedPaginatedCoreStandardWebhook = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A key-value pair with a plain-text value */
@@ -24846,6 +25237,8 @@ export type NestedPaginatedCoreStaticKeyValue = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Extend a node to be associated with tasks */
@@ -24855,6 +25248,8 @@ export type NestedPaginatedCoreTaskTarget = {
   edges: Maybe<Array<NestedEdgedCoreTaskTarget>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A thread on a Proposed Change */
@@ -24864,6 +25259,8 @@ export type NestedPaginatedCoreThread = {
   edges: Maybe<Array<NestedEdgedCoreThread>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A comment on thread within a Proposed Change */
@@ -24874,6 +25271,8 @@ export type NestedPaginatedCoreThreadComment = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A file rendered from a Jinja2 template */
@@ -24884,6 +25283,8 @@ export type NestedPaginatedCoreTransformJinja2 = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A transform function written in Python */
@@ -24894,6 +25295,8 @@ export type NestedPaginatedCoreTransformPython = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Generic Transformation Object. */
@@ -24903,6 +25306,8 @@ export type NestedPaginatedCoreTransformation = {
   edges: Maybe<Array<NestedEdgedCoreTransformation>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met. */
@@ -24912,6 +25317,8 @@ export type NestedPaginatedCoreTriggerRule = {
   edges: Maybe<Array<NestedEdgedCoreTriggerRule>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A Validator related to a user defined checks in a repository */
@@ -24922,6 +25329,8 @@ export type NestedPaginatedCoreUserValidator = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A validator that runs checks against a proposed change */
@@ -24931,6 +25340,8 @@ export type NestedPaginatedCoreValidator = {
   edges: Maybe<Array<NestedEdgedCoreValidator>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A webhook that connects to an external integration */
@@ -24940,6 +25351,8 @@ export type NestedPaginatedCoreWebhook = {
   edges: Maybe<Array<NestedEdgedCoreWebhook>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Resource to be used in a pool, its weight is used to determine its priority on allocation. */
@@ -24949,6 +25362,8 @@ export type NestedPaginatedCoreWeightedPoolResource = {
   edges: Maybe<Array<NestedEdgedCoreWeightedPoolResource>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Token for User Account */
@@ -24959,6 +25374,8 @@ export type NestedPaginatedInternalAccountToken = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** External authentication provider identity linked to an account */
@@ -24969,6 +25386,8 @@ export type NestedPaginatedInternalExternalIdentity = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** IPv4 or IPv6 prefix also referred as network which has not been allocated yet */
@@ -24979,6 +25398,8 @@ export type NestedPaginatedInternalIpPrefixAvailable = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Range of IPv4 or IPv6 addresses which has not been allocated yet */
@@ -24989,6 +25410,8 @@ export type NestedPaginatedInternalIpRangeAvailable = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Refresh Token */
@@ -24999,6 +25422,8 @@ export type NestedPaginatedInternalRefreshToken = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** A namespace that segments IPAM */
@@ -25009,6 +25434,8 @@ export type NestedPaginatedIpamNamespace = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that is responsible for some data. */
@@ -25018,6 +25445,8 @@ export type NestedPaginatedLineageOwner = {
   edges: Maybe<Array<NestedEdgedLineageOwner>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Any Entities that stores or produces data. */
@@ -25027,6 +25456,8 @@ export type NestedPaginatedLineageSource = {
   edges: Maybe<Array<NestedEdgedLineageSource>>;
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPAddress */
@@ -25037,6 +25468,8 @@ export type NestedPaginatedProfileBuiltinIpAddress = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinIPPrefix */
@@ -25047,6 +25480,8 @@ export type NestedPaginatedProfileBuiltinIpPrefix = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for BuiltinTag */
@@ -25057,6 +25492,8 @@ export type NestedPaginatedProfileBuiltinTag = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 /** Profile for IpamNamespace */
@@ -25067,6 +25504,8 @@ export type NestedPaginatedProfileIpamNamespace = {
   /** Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners */
   ownership: Maybe<InfrahubOwnership>;
   permissions: PaginatedObjectPermission;
+  /** Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
 };
 
 export type Node = {
@@ -25089,7 +25528,10 @@ export type NodeEdges = {
 };
 
 export type NodeMetadataInput = {
-  /** The owners of attributes and relationships, by name */
+  /**
+   * The owners of attributes and relationships, by name
+   * @deprecated Use `owners` next to the value of an attribute. Relationships get `owners` on their input in a later release, which removes `field_owners`.
+   */
   field_owners?: InputMaybe<Array<FieldOwnersInput>>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
@@ -25156,7 +25598,10 @@ export type NumberAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -25165,24 +25610,32 @@ export type NumberAttribute = AttributeInterface & {
 
 export type NumberAttributeCreate = {
   from_pool?: InputMaybe<GenericPoolInput>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['BigInt']['input']>;
 };
 
 export type NumberAttributeUpdate = {
   from_pool?: InputMaybe<GenericPoolInput>;
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['BigInt']['input']>;
 };
 
@@ -41332,7 +41785,9 @@ export type RecomputeComputedAttribute = {
 };
 
 export type RelatedIpAddressNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpAddressPoolInput>;
@@ -41341,7 +41796,9 @@ export type RelatedIpAddressNodeInput = {
 };
 
 export type RelatedIpPrefixNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<IpPrefixPoolInput>;
@@ -41358,7 +41815,9 @@ export type RelatedNode = {
 };
 
 export type RelatedNodeInput = {
+  /** @deprecated Owners replace `is_protected`. Set the owners of the relationship. */
   _relation__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Links have no owners, so this value is not stored. Set the owners of the relationship. */
   _relation__owner?: InputMaybe<Scalars['String']['input']>;
   _relation__source?: InputMaybe<Scalars['String']['input']>;
   from_pool?: InputMaybe<GenericPoolInput>;
@@ -41413,7 +41872,9 @@ export type RelationshipPeer = {
 /** Defines properties for relationships */
 export type RelationshipProperty = {
   __typename: 'RelationshipProperty';
+  /** @deprecated Owners replace `is_protected`. Use `ownership` on the relationship to read its owners. */
   is_protected: Maybe<Scalars['Boolean']['output']>;
+  /** @deprecated Links have no owners, so `owner` is always null. Use `ownership` on the relationship to read its owners. */
   owner: Maybe<LineageOwner>;
   source: Maybe<LineageSource>;
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -42234,7 +42695,10 @@ export type TextAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
+  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
@@ -42242,23 +42706,31 @@ export type TextAttribute = AttributeInterface & {
 };
 
 export type TextAttributeCreate = {
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type TextAttributeUpdate = {
   is_default?: InputMaybe<Scalars['Boolean']['input']>;
+  /** @deprecated Owners replace `is_protected`. Use `owners` to set the owners of the attribute. */
   is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   /** @deprecated Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute. */
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
+  /** Left out: no change. []: no source. List: own sources. null is refused */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
