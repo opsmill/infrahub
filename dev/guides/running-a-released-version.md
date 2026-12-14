@@ -63,8 +63,12 @@ git fetch --tags
 git worktree add <directory outside the checkout> infrahub-v<version>
 cd <directory outside the checkout>
 git submodule update --init --recursive
-INFRAHUB_BUILD_NAME=<unique name> INFRAHUB_IMAGE_VER=<version> uv run invoke demo.start --wait
+INFRAHUB_BUILD_NAME=<unique name> INFRAHUB_IMAGE_VER=<version> \
+  INFRAHUB_SERVER_PORT=<free port> INFRAHUB_DB_BACKUP_PORT=<free port> \
+  uv run invoke demo.start --wait
 ```
+
+Use the same ports as the first attempt when another stack runs.
 
 Remove the stack from that worktree, then remove the worktree with `git worktree remove <directory>`.
 
