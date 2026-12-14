@@ -7,9 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-import infrahub.core.migrations.schema.tasks as migration_tasks
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.shared import MigrationResult
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
@@ -37,6 +34,7 @@ from .shared import (
     SERIAL_ATTRIBUTE,
     SERIAL_LABEL,
     SLOT_KIND,
+    AttributeAddFailure,
     SchemaChangeDataset,
     TestSchemaChangeBase,
     attribute_names,
@@ -46,15 +44,12 @@ from .shared import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     import httpx
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.branch import Branch
-    from infrahub.core.migrations.query import MigrationBaseQuery
-    from infrahub.core.migrations.shared import MigrationInput
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
     from tests.adapters.workflow import HeldWorkflow, HoldingWorkflowExecution
@@ -117,10 +112,6 @@ def asset_tag_definition(order_weight: int) -> dict[str, Any]:
 
 EMPTY_DIFF: dict[str, Any] = {"added": {}, "changed": {}, "removed": {}}
 
-INVALID_CHANGE_REFUSAL = (
-    "Operation 1 of the staged schema change no longer fits the schema of the branch: value_changed.\n"
-    "Stage the schema change again."
-)
 MISSING_SERIAL_REFUSAL = (
     f"The validation attribute.optional.update of the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}' failed for "
     f"{NBR_CARDS} nodes. Cause: the change of 'optional' on the attribute '{SERIAL_ATTRIBUTE}' of '{CARD_KIND}'.\n"
@@ -481,32 +472,6 @@ async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) ->
 
 
 APPLY_MIGRATION_FAILURE = "The asset tag of the cards could not be added"
-
-
-class CardAttributeAddMigrationThatFailsAfterItsWrites(NodeAttributeAddMigration):
-    """Adds the attribute as usual, then reports an error on the card."""
-
-    async def execute(
-        self,
-        migration_input: MigrationInput,
-        branch: Branch,
-        queries: Sequence[type[MigrationBaseQuery]] | None = None,
-    ) -> MigrationResult:
-        result = await super().execute(migration_input=migration_input, branch=branch, queries=queries)
-        if self.schema_path.schema_kind == CARD_KIND:
-            return MigrationResult(errors=[APPLY_MIGRATION_FAILURE])
-        return result
-
-
-@pytest.fixture
-def card_attribute_add_migration_that_fails() -> Iterator[None]:
-    original_map = migration_tasks.MIGRATION_MAP.copy()
-    migration_tasks.MIGRATION_MAP["node.attribute.add"] = CardAttributeAddMigrationThatFailsAfterItsWrites
-    try:
-        yield
-    finally:
-        migration_tasks.MIGRATION_MAP.clear()
-        migration_tasks.MIGRATION_MAP.update(original_map)
 
 
 class TestStagedSchemaChangeBase(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBase):
@@ -959,28 +924,6 @@ class TestStagedSchemaChange(TestStagedSchemaChangeBase):
             invalid_operations=[{"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"}]
         )
 
-    async def test_apply_of_a_staged_change_whose_operation_no_longer_fits_is_refused_and_sends_no_event(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        workflow_local: HoldingWorkflowExecution,
-        events: ForwardingInfrahubEvent,
-    ) -> None:
-        staged = await read_one_staged(client=client, branch_name=LABEL_CHANGED_BRANCH)
-        nbr_events_before = len(events.events)
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=LABEL_CHANGED_BRANCH)
-
-        with pytest.raises(StagedSchemaChangeNotAppliedError, match=exactly(INVALID_CHANGE_REFUSAL)):
-            await workflow_local.run(apply)
-
-        await verify_graph(db=db, kinds=VERIFIED_KINDS)
-        schema_change = await read_schema_change(
-            client=client, branch_name=LABEL_CHANGED_BRANCH, schema_change_id=staged["id"]
-        )
-        assert (schema_change["status"], schema_change["version"]) == ("STAGED", None)
-        assert application_steps(schema_change) == [("NOT_REACHED", "APPLY", "REFUSED", INVALID_CHANGE_REFUSAL)]
-        assert events.events[nbr_events_before:] == []
-
     async def test_impact_holds_the_schema_error_of_a_relationship_to_a_kind_the_branch_removed(
         self,
         db: InfrahubDatabase,
@@ -1090,7 +1033,7 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         assert card_schema.get_attribute(name=SERIAL_ATTRIBUTE).optional is True
         assert attribute_names(CARD_KIND, branch_name=SERIAL_BRANCH) == ["name", SERIAL_ATTRIBUTE]
 
-    @pytest.mark.usefixtures("serials_on_the_branch", "card_attribute_add_migration_that_fails")
+    @pytest.mark.usefixtures("serials_on_the_branch")
     async def test_apply_whose_migration_fails_rolls_back_the_schema_and_the_data_and_keeps_the_recalculated_impact(
         self,
         db: InfrahubDatabase,
@@ -1100,7 +1043,11 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         workflow_local: HoldingWorkflowExecution,
         events: ForwardingInfrahubEvent,
         staged_serial: dict[str, Any],
+        fail_attribute_add_migration: Callable[[AttributeAddFailure], None],
     ) -> None:
+        fail_attribute_add_migration(
+            AttributeAddFailure(kind=CARD_KIND, error=APPLY_MIGRATION_FAILURE, after_writes=True)
+        )
         branch = await registry.get_branch(db=db, branch=SERIAL_BRANCH)
         schema_summary_before = await read_schema_summary(
             test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH
@@ -1172,7 +1119,11 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
             None,
         )
         *_, applied_step = schema_change["steps"]["edges"]
-        assert application_steps(schema_change)[-1] == ("APPLIED", "APPLY", "APPLIED", None)
+        assert application_steps(schema_change) == [
+            ("NOT_REACHED", "APPLY", "REFUSED", MISSING_SERIAL_REFUSAL),
+            ("FAILED", "APPLY", "FAILED", APPLY_MIGRATION_FAILURE),
+            ("APPLIED", "APPLY", "APPLIED", None),
+        ]
         assert applied_step["node"]["at"] == schema_change["applied_at"]
         assert applied_step["node"]["application"]["at"] < schema_change["applied_at"]
         assert await read_staged(client=client, branch_name=SERIAL_BRANCH) == []

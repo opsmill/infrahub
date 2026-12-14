@@ -4,14 +4,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub import config
 from infrahub.core.branch import Branch
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
 from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
+from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import build_built_impact
 from tests.helpers.repository_sync import connect_repository_with_branch, run_sync_flow
 from tests.helpers.schema_change import build_seeded_operations
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 TRUNK = "main"
+WIDGET_KIND = "TestingWidget"
+VERIFIED_KINDS = [WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
 NBR_OPERATIONS = 3
 STAGING_ACCOUNT_ID = "4f2c6a1e-3b7d-4c8e-9a1f-5d6e7f8a9b0c"
 WIDGET_SCHEMA = (
@@ -51,12 +54,8 @@ async def read_out_of_date(*, client: InfrahubClient, branch_name: str) -> list[
     ]
 
 
+@pytest.mark.usefixtures("no_import_sync_filter")
 class TestImportSchemaOnBranchWithStagedSchemaChange(TestInfrahubApp):
-    @pytest.fixture(autouse=True)
-    def no_import_sync_filter(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Every remote branch is a candidate for import, whatever the environment configures."""
-        monkeypatch.setattr(config.SETTINGS.git, "import_sync_branch_names", [])
-
     async def test_sync_loads_the_schema_files_the_change_stays_staged_and_its_impact_is_out_of_date(
         self,
         db: InfrahubDatabase,
@@ -98,7 +97,8 @@ class TestImportSchemaOnBranchWithStagedSchemaChange(TestInfrahubApp):
         state = await run_sync_flow(client=client, repository_id=node.id, name=name, location=str(remote.directory))
 
         assert state.is_completed()
-        widget = await client.schema.get(kind="TestingWidget", branch=branch_name, refresh=True)
+        await verify_graph(db=db, kinds=VERIFIED_KINDS)
+        widget = await client.schema.get(kind=WIDGET_KIND, branch=branch_name, refresh=True)
         assert widget.get_attribute(name="name").kind == "Text"
         still_staged = await schema_change_repository.get_staged_schema_change(branch=branch_name)
         assert still_staged is not None

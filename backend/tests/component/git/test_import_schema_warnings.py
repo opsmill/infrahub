@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub import config
 from infrahub.log import PREFECT_RUN_LOGGERS
 from tests.helpers.repository_sync import FLOW_RUN_LOGGER, connect_repository_with_branch, run_sync_flow
 from tests.helpers.test_app import TestInfrahubApp
@@ -47,13 +46,9 @@ def import_run_warnings(caplog: pytest.LogCaptureFixture, branch_name: str) -> l
     ]
 
 
+@pytest.mark.usefixtures("no_import_sync_filter")
 class TestImportSchemaWarnings(TestInfrahubApp):
     """The sync of a repository writes the warnings of its schema load to the task log of the import."""
-
-    @pytest.fixture(autouse=True)
-    def no_import_sync_filter(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Every remote branch is a candidate for import, whatever the environment configures."""
-        monkeypatch.setattr(config.SETTINGS.git, "import_sync_branch_names", [])
 
     @pytest.fixture(autouse=True)
     def capture_run_logs(self, caplog: pytest.LogCaptureFixture) -> None:

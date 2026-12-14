@@ -492,14 +492,8 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
 
     assert apply.step is not None
     assert apply.step.candidate is not None
-    assert apply.step.origin_schema is not None
     (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
-    origin_schema = execution.pop("origin_schema")
-    assert isinstance(origin_schema, SchemaBranch)
-    assert execution.pop("rollback_schema") is origin_schema
-    assert origin_schema is not apply.step.origin_schema
-    assert origin_schema.get_hash() == apply.step.origin_schema.get_hash()
-    assert execution == {
+    assert {key: value for key, value in execution.items() if key not in {"origin_schema", "rollback_schema"}} == {
         "branch": apply.branch,
         "candidate_schema": apply.step.candidate.schema,
         "at": UPDATE_AT,
@@ -516,6 +510,24 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
         ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID),
     ]
     assert apply.clock.times == [STARTED_AT, UPDATE_AT]
+
+
+async def test_update_receives_a_copy_of_the_schema_of_the_branch_as_its_origin_and_rollback_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
+    apply.executor.released.set()
+
+    await apply.run()
+
+    assert apply.step is not None
+    assert apply.step.origin_schema is not None
+    (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
+    origin_schema = execution["origin_schema"]
+    assert isinstance(origin_schema, SchemaBranch)
+    assert execution["rollback_schema"] is origin_schema
+    assert origin_schema is not apply.step.origin_schema
+    assert origin_schema.get_hash() == apply.step.origin_schema.get_hash()
 
 
 async def test_node_created_on_the_branch_during_the_calculation_is_older_than_the_update(
