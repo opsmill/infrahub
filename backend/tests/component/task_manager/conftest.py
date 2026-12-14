@@ -31,7 +31,7 @@ def task_manager_database_path(task_manager_database_template: Path, tmp_path: P
 
 
 @pytest.fixture
-def database(task_manager_database_path: Path) -> Generator[PrefectDBInterface, None, None]:
+def database(task_manager_database_path: Path) -> Generator[PrefectDBInterface]:
     """The test's own task manager database, set as the database Prefect reads and writes while the test runs."""
     # Prefect keeps the first database configuration it builds, so a new connection URL alone is not enough.
     with (

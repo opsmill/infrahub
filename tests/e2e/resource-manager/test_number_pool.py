@@ -87,9 +87,7 @@ async def expect_range_rows(page: Page, rows: list[tuple[str, str, str]]) -> Non
 
 class TestNumberPool:
     @pytest.fixture(scope="class")
-    async def number_pool_branch(
-        self, infrahub_client: InfrahubClient, data_sites: SitesHandle
-    ) -> AsyncGenerator[str, None]:
+    async def number_pool_branch(self, infrahub_client: InfrahubClient, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("number-pool")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

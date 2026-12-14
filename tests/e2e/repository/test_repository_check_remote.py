@@ -62,7 +62,7 @@ async def read_only_repo_id(
     infrahub_compose_dir: Path,
     infrahub_provisioned_externally: bool,
     tmp_path_factory: pytest.TempPathFactory,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[str]:
     if infrahub_provisioned_externally:
         pytest.skip("Needs a fixture remote in the compose repos directory")
 

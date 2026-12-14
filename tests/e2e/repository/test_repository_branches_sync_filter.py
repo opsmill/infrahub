@@ -55,7 +55,7 @@ class TestRepositoryBranchesSyncStatusFilter:
     @pytest.fixture
     async def branches(
         self, branch_api: BranchAPI, infrahub_client: InfrahubClient, demo_edge_repo: None
-    ) -> AsyncGenerator[SyncStatusBranches, None]:
+    ) -> AsyncGenerator[SyncStatusBranches]:
         shared_prefix = generate_random_branch_name("repo-sync-filter")
         failed_import = f"{shared_prefix}-failed"
         in_sync = f"{shared_prefix}-ok"

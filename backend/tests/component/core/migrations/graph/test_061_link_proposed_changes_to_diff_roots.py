@@ -36,7 +36,7 @@ class TestMigration061:
     """Test migration 061 that links ProposedChanges to DiffRoots."""
 
     @pytest.fixture
-    def diff_repository(self, db: InfrahubDatabase) -> Generator[DiffRepository, None, None]:
+    def diff_repository(self, db: InfrahubDatabase) -> Generator[DiffRepository]:
         original_depth = config.SETTINGS.database.max_depth_search_hierarchy
         original_size = config.SETTINGS.database.query_size_limit
         config.SETTINGS.database.max_depth_search_hierarchy = 10

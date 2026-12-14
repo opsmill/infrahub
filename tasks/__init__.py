@@ -22,7 +22,7 @@ ns.add_collection(ci)
 @task
 def yamllint(context: Context) -> None:
     """Validate formatting of all YAML files with yamllint."""
-    exec_cmd = "yamllint -s ."
+    exec_cmd = "prek run yamllint --all-files"
     context.run(exec_cmd, pty=True)
 
 

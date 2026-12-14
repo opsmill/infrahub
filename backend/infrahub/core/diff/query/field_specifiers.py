@@ -30,7 +30,7 @@ CALL () {
         self.return_labels = ["node_uuid", "node_kind", "field_name"]
         self.order_by = ["node_uuid", "node_kind", "field_name"]
 
-    def get_node_field_specifier_tuples(self) -> Generator[tuple[str, str, str], None, None]:
+    def get_node_field_specifier_tuples(self) -> Generator[tuple[str, str, str]]:
         for result in self.get_results():
             node_uuid = result.get_as_str("node_uuid")
             node_kind = result.get_as_str("node_kind")

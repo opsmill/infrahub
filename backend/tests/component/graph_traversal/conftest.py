@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
+from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind, RelationshipCardinality, RelationshipDirection
 from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
-from tests.helpers.graph_traversal.builders import BowtieGraph, ShortcutGraph
+from tests.helpers.graph_traversal.builders import BowtieGraph, SharedHubGraph, ShortcutGraph
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -54,6 +55,60 @@ def _self_referential_vertex_builder(
         return node
 
     return _vertex
+
+
+@pytest.fixture
+async def vertices_behind_a_shared_hub(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    data_schema: None,
+    register_core_models_schema: SchemaBranch,
+) -> SharedHubGraph:
+    # source -[links]- {left, right}; left -[links]- {hub, other}; right -[links]- hub.
+    # hub -[tags]- hub_tag and other -[tags]- other_tag, so both tags sit at depth 3.
+    schema = SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="Vertex",
+                namespace="Test",
+                attributes=[AttributeSchema(name="name", kind="Text", unique=True)],
+                relationships=[
+                    RelationshipSchema(
+                        name="links",
+                        peer="TestVertex",
+                        identifier="vertex__vertex",
+                        cardinality=RelationshipCardinality.MANY,
+                        optional=True,
+                        direction=RelationshipDirection.BIDIR,
+                    ),
+                    RelationshipSchema(
+                        name="tags",
+                        peer=InfrahubKind.TAG,
+                        identifier="tag__vertex",
+                        cardinality=RelationshipCardinality.MANY,
+                        optional=True,
+                    ),
+                ],
+            )
+        ]
+    )
+    registry.schema.register_schema(schema=schema, branch=default_branch.name)
+
+    async def _node(kind: str, node_id: str | None = None, **values: Any) -> Node:
+        node = await Node.init(db=db, schema=kind, branch=default_branch)
+        await node.new(db=db, id=node_id, **values)
+        await node.save(db=db)
+        return node
+
+    hub_id, other_id = sorted([str(UUIDT()), str(UUIDT())])
+    hub_tag = await _node(InfrahubKind.TAG, name="hub-tag")
+    other_tag = await _node(InfrahubKind.TAG, name="other-tag")
+    hub = await _node("TestVertex", node_id=hub_id, name="hub", tags=[hub_tag])
+    other = await _node("TestVertex", node_id=other_id, name="other", tags=[other_tag])
+    left = await _node("TestVertex", name="left", links=[hub, other])
+    right = await _node("TestVertex", name="right", links=[hub])
+    source = await _node("TestVertex", name="source", links=[left, right])
+    return SharedHubGraph(source=source, hub_tag=hub_tag, other_tag=other_tag)
 
 
 @pytest.fixture

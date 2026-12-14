@@ -11,6 +11,99 @@ This project uses [*towncrier*](https://towncrier.readthedocs.io/) and the chang
 
 <!-- towncrier release notes start -->
 
+## [Infrahub - v1.12.6](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.6) - 2026-12-14
+
+### Removed
+
+- Removed support for Python 3.10 in the `infrahub-testcontainers` package, which now requires Python 3.11 or later.
+
+### Added
+
+- Added a `collapsed: true` key for nested groups in menu files, so the group starts collapsed in the object menu. The group still opens when the current page is the list view of one of its items or the detail page of a node of that kind.
+
+### Changed
+
+- Changed the health check of a task worker started with `--with-healthcheck`: its port now opens when the process starts, and `/health` returns 503 from when the worker has found its work pool until it has finished its startup.
+- Changed the task manager to run the Redis `TIME` command when it is backed by Redis: a Redis user restricted by an ACL now needs `+time` in its ACL, as the least-privilege ACL of the production deployment guide shows.
+- Improved the performance of deleting nodes, such as devices, on large databases: to find the nodes that must be deleted along with a node, and the nodes whose mandatory relationship to it blocks the delete, Infrahub now reads only the relationships of the nodes being deleted instead of every relationship with the same name.
+- Listing and counting the objects of a kind on the default branch is now faster in large databases: the read starts from the objects of that kind and no longer reads every object in the database first. Lists filtered on the IDs of their own objects, and lists that Infrahub starts from the exact value of an attribute or from the IDs of related objects, are unchanged.
+- Reading the `utilization` of many IP prefixes is now faster: Infrahub computes the utilization of the prefixes of a list together instead of one prefix at a time. This includes the `ancestors`, `descendants` and `children` of a prefix and the `ip_prefix` of a list of IP addresses, unless the query requests the `properties` or `relationship_metadata` of a relationship to one prefix.
+- Sped up GraphQL list queries and relationship fields of cardinality many when they request only attribute values and flags (`value`, `is_default`, `is_from_profile`, `is_protected`) and no metadata, on Neo4j. Contributed by @AlexanderGrooff in [#11884](https://github.com/opsmill/infrahub/pull/11884).
+- The `ancestors` and `descendants` of an object in a hierarchy, such as an IP prefix or a group, now return the stored `hfid` of each ancestor and descendant, as lists and relationships already did. Reading these fields is faster, because Infrahub no longer computes each HFID. When a peer that an HFID uses changes, for example the name of the IP namespace of an IP prefix, these fields return the previous HFID until the HFID update workflow stores the new one.
+- Upgraded FastAPI from 0.141.1 to 0.165.2, the version that Prefect 3.9.8 requires. The REST endpoint `POST /api/storage/upload/file` now returns HTTP 422 when a browser form is submitted with no file selected, instead of storing an empty file.
+- Upgraded Prefect to `3.9.8` (from `3.8.6`) and `prefect-redis` to `0.5.0` (from `0.3.0`). Because these versions require it, also upgraded `whenever` to `0.10.5` (from `0.9.3`), Starlette to `1.6.0` (from `1.3.1`) and `redis` to `8.2.0` (from `8.1.0`). Prefect no longer depends on `orjson`, so Infrahub no longer installs it.
+
+### Fixed
+
+- Fixed the Activities page, the Recent Activities block of the home page and the event details page showing no account name for events made by an account that has since been deleted: they now show the name the account had when the event occurred, or the account ID when that name is not found. ([#11708](https://github.com/opsmill/infrahub/issues/11708)) Contributed by @pcbeingused33 in [#11936](https://github.com/opsmill/infrahub/pull/11936).
+- Fixed the API server and task workers keeping an incomplete schema of the default branch until a restart, with nodes missing the attributes they inherit from a generic. This happened when a merge into the default branch failed while a schema load on that branch, such as a Git import, was running. ([#11820](https://github.com/opsmill/infrahub/issues/11820))
+- Fixed `infrahub upgrade`, `infrahub upgrade --check` and `infrahub db update-core-schema` only considering the first 1000 branches when looking for branches that need a rebase. ([#11890](https://github.com/opsmill/infrahub/issues/11890)) Contributed by @pcbeingused33 in [#11897](https://github.com/opsmill/infrahub/pull/11897).
+- Creating or upserting a node now reads each peer named by its id once instead of once per constraint check, label computation and write, which reduces the database round trips of such a mutation
+- Fixed API backpressure rejecting with HTTP 429 the requests of the priorities listed in `INFRAHUB_DB_WRITER_READ_PRIORITIES` when the followers of the Neo4j cluster were under load, although the reads of these requests run on the leader.
+- Fixed CSV previews dropping escaped double quotes inside cells. Contributed by @pcbeingused33 in [#11806](https://github.com/opsmill/infrahub/pull/11806).
+- Fixed `infrahub upgrade` and `infrahub db migrate` exiting with code 0 when a database migration failed: they now exit with code 1, so a job that runs them, such as the upgrade hook job of the Helm chart, fails too.
+- Fixed a schema load, or a change to the choices of a dropdown or enum attribute, being applied when it waited behind another schema change while a merge started or while its branch was merged; it is now refused.
+- Fixed creating, updating or deleting an IP prefix that contains many prefixes and IP addresses taking more than an hour: the time now grows in proportion to the number of prefixes and IP addresses whose value is inside the prefix, instead of with the square of that number.
+- Fixed event titles and the event details page showing an ID instead of the name of a group and showing no name for nodes whose schema defines no display label, and fixed the event details page showing an ID for nodes that exist only in the event's branch.
+- Fixed queries that read many objects of a hierarchy, such as IP prefixes, with their `ancestors` or `descendants`: they failed because the server could not get a database connection in time. When these fields have no `offset` or `limit`, Infrahub now reads them together for the objects of the same kind in the response, instead of once for each object. When the query also requests `count`, Infrahub still counts the `ancestors` or `descendants` of each object separately.
+- Fixed slow `InfrahubReachableNodes` queries when many paths lead through the same peer, such as a device type that many devices share; a search that reaches more than `max_results` peers at one hop can now return different results than before.
+- Fixed the CSV table preview of artifacts and file objects dropping a double quote that does not enclose a whole value, such as `55" screen` or a quote that is never closed, and merging the rest of the row into one cell; the quote is now shown as typed.
+- Fixed the CSV table preview of artifacts and file objects removing spaces at the start and end of a quoted value, and collapsing repeated spaces and tabs into one space.
+- Fixed the CSV table preview of artifacts and file objects showing empty lines as blank rows, leaving rows with fewer values than the header without their last cells, and showing an empty header cell instead of the message "This CSV file is empty." for an empty file.
+- Fixed the CSV table preview of artifacts and file objects showing the whole file as a single row when its lines end with a carriage return and no line feed.
+- Fixed the CSV table preview of artifacts and file objects splitting a quoted cell that contains a line break into several rows; the cell now shows the line break. Contributed by @pcbeingused33 in [#11896](https://github.com/opsmill/infrahub/pull/11896).
+- Fixed the `utilization` of an IP prefix read at a past time, with the `at` parameter or the time selector of the web interface: Infrahub counted the current IP addresses and child prefixes instead of those that existed at that time.
+- Fixed the branch registry refresh, the startup branch load and the post-merge diff update only considering the first 1000 branches. Contributed by @pcbeingused33 in [#11900](https://github.com/opsmill/infrahub/pull/11900).
+- Fixed the request span of a GraphQL request, which had been named `POST` with no `http.route` attribute since Infrahub 1.11.0: with tracing turned on, the span is named `POST /graphql` or `POST /graphql/{branch_name:path}` again and carries `http.route`.
+
+## [Infrahub - v1.12.5](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.5) - 2026-12-02
+
+### Added
+
+- Added the `INFRAHUB_DB_WRITER_READ_PRIORITIES` setting, which runs the read-only database sessions of the chosen request priorities (`high`, `medium` or `low`), such as GraphQL queries, on the Neo4j cluster leader. The read sessions of the other priorities run where Neo4j routes them: with Neo4j's default settings, on a follower or a secondary, and on the leader only when no other cluster member exists. The setting requires the `neo4j` database type and the `neo4j` protocol.
+- Added usage counts to the anonymous telemetry report: daily runs of Generators, artifact generations, checks, Transformations rendered through the API and proposed change pipelines, the number of started validators per kind, the number of artifact, check and Generator definitions, and five totals on the default branch: the objects that can have an artifact, the objects that have an artifact, the objects that have an artifact with stored content, the artifacts with stored content, and the objects that have a Generator instance. The report still contains no name defined in a customer's schema.
+
+### Changed
+
+- Allocating a prefix from an IP prefix pool with an identifier is now faster in databases with many IP prefix pools: finding the pool no longer reads every IP prefix pool.
+- Creating an object that takes a number from a number pool is now faster in databases with many number pools: finding the pool no longer reads every number pool.
+- Large database reads are now faster. A read of 5,000 rows or more, the default query size limit, ran its query again for each block of 5,000 rows, and each run had to compute all the rows before the block. Such a read now runs its query once.
+- Loading an object with a relationship to many peers, such as a Profile with all its objects or a group with all its members, is now faster. The check for duplicate peers no longer compares each peer with all the other peers.
+- Loading the permissions of an account, or of the anonymous access role, is now faster in databases with many accounts or roles: it no longer reads every account or role.
+- Workflows that did not send their priority on the GraphQL queries they make through the Python SDK now send it. API load shedding counted these queries as medium. It now applies the workflow's priority to them, and so does the new `INFRAHUB_DB_WRITER_READ_PRIORITIES` setting.
+- A schema load that sets `parent: ""` or `children: ""` on an existing node kind in a hierarchy now saves the empty value, which means that objects of that kind can have no parent, or no children. Before, when the kind already had another value, the empty value removed it, and the kind then accepted any kind of its hierarchy. Infrahub checks the change against the stored objects and refuses the schema load when objects of that kind already have a parent, or children. If your schema files use `parent: ""` or `children: ""` to accept any kind of the hierarchy, remove these lines before you load them. ([#11722](https://github.com/opsmill/infrahub/issues/11722))
+
+### Fixed
+
+- Fixed the error `Branch: <name> not found.` that appeared repeatedly on the activity and task lists after a branch was merged and deleted. ([#10577](https://github.com/opsmill/infrahub/issues/10577))
+- Fixed schema loads that change `hierarchical` on an existing generic, or that add existing node kinds to a hierarchy: Infrahub now checks them against the stored objects instead of refusing them. Turning off `hierarchical` on a generic is accepted when no node kind uses its hierarchy, and refused otherwise. Infrahub refuses adding a hierarchy to a node kind or generic that defines its own `parent`, `children`, `ancestors` or `descendants`. ([#11722](https://github.com/opsmill/infrahub/issues/11722))
+- Fixed tabs being hidden with no cue when they do not fit on the screen: a horizontal scroll bar now shows under the tabs of an object detail view, a proposed change and the role management page whenever some tabs are out of view. ([#11746](https://github.com/opsmill/infrahub/issues/11746))
+- Fixed `database_restore_backup` in the `infrahub-testcontainers` package raising a `TypeError` instead of starting the Neo4j cluster nodes when the stack runs with the `cluster` deployment type and one of the three database containers is not running.
+- Fixed the "+ Add new" create form opening behind the bulk edit form on object lists.
+- Fixed the Back button returning to a branch after that branch was deleted or merged.
+- Fixed the branch list still showing a branch that was deleted by its merge, by refreshing the list when the merge or rebase task ends.
+- Fixed the default branch of a new Git repository being imported a second time when the repository was added while another task worker had no copy of it yet, which sent its sync status back to syncing until the second import finished.
+- Fixed unreadable text on the "+ Add new" and "+ Add option" buttons in relationship, dropdown and enum fields, and low-contrast text on several other buttons and links in light or dark mode, including warning, danger and merge buttons, the "Load more" items in relationship and permission pickers and the current page number in pagination.
+- The completion message of a Python computed attribute recompute task now counts only the values that were saved as written, and reports values that already matched the stored value as unchanged.
+
+## [Infrahub - v1.12.4](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.4) - 2026-11-27
+
+### Security
+
+- The GraphQL API now classifies an operation written inside a top-level inline fragment or fragment spread as the operation it is, so its permission checks run before it executes. A caller can no longer bypass authentication or object permissions by wrapping a mutation in `... on Mutation { ... }` alongside a harmless authorized operation (GHSA-299f-9wgh-7jhv).
+
+### Added
+
+- Added an instance label and an instance color that an administrator sets on the Global preferences page without restarting Infrahub: the label is shown in a badge in the top header and above the logo on the login page and starts the browser tab title, the color is shown as a thin bar at the top of the application pages and the login page and as the color of the browser tab icon, and the `INFRAHUB_INSTANCE_LABEL` and `INFRAHUB_INSTANCE_COLOR` environment variables set deployment defaults that a saved value overrides.
+
+### Fixed
+
+- Loading a schema now fails when an extension targets a kind in a restricted namespace, such as `Core`, `Builtin`, `Profile` or `Template`, in the same way as defining a node in one of those namespaces fails. Before this fix, an extension could add attributes and relationships to built-in kinds such as `BuiltinTag` or `CoreNumberPool`, and could remove existing ones: removing the `password` attribute from `CoreAccount` made login fail. After the upgrade, a schema file or Git repository that extends a built-in kind fails to load until you remove that extension. See the [guide to removing extensions of built-in kinds](https://docs.infrahub.app/release-notes/deprecation-guides/restricted-namespace-extensions). ([#10418](https://github.com/opsmill/infrahub/issues/10418))
+- Fixed the IP prefix pool and IP address pool details pages not showing the prefixes and addresses allocated on the selected branch. ([#11614](https://github.com/opsmill/infrahub/issues/11614))
+- Fixed a Git repository branch staying in the syncing state when its import failed before the objects were applied, for example when the repository lock could not be taken; the branch now shows an import error.
+- Fixed the default branch of a Git repository staying in the syncing state, with no import running, after its import stopped partway, for example when a task worker restarted.
+- Fixed the whole web interface being replaced by an error screen when the configuration fails to reload after it loaded once, for example after saving the instance label or color, or when a browser tab regains focus: the pages now keep the values already loaded.
+
 ## [Infrahub - v1.12.3](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.3) - 2026-11-25
 
 ### Changed

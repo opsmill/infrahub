@@ -74,7 +74,7 @@ async def broken_repository(
     infrahub_compose_dir: Path,
     infrahub_provisioned_externally: bool,
     tmp_path: Path,
-) -> AsyncGenerator[BrokenRepository, None]:
+) -> AsyncGenerator[BrokenRepository]:
     """Create a Git-synced branch holding one repository in Import Error, and remove both on teardown."""
     if infrahub_provisioned_externally:
         pytest.skip("Needs the compose /remote directory to host the fixture repository")

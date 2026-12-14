@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 class TestObjectDropdownCreation:
     @pytest.fixture(autouse=True)
-    async def fail_on_500(self, admin_page: Page) -> AsyncGenerator[None, None]:
+    async def fail_on_500(self, admin_page: Page) -> AsyncGenerator[None]:
         # Collect-then-assert: Playwright swallows exceptions raised inside a
         # response handler, so an inline assert there can never fail the test
         # (the TS source had the same flaw). The fixture must be async — even
@@ -48,7 +48,7 @@ class TestObjectDropdownCreation:
         self,
         branch_api: BranchAPI,
         schema_base: None,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name()
         await branch_api.create(name)
         yield name

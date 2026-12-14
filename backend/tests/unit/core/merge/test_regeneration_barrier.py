@@ -221,8 +221,8 @@ async def test_admit_of_no_candidate_on_the_default_branch_reads_nothing() -> No
 @dataclass
 class PartitionTestCase:
     name: str
-    candidates: list[OwnedRegeneration[BaseModel]]
-    expected_admitted: list[OwnedRegeneration[BaseModel]]
+    candidates: list[OwnedRegeneration[RequestArtifactDefinitionGenerate] | OwnedRegeneration[HeldWiden]]
+    expected_admitted: list[OwnedRegeneration[RequestArtifactDefinitionGenerate] | OwnedRegeneration[HeldWiden]]
     expected_calls: list[str]
     queued: tuple[str, ...] = ()
     settled: tuple[str, ...] = ()
@@ -501,7 +501,7 @@ class StateFailureTestCase:
     failing_method: str
     error: Exception
     failures: int
-    expected_admitted: list[OwnedRegeneration[BaseModel]]
+    expected_admitted: list[OwnedRegeneration[RequestArtifactDefinitionGenerate] | OwnedRegeneration[HeldWiden]]
     expected_calls: list[str]
     expected_delays: list[float]
     expected_held: HeldRegeneration

@@ -40,7 +40,7 @@ _TEST_ID = uuid.uuid4().hex[:8]
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 

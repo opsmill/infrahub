@@ -122,7 +122,7 @@ worktree that does not lead to it:
 The repository merge and post-merge regeneration run in **no fixed order**.
 `PostMergeDispatcher.run_follow_ups` submits the repository merge and then `BRANCH_MERGE_POST_PROCESS`;
 both go through `submit_workflow` (`services/adapters/workflow/worker.py`), which is
-`run_deployment(..., timeout=0)` and returns immediately. `post_process_branch_merge`
+`arun_deployment(..., timeout=0)` and returns immediately. `post_process_branch_merge`
 (`core/branch/tasks.py`) dispatches regeneration without waiting on the repository merge, and artifact
 generation reads the destination branch's commit from the graph node at the moment it runs. The
 order does not matter, because the dispatcher queues the merge of each read-write repository before

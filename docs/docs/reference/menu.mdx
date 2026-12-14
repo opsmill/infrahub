@@ -36,6 +36,13 @@ A menu item is a mapping in which you can define the following key/value pairs:
 | order_weight | integer  | controls the ordering of menu items (lower values are ordered first)                                                                                  | :x:                |
 | parent       | list     | the namespace and name of the parent menu item, for example `[Dcim, Mainmenu]`; see [Nested menus](../menu/nested-menus)                              | :x:                |
 | children     | sequence | list of nested menu items                                                                                                                             | :x:                |
+| collapsed    | boolean  | when `true`, a nested group starts collapsed in the menu; has no effect on top-level items, items without children, or the internal section; default `false` | :x:                |
+
+The `collapsed` key is available from Infrahub 1.12.5. A menu file that sets it fails to load on an earlier version.
+
+Rebase each branch created before the upgrade before you merge it. Otherwise, menu items created on that branch have no stored `collapsed` value after the merge, and setting `collapsed` on them later has no effect.
+
+Removing `collapsed: true` from a menu file and loading the file again does not change the stored value, so the group stays collapsed. To expand the group again, set `collapsed: false`.
 
 ## Example
 

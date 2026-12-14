@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 from enum import StrEnum
 from ipaddress import IPv4Network, IPv6Network
-from typing import cast
+from typing import TypedDict, cast
 
 from infrahub_sdk import InfrahubClient
 from infrahub_sdk.batch import InfrahubBatch
@@ -662,9 +662,21 @@ LAG_INTERFACE_L2_ROLES_MAPPING: dict[str, dict[str, str]] = {
 
 INTERFACE_L2_MODE_MAPPING = {"peer": "Trunk (ALL)"}
 
-MLAG_DOMAINS = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
 
-MLAG_INTERFACE_L2 = {
+class MlagDomain(TypedDict):
+    domain_id: int
+    peer_interfaces: list[str]
+
+
+class MlagInterfaceL2(TypedDict):
+    mlag_id: int
+    mlag_domain: int
+    members: list[str]
+
+
+MLAG_DOMAINS: dict[str, MlagDomain] = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
+
+MLAG_INTERFACE_L2: dict[str, list[MlagInterfaceL2]] = {
     "leaf": [
         {
             "mlag_id": 2,
@@ -1374,7 +1386,7 @@ async def generate_site_mlag_domain(client: InfrahubClient, log: logging.Logger,
         peer_interfaces = [
             client.store.get(
                 kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{domain['peer_interfaces'][idx]}"
-            )  # type: ignore[index]
+            )
             for idx, device_obj in enumerate(devices)
         ]
 
@@ -1400,7 +1412,7 @@ async def generate_site_mlag_domain(client: InfrahubClient, log: logging.Logger,
 
         for mlag in mlags:
             members = [
-                client.store.get(kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{mlag['members'][idx]}")  # type: ignore[index]
+                client.store.get(kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{mlag['members'][idx]}")
                 for idx, device_obj in enumerate(devices)
             ]
             mlag_domain = client.store.get(kind=InfraMlagDomain, key=f"mlag-domain-{site.name}-{role}-12")

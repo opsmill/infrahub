@@ -176,6 +176,7 @@ class CoreMenu(CoreNode):
     order_weight: Integer
     required_permissions: ListAttributeOptional
     section: Enum
+    collapsed: Boolean
     parent: RelationshipManager[CoreMenu]
     children: RelationshipManager[CoreMenu]
 
@@ -311,6 +312,7 @@ class CoreArtifact(CoreTaskTarget):
     content_type: Enum
     checksum: StringOptional
     storage_id: StringOptional
+    encryption: Enum
     parameters: JSONAttributeOptional
     object: RelationshipManager[CoreArtifactTarget]
     definition: RelationshipManager[CoreArtifactDefinition]

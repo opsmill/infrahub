@@ -55,7 +55,7 @@ from .metrics import (
     GRAPHQL_RESPONSE_SIZE_METRICS,
     GRAPHQL_TOP_LEVEL_QUERIES_METRICS,
 )
-from .middleware import raise_on_mutation_for_branch_status
+from .middleware import branch_status_middleware
 
 if TYPE_CHECKING:
     import graphene
@@ -273,7 +273,7 @@ class InfrahubGraphQLApp:
                     source=query,
                     context_value=graphql_params.context,
                     root_value=self.root_value,
-                    middleware=[raise_on_mutation_for_branch_status],
+                    middleware=branch_status_middleware(analyzed_query.document),
                     variable_values=variable_values,
                     operation_name=operation_name,
                     execution_context_class=self.execution_context_class,
@@ -312,7 +312,7 @@ class InfrahubGraphQLApp:
             "type": "mutation" if query.contains_mutation else "query",
             "branch": branch.name,
             "operation": query.operation_name if query.operation_name is not None else "",
-            "name": query.operations[0].name,
+            "name": query.operations[0].name if query.operations else "",
             "query_id": "",
         }
 
@@ -398,7 +398,7 @@ class InfrahubGraphQLApp:
     async def _run_websocket_server(
         self, db: InfrahubDatabase, branch: Branch, websocket: WebSocket, account_session: AccountSession
     ) -> None:
-        subscriptions: dict[str, AsyncGenerator[Any, None]] = {}
+        subscriptions: dict[str, AsyncGenerator[Any]] = {}
         await websocket.accept("graphql-ws")
         try:
             while WebSocketState.DISCONNECTED not in {websocket.client_state, websocket.application_state}:
@@ -423,7 +423,7 @@ class InfrahubGraphQLApp:
         branch: Branch,
         message: dict[str, Any],
         websocket: WebSocket,
-        subscriptions: dict[str, AsyncGenerator[Any, None]],
+        subscriptions: dict[str, AsyncGenerator[Any]],
         account_session: AccountSession,
     ) -> None:
         operation_id = cast("str", message.get("id"))
@@ -454,7 +454,7 @@ class InfrahubGraphQLApp:
         data: Any,
         operation_id: str,
         websocket: WebSocket,
-        subscriptions: dict[str, AsyncGenerator[Any, None]],
+        subscriptions: dict[str, AsyncGenerator[Any]],
         account_session: AccountSession,
     ) -> None:
         query = data["query"]
@@ -506,7 +506,7 @@ class InfrahubGraphQLApp:
         graphql_schema: GraphQLSchema,
         websocket: WebSocket,
         operation_id: str,
-        subscriptions: dict[str, AsyncGenerator[Any, None]],
+        subscriptions: dict[str, AsyncGenerator[Any]],
         document: DocumentNode,
         context_value: ContextValue,
         variable_values: dict[str, Any],
@@ -524,7 +524,7 @@ class InfrahubGraphQLApp:
         if isinstance(result, ExecutionResult) and result.errors:
             return result.errors
 
-        asyncgen = cast("AsyncGenerator[Any, None]", result)
+        asyncgen = cast("AsyncGenerator[Any]", result)
         subscriptions[operation_id] = asyncgen
         task = asyncio.create_task(self._observe_subscription(asyncgen, operation_id, websocket))
         subscription_tasks.add(task)
@@ -532,7 +532,7 @@ class InfrahubGraphQLApp:
         return []
 
     async def _observe_subscription(
-        self, asyncgen: AsyncGenerator[Any, None], operation_id: str, websocket: WebSocket
+        self, asyncgen: AsyncGenerator[Any], operation_id: str, websocket: WebSocket
     ) -> None:
         try:
             async for result in asyncgen:

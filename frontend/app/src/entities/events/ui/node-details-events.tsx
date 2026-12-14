@@ -61,7 +61,9 @@ export const NodeEvents = ({
 
   const filter = {
     name: "relatedNodeIds__value",
-    value: [{ id: objectId, display_label: getNodeLabel(displayLabelData) }],
+    value: [
+      { id: objectId, display_label: displayLabelData ? getNodeLabel(displayLabelData) : objectId },
+    ],
   };
 
   return (

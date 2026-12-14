@@ -408,6 +408,25 @@
   );
 }
 
+/* A scroll timeline is inactive while nothing overflows, so the fade appears only when content is cut off. */
+@utility fade-r-on-overflow {
+  overflow: hidden;
+
+  @supports (animation-timeline: scroll()) {
+    animation-name: fade-r-on-overflow;
+    animation-fill-mode: both;
+    animation-timing-function: linear;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-r-on-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black 85%, transparent);
+  }
+}
+
 @layer base {
   *,
   ::after,

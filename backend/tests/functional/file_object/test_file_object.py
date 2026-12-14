@@ -40,7 +40,7 @@ def create_upload_file(content: bytes, filename: str) -> UploadFile:
 
 class TestFileObject(TestInfrahubApp):
     @pytest.fixture(scope="class")
-    def dummy_storage(self) -> Generator[DummyObjectStorage, None, None]:
+    def dummy_storage(self) -> Generator[DummyObjectStorage]:
         storage = DummyObjectStorage()
         original_storage = registry._storage
         registry._storage = storage

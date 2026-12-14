@@ -35,9 +35,7 @@ if TYPE_CHECKING:
 
 class TestVerifiesObjectCreation:
     @pytest.fixture(scope="class")
-    async def select_branch(
-        self, infrahub_client: InfrahubClient, data_sites: SitesHandle
-    ) -> AsyncGenerator[str, None]:
+    async def select_branch(self, infrahub_client: InfrahubClient, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("select-2-steps")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name
@@ -75,7 +73,7 @@ class TestVerifiesObjectCreation:
         await admin_page.get_by_test_id("create-object-button").click()
         await admin_page.get_by_role("combobox", name="Kind").click()
         await admin_page.get_by_role("option", name="Repository Core", exact=True).click()
-        await admin_page.get_by_label("Repository").click()
+        await admin_page.get_by_label("Repository", exact=True).click()
         await expect(admin_page.get_by_text("Read-Only Repository", exact=True)).not_to_be_visible()
 
     async def test_verifies_values_in_kind_and_parent_selects(self, admin_page: Page, select_branch: str) -> None:

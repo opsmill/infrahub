@@ -32,7 +32,7 @@ class TestBulkEditSomeRows:
         self,
         branch_api: BranchAPI,
         data_sites: SitesHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("bulk-edit-some-rows")
         await branch_api.create(name)
         yield name
@@ -63,7 +63,7 @@ class TestBulkEditSomeRows:
         await admin_page.get_by_role("option", name="den1").click()
         await admin_page.get_by_label("Description").fill("test desc")
         await admin_page.get_by_label("Type").fill("test type")
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_role("option", name="Drained Temporarily taken out").click()
         await admin_page.get_by_label("Role").click()
         await admin_page.get_by_role("option", name="Leaf Switch Top of Rack part").click()
@@ -77,3 +77,20 @@ class TestBulkEditSomeRows:
         await expect(admin_page.get_by_text("Drained").nth(0)).to_be_visible()
         await expect(admin_page.get_by_text("Drained").nth(1)).to_be_visible()
         await expect(admin_page.get_by_text("Drained").nth(2)).to_be_visible()
+
+    async def test_should_create_a_platform_from_the_bulk_edit_form(self, admin_page: Page, branch: str) -> None:
+        await admin_page.goto(f"/objects/InfraDevice?branch={branch}")
+        await admin_page.get_by_test_id("identifier-cell").nth(0).locator("label").click()
+        await admin_page.get_by_test_id("object-table-toolbar").get_by_role("button", name="Edit").click()
+
+        platform_field = admin_page.get_by_role("combobox", name="Platform")
+        await platform_field.click()
+        await admin_page.get_by_role("button", name="+ Add new Platform").click()
+
+        # click, unlike fill, fails when another layer covers the field, so it proves the create sheet is on top.
+        new_object_form = admin_page.get_by_test_id("new-object-form")
+        await new_object_form.get_by_label("Name").click()
+        await new_object_form.get_by_label("Name").fill("bulk-edit-platform")
+        await new_object_form.get_by_role("button", name="Save").click()
+
+        await expect(platform_field).to_contain_text("bulk-edit-platform")

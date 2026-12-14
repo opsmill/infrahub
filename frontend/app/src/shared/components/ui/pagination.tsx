@@ -9,12 +9,13 @@ import { Command, CommandList } from "./command";
 type tPaginationType = {
   count?: number;
   className?: string;
+  urlKey?: string;
 };
 
 export const Pagination = (props: tPaginationType) => {
-  const { count = 0, className } = props;
+  const { count = 0, className, urlKey } = props;
 
-  const [pagination, setPagination] = usePagination();
+  const [pagination, setPagination] = usePagination({ urlKey });
 
   const { offset, limit } = pagination;
 
@@ -133,8 +134,8 @@ export const Pagination = (props: tPaginationType) => {
             breakClassName="cursor-pointer relative inline-flex items-center text-sm font-semibold text-foreground ring-1 ring-inset ring-ring hover:bg-highlight focus:z-20 focus:outline-offset-0"
             breakLinkClassName="cursor-pointer px-4 py-2"
             containerClassName="flex"
-            activeClassName="bg-custom-blue-100 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:bg-custom-blue-100"
-            activeLinkClassName="cursor-pointer px-4 py-2 text-foreground"
+            activeClassName="bg-custom-blue-100 text-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:bg-custom-blue-100"
+            activeLinkClassName="cursor-pointer px-4 py-2 text-stone-800"
           />
         </div>
       </div>

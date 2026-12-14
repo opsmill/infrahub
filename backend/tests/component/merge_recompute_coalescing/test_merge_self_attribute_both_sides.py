@@ -14,13 +14,15 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch.tasks import merge_branch
 from infrahub.core.constants import ComputedAttributeKind
 from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.model.path import BranchTrackingId
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import MergeConflictsUnresolvedError
+from infrahub.exceptions import MergeRefusedError
 from infrahub.workers.dependencies import (
     build_cache,
     build_component,
@@ -104,6 +106,14 @@ async def test_merge_conflicts_when_a_self_attribute_input_changes_on_each_side(
     component_registry = get_component_registry()
     diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
     await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
+    conflict_paths = [
+        conflict_path
+        async for conflict_path, _ in diff_repository.get_all_conflicts_for_diff(
+            diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name)
+        )
+    ]
+    assert conflict_paths == [f"data/{node.id}/summary/value"]
 
     event_recorder = MemoryInfrahubEvent()
     workflow_recorder = WorkflowRecorder()
@@ -122,8 +132,11 @@ async def test_merge_conflicts_when_a_self_attribute_input_changes_on_each_side(
         override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
         pytest.raises(
-            MergeConflictsUnresolvedError,
-            match=r"^Unable to merge the branch 'two-sided-self', conflict resolution missing:.*summary/value",
+            MergeRefusedError,
+            match=(
+                r"^Branch two-sided-self contains conflicts with the default branch\. Please create a Proposed Change "
+                r"to resolve the conflicts or manually update them before merging\.$"
+            ),
         ),
     ):
         await merge_branch(branch=branch.name, context=context)

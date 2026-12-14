@@ -47,6 +47,7 @@ from .registry import registry
 from .resolvers.account_metadata import account_metadata_resolver
 from .resolvers.ipam import ipam_paginated_list_resolver
 from .resolvers.object_by_id import object_by_id_resolver
+from .resolvers.prefix_utilization import prefix_utilization_resolver
 from .resolvers.resolver import (
     account_resolver,
     ancestors_resolver,
@@ -501,6 +502,15 @@ class GraphQLSchemaManager:
                 elif rel.cardinality == RelationshipCardinality.MANY:
                     peer_type = self.get_type(name=f"NestedPaginated{peer_schema.kind}")
 
+                    if InfrahubKind.VALIDATOR in node_schema.get_labels() and rel.name == "checks":
+                        peer_filters["failed_first"] = graphene.Boolean(
+                            default_value=False,
+                            description=(
+                                "Place failed checks first, preserving ID order within failed and other checks. "
+                                "Cannot be combined with an explicit order."
+                            ),
+                        )
+
                     if (isinstance(node_schema, NodeSchema) and node_schema.hierarchy) or (
                         isinstance(node_schema, GenericSchema) and node_schema.hierarchical
                     ):
@@ -729,8 +739,13 @@ class GraphQLSchemaManager:
         for attr in schema.attributes:
             attr_kind = get_attr_kind(node_schema=schema, attr_schema=attr)
             attr_type = self.get_type(name=get_attribute_type(kind=attr_kind).get_graphql_type_name())
+            # Each IP prefix kind copies the fields of this interface, with their resolvers.
+            is_prefix_utilization = schema.kind == InfrahubKind.IPPREFIX and attr.name == "utilization"
             main_attrs[attr.name] = graphene.Field(
-                attr_type, description=attr.description, deprecation_reason=attr.deprecation
+                attr_type,
+                description=attr.description,
+                deprecation_reason=attr.deprecation,
+                resolver=prefix_utilization_resolver if is_prefix_utilization else None,
             )
 
         interface_object = registry.get_interface_type(reference_hash=interface_hash, schema_hash=self.schema_hash)

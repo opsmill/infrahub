@@ -58,7 +58,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import pytest
 from infrahub_sdk.uuidt import UUIDT
@@ -238,11 +238,23 @@ LAG_INTERFACE_L2_ROLES_MAPPING: dict[str, dict[str, str]] = {
 # (line 663)
 INTERFACE_L2_MODE_MAPPING = {"peer": "Trunk (ALL)"}
 
+
+class MlagDomain(TypedDict):
+    domain_id: int
+    peer_interfaces: list[str]
+
+
+class MlagInterfaceL2(TypedDict):
+    mlag_id: int
+    mlag_domain: int
+    members: list[str]
+
+
 # (line 665)
-MLAG_DOMAINS = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
+MLAG_DOMAINS: dict[str, MlagDomain] = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
 
 # (lines 667-675)
-MLAG_INTERFACE_L2 = {
+MLAG_INTERFACE_L2: dict[str, list[MlagInterfaceL2]] = {
     "leaf": [
         {
             "mlag_id": 2,

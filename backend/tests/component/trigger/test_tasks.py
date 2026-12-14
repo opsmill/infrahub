@@ -11,13 +11,13 @@ from infrahub.workflows.initialization import setup_deployments, setup_worker_po
 
 
 @pytest.fixture
-async def prefect_client(prefect_test_fixture: Generator) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as prefect_client:
         yield prefect_client
 
 
 @pytest.fixture
-async def cleanup_automation(prefect_client: PrefectClient) -> AsyncGenerator[None, None]:
+async def cleanup_automation(prefect_client: PrefectClient) -> AsyncGenerator[None]:
     automations = await gather_all_automations(client=prefect_client)
     for automation in automations:
         await prefect_client.delete_automation(automation.id)

@@ -9,6 +9,7 @@ from infrahub.core.constants import HashableModelState, InfrahubKind, Relationsh
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.registry import registry
 from infrahub.core.schema import GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.validators.aggregated_checker import AggregatedConstraintChecker
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
@@ -219,6 +220,7 @@ class TestNumberPoolScopeSchemaChange:
             branch_schema=branch_schema,
             schema_root=change(branch_schema.duplicate()),
             default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+            clears=SchemaFieldClears(),
         )
         candidate_schema = candidate.schema
         checker = await get_component_registry().get_component(AggregatedConstraintChecker, db=db, branch=branch)
@@ -283,6 +285,7 @@ class TestNumberPoolScopeSchemaChange:
             branch_schema=branch_schema,
             schema_root=_site_renamed(branch_schema.duplicate()),
             default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+            clears=SchemaFieldClears(),
         )
 
         # Constraints on other fields cannot reach a scope, so only the renamed field's are pinned.

@@ -17,7 +17,7 @@ Infrahub ships with a [built-in testing framework](../testing-framework/overview
 ## Prerequisites
 
 - Docker Engine installed and running
-- Python 3.10 or later. Support for Python 3.10 is deprecated: `infrahub-testcontainers` 1.12.0 is the last release that supports it, and the next release removes that support. To install later releases, run your tests on Python 3.11 or later.
+- Python 3.11 or later. `infrahub-testcontainers` 1.12.5 and earlier releases support Python 3.10.
 - At least 4 GB of available RAM (Neo4j requires significant memory to start)
 - Sufficient disk space for the Docker images (approximately 2 GB on first pull)
 
@@ -165,6 +165,7 @@ The following environment variables control the test stack:
 | `INFRAHUB_TESTING_WEB_CONCURRENCY` | `4` | Number of Gunicorn worker processes for the API server |
 | `INFRAHUB_TESTING_API_SERVER_COUNT` | `2` | Number of API server replicas |
 | `INFRAHUB_TESTING_TASK_WORKER_COUNT` | `2` | Number of task worker replicas |
+| `INFRAHUB_TESTING_BROKER_DRIVER` | `rabbitmq` | Message bus driver. Set to `redis` to run the experimental Redis driver on the stack's cache service without starting RabbitMQ; the Infrahub image must include the Redis driver |
 | `TESTCONTAINERS_RYUK_DISABLED` | `false` | Set to `true` to keep a stack running after pytest exits without stopping it |
 
 The full set of variables and their defaults is defined in `infrahub_testcontainers.container.PROJECT_ENV_VARIABLES`.

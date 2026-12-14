@@ -10,6 +10,7 @@ from .schema import (
     DISPLAY_LABEL_ATTRIBUTE_NAME,
     HFID_ATTRIBUTE_NAME,
     FlagProperty,
+    HierarchySide,
     NodeProperty,
     SchemaElementPathType,
     UpdateSupport,
@@ -21,6 +22,7 @@ __all__ = [
     "DISPLAY_LABEL_ATTRIBUTE_NAME",
     "HFID_ATTRIBUTE_NAME",
     "FlagProperty",
+    "HierarchySide",
     "InfrahubKind",
     "NodeProperty",
     "SchemaElementPathType",
@@ -175,6 +177,12 @@ class ArtifactStatus(InfrahubStringEnum):
     PENDING = "Pending"
     PROCESSING = "Processing"
     READY = "Ready"
+
+
+class ArtifactEncryption(InfrahubStringEnum):
+    PLAINTEXT = "plaintext"
+    ENCRYPTED = "encrypted"
+    UNREADABLE = "unreadable"
 
 
 class BranchSupportType(InfrahubStringEnum):
@@ -355,6 +363,22 @@ class SchemaPathType(InfrahubStringEnum):
     RELATIONSHIP = "relationship"
 
 
+class SchemaOperationCause(InfrahubStringEnum):
+    """Whether an operation sets the value that a schema update acts on, or only a value that the schema derives it from."""
+
+    STATED = "stated"
+    DERIVED = "derived"
+
+
+# The schema updates whose name is not built from the property of their schema path.
+SCHEMA_UPDATE_NODE_REMOVE = "node.remove"
+SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE = "node.inherit_from.update"
+SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD = "node.attribute.add"
+SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD = "node.relationship.add"
+SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE = "node.attribute.remove"
+SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE = "node.relationship.remove"
+
+
 class PathType(InfrahubStringEnum):
     NODE = "node"
     ATTRIBUTE = "attribute"
@@ -468,8 +492,10 @@ class AttributeDBNodeType(Flag):
     IPNETWORK = DEFAULT | INDEX_ONLY | IPNETWORK_ONLY
 
 
+NUMBER_POOL_ATTRIBUTE_KIND = "NumberPool"
+
 # The attribute kinds a number pool can track, which report the pool as their GraphQL `source`
-POOL_TRACKED_ATTRIBUTE_KINDS = frozenset({"Number", "NumberPool"})
+POOL_TRACKED_ATTRIBUTE_KINDS = frozenset({"Number", NUMBER_POOL_ATTRIBUTE_KIND})
 
 
 class MetadataOptions(Flag):
