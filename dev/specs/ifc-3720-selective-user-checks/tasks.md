@@ -306,7 +306,7 @@ definition on a branch and read the check instances and their query group subscr
   and gives no conflict; a branch and the default branch that store different `fingerprint` values on
   the same `CoreCheckDefinition` give no conflict, while different `dependencies` values still give
   one (research R1). Follow `backend/tests/component/core/diff/merge/test_branch_local_scope.py`.
-- [ ] T026 [P] Component test in new module
+- [X] T026 [P] Component test in new module
   `backend/tests/component/checks/test_check_instance_store.py` (create
   `backend/tests/component/checks/__init__.py`) for the check instance component of T039, against the
   database, on a user branch and on the default branch:
@@ -326,7 +326,7 @@ definition on a branch and read the check instances and their query group subscr
 
   Assert removals on the branch that held the data, before and after (testing.md, "Assert exact
   expectations").
-- [ ] T027 [P] Component test in new module
+- [X] T027 [P] Component test in new module
   `backend/tests/component/checks/test_check_instance_lock.py`: two concurrent creations for the same
   definition on the same branch, each with its own database session, create one instance per member
   (research R8).
@@ -412,7 +412,7 @@ definition on a branch and read the check instances and their query group subscr
   `registry.schema.get_schema_branch(name=name).has(name=InfrahubKind.CHECKINSTANCE)`. Put it in
   `checks/` so both proposed change flows, `request_check_definition_run` and the mutation call the
   same function. The import uses its own check (T057, owner decision 4).
-- [ ] T039 Add one component in `checks/` (for example `checks/instances.py::CheckInstanceStore`) that
+- [X] T039 Add one component in `checks/` (for example `checks/instances.py::CheckInstanceStore`) that
   owns the check instances of a definition on a branch, so the flows only call it
   (`dev/guidelines/backend/component-design.md`): load them with `subscriber_of_groups` in one
   `client.filters(kind=CoreCheckInstance, definition__ids=[...])`; under
@@ -423,7 +423,7 @@ definition on a branch and read the check instances and their query group subscr
   instances that do not match a targeted or global definition, and the duplicates that were not kept.
   Log one line per deleted instance. `request_check_definition_run` and
   `validate_user_check_definition` both use it.
-- [ ] T040 Add a component in `checks/` (for example `checks/members.py`) that loads the member IDs of
+- [X] T040 Add a component in `checks/` (for example `checks/members.py`) that loads the member IDs of
   target groups by reading the group's `members` relationship only, and then loads only the members
   that run, with the attribute values that `definition.parameters` reads, in one request, so
   `UserCheckData.variables` is built with `member.extract(params=definition.parameters.value)` as
