@@ -2391,7 +2391,7 @@ export interface components {
             selective_execution_after_merge: boolean;
             /**
              * Merge Failure Grace Period Seconds
-             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED.
+             * @description How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped.
              * @default 180
              */
             merge_failure_grace_period_seconds: number;
@@ -5838,6 +5838,8 @@ export interface operations {
     load_schema_api_schema_load_post: {
         parameters: {
             query?: {
+                /** @description Load the schema although a schema change is staged on the branch. */
+                force?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;
                 /** @description Time to use for the query, in absolute or relative format */

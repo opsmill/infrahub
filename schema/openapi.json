@@ -1648,6 +1648,18 @@
                 ],
                 "parameters": [
                     {
+                        "name": "force",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Load the schema although a schema change is staged on the branch.",
+                            "default": false,
+                            "title": "Force"
+                        },
+                        "description": "Load the schema although a schema change is staged on the branch."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
@@ -6924,7 +6936,7 @@
                         "type": "integer",
                         "minimum": 0.0,
                         "title": "Merge Failure Grace Period Seconds",
-                        "description": "How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED.",
+                        "description": "How long a branch may stay in MERGING with a dead merge-lock holder before it is flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it started, before a lock held by no active worker reports it as stopped.",
                         "default": 180
                     }
                 },

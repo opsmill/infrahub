@@ -20853,6 +20853,8 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Apply the staged schema change of the branch of the request. Returns the task of the apply. */
+  SchemaChangeStagedApply: Maybe<SchemaChangeStagedTaskResult>;
   /** Delete the staged schema change of the branch of the request and its impact. */
   SchemaChangeStagedDiscard: Maybe<SchemaChangeStagedDiscardResult>;
   /** Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation. */
@@ -20882,6 +20884,7 @@ export type MutationBranchDeleteArgs = {
 export type MutationBranchMergeArgs = {
   context?: InputMaybe<ContextInput>;
   data: BranchNameInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
   wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -22047,6 +22050,7 @@ export type MutationCoreProposedChangeDeleteArgs = {
 
 export type MutationCoreProposedChangeMergeArgs = {
   data: ProposedChangeMergeInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
   wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -22706,6 +22710,11 @@ export type MutationResolveDiffConflictArgs = {
 };
 
 
+export type MutationSchemaChangeStagedApplyArgs = {
+  context?: InputMaybe<ContextInput>;
+};
+
+
 export type MutationSchemaChangeStagedDiscardArgs = {
   context?: InputMaybe<ContextInput>;
 };
@@ -22719,24 +22728,28 @@ export type MutationSchemaChangeStagedImpactCalculateArgs = {
 export type MutationSchemaDropdownAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownAddInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaDropdownRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaDropdownRemoveInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumAddArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
 export type MutationSchemaEnumRemoveArgs = {
   context?: InputMaybe<ContextInput>;
   data: SchemaEnumInput;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 /** IPv4 or IPv6 address */
