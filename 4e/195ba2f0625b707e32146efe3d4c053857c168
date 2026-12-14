@@ -1,0 +1,19 @@
+tasks/backend.py
+  s_3d81734809100c::t_bedcd7ca7273f2 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e195ba2f0625b707e32146efe3d4c053857c168",
+  "prompts": {},
+  "sessions": {
+    "s_3d81734809100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b38332b-28aa-47ca-a088-ae4a6263ff4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

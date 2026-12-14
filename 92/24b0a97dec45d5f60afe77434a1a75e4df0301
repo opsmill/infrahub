@@ -1,0 +1,23 @@
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_ab7ffbe9780059::t_65fe83e071fc11 40581-40582
+schema/schema.graphql
+  s_ab7ffbe9780059::t_a791a0a07b4b48 28977-28978
+backend/infrahub/graphql/types/schema_change.py
+  s_ab7ffbe9780059::t_a791a0a07b4b48 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9224b0a97dec45d5f60afe77434a1a75e4df0301",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

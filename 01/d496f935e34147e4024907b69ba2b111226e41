@@ -1,0 +1,53 @@
+backend/infrahub/api/schema.py
+  s_ab7ffbe9780059::t_889b62d2b2be87 624-628,641,665-666,672
+  s_ab7ffbe9780059::t_f846a86a4e46c3 62,66
+backend/infrahub/exceptions.py
+  s_ab7ffbe9780059::t_8f714c801e4d20 689-692
+dev/knowledge/backend/branch-status.md
+  s_ab7ffbe9780059::t_71f3ee3f2a5482 89-90,103,107
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_ab7ffbe9780059::t_52e9117b3dd665 1,14,24,34,36-37,65-74,91-100,121-132,163-183,212,214-221,299,320-330,332,354-356,365-367,447-464,468-479
+  s_ab7ffbe9780059::t_deebb829e22bb2 15
+  s_ab7ffbe9780059::t_ebbdfca5ba46aa 465-467
+  s_ab7ffbe9780059::t_514f87836e075f 480-484
+backend/infrahub/core/schema_change/staging/apply_gate.py
+  s_ab7ffbe9780059::t_8f714c801e4d20 1-41
+backend/infrahub/core/schema_change/staging/apply_state.py
+  s_ab7ffbe9780059::t_8f714c801e4d20 19-41,58-59,78-80
+backend/tests/component/api/test_schema_stage.py
+  s_ab7ffbe9780059::t_ebbdfca5ba46aa 19,21-26,28,61-66,289-368
+backend/infrahub/core/schema_change/factory.py
+  s_ab7ffbe9780059::t_8f714c801e4d20 50,293-298
+  s_ab7ffbe9780059::t_ed2b3157343240 299-301
+backend/infrahub/graphql/mutations/schema_change.py
+  s_ab7ffbe9780059::t_889b62d2b2be87 13,25,32-33,45-49,83-85,104-140,160-161,165-166
+backend/infrahub/core/schema_change/staging/applier.py
+  s_ab7ffbe9780059::t_8f714c801e4d20 17,205-207,212-214
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_ab7ffbe9780059::t_deebb829e22bb2 117-119,707,709
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_ab7ffbe9780059::t_f846a86a4e46c3 8-12,99,105,117,131-148,153-156
+  s_ab7ffbe9780059::t_deebb829e22bb2 150-152
+  s_ab7ffbe9780059::t_85a8ec2b846921 149
+backend/infrahub/graphql/schema.py
+  s_ab7ffbe9780059::t_889b62d2b2be87 44-48,193-194
+  s_ab7ffbe9780059::t_32987e92f7a571 195
+dev/knowledge/backend/schema-change-staging.md
+  s_ab7ffbe9780059::t_71f3ee3f2a5482 27-30,47,198-201,210-218,231,257-274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01d496f935e34147e4024907b69ba2b111226e41",
+  "prompts": {},
+  "sessions": {
+    "s_ab7ffbe9780059": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a19b4103-e026-45c4-84e8-add19afdaecf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
