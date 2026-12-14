@@ -9,6 +9,7 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.checks.members import TargetGroupNotFoundError
 from infrahub.checks.models import CheckDefinitionModel
 from infrahub.checks.repository import RepositoryWithoutCommitError
 from infrahub.context import BranchContext, InfrahubContext
@@ -160,3 +161,58 @@ class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
             (validator.state.value.value, validator.conclusion.value.value, bool(validator.completed_at.value))
             for validator in validators
         ] == [(ValidatorState.COMPLETED.value, ValidatorConclusion.FAILURE.value, True)]
+
+    async def test_a_missing_target_group_raises_and_keeps_the_validator_and_its_results(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        dataset: dict[str, Any],
+        failure_dataset: dict[str, Any],
+        context: InfrahubContext,
+    ) -> None:
+        missing_group_id = str(uuid.uuid4())
+        model = await self.build_request(
+            db=db,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            failure_dataset=failure_dataset,
+            name="group-missing",
+            repository=dataset["repository"],
+            group_id=missing_group_id,
+        )
+        validator = await Node.init(db=db, schema=InfrahubKind.USERVALIDATOR)
+        await validator.new(
+            db=db,
+            label="Check: group-missing",
+            proposed_change=model.proposed_change,
+            repository=dataset["repository"],
+            check_definition=model.check_definition.definition_id,
+        )
+        await validator.save(db=db)
+        result = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+        await result.new(
+            db=db,
+            name="red",
+            origin=dataset["repository"].id,
+            kind="CheckDefinition",
+            validator=validator,
+            conclusion="failure",
+            severity="critical",
+        )
+        await result.save(db=db)
+
+        with pytest.raises(
+            TargetGroupNotFoundError,
+            match=rf"^The target group {missing_group_id} does not exist on branch group-missing$",
+        ):
+            await validate_user_check_definition(model=model, context=context)
+
+        validators = await NodeManager.query(
+            db=db, schema=CoreUserValidator, filters={"proposed_change__ids": [model.proposed_change]}
+        )
+        results = await NodeManager.query(
+            db=db, schema=InfrahubKind.STANDARDCHECK, filters={"validator__ids": [validator.id]}
+        )
+        assert [node.id for node in validators] == [validator.id]
+        assert [node.id for node in results] == [result.id]

@@ -9,14 +9,21 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.checks.members import CheckMemberLoader, GroupMember, TargetGroupNotFoundError
 from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
+from infrahub.checks.runner import CheckDefinitionRunner
 from infrahub.checks.tasks import request_check_definition_run
 from infrahub.context import BranchContext, InfrahubContext
+from infrahub.core.constants import InfrahubKind
 from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN
 
-from ._base import CheckInstanceStoreTestBase
+from ._base import LOG, CheckInstanceStoreTestBase, build_store, read_instances
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
+    from infrahub_sdk import InfrahubClient
+
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.database import InfrahubDatabase
@@ -34,6 +41,15 @@ COMMIT_CASES = [
     CommitCase(name="commit_of_the_request", requested_commit="commit02", expected_commit="commit02"),
     CommitCase(name="commit_of_the_repository", requested_commit=None, expected_commit="commit01"),
 ]
+
+
+class GroupDeletingMemberLoader(CheckMemberLoader):
+    """Deletes the target group just before loading its members, as a deletion between the two reads of a run does."""
+
+    async def load_group_members(self, *, group_ids: Collection[str]) -> dict[str, list[GroupMember]]:
+        for group_id in group_ids:
+            await self.client.delete(kind=InfrahubKind.STANDARDGROUP, id=group_id, branch=self.branch)
+        return await super().load_group_members(group_ids=group_ids)
 
 
 class TestCheckDefinitionRunner(CheckInstanceStoreTestBase):
@@ -73,3 +89,44 @@ class TestCheckDefinitionRunner(CheckInstanceStoreTestBase):
             for call in workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN)
         ]
         assert [(run.name, run.commit) for run in runs] == [("red", case.expected_commit)]
+
+    async def test_a_target_group_deleted_during_the_run_raises_and_deletes_no_check_instance(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        client: InfrahubClient,
+        dataset: dict[str, Any],
+        workflow_recorder: WorkflowRecorder,
+        context: InfrahubContext,
+    ) -> None:
+        definition = await self.create_definition(
+            db=db, dataset=dataset, name="group-deleted", members=["red", "green"]
+        )
+        store = build_store(client=client, branch=default_branch)
+        await store.write(definition=definition, members=self.members(dataset, "red", "green"), current_member_ids=None)
+        before = await read_instances(db=db, branch=default_branch, definition_id=definition.definition_id)
+        runner = CheckDefinitionRunner(
+            client=client,
+            workflow=workflow_recorder,
+            context=context,
+            instance_store=store,
+            member_loader=GroupDeletingMemberLoader(client=client, branch=default_branch.name),
+            log=LOG,
+        )
+        workflow_recorder.reset()
+
+        with pytest.raises(
+            TargetGroupNotFoundError, match=rf"^The target group \S+ does not exist on branch {default_branch.name}$"
+        ):
+            await runner.run(
+                model=RequestCheckDefinitionRun(
+                    branch=default_branch.name,
+                    check_definition_id=definition.definition_id,
+                    repository_id=dataset["repository"].id,
+                    source=CheckDefinitionRunSource.USER,
+                )
+            )
+
+        assert len(before) == 2
+        assert await read_instances(db=db, branch=default_branch, definition_id=definition.definition_id) == before
+        assert workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN) == []

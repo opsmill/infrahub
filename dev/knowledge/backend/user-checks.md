@@ -115,6 +115,9 @@ without an artifact; check definitions do.
   members with the same display label cannot update the same result.
 - A proposed change never deletes a check instance. Only a run over every member through
   `request-check-definition-run` does.
+- A target group that does not exist on the branch is not a group without members: the definition
+  flow and `request-check-definition-run` raise `TargetGroupNotFoundError`
+  (`CheckMemberLoader.load_target_group_members`) and delete no instance, validator or result.
 - On a branch that is not rebased, nothing is reconciled and no instance is written.
 
 Each deletion is logged with its reason in the task that made it.

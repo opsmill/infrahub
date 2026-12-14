@@ -65,6 +65,8 @@ class CheckDefinitionRunner:
 
         Raises:
             CheckDefinitionRunError: when the run of at least one member raised an error.
+            RepositoryWithoutCommitError: when no commit is requested and the repository has none on the branch.
+            TargetGroupNotFoundError: when the target group of the definition does not exist on the branch.
 
         """
         definition = await self.client.get(kind=CoreCheckDefinition, id=model.check_definition_id, branch=model.branch)
@@ -142,8 +144,7 @@ class CheckDefinitionRunner:
         model: RequestCheckDefinitionRun,
         repository: RepositoryAtCommit,
     ) -> list[UserCheckData]:
-        members_by_group = await self.member_loader.load_group_members(group_ids=[group_id])
-        group_members = members_by_group.get(group_id, [])
+        group_members = await self.member_loader.load_target_group_members(group_id=group_id)
         running = self._select_members(group_members=group_members, target_members=model.target_members)
         reason = MemberRunReason.EVERY_MEMBER if model.evaluates_every_member else MemberRunReason.REQUESTED
 

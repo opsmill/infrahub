@@ -652,6 +652,12 @@ class UserCheckDefinitionValidation:
         self.log = log
 
     async def validate(self, model: RequestUserCheckDefinitionCheck) -> None:
+        """Run the selected members of the definition, or delete its validator when no member runs.
+
+        Raises:
+            TargetGroupNotFoundError: when the target group does not exist on the branch; nothing is deleted then.
+
+        """
         definition = model.check_definition
         branch_rebased = all(reason.code != RegenerationReason.BRANCH_NOT_REBASED for reason in model.selection_reasons)
         for reason in model.selection_reasons:
@@ -664,8 +670,7 @@ class UserCheckDefinitionValidation:
         members: list[GroupMember] = []
         added_member_ids: frozenset[str] = frozenset()
         if definition.group_id is not None:
-            members_by_group = await self.member_loader.load_group_members(group_ids=[definition.group_id])
-            members = members_by_group.get(definition.group_id, [])
+            members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
             if branch_rebased:
                 added = await self.addition_reader.added_members(
                     members_by_group={definition.group_id: members}, diff_summary=self.diff_summary

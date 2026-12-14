@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from infrahub_sdk.node import InfrahubNode
 
 
+class TargetGroupNotFoundError(Exception):
+    """The target group of a check definition does not exist on the branch."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class GroupMember:
     """A member of a target group, as the group's ``members`` relationship returns it."""
@@ -54,6 +58,18 @@ class CheckMemberLoader:
             ]
             for group in groups
         }
+
+    async def load_target_group_members(self, *, group_id: str) -> list[GroupMember]:
+        """Return the members of one target group.
+
+        Raises:
+            TargetGroupNotFoundError: when the group does not exist on the branch.
+
+        """
+        members_by_group = await self.load_group_members(group_ids=[group_id])
+        if group_id not in members_by_group:
+            raise TargetGroupNotFoundError(f"The target group {group_id} does not exist on branch {self.branch}")
+        return members_by_group[group_id]
 
     async def load_member_nodes(self, *, members: Sequence[GroupMember], parameters: Any) -> dict[str, InfrahubNode]:
         """Return the member nodes by ID, with the attribute values that the definition's parameters read."""
