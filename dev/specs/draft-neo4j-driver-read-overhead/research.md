@@ -4,9 +4,9 @@
 
 **Date**: 2026-12-12
 
-**Ticket**: Not known. No Jira or JPD ticket exists for this work.
+**Ticket**: None. This is exploration work, so it has no Jira or JPD ticket.
 
-**Branch**: Not known. No feature branch has been named.
+**Branch**: None. This is exploration work, so it has no feature branch.
 
 ## Summary
 
@@ -457,7 +457,6 @@ These outputs were printed in a terminal during the research and were not saved 
 7. Whether the time reduction must also apply to Memgraph (FR-013 in the specification).
 8. How this work is sequenced with the other draft specifications that use the same baseline ([node construction cost](../draft-node-construction-cost/spec.md), [GraphQL field resolution cost](../draft-graphql-field-resolution-cost/spec.md)), because option 2 changes the rows that the code of those specifications reads.
 9. Whether to repeat the measurements on Python 3.14, on an idle machine, and through the HTTP layer before the work starts.
-10. The ticket and the feature branch for this work. None exists.
 
 ## Facts that are not known
 

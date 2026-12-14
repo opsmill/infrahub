@@ -1,6 +1,6 @@
 # Feature Specification: Reduce the Cost of GraphQL Field Resolution for List Queries
 
-**Feature Branch**: Not known. No branch exists for this work.
+**Feature Branch**: None. This is exploration work, so it has no Jira or JPD ticket and no feature branch.
 
 **Created**: 2026-12-12
 
@@ -11,8 +11,8 @@ read workflows against 1,000 `CoreGraphQLQuery` nodes
 ([profile.json](../draft-read-path-baseline/profile.json), method in
 [draft-read-path-baseline/README.md](../draft-read-path-baseline/README.md)) showed that large list
 reads spend 81-88% of wall time on Python CPU. This specification covers one part of that CPU time: the
-resolution of GraphQL fields for list queries. Jira or JPD ticket: not known. No ticket exists for this
-work. The code findings, the options, and the open decisions are in [research.md](research.md). The
+resolution of GraphQL fields for list queries. This is exploration work, so it has no Jira or JPD
+ticket. The code findings, the options, and the open decisions are in [research.md](research.md). The
 result files and the scripts are in [measurements/README.md](measurements/README.md).
 
 ## Summary
@@ -292,4 +292,4 @@ is the number of a request with a new context.
   relationship of each node. The cost of these spans is not measured.
 - The construction of nodes and the Neo4j driver are out of scope. Other specifications cover them.
 - Mutations and subscriptions are out of scope. They MUST keep working (FR-010).
-- No Jira or JPD ticket exists for this work.
+- This is exploration work, so it has no Jira or JPD ticket.

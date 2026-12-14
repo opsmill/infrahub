@@ -1,12 +1,12 @@
 # Feature Specification: Less API server CPU time to build nodes in list reads
 
-**Feature Branch**: Not known. No branch exists for this work.
+**Feature Branch**: None. This is exploration work, so it has no Jira or JPD ticket and no feature branch.
 
 **Created**: 2026-12-12
 
 **Status**: Draft
 
-**Input**: User description: research "the cost of building node, attribute and relationship objects in `backend/infrahub/core` from query results" and write "the specification needed to rewrite or optimize it". The Jira or JPD ticket is not known. No ticket exists for this work.
+**Input**: User description: research "the cost of building node, attribute and relationship objects in `backend/infrahub/core` from query results" and write "the specification needed to rewrite or optimize it". This is exploration work, so it has no Jira or JPD ticket.
 
 The code findings, the measurements, the options compared, and the open decisions are in [research.md](research.md).
 

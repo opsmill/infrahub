@@ -1,6 +1,6 @@
 # Feature Specification: Shorter result reading time when a user views or exports many nodes
 
-**Feature Branch**: Not known. No Jira or JPD ticket exists for this work, and no feature branch has been named.
+**Feature Branch**: None. This is exploration work, so it has no Jira or JPD ticket and no feature branch.
 
 **Created**: 2026-12-12
 

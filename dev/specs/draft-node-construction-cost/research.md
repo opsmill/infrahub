@@ -6,7 +6,7 @@
 
 **Branch**: Not known. No branch exists for this work.
 
-**Ticket**: Not known. No Jira or JPD ticket exists for this work.
+**Ticket**: None. This is exploration work, so it has no Jira or JPD ticket.
 
 **Code read at**: commit `6368701`. Every reference to code names the file and the symbol, and was checked against that commit.
 

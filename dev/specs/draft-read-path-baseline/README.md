@@ -7,7 +7,7 @@ The run was made once, on one machine, so the figures are a reference for compar
 target. Whether the same shares apply on Python 3.14, with `uvloop`, and on a customer deployment is
 not known.
 
-The results are in [profile.json](profile.json). The Jira or JPD ticket for this work is not known.
+The results are in [profile.json](profile.json). This is exploration work, so it has no Jira or JPD ticket.
 
 ## Time for each read in the baseline run
 
