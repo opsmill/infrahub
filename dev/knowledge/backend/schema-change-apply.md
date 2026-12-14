@@ -130,11 +130,12 @@ change. `SchemaChangeRepository` writes and reads them:
   schema change stays `staged` and keeps its impact.
 - `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
   applications of the staged schema change of one branch, or of every branch, in the order of the
-  branch: the IDs of the schema change, the application and the step, the `at` of the step (the
-  timestamp of the update once the update started, or else the start of the apply),
-  `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running`.
-  With no branch, it reads every `SchemaChange` vertex, because no index holds the status; the
-  recovery command that calls it runs by hand and rarely.
+  branch: the IDs of the schema change, the application and the step, the `at` of the application
+  (the start of the apply), the `at` of the step (the timestamp of the update once the update
+  started, or else the start of the apply), `branch_schema_changed_at`, and whether a migration
+  record of the step is `waiting` or `running`. With no branch, it reads every `SchemaChange`
+  vertex, because no index holds the status; the recovery command that calls it runs by hand and
+  rarely.
 
 `set_staged_apply_update_at` and the four statements that end an apply take the ID of its
 application, and write only when it is the `running` application of an `apply` whose schema change

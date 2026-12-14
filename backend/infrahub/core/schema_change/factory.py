@@ -3,6 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub import config
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
@@ -50,6 +53,7 @@ from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplie
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
+from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
@@ -64,6 +68,7 @@ from infrahub.core.schema_change.staging.operation_checker import StagedOperatio
 from infrahub.core.schema_change.staging.recorder import StagedSchemaChangeRecorder
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
+from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -365,5 +370,21 @@ def build_staged_schema_change_applier(
         recorder=build_staged_schema_change_recorder(db=db, default_branch_name=default_branch_name),
         update_executor=update_executor,
         announcer=announcer,
+        clock=Timestamp,
+    )
+
+
+def build_staged_apply_recoverer(
+    db: InfrahubDatabase, schema_manager: SchemaManager, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedApplyRecoverer:
+    return StagedApplyRecoverer(
+        repository=build_schema_change_repository(db=db),
+        state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
+        branch_reader=build_stored_branch_reader(db=db),
+        rollbacker=GraphRollbacker(db=db),
+        schema_realigner=DestinationSchemaRealigner(
+            db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
+        ),
+        lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
         clock=Timestamp,
     )

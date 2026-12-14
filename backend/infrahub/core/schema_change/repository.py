@@ -1266,6 +1266,7 @@ class SchemaChangeRunningStagedApplyQueryResult:
     schema_change_id: str
     application_id: str
     step_id: str
+    started_at: str
     at: str
     branch_schema_changed_at: str | None
     has_unfinished_migration: bool
@@ -1274,9 +1275,9 @@ class SchemaChangeRunningStagedApplyQueryResult:
 class SchemaChangeRunningStagedApplyListQuery(Query):
     """Return the running applications of an apply of a staged schema change, of one branch or of every branch.
 
-    Each row holds the step of the application with its time, the time the schema of the branch last changed before
-    the apply, and whether a migration record of the step is waiting or running. The rows are in the order of the
-    branch, then of the application.
+    Each row holds the start of the application, its step with its time, the time the schema of the branch last changed
+    before the apply, and whether a migration record of the step is waiting or running. The rows are in the order of
+    the branch, then of the application.
     """
 
     name = "schema-change-running-staged-apply-list"
@@ -1309,6 +1310,7 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
             schema_change.uuid AS schema_change_id,
             application.uuid AS application_id,
             step.uuid AS step_id,
+            application.at AS started_at,
             step.at AS at,
             application.branch_schema_changed_at AS branch_schema_changed_at,
             EXISTS {
@@ -1325,6 +1327,7 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
             "schema_change_id",
             "application_id",
             "step_id",
+            "started_at",
             "at",
             "branch_schema_changed_at",
             "has_unfinished_migration",
@@ -1337,6 +1340,7 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
                 schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
                 application_id=result.get_as_type(label="application_id", return_type=str),
                 step_id=result.get_as_type(label="step_id", return_type=str),
+                started_at=result.get_as_type(label="started_at", return_type=str),
                 at=result.get_as_type(label="at", return_type=str),
                 branch_schema_changed_at=result.get_as_optional_type(label="branch_schema_changed_at", return_type=str),
                 has_unfinished_migration=result.get_as_type(label="has_unfinished_migration", return_type=bool),
@@ -1367,6 +1371,9 @@ class RunningStagedApply:
     schema_change_id: str
     application_id: str
     step_id: str
+    started_at: Timestamp
+    """The time the apply started, which the grace period of a running apply counts from."""
+
     at: Timestamp
     """The timestamp of its step: that of the writes of the update once the update started, or else the start of the apply."""
 
@@ -1783,6 +1790,7 @@ class SchemaChangeRepository:
                 schema_change_id=row.schema_change_id,
                 application_id=row.application_id,
                 step_id=row.step_id,
+                started_at=Timestamp(row.started_at),
                 at=Timestamp(row.at),
                 branch_schema_changed_at=Timestamp(row.branch_schema_changed_at)
                 if row.branch_schema_changed_at is not None

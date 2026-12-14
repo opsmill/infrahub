@@ -64,6 +64,14 @@ SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
 """The refusal of the update of a proposed change to merged, which takes no force, while a schema change is staged."""
 
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
+    "A migration of the apply is waiting or running, so a worker can still write to the branch. "
+    "Recover the apply with --force once no worker runs the migration."
+)
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
+    "No worker holds the lock of the apply, so the apply may still run. "
+    "Recover the apply with --force once no worker runs it."
+)
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."
 SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR = (
