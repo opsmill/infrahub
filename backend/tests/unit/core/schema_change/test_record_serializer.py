@@ -1306,14 +1306,13 @@ def test_planned_migration_that_is_not_counted_stores_and_reads_its_reason() -> 
         kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
     )
 
-    properties = serializer.migration_to_properties(record=record)
-
-    assert properties == {
+    expected: dict[str, CypherValue] = {
         **PLANNED_MIGRATION_PROPERTIES,
         "kind_counts": "[]",
         "kind_counts_unknown_reason": "attribute_renamed",
     }
-    assert serializer.migration_from_properties(properties=properties) == record
+    assert serializer.migration_to_properties(record=record) == expected
+    assert serializer.migration_from_properties(properties=expected) == record
 
 
 def test_migration_record_with_a_count_and_a_reason_is_refused() -> None:
