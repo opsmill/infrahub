@@ -112,8 +112,8 @@ organization member whose membership is private, depending on who asks.
 Credit the contributor's own PR, not the takeover PR, so the link points to their work:
 
 ```text
-✅ Fixed CSV previews splitting a quoted cell that contains a line break into several rows. Contributed by @pcbeingused33 in [#11896](https://github.com/opsmill/infrahub/pull/11896).
-✅ Added ... Contributed by @octocat in [#11500](https://github.com/opsmill/infrahub/pull/11500) and @hubot in [#11620](https://github.com/opsmill/infrahub/pull/11620).
+✅ Fixed CSV previews splitting a quoted cell that contains a line break into several rows. Contributed by @<login> in [#<N>](https://github.com/<owner>/<repo>/pull/<N>).
+✅ Added ... Contributed by @<login-1> in [#<N1>](https://github.com/<owner>/<repo>/pull/<N1>) and @<login-2> in [#<N2>](https://github.com/<owner>/<repo>/pull/<N2>).
 ❌ Fixed CSV previews splitting a quoted cell that contains a line break into several rows.   (PR that supersedes an external PR, no credit)
 ```
 
