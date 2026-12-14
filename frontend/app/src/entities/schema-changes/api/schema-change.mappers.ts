@@ -21,6 +21,7 @@ type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number][
 type SummaryFieldsWire = Omit<SummaryWire, "operations">;
 type StepWire = DetailWire["steps"]["edges"][number]["node"];
 type ValidationWire = StepWire["validations"]["edges"][number]["node"];
+type FailingNodeWire = ValidationWire["failing_nodes"]["edges"][number]["node"];
 type MigrationWire = StepWire["migrations"]["edges"][number]["node"];
 type OperationWire = StepWire["left_out_operations"][number]["operation"];
 type OperationsWire =
@@ -131,7 +132,7 @@ function mapToValidation(node: ValidationWire): SchemaChangeValidation {
       count: node.failing_nodes.count,
       hidden_count: node.failing_nodes.hidden_count,
       total: node.failing_nodes.total,
-      items: node.failing_nodes.edges.map(({ node: failing }) => ({
+      items: node.failing_nodes.edges.map(({ node: failing }: { node: FailingNodeWire }) => ({
         id: failing.id,
         kind: failing.kind ?? null,
         display_label: failing.display_label ?? null,
