@@ -1,4 +1,8 @@
-import { SchemaOperationNodeType, SchemaOperationType } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaOperationNodeType,
+  SchemaOperationSection,
+  SchemaOperationType,
+} from "@/shared/api/graphql/generated/types";
 
 import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
 import {
@@ -13,6 +17,7 @@ import {
   EMPTY_SCHEMA_VALUE,
   formatSchemaValue,
   getDefinitionProperties,
+  getElementDefinitionSummary,
   getRenamedKind,
 } from "@/entities/schema-changes/domain/rules/schema-value";
 
@@ -66,6 +71,20 @@ export function getOperationTitle(operation: SchemaChangeOperation): string {
 /** The kind, or the kind and the attribute or relationship, that the operation changes. */
 export function getOperationPath(operation: SchemaChangeOperation): string {
   return operation.element_name ? `${operation.kind}.${operation.element_name}` : operation.kind;
+}
+
+/** What an added attribute or relationship is, for example "Number, optional", or null for any other operation. */
+export function getAddedElementSummary(operation: SchemaChangeOperation): string | null {
+  if (operation.operation_type !== SchemaOperationType.ELEMENT_ADD) return null;
+  return getElementDefinitionSummary(
+    operation.value,
+    operation.section === SchemaOperationSection.RELATIONSHIPS
+  );
+}
+
+/** The word for the section of an attribute or relationship operation, or null for a kind operation. */
+export function getOperationSectionWord(operation: SchemaChangeOperation): string | null {
+  return operation.element_name ? getSectionWord(operation) : null;
 }
 
 function getUpdatedValues(operation: SchemaChangeOperation) {
@@ -127,17 +146,5 @@ export function getOperationDiff(operation: SchemaChangeOperation): OperationDif
         status: "UPDATED",
         rows: [{ property: change.property, before: change.before, after: change.after }],
       };
-  }
-}
-
-/** The change on one line, for example "optional: true → false". */
-export function formatOperationChange(change: OperationChange): string {
-  switch (change.type) {
-    case "added":
-      return "Added";
-    case "removed":
-      return "Removed";
-    case "updated":
-      return `${change.property}: ${change.before} → ${change.after}`;
   }
 }

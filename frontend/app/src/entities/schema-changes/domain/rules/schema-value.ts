@@ -56,3 +56,16 @@ export function getRenamedKind(value: JsonValue): string | null {
   if (typeof name !== "string" || typeof namespace !== "string") return null;
   return `${namespace}${name}`;
 }
+
+/** The kind of an attribute definition and whether it is optional, or the peer and cardinality of a relationship one. */
+export function getElementDefinitionSummary(
+  definition: JsonValue,
+  isRelationship: boolean
+): string | null {
+  if (!isJsonObject(definition)) return null;
+  const parts = isRelationship
+    ? [definition.peer, definition.cardinality]
+    : [definition.kind, definition.optional === true ? "optional" : null];
+  const words = parts.filter((part): part is string => typeof part === "string");
+  return words.length > 0 ? words.join(", ") : null;
+}

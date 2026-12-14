@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  formatOperationChange,
+  getAddedElementSummary,
   getOperationChange,
   getOperationDiff,
   getOperationPath,
@@ -161,12 +161,12 @@ describe("getOperationPath", () => {
   });
 });
 
-describe("formatOperationChange", () => {
+describe("getOperationChange", () => {
   test.each([
     [
       "a property change",
       generateSchemaChangeOperation({ previous_value: true, value: false }),
-      "optional: true → false",
+      { type: "updated", property: "optional", before: "true", after: "false" },
     ],
     [
       "a property set from no value",
@@ -175,7 +175,7 @@ describe("formatOperationChange", () => {
         previous_value: null,
         value: "Sites",
       }),
-      "description: - → Sites",
+      { type: "updated", property: "description", before: "-", after: "Sites" },
     ],
     [
       "a kind rename",
@@ -186,27 +186,64 @@ describe("formatOperationChange", () => {
         property_name: null,
         value: { name: "Building", namespace: "Location" },
       }),
-      "kind: LocationSite → LocationBuilding",
+      { type: "updated", property: "kind", before: "LocationSite", after: "LocationBuilding" },
     ],
     [
       "an addition",
       generateSchemaChangeOperation({ operation_type: "ELEMENT_ADD", value: { name: "x" } }),
-      "Added",
+      { type: "added" },
     ],
     [
       "a removal",
       generateSchemaChangeOperation({ operation_type: "NODE_REMOVE", value: null }),
-      "Removed",
+      { type: "removed" },
     ],
-  ])("puts %s on one line", (_, operation, expected) => {
-    // GIVEN
+  ])("describes %s", (_, operation, expected) => {
+    // WHEN
     const change = getOperationChange(operation);
 
+    // THEN
+    expect(change).toEqual(expected);
+  });
+});
+
+describe("getAddedElementSummary", () => {
+  test.each([
+    [
+      "the kind of an added optional attribute",
+      generateSchemaChangeOperation({
+        operation_type: "ELEMENT_ADD",
+        property_name: null,
+        value: { name: "commit_rate", kind: "Number", optional: true },
+      }),
+      "Number, optional",
+    ],
+    [
+      "the kind of an added mandatory attribute",
+      generateSchemaChangeOperation({
+        operation_type: "ELEMENT_ADD",
+        property_name: null,
+        value: { name: "serial", kind: "Text", optional: false },
+      }),
+      "Text",
+    ],
+    [
+      "the peer and cardinality of an added relationship",
+      generateSchemaChangeOperation({
+        operation_type: "ELEMENT_ADD",
+        section: "RELATIONSHIPS",
+        property_name: null,
+        value: { name: "site", peer: "LocationSite", cardinality: "one" },
+      }),
+      "LocationSite, one",
+    ],
+    ["nothing for a property change", generateSchemaChangeOperation(), null],
+  ])("gives %s", (_, operation, expected) => {
     // WHEN
-    const line = formatOperationChange(change);
+    const summary = getAddedElementSummary(operation);
 
     // THEN
-    expect(line).toBe(expected);
+    expect(summary).toBe(expected);
   });
 });
 

@@ -41,17 +41,17 @@ export function SchemaChangeHistoryList({
             >
               <span
                 className={classNames(
-                  "w-16 shrink-0 self-start pt-px font-mono text-xs tabular-nums",
+                  "w-14 shrink-0 self-start pt-px font-mono text-xs tabular-nums",
                   change.status === SchemaChangeStatus.FAILED && "text-danger"
                 )}
               >
                 {getSchemaChangeVersionLabel(change)}
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="line-clamp-2 break-words">{getSchemaChangeTitle(change)}</span>
+                <span className="line-clamp-2">{getSchemaChangeTitle(change)}</span>
                 <time
                   dateTime={getSchemaChangeDate(change)}
-                  className="text-foreground-muted text-xs tabular-nums"
+                  className="whitespace-nowrap text-foreground-muted text-xs tabular-nums"
                 >
                   {formatDate(getSchemaChangeDate(change), "datetime")}
                 </time>

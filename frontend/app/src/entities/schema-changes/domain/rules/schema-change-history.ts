@@ -18,11 +18,20 @@ export function getSchemaChangeTitle(
   return more > 0 ? `${title}, and ${pluralize(more, "more operation")}` : title;
 }
 
+// The backend starts the name of an applied schema change with its version on five digits.
+const SCHEMA_CHANGE_VERSION_DIGITS = 5;
+
+export function formatSchemaChangeVersion(version: number): string {
+  return String(version).padStart(SCHEMA_CHANGE_VERSION_DIGITS, "0");
+}
+
 /** The version of an applied schema change, or its status in lower case when it has none. */
 export function getSchemaChangeVersionLabel(
   change: Pick<SchemaChangeSummary, "version" | "status">
 ) {
-  return change.version === null ? change.status.toLowerCase() : String(change.version);
+  return change.version === null
+    ? change.status.toLowerCase()
+    : formatSchemaChangeVersion(change.version);
 }
 
 /** The time an applied schema change was written to the branch, or else the time it was created. */

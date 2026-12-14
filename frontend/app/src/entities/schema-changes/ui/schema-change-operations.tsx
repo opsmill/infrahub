@@ -1,56 +1,137 @@
+import { Button } from "@infrahub/ui";
 import { useState } from "react";
 
+import { SchemaChangeMigrationCause } from "@/shared/api/graphql/generated/types";
+import { CountBadge } from "@/shared/components/display/count-badge";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
+import { classNames } from "@/shared/utils/common";
+import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
+import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
+import { groupOperationsByEffect } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
+import { CauseTag } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import { SchemaChangeOperationRow } from "@/entities/schema-changes/ui/schema-change-operation-row";
+
+// Past this many, the operations without a migration wait behind a button, so the ones that touched data stay in view.
+const NO_MIGRATION_SHOWN_MAX = 3;
+
+const EFFECT_TITLE: Record<OperationEffect, string> = {
+  FAILED: "Failed",
+  DELETED_DATA: "Deleted data",
+  CHANGED_DATA: "Changed data",
+  NO_MIGRATION: "No migration",
+};
+
+const EFFECT_DOT: Record<OperationEffect, string> = {
+  FAILED: "bg-danger",
+  DELETED_DATA: "bg-warning",
+  CHANGED_DATA: "bg-info",
+  NO_MIGRATION: "bg-border-strong",
+};
 
 interface SchemaChangeOperationsProps {
   schemaChangeId: string;
   offsetHint: number;
+  /** The schema paths of the validations that failed, which mark the operations on them as failed. */
+  failedValidationPaths: string[];
 }
 
 export function SchemaChangeOperations({
   schemaChangeId,
   offsetHint,
+  failedValidationPaths,
 }: SchemaChangeOperationsProps) {
   const [page, setPage] = useState(1);
-  const { data, error, isPending } = useGetSchemaChangeOperations({
+  // Undefined until the reader opens or closes a row: the first failed operation opens on its own.
+  const [openPosition, setOpenPosition] = useState<number | null>();
+  const [isNoMigrationShown, setIsNoMigrationShown] = useState(false);
+  const { data, error, refetch } = useGetSchemaChangeOperations({
     schemaChangeId,
     offsetHint,
     offset: getOffset(page, SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE),
   });
 
+  const groups = data ? groupOperationsByEffect(data.value.items, failedValidationPaths) : [];
+  const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
+  const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
+
   return (
-    <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-3">
-      <h3 id="schema-change-operations-title" className="font-semibold text-base">
-        Operations
-        {data && (
-          <span className="ml-2 text-foreground-muted tabular-nums">{data.value.count}</span>
-        )}
-      </h3>
+    <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <h2 id="schema-change-operations-title" className="font-semibold text-base">
+          {data ? pluralize(data.value.count, "operation") : "Operations"}
+        </h2>
+        <p className="max-w-prose text-pretty text-foreground-muted text-sm">
+          Each operation is one change to the schema, and starts the migrations listed under it. A
+          migration marked <CauseTag cause={SchemaChangeMigrationCause.DERIVED} /> runs on a kind
+          the operation does not name: schema processing applies the change there, for example on
+          the kinds that inherit a generic.
+        </p>
+      </div>
 
-      {isPending && <LoadingIndicator message="Loading operations..." className="justify-start" />}
-
-      {error && (
-        <p className="text-danger text-sm">Could not load the operations: {error.message}</p>
-      )}
-
-      {data && (
+      {error ? (
+        <SchemaChangeLoadFailed
+          message={`Could not load the operations: ${error.message}`}
+          onRetry={refetch}
+        />
+      ) : !data ? (
+        <LoadingIndicator message="Loading operations..." className="justify-start" />
+      ) : (
         <>
-          <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content">
-            {data.value.items.map((operation) => (
-              <SchemaChangeOperationRow
-                key={operation.position}
-                schemaChangeId={schemaChangeId}
-                offsetHint={data.offset}
-                operation={operation}
-              />
-            ))}
-          </ul>
+          {groups.map(({ effect, operations }) => {
+            const isCollapsed =
+              effect === "NO_MIGRATION" &&
+              groups.length > 1 &&
+              operations.length > NO_MIGRATION_SHOWN_MAX &&
+              !isNoMigrationShown;
+            const titleId = `schema-change-operations-${effect}`;
+
+            return (
+              <section key={effect} aria-labelledby={titleId} className="flex flex-col gap-2">
+                <h3 id={titleId} className="flex items-center gap-2 font-medium text-sm">
+                  <span
+                    aria-hidden="true"
+                    className={classNames("size-2 rounded-full", EFFECT_DOT[effect])}
+                  />
+                  {EFFECT_TITLE[effect]}
+                  <CountBadge count={operations.length} variant="pill" />
+                </h3>
+                {isCollapsed ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-start"
+                    onPress={() => setIsNoMigrationShown(true)}
+                  >
+                    Show the {pluralize(operations.length, "operation")}
+                  </Button>
+                ) : (
+                  <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content">
+                    {operations.map((operation) => (
+                      <SchemaChangeOperationRow
+                        key={operation.position}
+                        schemaChangeId={schemaChangeId}
+                        offsetHint={data.offset}
+                        operation={operation}
+                        effect={effect}
+                        isOpen={shownPosition === operation.position}
+                        onToggle={() =>
+                          setOpenPosition(
+                            shownPosition === operation.position ? null : operation.position
+                          )
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
           {data.value.count > SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE && (
             <TablePagination
               aria-label="Pages of operations"

@@ -1,9 +1,8 @@
 import { useState } from "react";
 
 import { SchemaChangeApplicationType } from "@/shared/api/graphql/generated/types";
+import { CountBadge } from "@/shared/components/display/count-badge";
 import { DateDisplay } from "@/shared/components/display/date-display";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import { TablePagination } from "@/shared/components/table/table-pagination";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
@@ -20,8 +19,8 @@ import {
   getApplicationTitle,
   getDirectionLabel,
 } from "@/entities/schema-changes/ui/schema-change.view";
-import { SchemaChangeMigrationGroups } from "@/entities/schema-changes/ui/schema-change-migration-groups";
-import { SchemaChangeStatusBadge } from "@/entities/schema-changes/ui/schema-change-status-badge";
+import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
+import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 import { SchemaChangeValidations } from "@/entities/schema-changes/ui/schema-change-validations";
 
 interface StepLocation {
@@ -32,7 +31,10 @@ interface StepLocation {
 function LeftOutOperations({ leftOut }: { leftOut: LeftOutOperation[] }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h5 className="font-medium text-sm">Operations left out</h5>
+      <h4 className="flex items-center gap-2 font-medium text-sm">
+        Operations left out
+        <CountBadge count={leftOut.length} variant="pill" />
+      </h4>
       <ul className="flex flex-col gap-1 text-sm">
         {leftOut.map(({ operation, reason }) => (
           <li key={operation.position}>
@@ -56,7 +58,7 @@ function StepMigrations({
 }) {
   const [page, setPage] = useState(1);
   const isFirstPage = page === 1;
-  const { data, error, isPending } = useGetSchemaChangeStepMigrations(
+  const laterPage = useGetSchemaChangeStepMigrations(
     {
       ...location,
       stepId: step.id,
@@ -65,30 +67,28 @@ function StepMigrations({
     },
     { enabled: !isFirstPage }
   );
-  const migrations = isFirstPage ? step.migrations : data;
+  const migrations = isFirstPage ? step.migrations : laterPage.data;
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <h5 className="font-medium text-sm">
+    <div className="flex flex-col gap-2">
+      <h4 className="flex items-center gap-2 font-medium text-sm">
         Migrations
-        <span className="ml-2 text-foreground-muted tabular-nums">{step.migrations.count}</span>
-      </h5>
-      {!isFirstPage && isPending && <LoadingIndicator className="justify-start" />}
-      {!isFirstPage && error && (
-        <p className="text-danger text-sm">Could not load the migrations: {error.message}</p>
-      )}
-      {migrations && (
-        <SchemaChangeMigrationGroups items={migrations.items.map((migration) => ({ migration }))} />
-      )}
-      {step.migrations.count > SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE && (
-        <TablePagination
-          aria-label={`Pages of the migrations of ${getApplicationTitle(step.application)}`}
-          page={page}
-          pageSize={SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE}
-          totalCount={step.migrations.count}
-          onPageChange={setPage}
-        />
-      )}
+        <CountBadge count={step.migrations.count} variant="pill" />
+      </h4>
+      <SchemaChangeMigrationList
+        label={getApplicationTitle(step.application)}
+        count={step.migrations.count}
+        page={page}
+        onPageChange={setPage}
+        query={{
+          data: migrations && {
+            count: migrations.count,
+            items: migrations.items.map((migration) => ({ migration })),
+          },
+          error: isFirstPage ? null : laterPage.error,
+          refetch: laterPage.refetch,
+        }}
+      />
     </div>
   );
 }
@@ -103,16 +103,20 @@ function StepCard({
   location: StepLocation;
 }) {
   const { application } = step;
-  const title = getApplicationTitle(application);
   const isMerge = application.type === SchemaChangeApplicationType.MERGE;
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border bg-content p-4">
+    <li className="flex flex-col gap-4 rounded-lg border bg-content p-4">
       <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h4 className="font-medium text-sm">{title}</h4>
-          <SchemaChangeStatusBadge status={step.status} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="font-medium text-sm">{getApplicationTitle(application)}</h3>
+          <SchemaChangeStatusText status={step.status} />
           <DateDisplay date={step.at ?? application.at} className="text-foreground-muted" />
+          <span className="text-foreground-muted text-sm">
+            {step.migrations.count > 0
+              ? pluralize(step.migrations.count, "migration")
+              : "No migration"}
+          </span>
         </div>
         <p className="text-foreground-muted text-sm">{getDirectionLabel(step.direction)}</p>
         {step.error && <p className="text-danger text-sm">{step.error}</p>}
@@ -127,10 +131,8 @@ function StepCard({
         <LeftOutOperations leftOut={step.left_out_operations} />
       )}
 
-      {step.migrations.count > 0 ? (
+      {step.migrations.count > 0 && (
         <StepMigrations step={step} stepOffset={stepOffset} location={location} />
-      ) : (
-        <p className="text-foreground-muted text-sm">No migration ran in this step.</p>
       )}
 
       {step.validations.count > 0 && (
@@ -161,17 +163,17 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
   return (
     <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h3 id="schema-change-steps-title" className="font-semibold text-base">
-          Steps
-          <span className="ml-2 text-foreground-muted tabular-nums">{steps.count}</span>
-        </h3>
-        <p className="text-foreground-muted text-sm">
-          Each load or merge that applied this schema change.
+        <h2 id="schema-change-steps-title" className="font-semibold text-base">
+          {pluralize(steps.count, "step")}
+        </h2>
+        <p className="max-w-prose text-pretty text-foreground-muted text-sm">
+          Each load, merge or rebase that applied this schema change, with the migrations it ran and
+          the validations it checked.
         </p>
       </div>
       {steps.count === 0 ? (
         <p className="text-foreground-muted text-sm">
-          No load or merge applied this schema change.
+          No load, merge or rebase applied this schema change.
         </p>
       ) : (
         <ol className="flex flex-col gap-3">

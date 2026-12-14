@@ -174,7 +174,7 @@ describe("SchemaChangesPage", () => {
     const rows = history.getByRole("button");
     await expect
       .element(rows.nth(0))
-      .toHaveAccessibleName(/^2 Make shortname of LocationSite mandatory /);
+      .toHaveAccessibleName(/^00002 Make shortname of LocationSite mandatory /);
     await expect.element(rows.nth(0)).toHaveAttribute("aria-current", "true");
     await expect
       .element(rows.nth(1))
@@ -219,7 +219,7 @@ describe("SchemaChangesPage", () => {
     await expect.element(diff.getByText("true")).toBeVisible();
     await expect.element(diff.getByText("false")).toBeVisible();
     await expect.element(component.getByText("LocationKind1.shortname.optional")).toBeVisible();
-    await expect.element(component.getByText("Stated")).toBeVisible();
+    await expect.element(component.getByRole("cell", { name: "Derived" }).first()).toBeVisible();
     await expect.element(component.getByText("LocationKind10.shortname.optional")).toBeVisible();
     await expect
       .element(component.getByText("LocationKind11.shortname.optional"))
@@ -236,7 +236,7 @@ describe("SchemaChangesPage", () => {
     });
 
     // WHEN
-    await pager.getByRole("button", { name: "Next page" }).click();
+    await pager.getByRole("button", { name: "Next" }).click();
 
     // THEN
     await expect.element(component.getByText("LocationKind11.shortname.optional")).toBeVisible();
@@ -373,7 +373,8 @@ describe("SchemaChangesPage", () => {
       generateSchemaChangesApiResult(branchName === "branch-b" ? [OTHER] : [NEWEST, FAILED])
     );
     detailApiMock.mockImplementation(async ({ branchName, offset }) => {
-      if (branchName === "branch-b") return generateSchemaChangeApiResult(generateDetailWire(OTHER));
+      if (branchName === "branch-b")
+        return generateSchemaChangeApiResult(generateDetailWire(OTHER));
       return generateSchemaChangeApiResult(
         offset === 0
           ? generateDetailWire(NEWEST)
@@ -383,7 +384,10 @@ describe("SchemaChangesPage", () => {
     function PageOnBranch({ branchName }: { branchName: string }) {
       return (
         <BranchContext
-          value={{ currentBranch: generateBranch({ name: branchName }), setCurrentBranch: () => {} }}
+          value={{
+            currentBranch: generateBranch({ name: branchName }),
+            setCurrentBranch: () => {},
+          }}
         >
           <SchemaChangesPage />
         </BranchContext>
@@ -391,9 +395,9 @@ describe("SchemaChangesPage", () => {
     }
     const component = await render(<PageOnBranch branchName="branch-a" />);
     await component.getByRole("button", { name: /Add the attribute serial to DcimDevice/ }).click();
-    await expect.poll(() => new URLSearchParams(window.location.search).get("schema_change")).toBe(
-      "change-1"
-    );
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBe("change-1");
 
     // WHEN
     await component.rerender(<PageOnBranch branchName="branch-b" />);
@@ -491,5 +495,91 @@ describe("SchemaChangesPage", () => {
     await expect.element(link).toBeVisible();
     const href = link.element().getAttribute("href");
     expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBe("branch-1");
+  });
+
+  test("summarizes the selected schema change: its revision, the data it ran on and its runs", async () => {
+    // GIVEN
+    mockHistory();
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const summary = component.getByRole("region", {
+      name: "Make shortname of LocationSite mandatory",
+    });
+    await expect
+      .element(summary.getByText("Revision 00002 · 00002_locationsite_shortname_update"))
+      .toBeVisible();
+    await expect.element(summary.getByText("Ran on the data of main.")).toBeVisible();
+    await expect.element(summary.getByText("1 load")).toBeVisible();
+  });
+
+  test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {
+    // GIVEN
+    mockHistory();
+    const noMigration = (position: number, element: string) =>
+      generateOperationWire({ position, operation_type: "ELEMENT_ADD", element_name: element });
+    operationsApiMock.mockResolvedValue(
+      generateOperationsApiResult("change-2", [
+        noMigration(0, "a"),
+        noMigration(1, "b"),
+        noMigration(2, "c"),
+        noMigration(3, "d"),
+        generateOperationWire(
+          { position: 4, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
+          2
+        ),
+        generateOperationWire({ position: 5 }, 3, ["APPLIED", "FAILED", "CANCELLED"]),
+      ])
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const operations = component.getByRole("region", { name: "6 operations" });
+    const sections = operations.getByRole("heading", { level: 3 });
+    await expect.element(sections.nth(0)).toHaveTextContent("Failed1");
+    await expect.element(sections.nth(1)).toHaveTextContent("Deleted data1");
+    await expect.element(sections.nth(2)).toHaveTextContent("No migration4");
+    await expect
+      .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
+      .toHaveAttribute("aria-expanded", "true");
+    await expect
+      .element(operations.getByRole("button", { name: /Remove the attribute legacy_code/ }))
+      .toHaveAccessibleName(/2 migrations$/);
+    await expect
+      .element(operations.getByRole("button", { name: /Add the attribute a to LocationSite/ }))
+      .not.toBeInTheDocument();
+
+    // WHEN
+    await component.getByRole("button", { name: "Show the 4 operations" }).click();
+
+    // THEN
+    await expect
+      .element(operations.getByRole("button", { name: /Add the attribute a to LocationSite/ }))
+      .toBeVisible();
+  });
+
+  test("reads the operations again when the reader tries again after a failure", async () => {
+    // GIVEN
+    mockHistory();
+    // The query retries a failed read once on its own before it shows the failure.
+    operationsApiMock
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockRejectedValueOnce(new Error("Network error"));
+    const component = await render(<SchemaChangesPage />);
+    await expect
+      .element(component.getByText("Could not load the operations: Network error"))
+      .toBeVisible();
+
+    // WHEN
+    await component.getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /LocationSite\.shortname/ }))
+      .toBeVisible();
   });
 });

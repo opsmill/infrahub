@@ -1,10 +1,9 @@
-import { Button } from "@infrahub/ui";
+import { Button, Card } from "@infrahub/ui";
 
-import { Row } from "@/shared/components/container";
+import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
-import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
 import { getTotalPages } from "@/shared/utils/table-pagination";
@@ -19,14 +18,28 @@ import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-cha
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { page, pageSize, offset, setPage, selectedId, setSelectedId, showNewest } =
     useSchemaChangesLocation(branchName);
-  const { data, error, isPending } = useGetSchemaChanges({ limit: pageSize, offset });
+  const { data, error, isPending, refetch } = useGetSchemaChanges({ limit: pageSize, offset });
 
   if (isPending) {
     return <LoadingIndicator message="Loading schema changes..." className="grow p-6" />;
   }
 
   if (error) {
-    return <ErrorScreen message={`Could not load the schema changes: ${error.message}`} />;
+    return (
+      <div role="alert" className="flex grow">
+        <ErrorScreen
+          className="gap-2 text-sm"
+          message={
+            <Col className="items-center">
+              Could not load the schema changes: {error.message}
+              <Button variant="outline" size="xs" onPress={() => refetch()}>
+                Try again
+              </Button>
+            </Col>
+          }
+        />
+      </div>
+    );
   }
 
   if (data.count === 0) {
@@ -80,7 +93,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           />
         )}
       </aside>
-      <article className="flex min-w-0 grow flex-col px-4 py-6 sm:px-8 lg:overflow-auto">
+      <article className="flex min-w-0 grow flex-col gap-6 px-4 py-6 sm:px-8 lg:overflow-auto">
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
@@ -97,16 +110,20 @@ export function SchemaChangesPage() {
   const { currentBranch } = useCurrentBranch();
 
   return (
-    <Content.Card className="flex grow flex-col overflow-hidden">
-      <Content.CardTitle
-        title="Schema changes"
-        description={`Every change to the schema of branch ${currentBranch.name}, the newest first`}
-      />
+    <Card className="flex min-h-0 grow flex-col gap-0 overflow-hidden p-0">
+      <header className="flex flex-col gap-1 border-b px-4 py-4 sm:px-6">
+        <h1 className="font-semibold text-lg">Schema changes</h1>
+        <p className="text-foreground-muted text-sm">
+          Every schema change of{" "}
+          <span className="break-all font-mono text-xs">{currentBranch.name}</span>, the newest
+          first.
+        </p>
+      </header>
       {isAuthenticated ? (
         <SchemaChangesHistory branchName={currentBranch.name} />
       ) : (
         <UnauthorizedScreen message="Log in to view the schema changes of a branch." defaultOpen />
       )}
-    </Content.Card>
+    </Card>
   );
 }

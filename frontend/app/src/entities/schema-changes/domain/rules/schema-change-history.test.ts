@@ -56,7 +56,7 @@ describe("getSchemaChangeTitle", () => {
 });
 
 describe("getSchemaChangeVersionLabel", () => {
-  test("shows the version of an applied schema change", () => {
+  test("shows the version of an applied schema change on five digits, as its name does", () => {
     // GIVEN
     const change = { version: 12, status: "APPLIED" as const };
 
@@ -64,7 +64,7 @@ describe("getSchemaChangeVersionLabel", () => {
     const label = getSchemaChangeVersionLabel(change);
 
     // THEN
-    expect(label).toBe("12");
+    expect(label).toBe("00012");
   });
 
   test("shows the status of a schema change without a version", () => {
