@@ -268,7 +268,7 @@ class SchemaChangeImpactNodeValue:
     id: str
     impact_type: str
     status: str
-    calculated_at: str
+    calculated_at: datetime
     calculated_by: str
     task_id: str | None
     error: str | None
@@ -294,7 +294,7 @@ def build_schema_change_impact_node(
         id=impact.uuid,
         impact_type=impact.impact_type.value,
         status=impact.status.value,
-        calculated_at=impact.calculated_at,
+        calculated_at=Timestamp(impact.calculated_at).to_datetime(),
         calculated_by=impact.calculated_by,
         task_id=impact.task_id,
         error=impact.error,
@@ -580,7 +580,7 @@ async def schema_change_impact_data_changed_resolver(
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
         return await build_staged_impact_data_change_reader(db=db, schema_manager=registry.schema).read(
-            impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.calculated_at)
+            impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.impact.calculated_at)
         )
 
 

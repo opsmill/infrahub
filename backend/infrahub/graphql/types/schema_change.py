@@ -717,7 +717,7 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "SchemaChangeStagedImpactCalculate to replace it."
         ),
     )
-    calculated_at = String(
+    calculated_at = DateTime(
         required=True,
         description=(
             "The time the calculation started reading the branch, or the time it was requested while it runs."

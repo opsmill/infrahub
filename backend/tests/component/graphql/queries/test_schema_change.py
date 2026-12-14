@@ -3100,7 +3100,7 @@ class SeededStagedChanges:
     branches: dict[str, Branch]
     sessions: dict[str, AccountSession]
     staged: dict[str, StagedSchemaChange]
-    calculated_at: dict[str, str]
+    calculated_at: dict[str, Timestamp]
     """The `calculated_at` of the impact of each branch, by the name of the branch."""
 
     failing_tag_ids: list[str]
@@ -3404,12 +3404,12 @@ class TestStagedSchemaChangeQuery:
             sessions=sessions,
             staged=staged,
             calculated_at={
-                STAGED_BRANCH: staged_facts.calculated_at.to_string(),
-                RUNNING_IMPACT_BRANCH: staged_at.to_string(),
-                FAILED_IMPACT_BRANCH: staged_at.to_string(),
-                INVALID_OPERATIONS_BRANCH: invalid_operations_facts.calculated_at.to_string(),
-                SCHEMA_ERROR_BRANCH: schema_error_facts.calculated_at.to_string(),
-                RENAMED_KIND_BRANCH: renamed_kind_facts.calculated_at.to_string(),
+                STAGED_BRANCH: staged_facts.calculated_at,
+                RUNNING_IMPACT_BRANCH: staged_at,
+                FAILED_IMPACT_BRANCH: staged_at,
+                INVALID_OPERATIONS_BRANCH: invalid_operations_facts.calculated_at,
+                SCHEMA_ERROR_BRANCH: schema_error_facts.calculated_at,
+                RENAMED_KIND_BRANCH: renamed_kind_facts.calculated_at,
             },
             failing_tag_ids=[tag.id for tag in failing_tags],
         )
@@ -3448,6 +3448,10 @@ class TestStagedSchemaChangeQuery:
         )
 
         assert result.errors is None, f"GraphQL errors: {result.errors}"
+        assert result.data
+        (edge,) = result.data["InfrahubSchemaChange"]["edges"]
+        calculated_at = edge["node"]["impact"].pop("calculated_at")
+        assert Timestamp(calculated_at) == seeded.calculated_at[STAGED_BRANCH]
         assert result.data == {
             "InfrahubSchemaChange": {
                 "count": 1,
@@ -3470,7 +3474,6 @@ class TestStagedSchemaChangeQuery:
                                 "id": seeded.staged[STAGED_BRANCH].impact_id,
                                 "impact_type": "STAGED",
                                 "status": "DONE",
-                                "calculated_at": seeded.calculated_at[STAGED_BRANCH],
                                 "calculated_by": STAGING_USER_ID,
                                 "task_id": IMPACT_TASK_ID,
                                 "error": None,
@@ -3668,7 +3671,7 @@ class TestStagedSchemaChangeQuery:
         node = await self._staged_node(db=db, seeded=seeded, query=STAGED_IMPACT_QUERY, branch=case.branch)
 
         assert node["id"] == seeded.staged[case.branch].schema_change_id
-        assert node["impact"] == {
+        assert {**node["impact"], "calculated_at": Timestamp(node["impact"]["calculated_at"])} == {
             "id": seeded.staged[case.branch].impact_id,
             "calculated_at": seeded.calculated_at[case.branch],
             **case.expected,
