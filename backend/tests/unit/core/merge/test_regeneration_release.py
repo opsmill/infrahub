@@ -12,6 +12,7 @@ from structlog.testing import capture_logs
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.checks.models import CheckDefinitionRunSource
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.diff.summary_cache import DiffSummaryCache
@@ -30,6 +31,7 @@ from infrahub.core.merge.regeneration_barrier import NarrowedHoldCache, Regenera
 from infrahub.core.merge.regeneration_dispatcher import PostMergeRegenerationDispatcher
 from infrahub.core.merge.regeneration_release import HeldRegenerationReleaser
 from infrahub.core.merge.selective_regen.definition_selector.artifact_selector import ArtifactSelector
+from infrahub.core.merge.selective_regen.definition_selector.check_selector import CheckSelector
 from infrahub.core.merge.selective_regen.definition_selector.generator_selector import GeneratorSelector
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.models import CascadeRole, PlannedRegeneration
@@ -46,6 +48,7 @@ from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
@@ -179,6 +182,7 @@ class ReselectingPlanner(MergeSelectiveRegeneration):
                 CascadeTerminal(
                     ArtifactSelector(client=CLIENT, gate=gate, impacted_resolver=NoImpactResolver(), log=LOG)
                 ),
+                CascadeTerminal(CheckSelector(client=CLIENT, gate=gate, impacted_resolver=NoImpactResolver(), log=LOG)),
             ],
             kinds_expander=PassthroughExpander(),
         )
@@ -341,6 +345,11 @@ GENERATOR_TRIGGER_OF_X = (
     "submit",
     TRIGGER_GENERATOR_DEFINITION_RUN,
     {"branch": DEFAULT_BRANCH, "source": GeneratorDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]},
+)
+CHECK_TRIGGER_OF_X = (
+    "submit",
+    TRIGGER_CHECK_DEFINITION_RUN,
+    {"branch": DEFAULT_BRANCH, "source": CheckDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]},
 )
 
 
@@ -554,6 +563,7 @@ async def test_a_definition_held_twice_is_released_with_the_members_of_both_hold
             target_branch=DEFAULT_BRANCH,
             generator_runs=generator_runs,
             artifact_generates=artifact_generates,
+            check_runs=[],
             releasing=None,
             renew=None,
         )
@@ -590,7 +600,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "reason": FullRegenerationReason.HELD_SET_UNRESOLVED,
             "unresolved_ids": ["gd-deleted"],
         },
-        expected_renewals=[0, 2, 2, 4],
+        expected_renewals=[0, 3, 3, 5],
     ),
     FullReleaseTestCase(
         name="a_marker_of_scope_all_logs_its_own_reason_and_resolves_nothing",
@@ -606,7 +616,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "repository_id": REPOSITORY_X,
             "reason": FullRegenerationReason.UNHELD_FOLLOW_UP,
         },
-        expected_renewals=[2, 2, 4],
+        expected_renewals=[3, 3, 5],
     ),
     FullReleaseTestCase(
         name="a_held_python_attribute_that_the_repository_does_not_own_is_recomputed_once_too",
@@ -623,7 +633,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "repository_id": REPOSITORY_X,
             "reason": FullRegenerationReason.UNHELD_FOLLOW_UP,
         },
-        expected_renewals=[2, 2, 5],
+        expected_renewals=[3, 3, 6],
         expected_python_recomputes=[CAR_DESCRIPTION, LOCATION_NAME, PERSON_SUMMARY],
     ),
 ]
@@ -651,13 +661,16 @@ async def test_a_full_release_regenerates_every_definition_and_python_attribute_
     assert _calls(recorder) == [
         ARTIFACT_TRIGGER_OF_X,
         GENERATOR_TRIGGER_OF_X,
+        CHECK_TRIGGER_OF_X,
         *(_python_recompute(attribute) for attribute in test_case.expected_python_recomputes),
     ]
     assert renew.after_calls == test_case.expected_renewals
     assert records == [test_case.expected_record]
 
 
-async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_definitions_of_the_repository() -> None:
+async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_and_check_definitions_of_the_repository() -> (
+    None
+):
     recorder = WorkflowRecorder()
     renew = RecordedRenewals(recorder=recorder)
     releaser = _releaser(
@@ -676,8 +689,8 @@ async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_defini
             renew=renew,
         )
 
-    assert _calls(recorder) == [ARTIFACT_TRIGGER_OF_X]
-    assert renew.after_calls == [0, 1]
+    assert _calls(recorder) == [ARTIFACT_TRIGGER_OF_X, CHECK_TRIGGER_OF_X]
+    assert renew.after_calls == [0, 2]
     assert records == [
         {
             "event": TERMINALS_RELEASE_EVENT,
@@ -711,13 +724,14 @@ async def test_a_marker_of_scope_terminals_still_releases_the_held_generators_an
         renew=renew,
     )
 
-    # The artifact trigger covers the held artifact definition, so only the generator and the attribute follow it.
+    # The terminal triggers cover the held artifact definition, so only the generator and the attribute follow them.
     assert _calls(recorder) == [
         ARTIFACT_TRIGGER_OF_X,
+        CHECK_TRIGGER_OF_X,
         ("execute", REQUEST_GENERATOR_DEFINITION_RUN, {"model": _generator_run(definition_id="gd-x")}),
         _python_recompute(CAR_DESCRIPTION),
     ]
-    assert renew.after_calls == [0, 1, 1, 2, 2, 2, 3]
+    assert renew.after_calls == [0, 2, 2, 3, 3, 3, 4]
 
 
 async def test_the_released_repository_dispatches_its_work_while_another_pending_repository_holds() -> None:
@@ -781,7 +795,12 @@ RELEASE_OF_ANOTHER_OWNER_TEST_CASES: list[ReleaseOfAnotherOwnerTestCase] = [
     ReleaseOfAnotherOwnerTestCase(
         name="a_full_release",
         widen=HeldWiden(scope="all", reason=FullRegenerationReason.UNHELD_FOLLOW_UP, hold_seq=3),
-        expected_calls=[ARTIFACT_TRIGGER_OF_X, GENERATOR_TRIGGER_OF_X, _python_recompute(PERSON_SUMMARY)],
+        expected_calls=[
+            ARTIFACT_TRIGGER_OF_X,
+            GENERATOR_TRIGGER_OF_X,
+            CHECK_TRIGGER_OF_X,
+            _python_recompute(PERSON_SUMMARY),
+        ],
     ),
 ]
 
@@ -937,8 +956,9 @@ async def test_a_failed_generator_run_regenerates_the_terminals_of_its_repositor
             TRIGGER_ARTIFACT_DEFINITION_GENERATE,
             {"branch": DEFAULT_BRANCH, "include_repository_ids": [REPOSITORY_X]},
         ),
+        CHECK_TRIGGER_OF_X,
     ]
-    assert renew.after_calls == [0, 0, 1, 2]
+    assert renew.after_calls == [0, 0, 1, 3]
     assert state.calls == ["pending_repository_ids"]
     assert {repository_id: intent.held for repository_id, intent in state.intents.items()} == {
         REPOSITORY_X: HeldRegeneration(),

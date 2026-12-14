@@ -236,6 +236,7 @@ class HeldRegenerationReleaser:
                 target_branch=self.default_branch_name,
                 generator_runs=generator_runs,
                 artifact_generates=artifact_generates,
+                check_runs=[],
                 releasing=repository_id,
                 renew=renew,
             )

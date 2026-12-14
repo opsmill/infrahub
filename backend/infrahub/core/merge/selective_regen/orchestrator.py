@@ -8,6 +8,7 @@ from infrahub.core.regeneration.profiles import SchemaProfileExpander
 from infrahub.proposed_change.branch_diff import get_modified_kinds
 
 from .definition_selector.artifact_selector import ArtifactSelector
+from .definition_selector.check_selector import CheckSelector
 from .definition_selector.generator_selector import GeneratorSelector
 from .fallbacks import repositories_forcing_full_regeneration
 from .gate import DefinitionGate
@@ -161,6 +162,7 @@ def build_merge_selective_regeneration(
                 output=generator_output,
             ),
             CascadeTerminal(ArtifactSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log)),
+            CascadeTerminal(CheckSelector(client=client, gate=gate, impacted_resolver=impacted_resolver, log=log)),
         ],
         kinds_expander=SchemaProfileExpander(schema_manager=registry.schema),
     )

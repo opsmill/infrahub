@@ -607,7 +607,7 @@ generator cascade and held runs.
   Update `test_widen_marker_stores_the_name_of_its_reason`, which expects `"format": 1`, and in
   `backend/tests/unit/git/writeback/test_store.py` change the `format_of_a_later_release` case from
   format 2 to format 3.
-- [ ] T062 [P] [US2] Unit tests in new module
+- [X] T062 [P] [US2] Unit tests in new module
   `backend/tests/unit/core/merge/selective_regen/definition_selector/test_check_selector.py`,
   following `test_generator_selector.py`: a check definition with no fingerprint is selected with
   every member and reason `DEFINITION_MISSING_FINGERPRINT`; an artifact definition or generator with
@@ -633,7 +633,7 @@ generator cascade and held runs.
   `terminals` mode; `_candidates_by_identifier` includes `held.check_definitions`; the terminal full
   regeneration from `planner.terminal_full_regenerations` (source-failure fallback and `terminals`
   mode) includes `TRIGGER_CHECK_DEFINITION_RUN`.
-- [ ] T065 [P] [US2] Update the tests that expect exactly the two `TRIGGER_*` workflows to also expect
+- [X] T065 [P] [US2] Update the tests that expect exactly the two `TRIGGER_*` workflows to also expect
   `TRIGGER_CHECK_DEFINITION_RUN`: `backend/tests/component/message_bus/operations/event/test_branch.py`,
   `backend/tests/component/core/merge/test_held_regeneration.py` and
   `backend/tests/integration/git/test_git_live_remote.py`.
@@ -673,14 +673,14 @@ generator cascade and held runs.
   `core/merge/selective_regen/participant.py::CascadeParticipant`, and in
   `core/merge/selective_regen/orchestrator.py::MergeSelectiveRegeneration::_plan` pass only those
   participants' definitions to `repositories_forcing_full_regeneration`.
-- [ ] T071 [US2] Create `core/merge/selective_regen/definition_selector/check_selector.py::CheckSelector`
+- [X] T071 [US2] Create `core/merge/selective_regen/definition_selector/check_selector.py::CheckSelector`
   with the class attributes in contracts/internal-interfaces.md, "Post-merge selection";
   `load_definitions` returns only definitions with a query and logs one line for each definition
   without one (owner decision 3); the `DEFINITION_MISSING_FINGERPRINT` trigger through the new hook;
   `consolidate`; `full_regeneration_parameters`. Add `CascadeTerminal(CheckSelector(...))` in
   `orchestrator.py::build_merge_selective_regeneration`, and build `CheckSelector` in
   `core/merge/builder.py::build_held_regeneration_releaser`.
-- [ ] T072 [US2] In `core/merge/regeneration_dispatcher.py`: `submit_full_regeneration` also submits
+- [X] T072 [US2] In `core/merge/regeneration_dispatcher.py`: `submit_full_regeneration` also submits
   `TRIGGER_CHECK_DEFINITION_RUN`; `PostMergeRegenerationDispatcher::dispatch_requests` gains
   `check_runs`; `_owned` and `_join_requests` gain the check case in their exhaustive `match`.
 - [ ] T073 [US2] In `git/writeback/models.py`: add `check_definitions: tuple[HeldItem, ...] = ()` to

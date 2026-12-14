@@ -4,7 +4,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Literal, assert_never
 
 from infrahub import config
-from infrahub.checks.models import RequestCheckDefinitionRun
+from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.merge.regeneration_barrier import OwnedRegeneration
 from infrahub.core.merge.selective_regen.models import CascadeRole, PlannedRegeneration, SelectiveRegenerationPlan
@@ -16,8 +16,10 @@ from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.git.writeback.models import HeldItem, HeldRegeneration
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
+    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
+    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 
@@ -61,6 +63,11 @@ async def submit_full_regeneration(
         workflow=TRIGGER_GENERATOR_DEFINITION_RUN,
         context=context,
         parameters={"branch": target_branch, "source": GeneratorDefinitionRunSource.MERGE, **repository_filters},
+    )
+    await workflow.submit_workflow(
+        workflow=TRIGGER_CHECK_DEFINITION_RUN,
+        context=context,
+        parameters={"branch": target_branch, "source": CheckDefinitionRunSource.MERGE, **repository_filters},
     )
 
 
@@ -178,6 +185,7 @@ class PostMergeRegenerationDispatcher:
         target_branch: str,
         generator_runs: Sequence[RequestGeneratorDefinitionRun],
         artifact_generates: Sequence[RequestArtifactDefinitionGenerate],
+        check_runs: Sequence[RequestCheckDefinitionRun],
         releasing: str | None,
         renew: Callable[[], Awaitable[None]] | None,
     ) -> None:
@@ -202,6 +210,9 @@ class PostMergeRegenerationDispatcher:
                 workflow=REQUEST_ARTIFACT_DEFINITION_GENERATE,
                 cascade_role=CascadeRole.TERMINAL,
                 requests=artifact_generates,
+            ),
+            PlannedRegeneration(
+                workflow=REQUEST_CHECK_DEFINITION_RUN, cascade_role=CascadeRole.TERMINAL, requests=check_runs
             ),
         ]
         await self._dispatch_plan(
@@ -473,6 +484,10 @@ class PostMergeRegenerationDispatcher:
             case RequestGeneratorDefinitionRun(), RequestGeneratorDefinitionRun():
                 entry = PlannedRegeneration(
                     workflow=REQUEST_GENERATOR_DEFINITION_RUN, cascade_role=CascadeRole.SOURCE, requests=[previous, new]
+                )
+            case RequestCheckDefinitionRun(), RequestCheckDefinitionRun():
+                entry = PlannedRegeneration(
+                    workflow=REQUEST_CHECK_DEFINITION_RUN, cascade_role=CascadeRole.TERMINAL, requests=[previous, new]
                 )
             case _:
                 raise TypeError(f"Cannot join a {type(previous).__name__} and a {type(new).__name__}")
