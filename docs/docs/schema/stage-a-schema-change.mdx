@@ -4,7 +4,7 @@ title: Stage a schema change
 
 # Stage a schema change
 
-A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of nodes each migration would change, and the nodes that would fail a validation.
+A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation.
 
 Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
 
@@ -19,7 +19,7 @@ While a schema change is staged on a branch, Infrahub refuses a merge of the bra
 
 Send the schema files to `POST /api/schema/stage`, with the branch as the `branch` parameter. The body has the same format as the body of a schema load: a `schemas` list with one entry for each [schema file](./create-and-load#schema-file), as JSON.
 
-In this example, the branch `add-serial` has 12 `InfraDevice` nodes, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
+In this example, the branch `add-serial` has 12 `InfraDevice` objects, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
 
 ```json title="stage.json"
 {
@@ -217,13 +217,13 @@ For the example, the step is `WOULD_FAIL`:
 }
 ```
 
-The example output shows one of the 12 failing nodes.
+The example output shows one of the 12 failing objects.
 
-- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing.
+- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of values the migration would delete on them, which are objects, attribute values, or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing.
 - **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
-- **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out: the nodes of a kind that your account cannot view on the branch, the nodes that no longer exist, and the nodes of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
+- **`failing_nodes`** lists the objects that do not meet the constraint. `total` is the number of failing objects, and can be higher than the number of objects listed. `hidden_count` is the number of failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
-To make a failed validation pass, change the failing nodes on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
+To make a failed validation pass, change the failing objects on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
 
 ## Check that the impact is still current
 
@@ -236,10 +236,10 @@ Infrahub calculates the impact once, and the branch can change afterwards. Read 
 | Field | Content |
 | --- | --- |
 | `kind` | The kind, with the name that the staged schema change gives it when the staged schema change renames it |
-| `count` | Number of nodes of this kind, or of a kind that inherits from it, that were created, changed, or deleted on the branch after the calculation |
+| `count` | Number of objects of this kind, or of a kind that inherits from it, that were created, changed, or deleted on the branch after the calculation |
 | `more` | `true` when Infrahub stopped counting at its limit. `count` is then a minimum |
 
-In the example, setting a serial on 4 devices on `add-serial` after the calculation gives `{ "kind": "InfraDevice", "count": 4, "more": false }`. The impact still lists 12 failing nodes until you recalculate it.
+In the example, setting a serial on 4 devices on `add-serial` after the calculation gives `{ "kind": "InfraDevice", "count": 4, "more": false }`. The impact still lists 12 failing objects until you recalculate it.
 
 `data_changes` counts the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, `data_changes` does not count a change made on the default branch. It does not count a change to a peer of another kind either, although a constraint can involve that peer.
 
@@ -292,7 +292,7 @@ In both cases, stage the file again so that Infrahub builds the operations from 
 
 ## Apply the staged schema change
 
-Applying a staged schema change updates the schema of its branch with the stored operations and runs their migrations, as a schema load of the same files does. Infrahub first calculates the impact again, on the nodes as they are when the apply runs, so after you fix the failing nodes you can apply again without recalculating first.
+Applying a staged schema change updates the schema of its branch with the stored operations and runs their migrations, as a schema load of the same files does. Infrahub first calculates the impact again, on the objects as they are when the apply runs, so after you fix the failing objects you can apply again without recalculating first.
 
 Send the `SchemaChangeStagedApply` mutation to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`:
 
@@ -348,22 +348,30 @@ In the example, the 12 devices still have no serial, so the apply is refused. Th
 
 ```text
 The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' failed for 12 nodes. Cause: the change of 'optional' on the attribute 'serial' of 'InfraDevice'.
-Fix the nodes that fail these validations, and apply again.
+Fix the objects that fail these validations, and apply again.
 ```
 
-The reason names each validation that did not pass and the number of its failing nodes. For a staged schema change that is no longer valid, it names each operation that no longer fits the schema, the schema error, or the reason why Infrahub refuses to plan the change, followed by `Stage the schema change again.` To view the failing nodes, [read the impact](#read-the-migrations-and-the-validations).
+The reason names each validation that did not pass and the number of its failing objects. For a staged schema change that is no longer valid, it names each operation that no longer fits the schema, the schema error, or the reason why Infrahub refuses to plan the change, followed by `Stage the schema change again.` To view the failing objects, [read the impact](#read-the-migrations-and-the-validations).
 
 When a migration or the update of the schema raises an error, the step and its application are `FAILED`, and both hold the error. Read the log of the task for the details, fix the cause, and apply again.
 
 ## Recover an apply whose worker stopped
 
-When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch, and the error names the command that recovers the apply:
+When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch.
+
+Until the time set by `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) has passed since the apply started, Infrahub reports the apply as running. The error names no command:
+
+```text
+An apply of the schema change staged on branch 'add-serial' is running.
+```
+
+After that time, when the worker that ran the apply is no longer active, the error names the command that recovers the apply:
 
 ```text
 An apply of the schema change staged on branch 'add-serial' stopped before it ended. Run 'infrahub recover apply add-serial' to roll it back.
 ```
 
-Infrahub reports an apply as running, and not as stopped, until the time set by `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) has passed since it started. See [Configuration](../reference/configuration.mdx).
+See [Configuration](../reference/configuration.mdx) for the setting.
 
 An administrator recovers the apply with the [`infrahub recover apply`](../reference/infrahub-cli/infrahub-recover.mdx#infrahub-recover-apply) CLI command, run against the Infrahub server:
 
@@ -375,10 +383,26 @@ Without a branch, the command recovers the stopped applies of every branch. It f
 
 For each apply, the recovery rolls back the writes of the apply on the branch, restores the schema hash of the branch, and sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.` The schema change stays `STAGED`, so you can apply it again. When you run the command again, it reports `No stopped apply to recover.` and changes nothing.
 
-Pass `--force` in these cases:
+### Recover an apply whose worker stopped during a migration
+
+The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When the worker stopped while a migration was waiting or running, the first run of `infrahub recover apply` refuses to recover the apply, asks for no confirmation for it, and exits with a non-zero status:
+
+```text
+The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Check in the task list that no task 'Apply schema migrations' of the branch is SCHEDULED, PENDING or RUNNING, then run the recovery again with --force.
+```
+
+1. In the [task list](../deploy-manage/run-observe/tasks), find the tasks `Apply schema migrations` of the branch. A task whose worker stopped stays `RUNNING` until Infrahub sets it to `CRASHED`, a few minutes later.
+2. When no such task is `SCHEDULED`, `PENDING`, or `RUNNING`, run the command again with `--force`:
+
+   ```shell
+   infrahub recover apply add-serial --force
+   ```
+
+### Other cases that need `--force`
+
+Pass `--force` in these cases too:
 
 - The error of the refused request names `infrahub recover apply <branch> --force`. No worker holds the lock of the apply, so Infrahub cannot tell whether the apply still runs. Check that no task of the apply is running before you force the recovery.
-- The command refuses the recovery because a migration of the apply is recorded as waiting or running. Force it once no worker runs the migration.
 - A recovery failed after it cleared the locks of the apply, and its error says to run it again with `--force`.
 
 The command exits with a non-zero status when you decline the confirmation, or when it refuses or fails to recover an apply. A failure names the step of the recovery that failed and its error. Read the log of the command, then run it again.
@@ -450,7 +474,7 @@ Then [view its impact](#view-the-impact), and apply or discard it.
 
 ## Known limitations
 
-- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. When a staged schema change renames a kind or an attribute and also changes it in another way, the second migration selects nodes by the new name, which no node has yet. Its `kind_counts` is then empty, although the migration would change nodes.
+- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. When a staged schema change renames a kind or an attribute and also changes it in another way, the second migration selects objects by the new name, which no object has yet. Its `kind_counts` is then empty, although the migration would change objects.
 - **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.
 
 ## Related concepts
