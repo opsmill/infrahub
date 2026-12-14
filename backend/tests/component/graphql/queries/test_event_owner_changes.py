@@ -84,6 +84,12 @@ mutation($id: String!, $sources: [MetadataNodeInput!]) {
 }
 """
 
+SET_NAME_SOURCES = """
+mutation($id: String!, $sources: [MetadataNodeInput!]) {
+    TestTenantUpdate(data: {id: $id, name: {sources: $sources}}) { ok }
+}
+"""
+
 QUERY_BRANCH_CHANGES = """
 query($ids: [String!], $branches: [String!]) {
     InfrahubEvent(primary_node__ids: $ids, branches: $branches) {
@@ -282,6 +288,47 @@ async def test_activity_log_shows_the_label_of_the_single_owner_of_an_attribute(
     ]
     stored = updated["payload"]["data"]["changelog"]["attributes"]["name"]["properties"]["owner"]
     assert (stored["value"], stored["value_previous"]) == (network.id, emea.id)
+
+
+async def test_activity_log_shows_the_display_labels_of_the_sources_of_an_attribute(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    prefect_client: PrefectClient,
+) -> None:
+    registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=default_branch.name)
+    default_branch.update_schema_hash()
+    emea = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-emea")
+    network = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-emea")
+    tenant = await add_node(db=db, kind="TestTenant", name="tenant-log")
+    first, second = sorted([emea, network], key=lambda group: group.id)
+
+    events = []
+    for sources in ([first, second], [emea]):
+        events += await set_owners(
+            db=db,
+            branch=default_branch,
+            session=session_admin,
+            node_id=tenant.id,
+            owner_ids=[],
+            mutation=SET_NAME_SOURCES,
+            variables={"sources": [{"id": source.id} for source in sources]},
+        )
+    await send_events(client=prefect_client, events=events)
+    await network.delete(db=db)
+
+    changes = await read_changes(db=db, branch=default_branch, session=session_admin, node_id=tenant.id)
+
+    labels = {emea.id: "dc-emea", network.id: "deleted source"}
+    both = f"{labels[first.id]}, {labels[second.id]}"
+    added, updated = (changes[str(event.meta.id)] for event in events)
+    assert added["attributes"][1:] == [
+        {"action": "ADDED", "kind": "List", "name": "name__sources", "value": both, "value_previous": None}
+    ]
+    assert updated["attributes"][1:] == [
+        {"action": "UPDATED", "kind": "List", "name": "name__sources", "value": "dc-emea", "value_previous": both}
+    ]
 
 
 async def test_owners_of_an_attribute_win_over_the_deprecated_owner_and_are_written_once(

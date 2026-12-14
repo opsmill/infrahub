@@ -10,8 +10,9 @@ from infrahub.core import registry
 from infrahub.core.constants import GlobalPermissions, NodeProperty
 from infrahub.core.ownership.fields import (
     ATTRIBUTE_OWNERS_PROPERTY,
+    ATTRIBUTE_SOURCES_PROPERTY,
     FIELD_OWNERS_SUFFIX,
-    NODE_SOURCES_FIELD,
+    FIELD_SOURCES_SUFFIX,
     OWNER_LABEL_SEPARATOR,
     OWNERS_CHANGELOG_KIND,
     deleted_label,
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
 InfrahubEventSortOrder = Enum.from_enum(EventSortOrder)
 OWNER_VALUE_KEYS = ("value", "value_previous")
 OWNER_LABEL_PARALLEL_READS = 4
+ATTRIBUTE_LIST_CHANGES = (
+    (ATTRIBUTE_OWNERS_PROPERTY, NodeProperty.OWNER.value, FIELD_OWNERS_SUFFIX),
+    (ATTRIBUTE_SOURCES_PROPERTY, NodeProperty.SOURCE.value, FIELD_SOURCES_SUFFIX),
+)
+"""For the owners and the sources of an attribute: the list property, the single property, and the suffix of the change."""
 
 
 def _single_owner_list(owner_id: str | None) -> str | None:
@@ -46,30 +52,34 @@ def _single_owner_list(owner_id: str | None) -> str | None:
 
 
 def _attribute_owner_changes(node: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return one change under `<attribute>__owners` for each attribute of a mutated node whose owners changed.
+    """Return one `<attribute>__owners` or `<attribute>__sources` change for each owner or source change of an attribute.
 
-    The event stores the owners of an attribute as a property in its payload only: the `owners` property with the
-    owner lists, or the `owner` property with one owner ID for a change between no owner and one owner.
+    The event stores the owners and the sources of an attribute as properties in its payload only: the list property
+    (`owners`, `sources`) with the lists, or the single property (`owner`, `source`) with one ID.
     """
     changelog = ((node.get("payload") or {}).get("data") or {}).get("changelog") or {}
     changes: list[dict[str, Any]] = []
     for name, attribute in (changelog.get("attributes") or {}).items():
         properties = attribute.get("properties") or {}
-        if owners := properties.get(ATTRIBUTE_OWNERS_PROPERTY):
-            value, value_previous = owners["value"], owners["value_previous"]
-        elif owners := properties.get(NodeProperty.OWNER.value):
-            value, value_previous = _single_owner_list(owners["value"]), _single_owner_list(owners["value_previous"])
-        else:
-            continue
-        changes.append(
-            {
-                "name": f"{name}{FIELD_OWNERS_SUFFIX}",
-                "kind": OWNERS_CHANGELOG_KIND,
-                "value": value,
-                "value_previous": value_previous,
-                "action": owners["value_update_status"],
-            }
-        )
+        for list_property, single_property, suffix in ATTRIBUTE_LIST_CHANGES:
+            if change := properties.get(list_property):
+                value, value_previous = change["value"], change["value_previous"]
+            elif change := properties.get(single_property):
+                value, value_previous = (
+                    _single_owner_list(change["value"]),
+                    _single_owner_list(change["value_previous"]),
+                )
+            else:
+                continue
+            changes.append(
+                {
+                    "name": f"{name}{suffix}",
+                    "kind": OWNERS_CHANGELOG_KIND,
+                    "value": value,
+                    "value_previous": value_previous,
+                    "action": change["value_update_status"],
+                }
+            )
     return changes
 
 
@@ -136,7 +146,7 @@ async def _show_labels_on_branch(
         reference.id: reference.display_label or reference.id for reference in references if not reference.is_deleted
     }
     for change in changes:
-        deleted = deleted_label(is_source=change["name"] == NODE_SOURCES_FIELD)
+        deleted = deleted_label(is_source=change["name"].endswith(FIELD_SOURCES_SUFFIX))
         for key in OWNER_VALUE_KEYS:
             listed_ids = owner_ids_from_value(value=change[key])
             if listed_ids is not None:

@@ -472,11 +472,12 @@ the row of that branch, and a peer that another branch added shows in it too.
   changes between the start of the first diff and the end of the second diff, and the owner IDs end the same, the
   combined diff shows no change, while a full diff of the same time range shows an update. The merge copies the
   edges of the branch, not the values of the diff, so the merge result does not change.
-- An event stores the owners of an attribute as the `owner` or the `owners` property of the attribute, in its payload
-  only. The activity log query (`graphql/queries/event.py`) adds one `<attribute>__owners` entry to `attributes` for
-  either property, with the display labels. It reads the single owner ID of the `owner` property as a list of one
-  owner. An event from before owner lists also holds the `owner` property. An automation trigger cannot match this
-  entry, because the event has no related resource for it.
+- An event stores the owners of an attribute as the `owner` or the `owners` property of the attribute, and its
+  sources as the `source` or the `sources` property, in its payload only. The activity log query
+  (`graphql/queries/event.py`) adds one `<attribute>__owners` entry to `attributes` for an owner property, and one
+  `<attribute>__sources` entry for a source property, with the display labels. It reads the single ID of the `owner`
+  or the `source` property as a list of one node. An event from before owner lists also holds these single
+  properties. An automation trigger cannot match these entries, because the event has no related resource for them.
 - The activity log reads the display labels of the owners and the sources on the branch of each event, with one read for
   each branch. It reads them only when the query selects the `attributes` of the events. A source can exist on one
   branch only. A global event, or an event of a deleted branch, reads them on the branch of the request.
