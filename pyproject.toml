@@ -1652,7 +1652,8 @@ include = ["backend/tests/unit/**"]
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
-# The examples index tuples of different lengths in a loop, so ty infers some positions as always `None`.
+# Every entry of `RULES` has `None` at positions 3, 7 and 9 and a non-empty value at positions 4, 5 and 6,
+# so ty reports the optional-field checks on those positions as always falsy or always truthy.
 [[tool.ty.overrides]]
 include = ["models/examples/security/infrastructure_security.py"]
 
