@@ -1,0 +1,35 @@
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-implement/SKILL.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 73-87
+.specify/extensions/.registry
+  s_768c87ba8b21e9::t_e7c904f03f3666 82-95,120
+.specify/extensions/opsmill/commands/prep.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 72-86
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-auto/SKILL.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 91-105
+.specify/extensions/opsmill/scripts/python/workflow_view.html
+  s_768c87ba8b21e9::t_e7c904f03f3666 1-224
+.specify/extensions/opsmill/commands/auto.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 83-97
+.specify/extensions/opsmill/scripts/python/workflow_view.py
+  s_768c87ba8b21e9::t_e7c904f03f3666 1-442
+.specify/extensions/opsmill/commands/implement.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 65-79
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-prep/SKILL.md
+  s_768c87ba8b21e9::t_e7c904f03f3666 80-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a23eea7c82c4442dcda58fe9c5f9e6288a3396a",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

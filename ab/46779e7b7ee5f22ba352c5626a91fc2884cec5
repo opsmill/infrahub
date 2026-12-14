@@ -1,0 +1,20 @@
+dev/guides/running-a-released-version.md
+  s_0466e208eb0fcc::t_343e273025ad07 66-68,71
+  s_0466e208eb0fcc::t_d5f36d6460c346 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab46779e7b7ee5f22ba352c5626a91fc2884cec5",
+  "prompts": {},
+  "sessions": {
+    "s_0466e208eb0fcc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bd677a02-1a17-45b4-8a79-b9941b2a7b34",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
