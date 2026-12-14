@@ -6,8 +6,8 @@ import { generateAttributeSchema, generateNodeSchema, generateRelationshipSchema
 
 const ALLOW_ALL_DECISION = 6;
 
-export const generateObjectPermissionSchema = () =>
-  generateNodeSchema({
+export function generateObjectPermissionSchema() {
+  return generateNodeSchema({
     kind: "CoreObjectPermission",
     name: "ObjectPermission",
     namespace: "Core",
@@ -33,13 +33,14 @@ export const generateObjectPermissionSchema = () =>
       }),
     ],
   });
+}
 
 export const INFRA_NAMESPACE: Namespace = { name: "Infra", user_editable: true };
 
-export const generateObjectPermissionObject = (
+export function generateObjectPermissionObject(
   overrides?: Partial<Record<string, unknown>>
-): NodeFieldsWithMetadata =>
-  ({
+): NodeFieldsWithMetadata {
+  return {
     id: "permission-id",
     __typename: "CoreObjectPermission",
     display_label: "object:Infra:Device:update:deny",
@@ -59,4 +60,5 @@ export const generateObjectPermissionObject = (
       ],
     },
     ...overrides,
-  }) as unknown as NodeFieldsWithMetadata;
+  } as unknown as NodeFieldsWithMetadata;
+}
