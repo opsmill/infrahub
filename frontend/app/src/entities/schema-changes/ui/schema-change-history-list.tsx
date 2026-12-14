@@ -1,0 +1,65 @@
+import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
+import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { useFormatDate } from "@/shared/context/date-preferences-context";
+import { classNames } from "@/shared/utils/common";
+
+import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
+import {
+  getSchemaChangeDate,
+  getSchemaChangeTitle,
+  getSchemaChangeVersionLabel,
+} from "@/entities/schema-changes/domain/rules/schema-change-history";
+
+interface SchemaChangeHistoryListProps {
+  changes: SchemaChangeSummary[];
+  selectedId: string;
+  onSelect: (schemaChangeId: string) => void;
+}
+
+export function SchemaChangeHistoryList({
+  changes,
+  selectedId,
+  onSelect,
+}: SchemaChangeHistoryListProps) {
+  const { formatDate } = useFormatDate();
+
+  return (
+    <ol className="flex flex-col gap-0.5 p-2">
+      {changes.map((change) => {
+        const isSelected = change.id === selectedId;
+        return (
+          <li key={change.id}>
+            <button
+              type="button"
+              aria-current={isSelected || undefined}
+              onClick={() => onSelect(change.id)}
+              className={classNames(
+                focusVisibleStyle,
+                "flex w-full gap-x-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100",
+                isSelected && "bg-selected hover:bg-selected"
+              )}
+            >
+              <span
+                className={classNames(
+                  "w-16 shrink-0 self-start pt-px font-mono text-xs tabular-nums",
+                  change.status === SchemaChangeStatus.FAILED && "text-danger"
+                )}
+              >
+                {getSchemaChangeVersionLabel(change)}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="line-clamp-2 break-words">{getSchemaChangeTitle(change)}</span>
+                <time
+                  dateTime={getSchemaChangeDate(change)}
+                  className="text-foreground-muted text-xs tabular-nums"
+                >
+                  {formatDate(getSchemaChangeDate(change), "datetime")}
+                </time>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
