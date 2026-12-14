@@ -313,9 +313,9 @@ When the branch holds no staged schema change, this mutation and `SchemaChangeSt
 ## Known limitations
 
 - **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects nodes by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
-  - `KIND_RENAMED`: the staged schema change renames the kind of the migration.
+  - `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
   - `ATTRIBUTE_RENAMED`: the staged schema change renames the attribute of the migration.
-  - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind.
+  - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.
   - `KIND_REMOVED`: the staged schema change removes a kind that inherits from the generic of the migration, or that is the peer of the relationship that the migration removes.
 - **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.
 

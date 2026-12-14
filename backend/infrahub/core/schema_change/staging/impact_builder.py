@@ -34,7 +34,7 @@ class PlannedMigration:
     """One entry for each kind that has a node the migration would change; empty when the migration is not counted."""
 
     kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
-    """Why the migration is not counted: it selects nodes by what a migration of an earlier phase writes."""
+    """Why the migration is not counted: it selects nodes by what a migration that runs before it writes."""
 
 
 @dataclass(frozen=True)
@@ -146,11 +146,11 @@ class SchemaChangeImpactBuilder:
             ) from exc
 
         migrations = candidate.validation.migrations
+        unknown_reasons = self.dependency_detector.detect(
+            migrations=migrations, previous_schema=step.origin_schema, new_schema=candidate.schema
+        )
+        counted_positions = [position for position, reason in enumerate(unknown_reasons) if reason is None]
         try:
-            unknown_reasons = self.dependency_detector.detect(
-                migrations=migrations, previous_schema=step.origin_schema, new_schema=candidate.schema
-            )
-            counted_positions = [position for position, reason in enumerate(unknown_reasons) if reason is None]
             kind_counts = await self.migration_counter.count(
                 branch=branch,
                 previous_schema=step.origin_schema,

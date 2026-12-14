@@ -249,14 +249,15 @@ SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
         ),
         values={
             SchemaChangeMigrationCountUnknownReasonEnum.KIND_RENAMED: (
-                "An earlier migration renames the kind that this migration selects."
+                "An earlier migration renames the kind that this migration selects, or a kind that inherits from the "
+                "generic that this migration selects."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.ATTRIBUTE_RENAMED: (
                 "An earlier migration renames the attribute that this migration selects, on the same kind."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.INHERITANCE_CHANGED: (
                 "An earlier migration adds or removes the generic that this migration selects in the inherit_from of "
-                "a kind."
+                "a kind, or changes the inherit_from of the kind that this migration updates."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.KIND_REMOVED: (
                 "An earlier migration removes a kind whose objects this migration selects, through a generic that the "
