@@ -29,19 +29,16 @@ Infrahub Enterprise is under a commercial license from OpsMill, so request acces
 
 :::info Accept the license agreements
 
-Infrahub Enterprise requires you to accept the Infrahub license agreement. Neo4j Enterprise Edition starts only when you accept its license terms, and the settings on this page accept the Neo4j software evaluation agreement. Accepting them is your decision, so review the terms in the list above first. The settings depend on the install method:
+Starting with Infrahub Enterprise 1.13, the API server and every task worker need an accepted Infrahub license agreement to start. The bundled Neo4j database requires its own agreement. Review each agreement before you choose a value.
 
-- **Docker Compose:** set these environment variables to `eval`, for example in a `.env` file:
-  - `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` to accept the Infrahub license agreement.
-  - `NEO4J_ACCEPT_LICENSE_AGREEMENT` to accept the Neo4j software evaluation agreement.
-- **Helm:** set these values to `"eval"` in `values.yml`:
-  - The `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` environment variable of the Infrahub API server and the task workers, to accept the Infrahub license agreement. See [Accept the Infrahub license agreement](#accept-the-infrahub-license-agreement).
-  - `acceptLicenseAgreement` under `infrahub.neo4j.neo4j`, to accept the Neo4j software evaluation agreement. See [Accept the Neo4j software evaluation agreement](#accept-the-neo4j-software-evaluation-agreement).
-- **Bare metal:** the settings depend on your environment, so agree on them with OpsMill.
+- For Docker Compose, set [both values in `.env`](#start-an-infrahub-enterprise-environment).
+- For Helm, set [`infrahub.licenseAgreement`](#accept-the-infrahub-license-agreement) and, when the chart installs Neo4j, [`infrahub.neo4j.neo4j.acceptLicenseAgreement`](#accept-the-neo4j-software-evaluation-agreement).
+- For bare metal, agree on the settings with OpsMill.
 
-To move an existing Community deployment to Enterprise, follow [Migrate from Community to Enterprise](../../maintain-upgrade/upgrade/community-to-enterprise.mdx) instead of installing a new instance.
+To move an existing Community deployment to Enterprise, follow [Migrate from Community to Enterprise](../../maintain-upgrade/upgrade/community-to-enterprise.mdx).
 
-If your organization already runs a licensed Neo4j Enterprise instance and you want Infrahub to store its data there, follow [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx) instead.
+If you already run a licensed Neo4j Enterprise instance, see [Install Infrahub Enterprise with your own Neo4j](./enterprise-own-neo4j.mdx).
+
 :::
 
 <Tabs groupId="install-method" queryString>
@@ -76,15 +73,20 @@ You can also specify a sizing preset in the URL. This will automatically configu
 
 ### Start an Infrahub Enterprise environment
 
-The two `echo` lines set `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` and `NEO4J_ACCEPT_LICENSE_AGREEMENT` to `eval` in the `.env` file. Run them only after you review the terms in [Before you start](#before-you-start). If your `.env` file already sets either variable, change its value to `eval` instead of adding a second line.
+To evaluate both products after accepting the [terms](#before-you-start), copy these two lines into `.env` next to `docker-compose.yml`. If a variable already exists, edit its value in place.
+
+```dotenv title=".env"
+INFRAHUB_LICENSE_AGREEMENT=eval
+NEO4J_ACCEPT_LICENSE_AGREEMENT=eval
+```
+
+Choose the values independently. If you have an Infrahub contract, use the value OpsMill provided. For a licensed Neo4j Enterprise deployment, set `NEO4J_ACCEPT_LICENSE_AGREEMENT=yes`. Check for exported shell variables that override `.env`.
 
 <Tabs groupId="os" queryString>
 <TabItem value="macOS" default>
 
 ```bash
 curl https://infrahub.opsmill.io/enterprise > docker-compose.yml
-echo "INFRAHUB_ACCEPT_LICENSE_AGREEMENT=eval" >> .env
-echo "NEO4J_ACCEPT_LICENSE_AGREEMENT=eval" >> .env
 docker compose -p infrahub up -d
 ```
 
@@ -93,8 +95,6 @@ docker compose -p infrahub up -d
 
 ```bash
 curl https://infrahub.opsmill.io/enterprise > docker-compose.yml
-echo "INFRAHUB_ACCEPT_LICENSE_AGREEMENT=eval" >> .env
-echo "NEO4J_ACCEPT_LICENSE_AGREEMENT=eval" >> .env
 sudo docker compose -p infrahub up -d
 ```
 
@@ -223,6 +223,7 @@ Create a `values.yml` file with the following configuration:
 
 ```yaml
 infrahub:
+  licenseAgreement: "eval"
   infrahubServer:
     replicas: 3
     affinity:
@@ -246,7 +247,6 @@ infrahub:
         INFRAHUB_DB_TYPE: neo4j
         INFRAHUB_LOG_LEVEL: INFO
         INFRAHUB_PRODUCTION: "true"
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
         INFRAHUB_INITIAL_ADMIN_TOKEN: 06438eb2-8019-4776-878c-0941b1f1d1ec
         INFRAHUB_SECURITY_SECRET_KEY: 327f747f-efac-42be-9e73-999f08f86b92
         INFRAHUB_STORAGE_DRIVER: s3
@@ -267,9 +267,6 @@ infrahub:
                 values:
                 - infrahub-task-worker
             topologyKey: topology.kubernetes.io/zone
-    infrahubTaskWorker:
-      env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
 
   neo4j:
     neo4j:
@@ -301,19 +298,11 @@ Be sure to replace the placeholder values with your actual values. See the [conf
 
 #### Accept the Infrahub license agreement
 
-Set the `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` environment variable to `"eval"` for the Infrahub API server and the task workers, after you review the terms in [Before you start](#before-you-start):
+After you review the [terms](#before-you-start), set `infrahub.licenseAgreement` in your values file. The chart passes it to the API server, the task workers and the upgrade job. A Secret alone cannot satisfy the chart check. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
 
 ```yaml
 infrahub:
-  infrahubServer:
-    infrahubServer:
-      env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
-
-  infrahubTaskWorker:
-    infrahubTaskWorker:
-      env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
+  licenseAgreement: "eval"
 ```
 
 #### Accept the Neo4j software evaluation agreement
@@ -328,7 +317,7 @@ infrahub:
       acceptLicenseAgreement: "eval"
 ```
 
-The Infrahub Community chart sets `acceptLicenseAgreement` to `"no"`, and the Infrahub Enterprise chart sets `edition` to `"enterprise"` in its default values. Set both keys in your `values.yml` so that the license acceptance is explicit and recorded in your own configuration.
+If you have a Neo4j Enterprise license, use `"yes"` for Neo4j. Quote both license values so Helm reads them as strings. If you [use your own Neo4j instance](./enterprise-own-neo4j.mdx), omit the Neo4j acceptance setting.
 
 Starting with version 4.0.0 of the Helm chart, you can use flavored Helm charts that come pre-configured with sizing presets. These charts automatically configure replica counts and resource allocations for each component according to your sizing plan:
 

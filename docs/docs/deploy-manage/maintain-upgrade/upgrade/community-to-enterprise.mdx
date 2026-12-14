@@ -46,7 +46,7 @@ A Prefect work pool is typed, and a worker whose type does not match its pool's 
 
 No license file, license key, or image pull secret is required. Images can be pulled from the Enterprise registry (`registry.opsmill.io/opsmill/infrahub-enterprise`) without authentication.
 
-Infrahub Enterprise requires you to accept the Infrahub license agreement: set the `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` environment variable to `eval`, as described in [Prepare the new configuration](#prepare-the-new-configuration). Accepting it is your decision, so review the terms listed in [Before you start](../../install-configure/install/enterprise.mdx#before-you-start) first.
+For Infrahub Enterprise 1.13 and later, review the [license terms](../../install-configure/install/enterprise.mdx#before-you-start) before you [prepare the new configuration](#prepare-the-new-configuration). Choose the agreement values for your deployment. Keep the same Infrahub version during the edition change.
 
 :::
 
@@ -82,15 +82,11 @@ cp docker-compose.yml docker-compose.community.yml
 
 # Retrieve the Enterprise Compose file, pinned to your current version
 curl https://infrahub.opsmill.io/enterprise/1.12.1 > docker-compose.yml
-
-# Accept the Infrahub and Neo4j license agreements
-echo "INFRAHUB_ACCEPT_LICENSE_AGREEMENT=eval" >> .env
-echo "NEO4J_ACCEPT_LICENSE_AGREEMENT=yes" >> .env
 ```
 
 Replace `1.12.1` with the version reported by `/api/info`. Fetching `https://infrahub.opsmill.io/enterprise` without a version returns the latest release, which would combine the edition switch with a version upgrade.
 
-Set `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` to `eval` to accept the Infrahub license agreement, which Infrahub Enterprise requires. The `NEO4J_ACCEPT_LICENSE_AGREEMENT` variable is `no` by default, and Neo4j Enterprise Edition starts only when it is `yes`. Without it, the `database` service does not start after the replacement. If your `.env` file already sets either variable, change its value to the value in the commands above instead of appending a second line.
+For 1.13 and later, [set the two agreement values in `.env`](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment). For earlier versions, follow the Neo4j terms for the bundled database.
 
 You can append a sizing preset — `?size=small`, `?size=medium`, `?size=large` — to configure replica counts and Neo4j memory settings for your hardware. See [Install Infrahub Enterprise](../../install-configure/install/enterprise.mdx) for the sizing table.
 
@@ -170,22 +166,7 @@ infrahub:
 
 **Accept the Infrahub license agreement:**
 
-Set the `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` environment variable to `"eval"` for the API server and the task workers, whether you run the bundled Neo4j or your own:
-
-```yaml
-infrahub:
-  infrahubServer:
-    infrahubServer:
-      env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
-
-  infrahubTaskWorker:
-    infrahubTaskWorker:
-      env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
-```
-
-Add the variable to the `env` maps you already have in `values-enterprise.yaml`, rather than adding a second `env` key under the same component. See [Accept the Infrahub license agreement](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement).
+For 1.13 and later, set [`infrahub.licenseAgreement`](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) in `values-enterprise.yaml`. The chart passes this value to the API server and task workers whether you use bundled or external Neo4j.
 
 **Accept the Neo4j license agreement:**
 
@@ -283,8 +264,15 @@ Review the rendered configuration for:
 
 - Identical volume names — `database_data`, `database_logs`, `storage_data`, `workflow_db`, `workflow_data`.
 - Image references showing `infrahub-enterprise:<version>` at the version you pinned.
-- `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` set to `eval` on the `infrahub-server` and `task-worker` services.
-- A `database` service on `neo4j:<version>-enterprise`, with `NEO4J_ACCEPT_LICENSE_AGREEMENT` set to `yes`.
+- For 1.13 and later, `INFRAHUB_LICENSE_AGREEMENT` set to your chosen value on both `infrahub-server` and `task-worker`.
+- A `database` service on `neo4j:<version>-enterprise`, with `NEO4J_ACCEPT_LICENSE_AGREEMENT` set to the value you chose for Neo4j.
+
+For 1.13 and later, check both Enterprise configurations while Community is still running. Continue only if both commands exit with code 0. If either fails, [correct the target settings](./enterprise.mdx#check-the-target-configuration) and repeat both checks.
+
+```bash
+docker compose -p infrahub run --rm --no-deps infrahub-server infrahub-enterprise license check &&
+  docker compose -p infrahub run --rm --no-deps task-worker infrahub-enterprise license check
+```
 
 </TabItem>
 <TabItem value="helm" label="Helm">
@@ -316,7 +304,7 @@ Review the dry-run output for:
 - Identical PVC names (the StatefulSet `volumeClaimTemplates` and any standalone PVCs should match what `kubectl get pvc` showed).
 - Identical service names.
 - Image references showing `infrahub-enterprise:<version>`.
-- `INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"` in the `env` maps of the API server and the task workers in `values-enterprise.yaml`.
+- For 1.13 and later, `infrahub.licenseAgreement` set to your chosen value in `values-enterprise.yaml`.
 - `acceptLicenseAgreement: "yes"` under `infrahub.neo4j.neo4j` in `values-enterprise.yaml`, if you run the bundled Neo4j.
 
 </TabItem>

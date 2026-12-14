@@ -33,7 +33,7 @@ Before starting, make sure you have:
 
 When you install Infrahub Enterprise with the bundled Neo4j, you set one value for each of two license agreements, as described in [Before you start](./enterprise.mdx#before-you-start). With your own Neo4j, you set only the value for the Infrahub license agreement:
 
-- **Infrahub license agreement:** accept it by setting `INFRAHUB_ACCEPT_LICENSE_AGREEMENT` to `"eval"`. You set it for the API server and the task workers in Step 3.
+- **Infrahub license agreement:** for Infrahub Enterprise 1.13 and later, set `infrahub.licenseAgreement` in Step 3. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
 - **Neo4j license agreement:** do not set `acceptLicenseAgreement` under `infrahub.neo4j.neo4j`. The chart does not install Neo4j, and your own Neo4j license covers your instance.
 
 ## Create the Infrahub database and user in Neo4j
@@ -95,10 +95,11 @@ The chart can also run `infrahub upgrade` in a job after the installation and be
 
 ## Step 3: Connect Infrahub to your Neo4j
 
-The API server and the task workers each connect to Neo4j, so set the connection settings and the Infrahub license acceptance for both. Add them to the `values.yml` file from Step 1:
+The API server and the task workers each connect to Neo4j, so configure both connections in the `values.yml` file from Step 1. The chart passes the single Infrahub agreement value to both workloads.
 
 ```yaml title="values.yml"
 infrahub:
+  licenseAgreement: "eval"
   neo4j:
     enabled: false
 
@@ -107,7 +108,6 @@ infrahub:
       envFromExistingSecrets:
         - infrahub-neo4j
       env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
         INFRAHUB_DB_ADDRESS: neo4j.example.com
         INFRAHUB_DB_PORT: 7687
         INFRAHUB_DB_USERNAME: infrahub
@@ -118,7 +118,6 @@ infrahub:
       envFromExistingSecrets:
         - infrahub-neo4j
       env:
-        INFRAHUB_ACCEPT_LICENSE_AGREEMENT: "eval"
         INFRAHUB_DB_ADDRESS: neo4j.example.com
         INFRAHUB_DB_PORT: 7687
         INFRAHUB_DB_USERNAME: infrahub

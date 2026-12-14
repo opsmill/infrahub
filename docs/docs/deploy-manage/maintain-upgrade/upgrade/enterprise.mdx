@@ -28,19 +28,37 @@ For earlier versions, please refer to the [release notes](/release-notes/infrahu
 <Tabs groupId="deployment" queryString>
 <TabItem value="docker" label="Docker" default>
 
+### Check the target configuration
+
+For upgrades to Infrahub Enterprise 1.13 or later, keep the current instance running while you check the new version. Review [the two license settings](../../install-configure/install/enterprise.mdx#start-an-infrahub-enterprise-environment) and keep the values you accepted. An older Compose file may omit the Infrahub setting even if you set it in `.env`.
+
+Run the following commands in your deployment directory. Replace `1.13.0` with the target version and `infrahub` with your existing Compose project name. If you use override files, include each one with `-f` after the target file in every target command. Use the same environment file and mounted settings you plan to deploy.
+
 ```bash
-# Stop the current instance
-docker compose down
-
-# Retrieve the latest docker-compose version
-curl https://infrahub.opsmill.io/enterprise > docker-compose.yml
-
-# Run the unified upgrade command
-docker compose run infrahub-server infrahub upgrade
-
-# Restart the instance
-docker compose up -d
+export VERSION=1.13.0
+curl -fsSL "https://infrahub.opsmill.io/enterprise/${VERSION}" -o docker-compose.next.yml &&
+  docker compose -p infrahub -f docker-compose.next.yml pull infrahub-server task-worker &&
+  docker compose -p infrahub -f docker-compose.next.yml run --rm --no-deps infrahub-server infrahub-enterprise license check &&
+  docker compose -p infrahub -f docker-compose.next.yml run --rm --no-deps task-worker infrahub-enterprise license check
 ```
+
+Both commands must report that the Infrahub agreement is accepted and exit with code 0. If either fails, leave the current instance running. Check `INFRAHUB_LICENSE_AGREEMENT` and the `agreement` setting under `[license]` in each service's configuration file. A file selected by `INFRAHUB_CONFIG` (default `infrahub.toml`) can override the environment. Correct the settings and repeat both checks.
+
+The command checks whether the Infrahub agreement permits startup. It does not connect to the database, start an evaluation or check Neo4j acceptance. The license information in `infrahub upgrade --check` does not block migrations.
+
+### Apply the upgrade
+
+After both checks pass, keep the same shell and settings. Save the current Compose file, stop the instance, then run the upgrade with the file you checked.
+
+```bash
+cp docker-compose.yml docker-compose.previous.yml &&
+  docker compose -p infrahub down &&
+  mv docker-compose.next.yml docker-compose.yml &&
+  docker compose -p infrahub run --rm infrahub-server infrahub upgrade &&
+  docker compose -p infrahub up -d
+```
+
+For targets before 1.13, the license check is unavailable. Download the matching Compose file as `docker-compose.next.yml` and follow the steps in **Apply the upgrade**.
 
 :::note
 
@@ -53,13 +71,26 @@ You can do this with: `docker image prune -a`
 </TabItem>
 <TabItem value="helm" label="Helm">
 
+For upgrades to Infrahub Enterprise 1.13 or later, pass your [license values](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) explicitly. The Enterprise chart runs `infrahub-enterprise license check` once for the API server and once for the task workers before migrations or pod replacement. Keep Helm hooks enabled. Create any new Secrets and ConfigMaps the target workloads reference before the upgrade. Use new names for changed settings so the checks read the intended versions.
+
+If either check fails, inspect the failed Job's logs, correct the settings and retry the upgrade. Do not start a manual migration after a failed check.
+
+Set `CHART_VERSION` to the target Enterprise chart version. Use your release name, namespace and complete values file. The examples use the release name `infrahub` in the current namespace.
+
 ```bash
-# Upgrade the Helm release
-helm upgrade
+helm upgrade infrahub oci://registry.opsmill.io/opsmill/chart/infrahub-enterprise \
+  --version "${CHART_VERSION:?Set CHART_VERSION to the target chart version}" -f values.yml
+```
 
-# Run the unified upgrade command inside the server pod
-kubectl exec infrahub-infrahub-server-xxxxxx -- infrahub upgrade
+Continue only after Helm reports a successful upgrade. If `infrahub.upgrade.enabled` is true, the chart already ran the migration job after both checks passed. Otherwise, run the upgrade in the new API server deployment and wait for it to succeed.
 
+```bash
+kubectl exec deployment/infrahub-infrahub-server -- infrahub upgrade
+```
+
+Restart the deployments after the migration succeeds.
+
+```bash
 # Restart deployments to apply changes
 kubectl rollout restart deployment/prefect-server
 kubectl rollout restart deployment/infrahub-infrahub-server
