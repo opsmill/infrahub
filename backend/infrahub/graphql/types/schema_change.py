@@ -337,11 +337,11 @@ class InfrahubSchemaChangeParent(ObjectType):
 
 class InfrahubSchemaChangeMigrationKindCount(ObjectType):
     kind = String(required=True)
-    node_count = Int(required=True, description="The number of nodes of this kind that the migration would change.")
+    node_count = Int(required=True, description="The number of objects of this kind that the migration would change.")
     deleted_count = Int(
         required=True,
         description=(
-            "The number of values that the migration would delete on these nodes: nodes, attribute values, or peers."
+            "The number of values that the migration would delete on these objects: objects, attribute values, or peers."
         ),
     )
 

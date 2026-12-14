@@ -18873,10 +18873,10 @@ export type InfrahubSchemaChangeMigrationEdge = {
 
 export type InfrahubSchemaChangeMigrationKindCount = {
   __typename: 'InfrahubSchemaChangeMigrationKindCount';
-  /** The number of values that the migration would delete on these nodes: nodes, attribute values, or peers. */
+  /** The number of values that the migration would delete on these objects: objects, attribute values, or peers. */
   deleted_count: Scalars['Int']['output'];
   kind: Scalars['String']['output'];
-  /** The number of nodes of this kind that the migration would change. */
+  /** The number of objects of this kind that the migration would change. */
   node_count: Scalars['Int']['output'];
 };
 
