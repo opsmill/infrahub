@@ -1,0 +1,19 @@
+AGENTS.md
+  s_dc8a0f8ba6567c::t_874606783811ed 13,150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "578d530fe91701029a7c44c357452987c0704c4b",
+  "prompts": {},
+  "sessions": {
+    "s_dc8a0f8ba6567c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced26ae7-489b-441f-9b9e-b4a5c286e551",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
