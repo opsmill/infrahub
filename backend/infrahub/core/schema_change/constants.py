@@ -50,7 +50,8 @@ SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
 """The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
 
 SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Apply or discard it, or retry with force."
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard, or retry with force set to true."
 )
 """The refusal of a merge, a schema load or a dropdown or enum change of a branch that holds a staged schema change.
 
@@ -58,8 +59,9 @@ It names no detail of the staged schema change, which the refused user may not b
 """
 
 SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Apply or discard it, or merge the proposed change with "
-    "CoreProposedChangeMerge(force: true) or BranchMerge(force: true)."
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard, or merge the proposed change with CoreProposedChangeMerge(force: true) or "
+    "BranchMerge(force: true)."
 )
 """The refusal of the update of a proposed change to merged, which takes no force, while a schema change is staged."""
 

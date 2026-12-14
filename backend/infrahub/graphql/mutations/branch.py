@@ -411,14 +411,14 @@ class BranchMerge(Mutation):
             await graphql_context.active_service.workflow.execute_workflow(
                 workflow=BRANCH_MERGE_MUTATION,
                 context=graphql_context.get_context(),
-                parameters={"branch": branch_name},
+                parameters={"branch": branch_name, "force": force},
                 priority=WorkflowPriority.HIGH,
             )
         else:
             workflow = await graphql_context.active_service.workflow.submit_workflow(
                 workflow=BRANCH_MERGE_MUTATION,
                 context=graphql_context.get_context(),
-                parameters={"branch": branch_name},
+                parameters={"branch": branch_name, "force": force},
             )
             task = {"id": workflow.id}
 

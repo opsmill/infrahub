@@ -568,7 +568,6 @@ async def load_schema(
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
-        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
@@ -589,6 +588,8 @@ async def load_schema(
 
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
+
+        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database

@@ -20,7 +20,6 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.schema import NodeSchema
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR
 from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
@@ -31,12 +30,7 @@ from infrahub.events import (
     ProposedChangeRejectedEvent,
     ProposedChangeRejectionRevokedEvent,
 )
-from infrahub.exceptions import (
-    BranchNotFoundError,
-    PermissionDeniedError,
-    StagedSchemaChangeRefusedError,
-    ValidationError,
-)
+from infrahub.exceptions import BranchNotFoundError, PermissionDeniedError, ValidationError
 from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
@@ -201,16 +195,9 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             source_branch = await Branch.get_by_name(db=graphql_context.db, name=obj.source_branch.value)
             if source_branch.status == BranchStatus.NEED_UPGRADE_REBASE:
                 raise ValidationError("The branch must be upgraded and rebased prior to merging the proposed change")
-            try:
-                await build_staged_schema_change_guard(db=graphql_context.db).refuse_unless_forced(
-                    branch=source_branch.name, force=False
-                )
-            except StagedSchemaChangeRefusedError as exc:
-                raise StagedSchemaChangeRefusedError(
-                    input_value=SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR.format(
-                        branch=source_branch.name
-                    )
-                ) from exc
+            await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_update_to_merged(
+                branch=source_branch.name
+            )
 
             data["state"]["value"] = ProposedChangeState.MERGING.value
 
@@ -232,6 +219,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
+                    "force": False,
                 },
                 priority=WorkflowPriority.HIGH,
             )
@@ -514,6 +502,7 @@ class ProposedChangeMerge(Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
+                    "force": force,
                 },
                 priority=WorkflowPriority.HIGH,
             )
@@ -524,6 +513,7 @@ class ProposedChangeMerge(Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
+                    "force": force,
                 },
                 priority=WorkflowPriority.HIGH,
             )

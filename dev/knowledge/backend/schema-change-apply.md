@@ -105,6 +105,30 @@ It reads the staged schema change of the branch and the state of its apply, and 
 The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
 merge](branch-status.md#failed-merge-detection).
 
+## Requests refused while a schema change is staged
+
+While a branch holds a staged schema change, a merge of the branch and a change to its schema are
+refused unless the request passes `force`, so the staged change is not applied to a schema it was
+not calculated on. `staging/guard.py::StagedSchemaChangeGuard` raises
+`StagedSchemaChangeRefusedError` (422). Its text names the branch only, because the refused user may
+not be allowed to view the staged change. A forced request leaves the change staged.
+
+- `POST /api/schema/load` takes the query parameter `force`. The check runs under the global schema
+  lock, after the candidate schema is built and before the validation, the migrations and any write,
+  so a load that changes nothing is accepted and returns the unchanged hash.
+- `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and `SchemaEnumRemove` take `force`,
+  and check under the global schema lock.
+- `BranchMerge` and `CoreProposedChangeMerge` take `force`, check before the proposed change is set
+  to `merging` or the merge flow is submitted, and pass `force` to the flow. The update of a proposed
+  change to `merged` takes no `force`; its refusal names the two merge mutations, and it passes
+  `force` false to the flow.
+- The merge flow `core/branch/tasks.py::merge_branch` checks again under the global merge lock,
+  before it sets `MERGING` or the write protection, because a staging can be accepted after the
+  mutation checked and before the flow starts. Its refusal leaves the branch `OPEN`, and the
+  proposed change merge flow sets the proposed change back to `open` and fails with the same text.
+
+A merge into the branch, a rebase and an upgrade of the branch are not refused.
+
 ## The records of an apply
 
 An apply is an application of type `apply` with one `direct` step, linked to the staged schema

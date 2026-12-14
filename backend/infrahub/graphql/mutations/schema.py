@@ -429,7 +429,7 @@ async def apply_attribute_property_change(
     account_id: str,
     service: InfrahubServices,
     context: InfrahubContext,
-    force: bool = False,
+    force: bool,
 ) -> None:
     """Apply `change` to the dropdown choices or the enum values of an attribute of the branch schema, and save it.
 

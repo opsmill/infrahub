@@ -16,7 +16,15 @@ BRANCH_NAME = "device-serials"
 OTHER_BRANCH_NAME = "site-codes"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-REFUSAL = "A schema change is staged on branch 'device-serials'. Apply or discard it, or retry with force."
+REFUSAL = (
+    "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard, or retry with force set to true."
+)
+UPDATE_REFUSAL = (
+    "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard, or merge the proposed change with CoreProposedChangeMerge(force: true) or "
+    "BranchMerge(force: true)."
+)
 
 STAGED = StagedSchemaChangeState(
     schema_change=SchemaChange(
@@ -62,3 +70,12 @@ ACCEPTED_CASES: list[AcceptedCase] = [
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ACCEPTED_CASES])
 async def test_accepts_a_forced_request_and_a_branch_without_a_staged_change(case: AcceptedCase) -> None:
     await build_guard().refuse_unless_forced(branch=case.branch, force=case.force)
+
+
+async def test_refuses_the_update_of_a_proposed_change_to_merged_on_a_branch_with_a_staged_change() -> None:
+    with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(UPDATE_REFUSAL)}$"):
+        await build_guard().refuse_proposed_change_update_to_merged(branch=BRANCH_NAME)
+
+
+async def test_accepts_the_update_of_a_proposed_change_to_merged_on_a_branch_without_a_staged_change() -> None:
+    await build_guard().refuse_proposed_change_update_to_merged(branch=OTHER_BRANCH_NAME)
