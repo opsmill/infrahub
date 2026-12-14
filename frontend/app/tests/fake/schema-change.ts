@@ -1,0 +1,153 @@
+import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
+import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
+import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
+import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import type {
+  SchemaChangeMigration,
+  SchemaChangeOperation,
+} from "@/entities/schema-changes/domain/model/schema-change";
+
+type SummaryWire = SchemaChangesResponse["InfrahubSchemaChange"]["edges"][number]["node"];
+type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
+type StepWire = DetailWire["steps"]["edges"][number]["node"];
+type OperationWire =
+  SchemaChangeOperationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"]["edges"][number]["node"];
+type OperationMigrationEdgeWire =
+  SchemaChangeOperationMigrationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"]["edges"][number]["node"]["migrations"]["edges"][number];
+
+export const generateSchemaChangeOperation = (
+  overrides: Partial<SchemaChangeOperation> = {}
+): SchemaChangeOperation => ({
+  position: 0,
+  operation_type: "ELEMENT_PROPERTY",
+  kind: "LocationSite",
+  node_type: null,
+  section: "ATTRIBUTES",
+  element_name: "shortname",
+  property_name: "optional",
+  previous_value: true,
+  value: false,
+  ...overrides,
+});
+
+export const generateSchemaChangeMigration = (
+  overrides: Partial<SchemaChangeMigration> = {}
+): SchemaChangeMigration => ({
+  id: "migration-1",
+  migration_name: "attribute.optional.update",
+  path: "schema/LocationSite/shortname/optional",
+  schema_kind: "LocationSite",
+  field_name: "shortname",
+  property_name: "optional",
+  status: "APPLIED",
+  errors: [],
+  ...overrides,
+});
+
+export const generateSummaryWire = (overrides: Partial<SummaryWire> = {}): SummaryWire => ({
+  id: "change-1",
+  name: "00002_locationsite_shortname_update",
+  summary: "locationsite_shortname_update",
+  source: "USER",
+  status: "APPLIED",
+  version: 2,
+  applied_at: "2026-12-01T10:00:00Z",
+  created_at: "2026-12-01T09:59:00Z",
+  operations: { count: 1, edges: [{ node: generateSchemaChangeOperation() }] },
+  ...overrides,
+});
+
+export const generateSchemaChangesApiResult = (nodes: SummaryWire[], count = nodes.length) => ({
+  data: {
+    InfrahubSchemaChange: { count, edges: nodes.map((node) => ({ node })) },
+  } satisfies SchemaChangesResponse,
+});
+
+export const generateStepWire = (overrides: Partial<StepWire> = {}): StepWire => ({
+  id: "step-1",
+  direction: "DIRECT",
+  status: "APPLIED",
+  at: "2026-12-01T10:00:00Z",
+  error: null,
+  application: {
+    id: "application-1",
+    type: "LOAD",
+    status: "APPLIED",
+    branch: "main",
+    source_branch: null,
+    at: "2026-12-01T10:00:00Z",
+    error: null,
+    final_validations: { count: 0, edges: [] },
+  },
+  left_out_operations: [],
+  migrations: { count: 0, edges: [] },
+  validations: { count: 0, edges: [] },
+  ...overrides,
+});
+
+export const generateDetailWire = (overrides: Partial<DetailWire> = {}): DetailWire => ({
+  ...generateSummaryWire(),
+  branch: "main",
+  parent: null,
+  steps: { count: 1, edges: [{ node: generateStepWire() }] },
+  ...overrides,
+});
+
+export const generateSchemaChangeApiResult = (node: DetailWire | null, count = 1) => ({
+  data: {
+    InfrahubSchemaChange: { count, edges: node ? [{ node }] : [] },
+  } satisfies SchemaChangeResponse,
+});
+
+export const generateOperationWire = (
+  overrides: Partial<OperationWire> = {},
+  migrationCount = 0
+): OperationWire => ({
+  ...generateSchemaChangeOperation(),
+  migrations: { count: migrationCount },
+  ...overrides,
+});
+
+export const generateOperationsApiResult = (
+  schemaChangeId: string,
+  operations: OperationWire[],
+  count = operations.length
+) => ({
+  data: {
+    InfrahubSchemaChange: {
+      edges: [
+        {
+          node: {
+            id: schemaChangeId,
+            operations: { count, edges: operations.map((node) => ({ node })) },
+          },
+        },
+      ],
+    },
+  } satisfies SchemaChangeOperationsResponse,
+});
+
+export const generateOperationMigrationEdge = (
+  migration: Partial<SchemaChangeMigration> = {},
+  cause: OperationMigrationEdgeWire["cause"] = "STATED"
+): OperationMigrationEdgeWire => ({ cause, node: generateSchemaChangeMigration(migration) });
+
+export const generateOperationMigrationsApiResult = (
+  schemaChangeId: string,
+  position: number,
+  edges: OperationMigrationEdgeWire[],
+  count = edges.length
+) => ({
+  data: {
+    InfrahubSchemaChange: {
+      edges: [
+        {
+          node: {
+            id: schemaChangeId,
+            operations: { edges: [{ node: { position, migrations: { count, edges } } }] },
+          },
+        },
+      ],
+    },
+  } satisfies SchemaChangeOperationMigrationsResponse,
+});

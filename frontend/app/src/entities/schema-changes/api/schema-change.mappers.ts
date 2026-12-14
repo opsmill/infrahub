@@ -1,0 +1,213 @@
+import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
+import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
+import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
+import type { SchemaChangeStepMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
+import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import type {
+  JsonValue,
+  OperationMigration,
+  Page,
+  SchemaChangeDetail,
+  SchemaChangeMigration,
+  SchemaChangeOperation,
+  SchemaChangeOperationWithMigrationCount,
+  SchemaChangeStep,
+  SchemaChangeSummary,
+  SchemaChangeValidation,
+} from "@/entities/schema-changes/domain/model/schema-change";
+
+type SummaryWire = SchemaChangesResponse["InfrahubSchemaChange"]["edges"][number]["node"];
+type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
+type SummaryFieldsWire = Omit<SummaryWire, "operations">;
+type StepWire = DetailWire["steps"]["edges"][number]["node"];
+type ValidationWire = StepWire["validations"]["edges"][number]["node"];
+type MigrationWire = StepWire["migrations"]["edges"][number]["node"];
+type OperationWire = StepWire["left_out_operations"][number]["operation"];
+type OperationsWire =
+  SchemaChangeOperationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"];
+type OperationMigrationsWire =
+  SchemaChangeOperationMigrationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"]["edges"][number]["node"]["migrations"];
+type StepMigrationsWire =
+  SchemaChangeStepMigrationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["steps"]["edges"][number]["node"]["migrations"];
+
+// gql.tada types the DateTime and GenericScalar scalars as unknown; the wire carries ISO 8601 strings and JSON.
+function toDateTime(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new Error("Expected an ISO 8601 DateTime string");
+  }
+  return value;
+}
+
+function toDateTimeOrNull(value: unknown): string | null {
+  return value === null || value === undefined ? null : toDateTime(value);
+}
+
+function isJsonValue(value: unknown): value is JsonValue {
+  if (value === null) return true;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return true;
+  }
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  if (typeof value === "object") return Object.values(value).every(isJsonValue);
+  return false;
+}
+
+function toJsonValue(value: unknown): JsonValue {
+  if (value === undefined) return null;
+  if (!isJsonValue(value)) {
+    throw new Error("Expected a JSON value");
+  }
+  return value;
+}
+
+function mapToSchemaChangeFields(
+  node: SummaryFieldsWire
+): Omit<SchemaChangeSummary, "operation_count" | "first_operation"> {
+  return {
+    id: node.id,
+    name: node.name,
+    summary: node.summary,
+    source: node.source,
+    status: node.status,
+    version: node.version ?? null,
+    applied_at: toDateTimeOrNull(node.applied_at),
+    created_at: toDateTime(node.created_at),
+  };
+}
+
+export function mapToSchemaChangeSummary(node: SummaryWire): SchemaChangeSummary {
+  const firstOperation = node.operations.edges[0]?.node;
+  return {
+    ...mapToSchemaChangeFields(node),
+    operation_count: node.operations.count,
+    first_operation: firstOperation ? mapToSchemaChangeOperation(firstOperation) : null,
+  };
+}
+
+export function mapToSchemaChangeSummaryPage(
+  wire: SchemaChangesResponse["InfrahubSchemaChange"]
+): Page<SchemaChangeSummary> {
+  return {
+    count: wire.count,
+    items: wire.edges.map(({ node }) => mapToSchemaChangeSummary(node)),
+  };
+}
+
+function mapToMigration(node: MigrationWire): SchemaChangeMigration {
+  return {
+    id: node.id,
+    migration_name: node.migration_name,
+    path: node.path,
+    schema_kind: node.schema_kind,
+    field_name: node.field_name ?? null,
+    property_name: node.property_name ?? null,
+    status: node.status,
+    errors: node.errors,
+  };
+}
+
+export function mapToSchemaChangeOperation(node: OperationWire): SchemaChangeOperation {
+  return {
+    position: node.position,
+    operation_type: node.operation_type,
+    kind: node.kind,
+    node_type: node.node_type ?? null,
+    section: node.section ?? null,
+    element_name: node.element_name ?? null,
+    property_name: node.property_name ?? null,
+    previous_value: toJsonValue(node.previous_value),
+    value: toJsonValue(node.value),
+  };
+}
+
+function mapToValidation(node: ValidationWire): SchemaChangeValidation {
+  return {
+    id: node.id,
+    constraint_name: node.constraint_name,
+    path: node.path,
+    result: node.result,
+    error: node.error ?? null,
+    failing_nodes: {
+      count: node.failing_nodes.count,
+      hidden_count: node.failing_nodes.hidden_count,
+      total: node.failing_nodes.total,
+      items: node.failing_nodes.edges.map(({ node: failing }) => ({
+        id: failing.id,
+        kind: failing.kind ?? null,
+        display_label: failing.display_label ?? null,
+        detail: failing.detail ?? null,
+      })),
+    },
+  };
+}
+
+function mapToValidationPage(wire: StepWire["validations"]): Page<SchemaChangeValidation> {
+  return { count: wire.count, items: wire.edges.map(({ node }) => mapToValidation(node)) };
+}
+
+function mapToStep(node: StepWire): SchemaChangeStep {
+  return {
+    id: node.id,
+    direction: node.direction,
+    status: node.status,
+    at: toDateTimeOrNull(node.at),
+    error: node.error ?? null,
+    application: {
+      id: node.application.id,
+      type: node.application.type,
+      status: node.application.status,
+      branch: node.application.branch,
+      source_branch: node.application.source_branch ?? null,
+      at: toDateTime(node.application.at),
+      error: node.application.error ?? null,
+      final_validations: mapToValidationPage(node.application.final_validations),
+    },
+    left_out_operations: node.left_out_operations.map((leftOut) => ({
+      reason: leftOut.reason,
+      operation: mapToSchemaChangeOperation(leftOut.operation),
+    })),
+    migrations: mapToStepMigrationPage(node.migrations),
+    validations: mapToValidationPage(node.validations),
+  };
+}
+
+export function mapToSchemaChangeDetail(node: DetailWire): SchemaChangeDetail {
+  return {
+    ...mapToSchemaChangeSummary(node),
+    branch: node.branch,
+    parent: node.parent
+      ? { id: node.parent.id, name: node.parent.name, version: node.parent.version }
+      : null,
+    steps: {
+      count: node.steps.count,
+      items: node.steps.edges.map(({ node: step }) => mapToStep(step)),
+    },
+  };
+}
+
+export function mapToSchemaChangeOperationPage(
+  wire: OperationsWire
+): Page<SchemaChangeOperationWithMigrationCount> {
+  return {
+    count: wire.count,
+    items: wire.edges.map(({ node }) => ({
+      ...mapToSchemaChangeOperation(node),
+      migration_count: node.migrations.count,
+    })),
+  };
+}
+
+export function mapToOperationMigrationPage(
+  wire: OperationMigrationsWire
+): Page<OperationMigration> {
+  return {
+    count: wire.count,
+    items: wire.edges.map(({ cause, node }) => ({ cause, migration: mapToMigration(node) })),
+  };
+}
+
+export function mapToStepMigrationPage(
+  wire: StepMigrationsWire | StepWire["migrations"]
+): Page<SchemaChangeMigration> {
+  return { count: wire.count, items: wire.edges.map(({ node }) => mapToMigration(node)) };
+}

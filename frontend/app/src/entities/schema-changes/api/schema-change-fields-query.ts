@@ -1,0 +1,51 @@
+import { graphql } from "@/shared/api/graphql/client";
+
+export const SCHEMA_CHANGE_MIGRATION_FIELDS = graphql(`
+  fragment SchemaChangeMigrationFields on InfrahubSchemaChangeMigration @_unmask {
+    id
+    migration_name
+    path
+    schema_kind
+    field_name
+    property_name
+    status
+    errors
+  }
+`);
+
+export const SCHEMA_CHANGE_OPERATION_FIELDS = graphql(`
+  fragment SchemaChangeOperationFields on InfrahubSchemaChangeOperation @_unmask {
+    position
+    operation_type
+    kind
+    node_type
+    section
+    element_name
+    property_name
+    previous_value
+    value
+  }
+`);
+
+export const SCHEMA_CHANGE_VALIDATION_FIELDS = graphql(`
+  fragment SchemaChangeValidationFields on InfrahubSchemaChangeValidation @_unmask {
+    id
+    constraint_name
+    path
+    result
+    error
+    failing_nodes(limit: $failingNodesLimit) {
+      count
+      hidden_count
+      total
+      edges {
+        node {
+          id
+          kind
+          display_label
+          detail
+        }
+      }
+    }
+  }
+`);
