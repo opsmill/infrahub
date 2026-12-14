@@ -16,9 +16,10 @@ Two kinds of text keep their versions:
 ## Where the versions are defined
 
 Each Python package of this repository declares its own range in its `pyproject.toml`, and a CI job
-runs its unit tests on each version of that range.
+runs its unit tests on each version of its matrix. A range without an upper bound, such as the one
+of `infrahub-testcontainers`, also allows versions that the matrix does not test yet.
 
-| Package | Supported versions | CI job that runs the unit tests on each version |
+| Package | Supported versions | CI job that runs the unit tests on each version of its matrix |
 |---------|--------------------|-------------------------------------------------|
 | `infrahub-server`, the backend | `requires-python` in `pyproject.toml` | `backend-tests-unit` in `.github/workflows/ci.yml` |
 | `infrahub-testcontainers` | `requires-python` in `python_testcontainers/pyproject.toml` | `backend-testcontainers-unit` in `.github/workflows/ci.yml` |
