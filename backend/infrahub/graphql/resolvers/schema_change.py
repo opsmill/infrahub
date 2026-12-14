@@ -1,4 +1,4 @@
-"""Resolvers of the fields of a schema change, an operation, an impact, an application, a step and a validation."""
+"""Resolvers of the fields of a schema change, an operation, an impact, an application, a step, a migration and a validation."""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
     from infrahub.core.schema_change.models import (
@@ -178,35 +179,62 @@ def _operation_to_graphql(
     )
 
 
-def _migration_to_graphql(migration: SchemaChangeMigration) -> dict[str, Any]:
+@dataclass(frozen=True)
+class SchemaChangeMigrationNodeValue:
+    """A migration record as its GraphQL node reads it, with the loaders of its request."""
+
+    id: str
+    position: int
+    migration_name: str
+    path: str
+    path_type: str
+    schema_kind: str
+    field_name: str | None
+    property_name: str | None
+    status: str
+    errors: list[str]
+    updated_at: datetime | None
+    kind_counts: list[dict[str, Any]] | None
+    kind_counts_unknown_reason: str | None
+    loaders: SchemaChangeLoaders
+
+
+def _migration_to_graphql(
+    migration: SchemaChangeMigration, loaders: SchemaChangeLoaders
+) -> SchemaChangeMigrationNodeValue:
     path = SchemaPath(
         path_type=migration.path_type,
         schema_kind=migration.schema_kind,
         field_name=migration.field_name,
         property_name=migration.property_name,
     )
-    return {
-        "id": migration.uuid,
-        "position": migration.position,
-        "migration_name": migration.migration_name,
-        "path": path.get_path(),
-        "path_type": migration.path_type.value,
-        "schema_kind": migration.schema_kind,
-        "field_name": migration.field_name,
-        "property_name": migration.property_name,
-        "status": migration.status.value,
-        "errors": list(migration.errors),
-        "updated_at": _to_datetime(migration.updated_at),
-        "kind_counts": None
+    return SchemaChangeMigrationNodeValue(
+        id=migration.uuid,
+        position=migration.position,
+        migration_name=migration.migration_name,
+        path=path.get_path(),
+        path_type=migration.path_type.value,
+        schema_kind=migration.schema_kind,
+        field_name=migration.field_name,
+        property_name=migration.property_name,
+        status=migration.status.value,
+        errors=list(migration.errors),
+        updated_at=_to_datetime(migration.updated_at),
+        kind_counts=None
         if migration.kind_counts_unknown_reason is not None
         else [
             {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
             for entry in migration.kind_counts
         ],
-        "kind_counts_unknown_reason": (
+        kind_counts_unknown_reason=(
             migration.kind_counts_unknown_reason.value if migration.kind_counts_unknown_reason is not None else None
         ),
-    }
+        loaders=loaders,
+    )
+
+
+def _causes_to_graphql(causes: tuple[SchemaItemCause, ...]) -> list[dict[str, Any]]:
+    return [{"position": cause.operation_position, "cause": cause.cause.value} for cause in causes]
 
 
 @dataclass(frozen=True)
@@ -784,7 +812,10 @@ async def schema_change_migrations_resolver(
     migration_page = await parent.loaders.migrations(limit=page.limit, offset=page.offset).load(parent.id)
     return {
         "count": migration_page.count,
-        "edges": [{"node": _migration_to_graphql(migration=migration)} for migration in migration_page.migrations],
+        "edges": [
+            {"node": _migration_to_graphql(migration=migration, loaders=parent.loaders)}
+            for migration in migration_page.migrations
+        ],
     }
 
 
@@ -796,7 +827,8 @@ async def schema_change_operation_migrations_resolver(
 ) -> dict[str, Any]:
     """Resolve one page of the migration records that an operation of a schema change caused, with the cause of each.
 
-    An operation that a step left out has an empty page.
+    The page holds the records of the applications of the schema change, then the planned records of its impact. An
+    operation that a step left out has an empty page.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -816,7 +848,23 @@ async def schema_change_operation_migrations_resolver(
     return {
         "count": link_page.count,
         "edges": [
-            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration)}
+            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration, loaders=parent.loaders)}
             for link in link_page.links
         ],
     }
+
+
+async def schema_change_migration_causes_resolver(
+    parent: SchemaChangeMigrationNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> list[dict[str, Any]]:
+    """Resolve the operations that caused a migration record, in the order of their position."""
+    return _causes_to_graphql(causes=await parent.loaders.migration_causes().load(parent.id))
+
+
+async def schema_change_validation_causes_resolver(
+    parent: SchemaChangeValidationNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> list[dict[str, Any]]:
+    """Resolve the operations that caused a validation record, in the order of their position."""
+    return _causes_to_graphql(causes=await parent.loaders.validation_causes().load(parent.id))

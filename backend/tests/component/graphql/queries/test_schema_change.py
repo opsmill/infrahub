@@ -34,7 +34,11 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery
+from infrahub.core.schema_change.history_reader import (
+    SchemaChangeMigrationCausesQuery,
+    SchemaChangeValidationCausesQuery,
+    SchemaOperationMigrationPageQuery,
+)
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -80,6 +84,7 @@ if TYPE_CHECKING:
 
     from graphql import ExecutionResult
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema import NodeSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChange
@@ -299,6 +304,7 @@ query($limit: Int, $operations_limit: Int, $migrations_limit: Int, $migrations_o
                     property_name
                     status
                     errors
+                    causes { position cause }
                   }
                 }
               }
@@ -1418,6 +1424,7 @@ class TestSchemaChangeHistoryQuery:
                 "property_name": None,
                 "status": status,
                 "errors": [],
+                "causes": [{"position": 0, "cause": "STATED"}],
             }
 
         name_kind_update = {
@@ -1430,6 +1437,7 @@ class TestSchemaChangeHistoryQuery:
             "property_name": None,
             "status": "FAILED",
             "errors": [MIGRATION_ERROR],
+            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
         }
 
         def operations(color_addition_status: str) -> dict[int, dict[str, Any]]:
@@ -1755,6 +1763,7 @@ def _attribute_outcome(
     error: str | None = None,
     total: int = 0,
     failing_nodes: Sequence[tuple[str, str]] = (),
+    causes: Sequence[SchemaItemCause] = (),
 ) -> ValidationOutcome:
     return ValidationOutcome(
         constraint_name=constraint_name,
@@ -1769,7 +1778,7 @@ def _attribute_outcome(
         failing_nodes_total=total,
         failing_node_ids=tuple(node_id for node_id, _ in failing_nodes),
         failing_node_details=tuple(detail for _, detail in failing_nodes),
-        causes=(),
+        causes=tuple(causes),
     )
 
 
@@ -2978,6 +2987,49 @@ query {
 }
 """
 
+STAGED_OPERATION_MIGRATIONS_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        operations {
+          edges {
+            node {
+              position
+              migrations {
+                count
+                edges { cause node { position migration_name status causes { position cause } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+STAGED_IMPACT_CAUSES_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges {
+      node {
+        impact {
+          steps {
+            edges {
+              node {
+                migrations { edges { node { position causes { position cause } } } }
+                validations { edges { node { position causes { position cause } } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 EXPECTED_VERSION_QUERY = """
 query {
   InfrahubSchemaChange(status: [STAGED]) {
@@ -3089,8 +3141,11 @@ query($constraint_name: String, $validations_limit: Int, $validations_offset: In
 class SeededStagedChanges:
     """Six branches that each hold a staged schema change, of three operations on all but the last.
 
-    The impact of the first branch is done: its step would fail, and holds two planned migrations of tags and three
-    validations, the first of which failed on three tags that only the branch holds. That branch also holds one
+    The impact of the first branch is done: its step would fail, and holds three planned migrations of tags and three
+    validations, the first of which failed on three tags that only the branch holds. The operation at position 0
+    states the first migration and validation and derives the second migration; the one at position 1 states the
+    second migration and derives the second validation; no operation caused the last migration or validation. That
+    branch also holds one
     applied schema change, whose migration ran. Two tags were created on the branch after the calculation, and one
     on the default branch. The impacts of the next four branches are running, failed, done with invalid operations,
     and done with a schema error. The staged schema change of the last branch renames the tag kind: its impact is done
@@ -3279,10 +3334,16 @@ class TestStagedSchemaChangeQuery:
                                     migration_name="attribute.kind.update",
                                     kind=TAG_KIND,
                                     field_name="name",
-                                    causes=[stated_cause(position=1)],
+                                    causes=[derived_cause(position=0), stated_cause(position=1)],
                                 ),
                                 kind_counts=(),
                                 kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
+                            ),
+                            PlannedMigration(
+                                migration=attribute_migration(
+                                    migration_name="node.attribute.remove", kind=TAG_KIND, field_name="label"
+                                ),
+                                kind_counts=(),
                             ),
                         ),
                         validations=(
@@ -3297,12 +3358,14 @@ class TestStagedSchemaChangeQuery:
                                     (tag.id, f"staged-tag-{index} has no description")
                                     for index, tag in enumerate(failing_tags)
                                 ],
+                                causes=[stated_cause(position=0)],
                             ),
                             _attribute_outcome(
                                 constraint_name=REGEX_CONSTRAINT,
                                 schema_kind=STICKER_KIND,
                                 field_name="name",
                                 property_name="regex",
+                                causes=[derived_cause(position=1)],
                             ),
                             _attribute_outcome(
                                 constraint_name=OPTIONAL_CONSTRAINT,
@@ -3560,7 +3623,7 @@ class TestStagedSchemaChangeQuery:
                         },
                         "left_out_operations": [],
                         "migrations": {
-                            "count": 2,
+                            "count": 3,
                             "edges": [
                                 {
                                     "node": {
@@ -3584,12 +3647,96 @@ class TestStagedSchemaChangeQuery:
                                         "kind_counts_unknown_reason": "ATTRIBUTE_RENAMED",
                                     }
                                 },
+                                {
+                                    "node": {
+                                        "position": 2,
+                                        "migration_name": "node.attribute.remove",
+                                        "schema_kind": TAG_KIND,
+                                        "field_name": "label",
+                                        "status": "PLANNED",
+                                        "kind_counts": [],
+                                        "kind_counts_unknown_reason": None,
+                                    }
+                                },
                             ],
                         },
                     }
                 }
             ],
         }
+
+    async def test_migrations_of_each_operation_of_a_staged_schema_change_are_the_planned_migrations_of_its_impact(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        node = await self._staged_node(db=db, seeded=seeded_staged_changes, query=STAGED_OPERATION_MIGRATIONS_QUERY)
+
+        color_addition = {
+            "position": 0,
+            "migration_name": "node.attribute.add",
+            "status": "PLANNED",
+            "causes": [{"position": 0, "cause": "STATED"}],
+        }
+        name_kind_update = {
+            "position": 1,
+            "migration_name": "attribute.kind.update",
+            "status": "PLANNED",
+            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
+        }
+        assert node["operations"]["edges"] == [
+            {
+                "node": {
+                    "position": 0,
+                    "migrations": {
+                        "count": 2,
+                        "edges": [
+                            {"cause": "STATED", "node": color_addition},
+                            {"cause": "DERIVED", "node": name_kind_update},
+                        ],
+                    },
+                }
+            },
+            {
+                "node": {
+                    "position": 1,
+                    "migrations": {"count": 1, "edges": [{"cause": "STATED", "node": name_kind_update}]},
+                }
+            },
+            {"node": {"position": 2, "migrations": {"count": 0, "edges": []}}},
+        ]
+
+    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_from_one_query_for_each_type(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        node = await self._staged_node(db=counting_db, seeded=seeded_staged_changes, query=STAGED_IMPACT_CAUSES_QUERY)
+
+        (step,) = node["impact"]["steps"]["edges"]
+        assert step["node"] == {
+            "migrations": {
+                "edges": [
+                    {"node": {"position": 0, "causes": [{"position": 0, "cause": "STATED"}]}},
+                    {
+                        "node": {
+                            "position": 1,
+                            "causes": [{"position": 0, "cause": "DERIVED"}, {"position": 1, "cause": "STATED"}],
+                        }
+                    },
+                    {"node": {"position": 2, "causes": []}},
+                ]
+            },
+            "validations": {
+                "edges": [
+                    {"node": {"position": 0, "causes": [{"position": 0, "cause": "STATED"}]}},
+                    {"node": {"position": 1, "causes": [{"position": 1, "cause": "DERIVED"}]}},
+                    {"node": {"position": 2, "causes": []}},
+                ]
+            },
+        }
+        assert (
+            counting_db.count_for(name=SchemaChangeMigrationCausesQuery.name),
+            counting_db.count_for(name=SchemaChangeValidationCausesQuery.name),
+        ) == (1, 1)
 
     async def test_steps_of_an_impact_come_in_pages_with_their_count(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges

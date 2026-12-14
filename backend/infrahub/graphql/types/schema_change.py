@@ -51,6 +51,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
+    schema_change_migration_causes_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
@@ -58,6 +59,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_step_schema_change_resolver,
     schema_change_step_validations_resolver,
     schema_change_steps_resolver,
+    schema_change_validation_causes_resolver,
     schema_change_validation_failing_nodes_resolver,
 )
 
@@ -327,6 +329,27 @@ SchemaChangeMigrationCause = Enum.from_enum(
 )
 
 
+def _describe_validation_cause(value: SchemaOperationCauseEnum | None) -> str:
+    match value:
+        case None:
+            return "How an operation of a schema change caused a validation."
+        case SchemaOperationCauseEnum.STATED:
+            return (
+                "The operation changes the value that the validation checks, including when schema processing also "
+                "calculated that value from a value that the operation changes."
+            )
+        case SchemaOperationCauseEnum.DERIVED:
+            return (
+                "Schema processing calculated the value that the validation checks from the value that the operation "
+                "changes, and the operation does not change that value itself."
+            )
+
+
+SchemaChangeValidationCause = Enum.from_enum(
+    SchemaOperationCauseEnum, name="SchemaChangeValidationCause", description=_describe_validation_cause
+)
+
+
 class InfrahubSchemaChangeParent(ObjectType):
     """The applied schema change that a schema change follows."""
 
@@ -345,6 +368,20 @@ class InfrahubSchemaChangeMigrationKindCount(ObjectType):
             "The number of values that the migration would delete on these objects: objects, attribute values, or peers."
         ),
     )
+
+
+class InfrahubSchemaChangeMigrationCause(ObjectType):
+    """One operation that caused a migration."""
+
+    position = Int(required=True, description="The position of the operation in its schema change.")
+    cause = Field(SchemaChangeMigrationCause, required=True)
+
+
+class InfrahubSchemaChangeValidationCause(ObjectType):
+    """One operation that caused a validation."""
+
+    position = Int(required=True, description="The position of the operation in its schema change.")
+    cause = Field(SchemaChangeValidationCause, required=True)
 
 
 class InfrahubSchemaChangeMigration(ObjectType):
@@ -375,6 +412,15 @@ class InfrahubSchemaChangeMigration(ObjectType):
         SchemaChangeMigrationCountUnknownReason,
         required=False,
         description="Why the impact does not count this planned migration. Null when kind_counts is set.",
+    )
+    causes = List(
+        of_type=NonNull(InfrahubSchemaChangeMigrationCause),
+        required=True,
+        description=(
+            "The operations of the schema change of the step that caused the migration, in the order of their "
+            "position. Empty when no cause is recorded."
+        ),
+        resolver=schema_change_migration_causes_resolver,
     )
 
 
@@ -422,8 +468,9 @@ class InfrahubSchemaChangeOperation(ObjectType):
         InfrahubSchemaChangeOperationMigrations,
         required=True,
         description=(
-            "Migrations that the operation caused, in every step of an application of the schema change. Empty for "
-            "an operation that a step left out."
+            "Migrations that the operation caused: those of the steps of the applications of the schema change, in "
+            "the order of the applications, then the planned migrations of the impact of a staged schema change. "
+            "Empty for an operation that a step left out."
         ),
         limit=Int(
             description=(
@@ -514,6 +561,15 @@ class InfrahubSchemaChangeValidation(ObjectType):
     property_name = String(required=False)
     result = Field(SchemaChangeValidationResult, required=True)
     error = String(required=False, description="Set when the result is ERROR.")
+    causes = List(
+        of_type=NonNull(InfrahubSchemaChangeValidationCause),
+        required=True,
+        description=(
+            "The operations of the schema change of the step that caused the validation, in the order of their "
+            "position. Empty when no cause is recorded, and for a validation of the final check of a merge."
+        ),
+        resolver=schema_change_validation_causes_resolver,
+    )
     failing_nodes = Field(
         InfrahubSchemaChangeFailingNodes,
         required=True,
