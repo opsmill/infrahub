@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 import prefect.context
@@ -56,6 +57,8 @@ def unloaded_task_manager_retention(monkeypatch: pytest.MonkeyPatch, directory: 
     """
     monkeypatch.setattr(config.SETTINGS, "settings", None)
     monkeypatch.setattr(prefect.context, "GLOBAL_SETTINGS_CONTEXT", prefect.context.GLOBAL_SETTINGS_CONTEXT)
+    # A component test harness can leave a session-wide context active. A fresh process only sees global settings.
+    monkeypatch.setattr(prefect.context.SettingsContext, "__var__", ContextVar("settings"))
     monkeypatch.chdir(directory)
     monkeypatch.setenv("INFRAHUB_CONFIG", str(directory / "absent.toml"))
     monkeypatch.setenv("PREFECT_PROFILES_PATH", str(directory / "profiles.toml"))
