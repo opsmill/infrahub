@@ -600,7 +600,7 @@ generator cascade and held runs.
 
 ### Tests for Phase 8
 
-- [ ] T061 [P] [US2] Unit tests in `backend/tests/unit/git/writeback/test_models.py`: a stored format
+- [X] T061 [P] [US2] Unit tests in `backend/tests/unit/git/writeback/test_models.py`: a stored format
   1 `HeldRegeneration` value reads as format 2 with no held check definitions; a new value writes
   format 2; `check_definitions` takes part in `is_empty`, `with_hold`, `lease_window`,
   `without_window`, `ReleaseLease::over`, `ReleaseLease::window` and `_cleaned_expired_leases`.
@@ -625,7 +625,7 @@ generator cascade and held runs.
   selectors that subclass `DefinitionSelectorBase`:
   `backend/tests/helpers/selective_regen.py::ForcingTemplateSelector`, the stub in
   `test_orchestrator.py` and the stub in `definition_selector/test_base.py`.
-- [ ] T064 [P] [US2] Unit tests in `backend/tests/unit/core/merge/test_regeneration_dispatcher.py`,
+- [X] T064 [P] [US2] Unit tests in `backend/tests/unit/core/merge/test_regeneration_dispatcher.py`,
   `test_regeneration_release.py` and `test_regeneration_barrier.py`: `dispatch_requests` submits
   `check_runs`; `_owned` and `_join_requests` handle `RequestCheckDefinitionRun`;
   `submit_full_regeneration` submits `TRIGGER_CHECK_DEFINITION_RUN`; held check definitions are
@@ -637,7 +637,7 @@ generator cascade and held runs.
   `TRIGGER_CHECK_DEFINITION_RUN`: `backend/tests/component/message_bus/operations/event/test_branch.py`,
   `backend/tests/component/core/merge/test_held_regeneration.py` and
   `backend/tests/integration/git/test_git_live_remote.py`.
-- [ ] T066 [P] [US2] Component test in `backend/tests/component/proposed_change/test_merge_selective_regen.py`
+- [X] T066 [P] [US2] Component test in `backend/tests/component/proposed_change/test_merge_selective_regen.py`
   (or a new sibling module for checks), with `WorkflowRecorder`: a merge that changes one member's
   data dispatches `RequestCheckDefinitionRun` with that member in `target_members`; with
   `selective_execution_after_merge` off, `TRIGGER_CHECK_DEFINITION_RUN` is submitted; a check
@@ -683,23 +683,23 @@ generator cascade and held runs.
 - [X] T072 [US2] In `core/merge/regeneration_dispatcher.py`: `submit_full_regeneration` also submits
   `TRIGGER_CHECK_DEFINITION_RUN`; `PostMergeRegenerationDispatcher::dispatch_requests` gains
   `check_runs`; `_owned` and `_join_requests` gain the check case in their exhaustive `match`.
-- [ ] T073 [US2] In `git/writeback/models.py`: add `check_definitions: tuple[HeldItem, ...] = ()` to
+- [X] T073 [US2] In `git/writeback/models.py`: add `check_definitions: tuple[HeldItem, ...] = ()` to
   `HeldRegeneration` and `ReleaseLease`; change `HeldRegeneration.format` to `Literal[1, 2] = 2` with
   a `model_validator(mode="before")` that reads format 1 as format 2 (the other `format` fields in
   the module belong to other models and do not change); include the new field in `is_empty`,
   `with_hold`, `lease_window`, `without_window`, `ReleaseLease::over`, `ReleaseLease::window` and
   `_cleaned_expired_leases`; update the docstrings of `HeldItem` and `HeldWiden` (`terminals` covers
   artifact and check definitions). Update the log text in `git/writeback/abandoner.py`.
-- [ ] T074 [US2] In `core/merge/regeneration_barrier.py::_candidates_by_identifier`, add
+- [X] T074 [US2] In `core/merge/regeneration_barrier.py::_candidates_by_identifier`, add
   `held.check_definitions`. In `core/merge/regeneration_release.py`: add `check_requests` to
   `HeldDefinitionSource`, `check_selector` to `HeldDefinitionResolver`, and handle held check
   definitions in `HeldRegenerationReleaser::release` and `_release_repository` (narrowing field
   `target_members`), skipping them one by one in `terminals` mode; change the log line to name
   artifact and check definitions.
-- [ ] T075 [US2] Update the description of `selective_execution_after_merge` in
+- [X] T075 [US2] Update the description of `selective_execution_after_merge` in
   `backend/infrahub/config.py` to name check definitions, then run `uv run invoke docs.generate` to
   regenerate the configuration reference.
-- [ ] T076 [P] [US2] Add a `changed` changelog fragment in `changelog/`: merges into the default
+- [X] T076 [P] [US2] Add a `changed` changelog fragment in `changelog/`: merges into the default
   branch and repository imports on the default branch now run the affected user checks there and
   store their results as check instances; `selective_execution_after_merge` also applies to checks.
 
