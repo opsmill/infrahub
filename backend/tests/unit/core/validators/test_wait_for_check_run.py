@@ -3,7 +3,7 @@ import asyncio
 import anyio
 
 from infrahub.core.constants import ValidatorConclusion
-from infrahub.proposed_change.tasks import _wait_for_check_run
+from infrahub.core.validators.checks_runner import wait_for_check_run
 
 WAIT_TIMEOUT_SECONDS = 30
 DRAIN_TIMEOUT_SECONDS = 0.05
@@ -39,7 +39,7 @@ class CancelledWait:
 
     async def _wait(self) -> None:
         with self.scope:
-            await _wait_for_check_run(
+            await wait_for_check_run(
                 check_run=self.check_run,
                 checks=self.checks,
                 drain_timeout_seconds=DRAIN_TIMEOUT_SECONDS,

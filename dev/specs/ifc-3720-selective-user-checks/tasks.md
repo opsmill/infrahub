@@ -775,18 +775,18 @@ members, and the task log states why.
 
 ### Implementation for Phase 9
 
-- [ ] T082 [US1] Add `RequestProposedChangeUserChecks`, `RequestUserCheckDefinitionCheck`
+- [X] T082 [US1] Add `RequestProposedChangeUserChecks`, `RequestUserCheckDefinitionCheck`
   (`check_definition: CheckDefinitionModel | QuerylessCheckDefinition`,
   `selection_reasons: list[RegenerationTrigger]`, plus the proposed change fields) and
   `RequestUserCheckValidatorDeletion` (`check_definition_id: str`, `validator_id: str`,
   `proposed_change: str`) to `proposed_change/models.py`. Give the two request models a `Literal`
   discriminator, because the flow takes their union.
-- [ ] T083 [US1] Add `GATHER_CHECK_DEFINITIONS` and a parse function for check definitions in
+- [X] T083 [US1] Add `GATHER_CHECK_DEFINITIONS` and a parse function for check definitions in
   `core/regeneration/definitions.py`, next to `GATHER_ARTIFACT_DEFINITIONS` and
   `parse_artifact_definitions`, plus a variant that leaves out the three new attributes for branches
   that are not rebased. The parse function returns `CheckDefinitionModel` for a definition with a
   query and `QuerylessCheckDefinition` otherwise.
-- [ ] T084 [US1] Move `_wait_for_check_run` and the task-and-drain wrapper `_run_artifact_checks` from
+- [X] T084 [US1] Move `_wait_for_check_run` and the task-and-drain wrapper `_run_artifact_checks` from
   `proposed_change/tasks.py` to `core/validators/checks_runner.py`, next to
   `run_checks_and_update_validator`, with public names and their timeouts as named constants
   (`dev/guidelines/constants.md`). Update the artifact callers and move the tests in
