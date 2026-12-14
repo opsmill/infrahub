@@ -1,7 +1,6 @@
 ---
 # Composed by `.github/bug-pipeline/compose.py` of opsmill/opsmill-cicd-workflows
-# from the fragments `.github/bug-pipeline/{base,overlay-*}.yml` of that repository
-# (base, python-uv, node-pnpm).
+# from the fragments `.github/bug-pipeline/{base,overlay-*}.yml` of that repository.
 # Composed once at onboarding, then maintained by hand: edit this file directly.
 # Composing it again overwrites the values specific to this repository.
 version: 1
