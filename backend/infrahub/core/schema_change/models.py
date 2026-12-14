@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         SchemaChangeImpactType,
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
+        SchemaChangeMigrationCountUnknownReason,
         SchemaChangeMigrationStatus,
         SchemaChangeSource,
         SchemaChangeStatus,
@@ -153,6 +154,13 @@ class SchemaChangeMigration:
     errors: tuple[str, ...] = ()
     kind_counts: tuple[MigrationKindCount, ...] = ()
     """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
+
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    """Why a planned migration was not counted; `kind_counts` is then empty."""
+
+    def __post_init__(self) -> None:
+        if self.kind_counts_unknown_reason is not None and self.kind_counts:
+            raise ValueError("A migration that was not counted holds no count")
 
 
 @dataclass(frozen=True)

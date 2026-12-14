@@ -260,7 +260,8 @@ class TestSchemaUpdateAndRollback:
         }
         candidate_schema = original_schema_branch.duplicate()
         candidate_schema.load_schema(schema=SchemaRoot(**absent_generic_dict))
-        candidate_schema.process()
+        # Validation refuses this candidate, which the test needs to reach the write to the database.
+        candidate_schema.process(validate_schema=False)
 
         diff = original_schema_branch.diff(other=candidate_schema)
         assert "TestingParent" in diff.removed

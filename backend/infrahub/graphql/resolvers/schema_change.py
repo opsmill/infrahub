@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.manager import NodeManager
 from infrahub.core.path import SchemaPath
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
     SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
@@ -49,7 +50,6 @@ if TYPE_CHECKING:
         SchemaChangeValidationSummary,
         StoredLeftOutOperation,
     )
-    from infrahub.core.schema_change.staging.impact_data_change_reader import ImpactDataChanges
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
     from infrahub.permissions.manager import PermissionManager
@@ -197,10 +197,15 @@ def _migration_to_graphql(migration: SchemaChangeMigration) -> dict[str, Any]:
         "status": migration.status.value,
         "errors": list(migration.errors),
         "updated_at": _to_datetime(migration.updated_at),
-        "kind_counts": [
+        "kind_counts": None
+        if migration.kind_counts_unknown_reason is not None
+        else [
             {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
             for entry in migration.kind_counts
         ],
+        "kind_counts_unknown_reason": (
+            migration.kind_counts_unknown_reason.value if migration.kind_counts_unknown_reason is not None else None
+        ),
     }
 
 
@@ -303,13 +308,6 @@ def build_schema_change_impact_node(
         impact=impact,
         loaders=loaders,
     )
-
-
-def data_changes_to_graphql(data_changes: ImpactDataChanges) -> list[dict[str, Any]]:
-    """Return one entry for each kind, in the order given, with `more` set on all of them when the count stopped at its limit."""
-    return [
-        {"kind": entry.kind, "count": entry.count, "more": data_changes.limit_reached} for entry in data_changes.kinds
-    ]
 
 
 @dataclass(frozen=True)
@@ -569,22 +567,21 @@ async def schema_change_impact_out_of_date_resolver(
     )
 
 
-async def schema_change_impact_data_changes_resolver(
+async def schema_change_impact_data_changed_resolver(
     parent: SchemaChangeImpactNodeValue,
     info: GraphQLResolveInfo,
-) -> list[dict[str, Any]]:
-    """Resolve, for each kind that a record of an impact names, how many of its nodes the branch changed after the calculation.
+) -> bool | None:
+    """Resolve whether the branch of an impact changed a node of a kind that a record of the impact names after the calculation.
 
-    An impact whose calculation runs or failed has no record, so it has no entry.
+    An impact whose calculation runs or failed returns `None`.
     """
     if parent.status != SchemaChangeImpactStatus.DONE.value:
-        return []
+        return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        data_changes = await build_staged_impact_data_change_reader(db=db).read(
+        return await build_staged_impact_data_change_reader(db=db, schema_manager=registry.schema).read(
             impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.calculated_at)
         )
-    return data_changes_to_graphql(data_changes=data_changes)
 
 
 async def schema_change_impact_steps_resolver(

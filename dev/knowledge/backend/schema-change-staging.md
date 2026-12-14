@@ -107,11 +107,23 @@ of them, because they select the same nodes, and the sum of their deleted counts
 deletes other values. A kind with no node to change has no entry.
 
 Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
-that selects nodes by a kind or a name that an earlier migration of the same schema change writes is
-therefore counted before that write, and its count is not what applying the schema change would
-change. When a schema change renames the kind `TestCar` to `TestAuto` and removes its attribute
-`color`, the removal is counted on `TestAuto`, which no node has yet, and has no entry. A migration
-that is alone on its kind and its field in the schema change is not affected.
+that selects nodes by what a migration of an earlier phase (`core/migrations/schema/phases.py`) of
+the same schema change writes would be counted before that write, and its count would not be what
+applying the schema change changes. `staging/migration_dependency.py::MigrationCountDependencyDetector`
+finds these migrations from the migrations of the candidate and the schemas before and after it.
+`SchemaChangeImpactBuilder` does not count them: their record has no `kind_counts` entry and a
+`kind_counts_unknown_reason`, and GraphQL returns `kind_counts` as null with the reason. The other
+migrations keep their counts. A migration of a later phase is not counted when an earlier migration:
+
+| Earlier migration | Later migration not counted | Reason |
+| --- | --- | --- |
+| Renames a kind (`node.name.update`, `node.namespace.update`) | Any migration on the renamed kind, which selects by the new name | `kind_renamed` |
+| Renames an attribute (`attribute.name.update`) | A migration on that attribute of the same kind, or on the kind as a whole, which selects by the new name | `attribute_renamed` |
+| Changes `inherit_from` (`node.inherit_from.update`) | A migration on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
+| Removes a kind (`node.remove`) | A migration on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
+
+A migration that is alone on its kind and its field in the schema change is counted. Counting a
+migration under the names before a rename is not implemented.
 
 ## Invalid operations and the schema error
 
@@ -136,10 +148,12 @@ the schema that the staged schema change would produce. The two other reasons le
 is.
 
 When every operation fits, the checker processes the resulting schema once
-(`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state that
-the schema change only passes through, for example a relationship added before the kind it points
-to. A `ValueError`, a `ValidationError`, or a `SchemaNotFoundError` of that processing becomes
-`schema_error`, with the text that a schema load shows for it.
+(`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state
+that the schema change only passes through, for example a relationship added before the kind it
+points to. A `ValueError`, a `ValidationError`, or a `SchemaNotFoundError` of that processing
+becomes `schema_error`, with the text that a schema load shows for it. Processing refuses, for
+example, a removed kind that a relationship names as its peer, and a removed generic that a node
+which stays in the schema still inherits from.
 
 With an invalid operation or a schema error, the impact is completed as `done` with them and with no
 step and no `schema_diff`, because the counts would describe a schema that cannot exist. A schema
@@ -154,35 +168,48 @@ reports `element_removed`.
 
 ## Fields calculated when the impact is read
 
-`out_of_date` and `data_changes` of `InfrahubSchemaChangeImpact` are not stored, because both
+`out_of_date` and `data_changed` of `InfrahubSchemaChangeImpact` are not stored, because both
 compare the impact with the branch as it is at the time of the read. They run their queries for one
 impact: a branch holds one staged schema change, and `InfrahubSchemaChange` returns the schema
-changes of one branch. Both read nothing for a `running` or `failed` impact: `out_of_date` is null,
-and `data_changes` is empty.
+changes of one branch. Both read nothing for a `running` or `failed` impact, and are null.
 
-- `out_of_date` reads the branch from the database, not from the registry of the worker, and is true
-  when its `schema_hash.main` or its `branched_from` differs from the value that the impact stores
-  (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
-- `data_changes` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`. It
-  reads the kinds that the migration and validation records of the impact name
-  (`list_impact_record_kinds`), then counts with `StagedDataChangeCounter` the nodes of each kind
-  that the impact's branch or the global branch changed after `calculated_at`. Every kind has an
-  entry, with 0 when none of its nodes changed.
+- `out_of_date` reads the branch from the database, not from the registry of the worker, and is
+  true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
+  stores (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
+- `data_changed` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`.
+  It reads the kinds that the migration and validation records of the impact name
+  (`list_impact_record_kinds`), then asks `StagedDataChangeChecker`
+  (`staging/data_change_checker.py`) whether the impact's branch or the global branch changed a
+  node of one of these kinds after `calculated_at`. It is false for an impact with no record.
 
-The count follows these rules:
+The check follows these rules:
 
-- A renamed kind is counted under its current name. A record names a kind as the staged schema
-  change leaves it, and the nodes of the branch keep their current label until the schema change is
-  applied. A kind that a `node_rename` operation renames is counted under the name before the
-  operation, and its entry shows the new name, as the record does.
-- Only the branch and the global branch are counted. A branch other than the default branch does not
-  count the changes of the default branch, which the validations did not read either. A node counts
-  for its kind and for each generic that its kind inherits from. A change to a peer of another kind
-  is not counted, although a constraint can involve it.
-- The count reads at most `SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT` changed edges.
-  `DataChangeCountQuery` starts from the indexes on the start and the end of each edge type, which
-  hold the edges of every branch, so the limit counts the edges of every branch. When the read
-  stopped at the limit, each count is a lower bound and `more` is true on every entry.
+- A renamed kind is read under its current name. A record names a kind as the staged schema
+  change leaves it, and the nodes of the branch keep their current label until the schema change
+  is applied. A kind that a `node_rename` operation renames is read under the name before the
+  operation. A kind that the schema of the branch does not hold has no node and is left out.
+- Only the branch and the global branch are read. A branch other than the default branch does
+  not read the changes of the default branch, which the validations did not read either. A node
+  is of a kind when its vertex has the kind as a label, which holds for its own kind and for each
+  generic that its kind inherits from. A change to a peer of another kind is not read, although a
+  constraint can involve it.
+- A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
+  `HAS_ATTRIBUTE` and `IS_RELATED` from the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
+  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Creating a node, updating an
+  attribute, adding or removing a relationship and deleting a node each write such an edge on a
+  branch, and on the default branch except the removal of a relationship, which only sets `to` on
+  the `IS_RELATED` edges. An `IS_RELATED` edge whose `to` is after `calculated_at` also counts
+  (`test_edges_of_a_change.py` asserts which edges each change writes).
+- `DataChangedQuery` starts from the labels of the kinds, as label predicates in the pattern
+  (`n:A|B`), and expands to the edges of each node. It reads at most
+  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT` nodes and stops at the first node that changed.
+  When no node read changed and the kinds have more nodes than the limit, `data_changed` is null.
+  The nodes of every branch count towards the limit, because the label index holds them all.
+- A start from the range indexes on `from` of each edge type reads every edge that any branch
+  wrote after the calculation, because the indexes hold the edges of every branch and there is no
+  composite index on `branch` and `from`. With 440,000 edges written on another branch, that start
+  read 440,022 rows where the start from the labels read 1,884. The start from the labels reads in
+  proportion to the edges of the nodes of the kinds, which the limit bounds.
 
 ## Discarding
 

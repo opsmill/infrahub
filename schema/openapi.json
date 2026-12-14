@@ -10931,7 +10931,14 @@
                     },
                     "removed": {
                         "additionalProperties": {
-                            "$ref": "#/components/schemas/HashableModelDiff"
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/HashableModelDiff"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
                         },
                         "type": "object",
                         "title": "Removed"

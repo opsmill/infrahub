@@ -19,7 +19,7 @@ from infrahub import config, lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import RESERVED_ATTR_REL_HIERARCHICAL_NAMES, InfrahubKind
+from infrahub.core.constants import RESERVED_ATTR_REL_HIERARCHICAL_NAMES, HashableModelState, InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
@@ -1229,3 +1229,47 @@ async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_stag
     stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
     assert await _read_staged_id(db=db) == staged_id
+
+
+async def test_schema_load_refuses_removing_a_generic_that_a_node_inherits_from(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    criticality_schema: NodeSchema,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+
+    with client:
+        response = client.post(
+            "/api/schema/load",
+            headers=admin_headers,
+            json={
+                "schemas": [
+                    {
+                        "version": "1.0",
+                        "generics": [{"name": "GenericCriticality", "namespace": "Test", "state": "absent"}],
+                    }
+                ]
+            },
+        )
+
+    assert response.json() == {
+        "data": None,
+        "errors": [
+            {
+                "extensions": {"code": 422},
+                "message": "'TestGenericCriticality' has been removed but is still referenced in"
+                " 'TestCriticality.inherit_from'; keep it or remove the inherit_from reference",
+            }
+        ],
+    }
+    assert response.status_code == 422
+    stored_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    assert stored_schema.get(name="TestGenericCriticality", duplicate=False).state == HashableModelState.PRESENT
+    assert stored_schema.get_node(name="TestCriticality", duplicate=False).inherit_from == ["TestGenericCriticality"]

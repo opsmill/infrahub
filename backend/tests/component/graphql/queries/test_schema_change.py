@@ -21,6 +21,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeStatus,
     SchemaChangeStepStatus,
@@ -2945,7 +2946,7 @@ query {
           invalid_operations { position reason current_value }
           schema_error
           diff
-          data_changes { kind count more }
+          data_changed
           steps { count }
         }
       }
@@ -2985,10 +2986,10 @@ query {
 }
 """
 
-DATA_CHANGES_QUERY = """
+DATA_CHANGED_QUERY = """
 query {
   InfrahubSchemaChange(status: [STAGED]) {
-    edges { node { impact { data_changes { kind count more } } } }
+    edges { node { impact { data_changed } } }
   }
 }
 """
@@ -3030,6 +3031,7 @@ query($steps_limit: Int, $steps_offset: Int) {
                       field_name
                       status
                       kind_counts { kind node_count deleted_count }
+                      kind_counts_unknown_reason
                     }
                   }
                 }
@@ -3120,7 +3122,6 @@ def _impact_without_step(**values: Any) -> dict[str, Any]:
         "invalid_operations": [],
         "schema_error": None,
         "diff": None,
-        "data_changes": [],
         "steps": {"count": 0},
         **values,
     }
@@ -3130,12 +3131,12 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
     ImpactWithoutStepCase(
         name="running",
         branch=RUNNING_IMPACT_BRANCH,
-        expected=_impact_without_step(status="RUNNING", task_id=IMPACT_TASK_ID, out_of_date=None),
+        expected=_impact_without_step(status="RUNNING", task_id=IMPACT_TASK_ID, out_of_date=None, data_changed=None),
     ),
     ImpactWithoutStepCase(
         name="failed",
         branch=FAILED_IMPACT_BRANCH,
-        expected=_impact_without_step(status="FAILED", error=IMPACT_FAILURE, out_of_date=None),
+        expected=_impact_without_step(status="FAILED", error=IMPACT_FAILURE, out_of_date=None, data_changed=None),
     ),
     ImpactWithoutStepCase(
         name="invalid_operations",
@@ -3143,6 +3144,7 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
         expected=_impact_without_step(
             status="DONE",
             out_of_date=False,
+            data_changed=False,
             invalid_operations=[
                 {"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"},
                 {"position": 1, "reason": "ELEMENT_EXISTS", "current_value": {"name": "color", "kind": "Text"}},
@@ -3153,7 +3155,9 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
     ImpactWithoutStepCase(
         name="schema_error",
         branch=SCHEMA_ERROR_BRANCH,
-        expected=_impact_without_step(status="DONE", out_of_date=False, schema_error=STAGED_SCHEMA_ERROR),
+        expected=_impact_without_step(
+            status="DONE", out_of_date=False, data_changed=False, schema_error=STAGED_SCHEMA_ERROR
+        ),
     ),
 ]
 
@@ -3281,6 +3285,7 @@ class TestStagedSchemaChangeQuery:
                                     causes=[stated_cause(position=1)],
                                 ),
                                 kind_counts=(),
+                                kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
                             ),
                         ),
                         validations=(
@@ -3476,14 +3481,7 @@ class TestStagedSchemaChangeQuery:
                                 "invalid_operations": [],
                                 "schema_error": None,
                                 "diff": STAGED_SCHEMA_DIFF,
-                                "data_changes": [
-                                    {"kind": STICKER_KIND, "count": 0, "more": False},
-                                    {
-                                        "kind": TAG_KIND,
-                                        "count": NBR_TAGS_CHANGED_AFTER_THE_CALCULATION,
-                                        "more": False,
-                                    },
-                                ],
+                                "data_changed": True,
                                 "steps": {"count": 1},
                             },
                         }
@@ -3536,7 +3534,7 @@ class TestStagedSchemaChangeQuery:
             }
         }
 
-    async def test_step_of_an_impact_has_no_application_and_returns_its_planned_migrations_with_their_kind_counts(
+    async def test_step_of_an_impact_has_no_application_and_returns_its_planned_migrations_with_their_kind_counts_or_the_reason_they_are_not_known(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         seeded = seeded_staged_changes
@@ -3572,6 +3570,7 @@ class TestStagedSchemaChangeQuery:
                                         "field_name": "color",
                                         "status": "PLANNED",
                                         "kind_counts": STAGED_KIND_COUNTS,
+                                        "kind_counts_unknown_reason": None,
                                     }
                                 },
                                 {
@@ -3581,7 +3580,8 @@ class TestStagedSchemaChangeQuery:
                                         "schema_kind": TAG_KIND,
                                         "field_name": "name",
                                         "status": "PLANNED",
-                                        "kind_counts": [],
+                                        "kind_counts": None,
+                                        "kind_counts_unknown_reason": "ATTRIBUTE_RENAMED",
                                     }
                                 },
                             ],
@@ -3677,20 +3677,14 @@ class TestStagedSchemaChangeQuery:
             **case.expected,
         }
 
-    async def test_data_changes_of_a_kind_that_the_staged_change_renames_count_the_nodes_of_its_name_on_the_branch(
+    async def test_data_changed_of_a_kind_that_the_staged_change_renames_reads_the_nodes_of_its_name_on_the_branch(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         node = await self._staged_node(
-            db=db, seeded=seeded_staged_changes, query=DATA_CHANGES_QUERY, branch=RENAMED_KIND_BRANCH
+            db=db, seeded=seeded_staged_changes, query=DATA_CHANGED_QUERY, branch=RENAMED_KIND_BRANCH
         )
 
-        assert node == {
-            "impact": {
-                "data_changes": [
-                    {"kind": RENAMED_TAG_KIND, "count": NBR_TAGS_CHANGED_AFTER_THE_CALCULATION, "more": False}
-                ]
-            }
-        }
+        assert node == {"impact": {"data_changed": True}}
 
     @pytest.fixture
     def anonymous_access_allowed(self) -> Iterator[None]:

@@ -15,6 +15,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -30,6 +31,9 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason as SchemaChangeInvalidOperationReasonEnum,
 )
 from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason as SchemaChangeLeftOutReasonEnum
+from infrahub.core.schema_change.enums import (
+    SchemaChangeMigrationCountUnknownReason as SchemaChangeMigrationCountUnknownReasonEnum,
+)
 from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus as SchemaChangeMigrationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeSource as SchemaChangeSourceEnum
 from infrahub.core.schema_change.enums import SchemaChangeStatus as SchemaChangeStatusEnum
@@ -43,7 +47,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_application_steps_resolver,
     schema_change_expected_version_resolver,
     schema_change_final_validations_resolver,
-    schema_change_impact_data_changes_resolver,
+    schema_change_impact_data_changed_resolver,
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
@@ -236,6 +240,32 @@ SchemaChangeInvalidOperationReason = Enum.from_enum(
     ),
 )
 
+SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
+    SchemaChangeMigrationCountUnknownReasonEnum,
+    description=_describe_values(
+        description=(
+            "Why the impact does not count a planned migration: it selects objects by what an earlier migration of "
+            "the same schema change writes, and the impact counts every migration before any of them runs."
+        ),
+        values={
+            SchemaChangeMigrationCountUnknownReasonEnum.KIND_RENAMED: (
+                "An earlier migration renames the kind that this migration selects."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.ATTRIBUTE_RENAMED: (
+                "An earlier migration renames the attribute that this migration selects, on the same kind."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.INHERITANCE_CHANGED: (
+                "An earlier migration adds or removes the generic that this migration selects in the inherit_from of "
+                "a kind."
+            ),
+            SchemaChangeMigrationCountUnknownReasonEnum.KIND_REMOVED: (
+                "An earlier migration removes a kind whose objects this migration selects, through a generic that the "
+                "kind inherits from or as the peers of a relationship."
+            ),
+        },
+    ),
+)
+
 SchemaChangeMigrationStatus = Enum.from_enum(
     SchemaChangeMigrationStatusEnum,
     description=_describe_values(
@@ -307,11 +337,11 @@ class InfrahubSchemaChangeParent(ObjectType):
 
 class InfrahubSchemaChangeMigrationKindCount(ObjectType):
     kind = String(required=True)
-    node_count = Int(required=True, description="The number of nodes of this kind that the migration would change.")
+    node_count = Int(required=True, description="The number of objects of this kind that the migration would change.")
     deleted_count = Int(
         required=True,
         description=(
-            "The number of values that the migration would delete on these nodes: nodes, attribute values, or peers."
+            "The number of values that the migration would delete on these objects: objects, attribute values, or peers."
         ),
     )
 
@@ -334,10 +364,16 @@ class InfrahubSchemaChangeMigration(ObjectType):
     updated_at = DateTime(required=True, description="Time of the last status change.")
     kind_counts = List(
         of_type=NonNull(InfrahubSchemaChangeMigrationKindCount),
-        required=True,
+        required=False,
         description=(
-            "For a planned migration, one entry for each kind of node it would change. Empty for a migration that ran."
+            "For a planned migration, one entry for each kind of object it would change. Empty for a migration that "
+            "ran. Null when the count is not known: kind_counts_unknown_reason then says why."
         ),
+    )
+    kind_counts_unknown_reason = Field(
+        SchemaChangeMigrationCountUnknownReason,
+        required=False,
+        description="Why the impact does not count this planned migration. Null when kind_counts is set.",
     )
 
 
@@ -654,15 +690,6 @@ class InfrahubSchemaChangeApplication(ObjectType):
     )
 
 
-class InfrahubSchemaChangeDataChange(ObjectType):
-    kind = String(required=True)
-    count = Int(required=True)
-    more = Boolean(
-        required=True,
-        description="True when the count stopped at its limit: at least count nodes of this kind changed.",
-    )
-
-
 class InfrahubSchemaChangeInvalidOperation(ObjectType):
     position = Int(required=True, description="The position of the operation in its schema change.")
     reason = Field(SchemaChangeInvalidOperationReason, required=True)
@@ -712,16 +739,17 @@ class InfrahubSchemaChangeImpact(ObjectType):
         ),
         resolver=schema_change_impact_out_of_date_resolver,
     )
-    data_changes = List(
-        of_type=NonNull(InfrahubSchemaChangeDataChange),
-        required=True,
+    data_changed = Boolean(
+        required=False,
         description=(
-            "For each kind that a migration or validation of this impact names, the number of nodes of that kind, or "
-            "of a kind that inherits from it, created, changed or deleted after the calculation on this branch and on "
-            "the global branch. A constraint that involves a peer of another kind is not covered. When more is true, "
-            "the count stopped at its limit and the number is at least the one returned."
+            "True when an object of a kind that a migration or validation of this impact names, or of a kind that "
+            "inherits from it, was created, changed or deleted after the calculation on this branch or on the global "
+            "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
+            "while the calculation runs or when it failed, and null when none of the first "
+            f"{SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT:,} objects of these kinds changed and the kinds have "
+            "more objects."
         ),
-        resolver=schema_change_impact_data_changes_resolver,
+        resolver=schema_change_impact_data_changed_resolver,
     )
     invalid_operations = List(
         of_type=NonNull(InfrahubSchemaChangeInvalidOperation),
