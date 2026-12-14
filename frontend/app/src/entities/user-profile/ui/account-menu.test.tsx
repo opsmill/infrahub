@@ -196,7 +196,7 @@ describe("AccountMenu license status", () => {
   }
 
   async function entryText(component: Awaited<ReturnType<typeof openMenu>>) {
-    const entry = component.getByRole("menuitem", { name: /License status/ });
+    const entry = component.getByRole("menuitem", { name: /^License/ });
     await expect.element(entry).toBeVisible();
     return entry.element().textContent?.trim();
   }
@@ -218,7 +218,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License status");
+    expect(await entryText(component)).toBe("License");
   });
 
   test("shows the days left while the license is valid, counted from the viewer's clock", async () => {
@@ -231,7 +231,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License status27 days left");
+    expect(await entryText(component)).toBe("License27 days left");
   });
 
   test("shows that the evaluation expired in a badge once it is not valid", async () => {
@@ -242,7 +242,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License statusEvaluation expired");
+    expect(await entryText(component)).toBe("LicenseEvaluation expired");
   });
 
   test.each([
@@ -253,7 +253,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License status");
+    expect(await entryText(component)).toBe("License");
   });
 
   test("links the entry to the license page", async () => {
@@ -262,7 +262,7 @@ describe("AccountMenu license status", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("menuitem", { name: /License status/ }))
+      .element(component.getByRole("menuitem", { name: /^License/ }))
       .toHaveAttribute("href", expect.stringContaining("/license"));
   });
 
@@ -274,6 +274,6 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license, anonymous);
 
     // THEN
-    await expect.element(component.getByRole("menuitem", { name: /License status/ })).toBeVisible();
+    await expect.element(component.getByRole("menuitem", { name: /^License/ })).toBeVisible();
   });
 });

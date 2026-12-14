@@ -7,9 +7,8 @@ import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 // The texts wait for a product review, so every label of the license status entry and page lives here.
 export const LICENSE_STATUS_TEXT = {
-  menuEntry: "License status",
+  menuEntry: "License",
   pageTitle: "License",
-  period: "License period",
   startDate: "Start date",
   endDate: "End date",
   deploymentId: "Deployment ID",
@@ -55,7 +54,6 @@ interface LicenseStateTag {
 interface LicensePeriod {
   start: string | null;
   end: { day: string; timing: string } | null;
-  progress: { elapsedMs: number; lengthMs: number } | null;
 }
 
 /** Returns the badge next to the license status entry, or `null` when nothing needs attention. */
@@ -116,14 +114,7 @@ export function licensePeriod(
       ends_at === null
         ? null
         : { day: formatDay(ends_at), timing: endTiming(ends_at, clock, endedWord) },
-    progress: starts_at === null || ends_at === null ? null : progress(starts_at, ends_at, clock),
   };
-}
-
-function progress(startsAt: string, endsAt: string, { now }: ViewerClock) {
-  const startMs = Date.parse(startsAt);
-  const lengthMs = Date.parse(endsAt) - startMs;
-  return { elapsedMs: Math.min(Math.max(now.getTime() - startMs, 0), lengthMs), lengthMs };
 }
 
 function statusText(license: LicenseInfo): string {

@@ -46,10 +46,6 @@ async function renderStatus(license: LicenseInfo) {
   return component;
 }
 
-function evaluationMeter(status: Awaited<ReturnType<typeof renderStatus>>) {
-  return status.getByRole("meter", { name: "License period" });
-}
-
 // Only Date is faked, and it keeps moving, so the queries and the component behave as with a real clock.
 function setViewerClock(iso: string) {
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
@@ -62,7 +58,7 @@ afterEach(() => {
 });
 
 describe("LicenseStatus", () => {
-  test("shows the edition, the dates with the days left and no notice during an evaluation", async () => {
+  test("shows the edition, the dates with the days left and no note or notice during an evaluation", async () => {
     // GIVEN
     setViewerClock("2026-12-04T09:30:00Z");
 
@@ -74,11 +70,12 @@ describe("LicenseStatus", () => {
       .element(status.getByRole("heading", { name: "Infrahub Enterprise", exact: true }))
       .toBeVisible();
     await expect.element(status.getByText("Evaluation", { exact: true })).toBeVisible();
-    await expect.element(evaluationMeter(status)).toHaveAttribute("aria-valuetext", "27 days left");
     await expect.element(status.getByText("Start date", { exact: true })).toBeVisible();
     await expect.element(status.getByText("2026-12-01", { exact: true })).toBeVisible();
     await expect.element(status.getByText("End date", { exact: true })).toBeVisible();
-    await expect.element(status.getByText("2026-12-31", { exact: true })).toBeVisible();
+    await expect
+      .element(status.getByText("2026-12-31 (27 days left)", { exact: true }))
+      .toBeVisible();
     expect(status.getByText(/evaluation period/).query()).toBeNull();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
@@ -93,15 +90,15 @@ describe("LicenseStatus", () => {
     // THEN
     await expect.element(status.getByText("Evaluation expired", { exact: true })).toBeVisible();
     await expect
-      .element(evaluationMeter(status))
-      .toHaveAttribute("aria-valuetext", "expired 4 days ago");
+      .element(status.getByText("2026-12-31 (expired 4 days ago)", { exact: true }))
+      .toBeVisible();
     await expect
       .element(status.getByText(/To continue using Infrahub Enterprise, contact OpsMill\./))
       .toBeVisible();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
 
-  test("shows the days left without a bar when the API returns no start date", async () => {
+  test("shows the end date alone when the API returns no start date", async () => {
     // GIVEN
     setViewerClock("2026-12-04T09:30:00Z");
 
@@ -109,10 +106,10 @@ describe("LicenseStatus", () => {
     const status = await renderStatus(generateEvaluation({ starts_at: null }));
 
     // THEN
-    await expect.element(status.getByText("27 days left", { exact: true })).toBeVisible();
-    await expect.element(status.getByText("2026-12-31", { exact: true })).toBeVisible();
+    await expect
+      .element(status.getByText("2026-12-31 (27 days left)", { exact: true }))
+      .toBeVisible();
     expect(status.getByText("Start date", { exact: true }).query()).toBeNull();
-    expect(evaluationMeter(status).query()).toBeNull();
   });
 
   test("shows no dates and no notice for a license without dates", async () => {
@@ -121,7 +118,8 @@ describe("LicenseStatus", () => {
 
     // THEN
     await expect.element(status.getByText("Licensed", { exact: true })).toBeVisible();
-    expect(evaluationMeter(status).query()).toBeNull();
+    expect(status.getByText("Start date", { exact: true }).query()).toBeNull();
+    expect(status.getByText("End date", { exact: true }).query()).toBeNull();
     expect(status.getByText(/evaluation/i).query()).toBeNull();
     expect(status.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });

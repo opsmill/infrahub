@@ -1,5 +1,3 @@
-import { Meter } from "@infrahub/ui";
-
 import { Separator } from "@/shared/components/aria/separator";
 import { Col } from "@/shared/components/container";
 import { InfoRow } from "@/shared/components/display/info-row";
@@ -49,41 +47,23 @@ export function LicenseStatus() {
           </ExternalLink>
         }
       >
-        {period && (
-          <Col className="gap-3">
-            <dl className="grid grid-cols-2 gap-4 sm:max-w-md">
-              {period.start !== null && (
-                <div>
-                  <dt className="text-foreground-muted text-xs">{LICENSE_STATUS_TEXT.startDate}</dt>
-                  <dd className="font-medium text-sm">{period.start}</dd>
-                </div>
-              )}
-              {period.end !== null && (
-                <div>
-                  <dt className="text-foreground-muted text-xs">{LICENSE_STATUS_TEXT.endDate}</dt>
-                  <dd className="font-medium text-sm">{period.end.day}</dd>
-                </div>
-              )}
-            </dl>
-            {period.end !== null &&
-              (period.progress === null ? (
-                <p className="font-medium text-accent text-sm">{period.end.timing}</p>
-              ) : (
-                <Meter
-                  aria-label={LICENSE_STATUS_TEXT.period}
-                  value={period.progress.elapsedMs}
-                  maxValue={period.progress.lengthMs}
-                  valueLabel={period.end.timing}
-                />
-              ))}
-          </Col>
-        )}
-
-        {tag.note && <p className="text-foreground-muted text-sm">{tag.note}</p>}
-
         <Separator />
 
+        {period?.start && <InfoRow label={LICENSE_STATUS_TEXT.startDate} value={period.start} />}
+        {period?.end && (
+          <InfoRow
+            label={LICENSE_STATUS_TEXT.endDate}
+            value={`${period.end.day} (${period.end.timing})`}
+          />
+        )}
         <InfoRow label={LICENSE_STATUS_TEXT.deploymentId} value={deploymentId} isCopyable />
+
+        {tag.note && (
+          <>
+            <Separator />
+            <p className="text-foreground-muted text-sm">{tag.note}</p>
+          </>
+        )}
       </LicenseEditionCard>
 
       <EnterpriseFeatures />

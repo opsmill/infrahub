@@ -19,7 +19,6 @@ import {
 
 // The fakes end the evaluation at this instant: 31 December, in every time zone used below.
 const ENDS_AT = "2026-12-31T09:30:00Z";
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 function formatDayIn(timezone: string | null) {
   return (date: string) => formatWithPattern(date, { pattern: "yyyy-MM-dd", timezone });
@@ -167,34 +166,24 @@ describe("licenseStateTag", () => {
 });
 
 describe("licensePeriod", () => {
-  test("gives the dates, the days left and the time passed while the end is ahead", () => {
+  test("gives the dates and the days left while the end is ahead", () => {
     expect(periodOf(generateEvaluation(), clockAt("2026-12-04T09:30:00Z"))).toEqual({
       start: "2026-12-01",
       end: { day: "2026-12-31", timing: "27 days left" },
-      progress: { elapsedMs: 3 * ONE_DAY_MS, lengthMs: 30 * ONE_DAY_MS },
     });
   });
 
-  test("gives the days since the end and the whole period once the end has passed", () => {
+  test("gives the dates and the days since the end once the end has passed", () => {
     expect(periodOf(generateEndedEvaluation(), clockAt("2027-01-04T09:30:00Z"))).toEqual({
       start: "2026-12-01",
       end: { day: "2026-12-31", timing: "expired 4 days ago" },
-      progress: { elapsedMs: 30 * ONE_DAY_MS, lengthMs: 30 * ONE_DAY_MS },
     });
   });
 
-  test("counts no time passed while the viewer's clock is before the start", () => {
-    expect(periodOf(generateEvaluation(), clockAt("2026-11-30T09:30:00Z"))?.progress).toEqual({
-      elapsedMs: 0,
-      lengthMs: 30 * ONE_DAY_MS,
-    });
-  });
-
-  test("gives the end date without the time passed when the API returns no start date", () => {
+  test("gives the end date alone when the API returns no start date", () => {
     expect(periodOf(generateEvaluation({ starts_at: null }))).toEqual({
       start: null,
       end: { day: "2026-12-31", timing: "27 days left" },
-      progress: null,
     });
   });
 
@@ -202,7 +191,6 @@ describe("licensePeriod", () => {
     expect(periodOf(generateEvaluation({ ends_at: null }))).toEqual({
       start: "2026-12-01",
       end: null,
-      progress: null,
     });
   });
 
