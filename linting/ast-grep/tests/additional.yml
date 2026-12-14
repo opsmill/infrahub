@@ -90,3 +90,42 @@ valid:
   - 'test("converts a date", () => { format("INFP-556"); });'
 invalid:
   - 'it("INBOX-12 renders", () => <div />);'
+---
+id: constants-mutable
+valid:
+  - 'VALUE = MappingProxyType({"a": (1, 2)})'
+  - 'VALUE = frozenset([1, 2])'
+invalid:
+  - 'VALUE = MappingProxyType({"items": []})'
+  - 'VALUE = [x for x in range(3)]'
+  - 'VALUE = {k: 1 for k in "ab"}'
+  - 'VALUE = {x for x in "ab"}'
+---
+id: assert-subset
+valid:
+  - 'assert actual == {1, 2}, "message"'
+invalid:
+  - 'assert expected.issubset(actual), "message"'
+  - 'assert actual != frozenset(), "message"'
+  - 'assert len(actual) > 0'
+  - 'assert len(actual) >= 1, "message"'
+  - 'assert len(actual) != 0'
+---
+id: assert-message-fragment
+valid:
+  - 'assert str(error.value) == "denied", "message"'
+invalid:
+  - 'assert "x" in str(error.value), "msg"'
+  - 'assert "x" in result.errors[0].message, "msg"'
+---
+id: assert-wall-clock
+invalid:
+  - 'assert time.monotonic_ns() - start < 5'
+  - 'assert perf_counter_ns() - start < 5'
+---
+id: assert-alternatives
+valid:
+  - 'assert (a and b)'
+invalid:
+  - 'assert (a or b)'
+  - 'assert (a or b), "message"'

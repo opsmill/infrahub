@@ -52,6 +52,10 @@ files:
 rule:
   any:
     - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX])
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX]), $MSG
     - pattern: assert $EXPECTED in $RESULT.errors[$INDEX].message
+    - pattern: assert $EXPECTED in $RESULT.errors[$INDEX].message, $MSG
     - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX].message)
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX].message), $MSG
     - pattern: assert $EXPECTED in str($ERROR.value)
+    - pattern: assert $EXPECTED in str($ERROR.value), $MSG

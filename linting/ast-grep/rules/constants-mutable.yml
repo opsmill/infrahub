@@ -18,10 +18,19 @@ rule:
     - kind: list
     - kind: dictionary
     - kind: set
+    - kind: list_comprehension
+    - kind: dictionary_comprehension
+    - kind: set_comprehension
   inside:
     kind: assignment
     stopBy: end
   not:
+    # A literal passed straight to an immutable wrapper is fine. A mutable value nested deeper,
+    # such as the list in `MappingProxyType({"items": []})`, is still reported.
     inside:
-      kind: call
-      stopBy: end
+      kind: argument_list
+      inside:
+        kind: call
+        has:
+          field: function
+          regex: '^(types\.)?(MappingProxyType|frozenset|tuple)$'

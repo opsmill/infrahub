@@ -39,6 +39,7 @@ files:
   - backend/tests/integration/**/*.py
   - backend/tests/integration_docker/**/*.py
   - python_testcontainers/tests/**/*.py
+# Only tables with tuple rows are reported; a table built from `pytest.param(...)` calls is not.
 rule:
   kind: list
   inside:

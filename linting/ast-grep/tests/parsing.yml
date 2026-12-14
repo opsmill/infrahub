@@ -12,4 +12,9 @@ valid:
   - 'const view = <div />;'
   - 'const view = <div>Users & Permissions</div>;'
   - 'const value = importOriginal<typeof import("a")>();'
-invalid: ['const = ;']
+  - 'const view = <div>R&D</div>;'
+  - 'const mod = { ...(await importOriginal<typeof import("a")>()) };'
+invalid:
+  - 'const = ;'
+  - '& Permissions;'
+  - '>();'

@@ -42,6 +42,12 @@ def test_gap(): pass
 # ruleid: xfail-reason, xfail-strict
 @pytest.mark.xfail
 def test_bare_gap(): pass
+# ruleid: xfail-reason
+@pytest.mark.xfail(strict=True, reason="")
+def test_empty_reason(): pass
+# ruleid: xfail-reason
+@pytest.mark.xfail(strict=True, reason=None)
+def test_null_reason(): pass
 # ruleid: xfail-not-strict
 @pytest.mark.xfail(strict=False, reason="Not implemented")
 def test_gap(): pass

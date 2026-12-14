@@ -19,9 +19,16 @@ rule:
     - pattern: time.monotonic()
     - pattern: time.perf_counter()
     - pattern: time.time()
-    # Names imported with `from time import ...`. A renamed module (`import time as t`) is not covered.
+    - pattern: time.monotonic_ns()
+    - pattern: time.perf_counter_ns()
+    - pattern: time.time_ns()
+    # Names imported with `from time import ...`. Not covered: a renamed module (`import time as t`)
+    # and a duration computed into a variable before the assert.
     - pattern: monotonic()
     - pattern: perf_counter()
+    - pattern: monotonic_ns()
+    - pattern: perf_counter_ns()
+    - pattern: time_ns()
   inside:
     kind: assert_statement
     stopBy: end

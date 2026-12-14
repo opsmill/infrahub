@@ -352,6 +352,8 @@ rules:
       - patterns:
           - pattern: pytest.mark.xfail
           - pattern-not-inside: pytest.mark.xfail(...)
+      - pattern: pytest.mark.xfail(..., reason="", ...)
+      - pattern: pytest.mark.xfail(..., reason=None, ...)
   - id: xfail-not-strict
     paths:
       include:

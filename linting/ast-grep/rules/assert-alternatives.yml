@@ -26,3 +26,5 @@ rule:
   any:
     - pattern: assert $A or $B
     - pattern: assert $A or $B, $MSG
+    - pattern: assert ($A or $B)
+    - pattern: assert ($A or $B), $MSG
