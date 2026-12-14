@@ -1,1 +1,1 @@
-Added a Schema Changes page under Object Management that lists the schema changes of the current branch, newest first, and shows the operations, migrations, steps and validations of each.
+Added a Schema Changes page under Object Management that lists the schema changes of the current branch, newest first, and shows for each one its operations, the migrations they ran, and each load or merge that applied it, with its validations.
