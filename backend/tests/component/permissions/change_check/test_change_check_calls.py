@@ -80,6 +80,12 @@ mutation($id: String!, $group_id: String!, $group_name: String!) {
 }
 """
 
+SET_NAME_SOURCES = """
+mutation($id: String!, $group_id: String!) {
+    TestingDeviceUpdate(data: {id: $id, name: {sources: [{id: $group_id}]}}) { ok }
+}
+"""
+
 TWO_UPDATES = """
 mutation($id: String!, $name: String!, $manufacturer: String!) {
     first: TestingDeviceUpdate(data: {id: $id, name: {value: $name}}) { ok }
@@ -669,6 +675,18 @@ class TestChangeCheckCalls:
 
         assert result.errors is None
         assert recording_change_check.change_sets == []
+
+    async def test_sources_of_an_attribute_give_an_update_of_the_attribute(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        device, _ = await _device(db=db, name="name-sources")
+
+        result = await _run(db, dataset, SET_NAME_SOURCES, {"id": device.id, "group_id": dataset.groups["network-na"]})
+
+        assert result.errors is None
+        assert recording_change_check.change_sets == [
+            ChangeSet(items=(ItemChange(node_id=device.id, kind=DEVICE, action=PermissionAction.UPDATE, field="name"),))
+        ]
 
     async def test_upsert_calls_the_check_at_the_create_and_at_the_update(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
