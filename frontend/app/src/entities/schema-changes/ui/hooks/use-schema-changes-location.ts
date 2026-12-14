@@ -20,7 +20,7 @@ export function useSchemaChangesLocation(branchName: string) {
   useEffect(() => {
     if (!isBranchSwitched) return;
     setLocatedBranch(branchName);
-    void setSelectedId(null);
+    setSelectedId(null);
     setPage(1);
   }, [isBranchSwitched, branchName, setSelectedId, setPage]);
 
@@ -34,7 +34,7 @@ export function useSchemaChangesLocation(branchName: string) {
     selectedId: isBranchSwitched ? null : selectedId,
     setSelectedId,
     showNewest: () => {
-      void setSelectedId(null);
+      setSelectedId(null);
       setPage(1);
     },
   };
