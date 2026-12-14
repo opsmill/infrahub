@@ -211,6 +211,7 @@ of each definition until it is rebased again, unless an import on the branch wri
 | `checks/instances.py` | `CheckInstanceStore`, `keep_one_instance_per_member` |
 | `checks/runner.py`, `planner.py`, `tasks.py` | `request-check-definition-run` and `trigger-check-definition-run` |
 | `checks/branch_schema.py` | The test for a branch that is not rebased |
+| `checks/repository.py` | The repository and commit a check runs from; raises when the repository has no commit |
 | `checks/members.py` | `CheckMemberLoader`: target group members, member nodes for the parameters |
 | `proposed_change/user_checks.py` | Selection, member planning, result reconciliation, validator store |
 | `proposed_change/tasks.py` | `request_proposed_change_user_checks`, `validate_user_check_definition` |

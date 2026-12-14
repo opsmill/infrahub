@@ -1,0 +1,132 @@
+"""What the run of one check definition in a proposed change leaves behind when it cannot start its member checks."""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from infrahub.auth.session import AccountSession
+from infrahub.auth.types import AuthType
+from infrahub.checks.models import CheckDefinitionModel
+from infrahub.checks.repository import RepositoryWithoutCommitError
+from infrahub.context import BranchContext, InfrahubContext
+from infrahub.core.constants import InfrahubKind
+from infrahub.core.initialization import create_branch
+from infrahub.core.node import Node
+from infrahub.message_bus.types import ProposedChangeBranchDiff
+from infrahub.proposed_change.branch_diff import set_diff_summary_cache
+from infrahub.proposed_change.models import RequestUserCheckDefinitionCheck
+from infrahub.proposed_change.tasks import validate_user_check_definition
+from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN
+from tests.component.checks._base import CheckInstanceStoreTestBase
+
+if TYPE_CHECKING:
+    from infrahub.core.branch import Branch
+    from infrahub.core.protocols import CoreAccount
+    from infrahub.database import InfrahubDatabase
+    from tests.adapters.cache import MemoryCache
+    from tests.adapters.workflow import WorkflowRecorder
+
+TAG_QUERY = "query TagNames { TestingTag { edges { node { name { value } } } } }"
+
+
+class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
+    @pytest.fixture(scope="class")
+    async def failure_dataset(
+        self, db: InfrahubDatabase, default_branch: Branch, dataset: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A query, a target group of every tag and a repository without a commit."""
+        query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
+        await query.new(db=db, name="failure-tag-names", query=TAG_QUERY)
+        await query.save(db=db)
+        group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP)
+        await group.new(db=db, name="failure-targets", members=list(dataset["tags"].values()))
+        await group.save(db=db)
+        repository = await Node.init(db=db, schema=InfrahubKind.READONLYREPOSITORY)
+        await repository.new(db=db, name="no-commit", ref=default_branch.name, location="location02")
+        await repository.save(db=db)
+        return {"query": query, "group": group, "repository_without_commit": repository}
+
+    @pytest.fixture
+    def context(self, default_branch: Branch, admin_account: CoreAccount) -> InfrahubContext:
+        return InfrahubContext(
+            branch=BranchContext(name=default_branch.name),
+            account=AccountSession(account_id=admin_account.id, auth_type=AuthType.API),
+        )
+
+    @staticmethod
+    async def build_request(
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        failure_dataset: dict[str, Any],
+        name: str,
+        repository: Node,
+        group_id: str | None = None,
+    ) -> RequestUserCheckDefinitionCheck:
+        """Create a check definition, then a branch named after it and a proposed change from it, and return the request."""
+        definition = await Node.init(db=db, schema=InfrahubKind.CHECKDEFINITION)
+        await definition.new(
+            db=db,
+            name=name,
+            file_path="checks/check.py",
+            class_name="Check",
+            repository=repository,
+            query=failure_dataset["query"],
+            targets=failure_dataset["group"],
+        )
+        await definition.save(db=db)
+        await create_branch(db=db, branch_name=name)
+        proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+        await proposed_change.new(db=db, name=name, source_branch=name, destination_branch=default_branch.name)
+        await proposed_change.save(db=db)
+        pipeline_id = uuid.uuid4()
+        await set_diff_summary_cache(pipeline_id=pipeline_id, diff_summary=[], cache=memory_cache)
+        return RequestUserCheckDefinitionCheck(
+            proposed_change=proposed_change.id,
+            source_branch=name,
+            source_branch_sync_with_git=False,
+            destination_branch=default_branch.name,
+            branch_diff=ProposedChangeBranchDiff(pipeline_id=pipeline_id),
+            check_definition=CheckDefinitionModel(
+                definition_id=definition.id,
+                definition_name=name,
+                query_id=failure_dataset["query"].id,
+                query_name="failure-tag-names",
+                query_payload=TAG_QUERY,
+                repository_id=repository.id,
+                group_id=group_id or failure_dataset["group"].id,
+                file_path="checks/check.py",
+                class_name="Check",
+                timeout=10,
+            ),
+            selection_reasons=[],
+        )
+
+    async def test_a_repository_without_a_commit_raises_and_starts_no_member_check(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        failure_dataset: dict[str, Any],
+        workflow_recorder: WorkflowRecorder,
+        context: InfrahubContext,
+    ) -> None:
+        model = await self.build_request(
+            db=db,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            failure_dataset=failure_dataset,
+            name="without-commit",
+            repository=failure_dataset["repository_without_commit"],
+        )
+        workflow_recorder.reset()
+
+        with pytest.raises(
+            RepositoryWithoutCommitError, match=r"^The repository no-commit has no commit on branch without-commit$"
+        ):
+            await validate_user_check_definition(model=model, context=context)
+
+        assert workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN) == []

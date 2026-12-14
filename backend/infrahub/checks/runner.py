@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub_sdk.protocols import CoreCheckDefinition, CoreReadOnlyRepository, CoreRepository
+from infrahub_sdk.protocols import CoreCheckDefinition
 
 from infrahub.core.constants import ValidatorConclusion
 from infrahub.core.regeneration.models import MemberRunReason
@@ -14,6 +13,7 @@ from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN
 
 from .instances import CheckInstanceDefinition
 from .models import CheckDefinitionRunSummary
+from .repository import RepositoryAtCommit, load_repository_at_commit
 
 if TYPE_CHECKING:
     import logging
@@ -31,14 +31,6 @@ if TYPE_CHECKING:
 
 class CheckDefinitionRunError(Exception):
     """One or more members of a check definition run could not be run."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class _RepositoryAtCommit:
-    repository_id: str
-    name: str
-    kind: str
-    commit: str
 
 
 def describe_counts(counts_by_reason: dict[MemberRunReason, int]) -> str:
@@ -76,8 +68,8 @@ class CheckDefinitionRunner:
 
         """
         definition = await self.client.get(kind=CoreCheckDefinition, id=model.check_definition_id, branch=model.branch)
-        repository = await self._load_repository(
-            repository_id=model.repository_id, branch=model.branch, commit=model.commit
+        repository = await load_repository_at_commit(
+            client=self.client, repository_id=model.repository_id, branch=model.branch, commit=model.commit
         )
 
         group_id = definition.targets.id
@@ -93,26 +85,11 @@ class CheckDefinitionRunner:
         await self._execute(checks=checks)
         return CheckDefinitionRunSummary(counts_by_reason=counts_by_reason)
 
-    async def _load_repository(self, *, repository_id: str, branch: str, commit: str | None) -> _RepositoryAtCommit:
-        repository: CoreRepository | CoreReadOnlyRepository | None = await self.client.get(
-            kind=CoreRepository, id=repository_id, branch=branch, raise_when_missing=False
-        )
-        if repository is None:
-            repository = await self.client.get(
-                kind=CoreReadOnlyRepository, id=repository_id, branch=branch, raise_when_missing=True
-            )
-        commit = commit or repository.commit.value
-        if not commit:
-            raise CheckDefinitionRunError(f"The repository {repository.name.value} has no commit on branch {branch}")
-        return _RepositoryAtCommit(
-            repository_id=repository_id, name=repository.name.value, kind=repository.get_kind(), commit=commit
-        )
-
     @staticmethod
     def _build_check(
         *,
         definition: CoreCheckDefinition,
-        repository: _RepositoryAtCommit,
+        repository: RepositoryAtCommit,
         branch: str,
         name: str,
         variables: dict,
@@ -136,7 +113,7 @@ class CheckDefinitionRunner:
         )
 
     async def _global_check(
-        self, *, definition: CoreCheckDefinition, model: RequestCheckDefinitionRun, repository: _RepositoryAtCommit
+        self, *, definition: CoreCheckDefinition, model: RequestCheckDefinitionRun, repository: RepositoryAtCommit
     ) -> list[UserCheckData]:
         instances = await self.instance_store.write(
             definition=CheckInstanceDefinition(
@@ -163,7 +140,7 @@ class CheckDefinitionRunner:
         definition: CoreCheckDefinition,
         group_id: str,
         model: RequestCheckDefinitionRun,
-        repository: _RepositoryAtCommit,
+        repository: RepositoryAtCommit,
     ) -> list[UserCheckData]:
         members_by_group = await self.member_loader.load_group_members(group_ids=[group_id])
         group_members = members_by_group.get(group_id, [])

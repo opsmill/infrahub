@@ -6,11 +6,12 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub_sdk.protocols import CoreCheckDefinition, CoreGenericRepository, CoreStandardCheck, CoreUserValidator
+from infrahub_sdk.protocols import CoreCheckDefinition, CoreStandardCheck, CoreUserValidator
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.checks.instances import CheckInstanceDefinition, CheckInstanceSet
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
+from infrahub.checks.repository import load_repository_at_commit
 from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.regeneration.definitions import (
     GATHER_CHECK_DEFINITIONS,
@@ -620,14 +621,6 @@ def stored_result(result: CoreStandardCheck) -> StoredResult:
     )
 
 
-@dataclass(frozen=True, kw_only=True)
-class _RepositoryAtCommit:
-    repository_id: str
-    name: str
-    kind: str
-    commit: str
-
-
 class UserCheckDefinitionValidation:
     """Runs the selected members of one check definition in a proposed change and keeps only their results."""
 
@@ -784,7 +777,9 @@ class UserCheckDefinitionValidation:
         stored_definition = await self.client.get(
             kind=CoreCheckDefinition, id=definition.definition_id, branch=model.source_branch
         )
-        repository = await self._load_repository(repository_id=definition.repository_id, branch=model.source_branch)
+        repository = await load_repository_at_commit(
+            client=self.client, repository_id=definition.repository_id, branch=model.source_branch
+        )
         validator_execution_id = str(UUIDT())
         reasons = {decision.member_id: decision.reason for decision in decisions}
 
@@ -837,15 +832,6 @@ class UserCheckDefinitionValidation:
                 )
             )
         return checks
-
-    async def _load_repository(self, *, repository_id: str, branch: str) -> _RepositoryAtCommit:
-        repository = await self.client.get(kind=CoreGenericRepository, id=repository_id, branch=branch)
-        return _RepositoryAtCommit(
-            repository_id=repository_id,
-            name=repository.name.value,
-            kind=repository.get_kind(),
-            commit=repository.commit.value or "",
-        )
 
     def _executions(self, *, checks: Sequence[UserCheckData]) -> list[Coroutine[Any, None, ValidatorConclusion]]:
         return [
