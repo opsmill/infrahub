@@ -1,1 +1,0 @@
-Added the `INFRAHUB_TESTING_BROKER_USERNAME` and `INFRAHUB_TESTING_BROKER_PASSWORD` environment variables to `infrahub-testcontainers`: the RabbitMQ user that the test stack creates and passes to the Infrahub servers and task workers, `infrahub` by default and empty when `INFRAHUB_TESTING_BROKER_DRIVER` is `redis`.
