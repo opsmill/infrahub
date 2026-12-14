@@ -1,6 +1,8 @@
 import asyncio
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Coroutine, Sequence
+from typing import Any
 
+import anyio
 from infrahub_sdk.protocols import CoreValidator
 
 from infrahub.context import InfrahubContext
@@ -9,6 +11,10 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_logger
 from infrahub.services.adapters.event import InfrahubEventService
 from infrahub.validators.events import send_failed_validator, send_passed_validator
+
+# Together below Docker's default 10-second stop timeout, so a stopping worker ends the validation before it is killed.
+CHECK_RUN_DRAIN_TIMEOUT_SECONDS = 5
+CHECK_RUN_STOP_TIMEOUT_SECONDS = 2
 
 
 async def run_checks_and_update_validator(
@@ -74,3 +80,61 @@ async def run_checks_and_update_validator(
                 proposed_change_id=proposed_change_id,
                 context=event_context,
             )
+
+
+async def run_checks_until_drained(
+    checks: list[Coroutine[Any, None, ValidatorConclusion]],
+    validator: CoreValidator,
+    context: InfrahubContext,
+    event_service: InfrahubEventService,
+    proposed_change_id: str,
+) -> None:
+    """Run the checks and update the validator, and when cancelled, wait for the checks to stop before raising.
+
+    A caller that holds a lock over the validator keeps it until no check still writes.
+    """
+    tasks = [asyncio.create_task(check) for check in checks]
+
+    async def run_and_drain() -> None:
+        try:
+            await run_checks_and_update_validator(
+                event_service=event_service,
+                checks=tasks,
+                validator=validator,
+                proposed_change_id=proposed_change_id,
+                context=context,
+            )
+        finally:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    check_run = asyncio.create_task(run_and_drain())
+    await wait_for_check_run(
+        check_run=check_run,
+        checks=tasks,
+        drain_timeout_seconds=CHECK_RUN_DRAIN_TIMEOUT_SECONDS,
+        stop_timeout_seconds=CHECK_RUN_STOP_TIMEOUT_SECONDS,
+    )
+
+
+async def wait_for_check_run(
+    check_run: asyncio.Task[None],
+    checks: list[asyncio.Task[ValidatorConclusion]],
+    drain_timeout_seconds: float,
+    stop_timeout_seconds: float,
+) -> None:
+    try:
+        await asyncio.shield(check_run)
+    except asyncio.CancelledError:
+        if check_run.cancelled():
+            raise
+        # Submitted checks must stop writing before a replacement run can acquire the definition lock, and the shield
+        # keeps a cancellation that is delivered again on every loop pass from cutting these waits short.
+        with anyio.CancelScope(shield=True):
+            with anyio.move_on_after(drain_timeout_seconds):
+                await asyncio.wait([check_run])
+            if not check_run.done():
+                for task in (check_run, *checks):
+                    task.cancel()
+                with anyio.move_on_after(stop_timeout_seconds):
+                    await asyncio.wait([check_run, *checks])
+        raise

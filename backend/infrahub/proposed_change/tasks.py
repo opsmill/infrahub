@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import anyio
 import pytest
 from infrahub_sdk.exceptions import ModuleImportError, NodeNotFoundError, URLNotFoundError
 from infrahub_sdk.node import InfrahubNode
@@ -77,7 +76,7 @@ from infrahub.core.regeneration.predicates import (
 from infrahub.core.regeneration.profiles import SchemaProfileExpander
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.checks_runner import run_checks_and_update_validator
+from infrahub.core.validators.checks_runner import run_checks_and_update_validator, run_checks_until_drained
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
@@ -158,19 +157,12 @@ from .branch_diff import get_diff_summary_cache, get_modified_kinds
 from .checker import verify_proposed_change_is_mergeable
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
-    from typing import Any
-
     from infrahub_sdk.client import InfrahubClient
     from infrahub_sdk.diff import NodeDiff
 
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
-
-# Together below Docker's default 10-second stop timeout, so a stopping worker ends the validation before it is killed.
-ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS = 5
-ARTIFACT_CHECK_STOP_TIMEOUT_SECONDS = 2
 
 
 async def _proposed_change_transition_state(
@@ -1020,59 +1012,6 @@ async def _select_artifact_targets(
     return [member for member in members if member.id in selected_ids]
 
 
-async def _run_artifact_checks(
-    checks: list[Coroutine[Any, None, ValidatorConclusion]],
-    validator: CoreArtifactValidator,
-    proposed_change_id: str,
-    context: InfrahubContext,
-) -> None:
-    tasks = [asyncio.create_task(check) for check in checks]
-
-    async def run_and_drain() -> None:
-        try:
-            await run_checks_and_update_validator(
-                event_service=await get_event_service(),
-                checks=tasks,
-                validator=validator,
-                proposed_change_id=proposed_change_id,
-                context=context,
-            )
-        finally:
-            await asyncio.gather(*tasks, return_exceptions=True)
-
-    check_run = asyncio.create_task(run_and_drain())
-    await _wait_for_check_run(
-        check_run=check_run,
-        checks=tasks,
-        drain_timeout_seconds=ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS,
-        stop_timeout_seconds=ARTIFACT_CHECK_STOP_TIMEOUT_SECONDS,
-    )
-
-
-async def _wait_for_check_run(
-    check_run: asyncio.Task[None],
-    checks: list[asyncio.Task[ValidatorConclusion]],
-    drain_timeout_seconds: float,
-    stop_timeout_seconds: float,
-) -> None:
-    try:
-        await asyncio.shield(check_run)
-    except asyncio.CancelledError:
-        if check_run.cancelled():
-            raise
-        # Submitted checks must stop writing before a replacement run can acquire the definition lock, and the shield
-        # keeps a cancellation that is delivered again on every loop pass from cutting these waits short.
-        with anyio.CancelScope(shield=True):
-            with anyio.move_on_after(drain_timeout_seconds):
-                await asyncio.wait([check_run])
-            if not check_run.done():
-                for task in (check_run, *checks):
-                    task.cancel()
-                with anyio.move_on_after(stop_timeout_seconds):
-                    await asyncio.wait([check_run, *checks])
-        raise
-
-
 @flow(
     name="artifacts-generation-validation",
     flow_run_name="Validating generation of artifacts for {model.artifact_definition.definition_name}",
@@ -1314,11 +1253,12 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     )
     if prepared.has_failed_target:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
-    await _run_artifact_checks(
+    await run_checks_until_drained(
         checks=[_run_artifact_target(client=client, check_model=check_model) for check_model in prepared.check_models],
         validator=validator,
-        proposed_change_id=model.proposed_change,
         context=context,
+        event_service=await get_event_service(),
+        proposed_change_id=model.proposed_change,
     )
 
 
