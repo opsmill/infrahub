@@ -163,7 +163,7 @@ async def token(
         provider_name=provider_name,
         protocol=ExternalAuthProtocol.OAUTH2,
         display_name=user_info["name"],
-        email=user_info["email"],
+        email=user_info.get("email"),
     )
 
     with trace.get_tracer(__name__).start_as_current_span("signin_sso_account") as span:
