@@ -15,7 +15,11 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_recorder,
+    build_staged_schema_change_guard,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase, retry_db_transaction
@@ -178,6 +182,7 @@ class SchemaDropdownAdd(Mutation):
     class Arguments:
         data = SchemaDropdownAddInput(required=True)
         context = ContextInput(required=False)
+        force = Boolean(required=False)
 
     ok = Boolean()
     object = Field(DropdownFields)
@@ -190,6 +195,7 @@ class SchemaDropdownAdd(Mutation):
         info: GraphQLResolveInfo,
         data: SchemaDropdownAddInput,
         context: ContextInput | None = None,
+        force: bool = False,
     ) -> Self:
         graphql_context: GraphqlContext = info.context
 
@@ -211,6 +217,7 @@ class SchemaDropdownAdd(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            force=force,
         )
 
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
@@ -235,6 +242,7 @@ class SchemaDropdownRemove(Mutation):
     class Arguments:
         data = SchemaDropdownRemoveInput(required=True)
         context = ContextInput(required=False)
+        force = Boolean(required=False)
 
     ok = Boolean()
 
@@ -246,6 +254,7 @@ class SchemaDropdownRemove(Mutation):
         info: GraphQLResolveInfo,
         data: SchemaDropdownRemoveInput,
         context: ContextInput | None = None,
+        force: bool = False,
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
@@ -274,6 +283,7 @@ class SchemaDropdownRemove(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            force=force,
         )
 
         return {"ok": True}
@@ -283,6 +293,7 @@ class SchemaEnumAdd(Mutation):
     class Arguments:
         data = SchemaEnumInput(required=True)
         context = ContextInput(required=False)
+        force = Boolean(required=False)
 
     ok = Boolean()
 
@@ -294,6 +305,7 @@ class SchemaEnumAdd(Mutation):
         info: GraphQLResolveInfo,
         data: SchemaEnumInput,
         context: ContextInput | None = None,
+        force: bool = False,
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
@@ -314,6 +326,7 @@ class SchemaEnumAdd(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            force=force,
         )
 
         return {"ok": True}
@@ -323,6 +336,7 @@ class SchemaEnumRemove(Mutation):
     class Arguments:
         data = SchemaEnumInput(required=True)
         context = ContextInput(required=False)
+        force = Boolean(required=False)
 
     ok = Boolean()
 
@@ -334,6 +348,7 @@ class SchemaEnumRemove(Mutation):
         info: GraphQLResolveInfo,
         data: SchemaEnumInput,
         context: ContextInput | None = None,
+        force: bool = False,
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
@@ -362,6 +377,7 @@ class SchemaEnumRemove(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            force=force,
         )
 
         return {"ok": True}
@@ -413,24 +429,31 @@ async def apply_attribute_property_change(
     account_id: str,
     service: InfrahubServices,
     context: InfrahubContext,
+    force: bool = False,
 ) -> None:
     """Apply `change` to the dropdown choices or the enum values of an attribute of the branch schema, and save it.
 
     The list is read and the change validated under the schema lock, so concurrent changes to one list all apply. The
     schema is saved with an applied schema change that holds the one operation, in the same transaction.
 
+    Args:
+        force: Whether to apply the change although a schema change is staged on the branch.
+
     Raises:
         ValidationError: The attribute no longer exists, or the change does not apply to its current list.
+        StagedSchemaChangeRefusedError: A schema change is staged on the branch and `force` is false.
         SchemaOperationsRebuildError: The operation of the change cannot be applied to the branch schema.
 
     """
     candidate_builder = build_schema_candidate_builder()
+    staged_change_guard = build_staged_schema_change_guard(db=db)
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
             branch=stored_branch
         )
+        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         attribute_schema = branch_schema.get(name=kind, duplicate=False).get_attribute_or_none(name=attribute)

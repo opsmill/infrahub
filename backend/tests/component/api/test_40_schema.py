@@ -25,12 +25,14 @@ from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBl
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.conftest import BusRPCMock, TestHelper
-from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
+from tests.helpers.schema_change import build_seeded_operations, refusal_blocks_with_sorted_messages
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -1120,3 +1122,79 @@ async def test_schema_load_cancelled_while_it_holds_the_schema_lock_releases_the
     stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     assert stored_schema.has(name="TestingWidget")
     assert stored_schema.has(name="TestingGadget")
+
+
+_STAGED_BRANCH = "staged-feature"
+_STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
+
+
+async def _stage_a_schema_change(db: InfrahubDatabase) -> str:
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=_STAGED_BRANCH,
+        operations=build_seeded_operations(nbr_operations=2),
+        at=Timestamp(),
+        user_id=_STAGING_ACCOUNT_ID,
+    )
+    assert staged is not None
+    return staged.schema_change_id
+
+
+async def _stage_on_the_branch_while_waiting(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        await _stage_a_schema_change(db=db)
+
+
+async def _read_staged_id(db: InfrahubDatabase) -> str | None:
+    staged = await build_schema_change_repository(db=db).get_staged_schema_change(branch=_STAGED_BRANCH)
+    return None if staged is None else str(staged.schema_change.uuid)
+
+
+async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load without force refuses a branch whose schema change was staged after the load passed its first checks."""
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+
+    response = client_acting_on_the_schema_lock(_stage_on_the_branch_while_waiting).post(
+        f"/api/schema/load?branch={_STAGED_BRANCH}",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        f"A schema change is staged on branch '{_STAGED_BRANCH}'. Apply or discard it, or retry with force."
+    ]
+    assert not (await registry.schema.load_schema_from_db(db=db, branch=branch)).has(name="TestingWidget")
+    assert await _read_staged_id(db=db) is not None
+
+
+async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_staged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client: TestClient,
+) -> None:
+    branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
+    registry.branch[branch.name] = branch
+    staged_id = await _stage_a_schema_change(db=db)
+
+    with client:
+        response = client.post(
+            f"/api/schema/load?branch={_STAGED_BRANCH}&force=true",
+            headers=admin_headers,
+            json={"schemas": [_WIDGET_SCHEMA]},
+        )
+
+    assert response.status_code == 200
+    stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
+    assert await _read_staged_id(db=db) == staged_id

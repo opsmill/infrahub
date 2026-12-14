@@ -61,10 +61,12 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_apply_gate,
     build_staged_impact_calculation_submitter,
+    build_staged_schema_change_guard,
 )
 from infrahub.core.schema_change.repository import SchemaChangeRepository  # noqa: TC001
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # noqa: TC001
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
+from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
@@ -510,6 +512,10 @@ async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, bra
         raise ValidationError(input_value=str(err)) from err
 
 
+def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
+    return build_staged_schema_change_guard(db=db)
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -519,6 +525,8 @@ async def load_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    force: bool = Query(default=False, description="Load the schema although a schema change is staged on the branch."),
+    staged_change_guard: StagedSchemaChangeGuard = Depends(get_staged_schema_change_guard),
 ) -> SchemaUpdate:
     branch_status_checker = BranchStatusChecker(
         db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
@@ -560,6 +568,7 @@ async def load_schema(
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)

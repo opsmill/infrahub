@@ -12,6 +12,7 @@ from infrahub_sdk.schema.generated.write import InfrahubSchemaWrite
 from pydantic import ValidationError as PydanticValidationError
 
 from infrahub.api.schema import SchemaLoadAPI, SchemaReadAPI, SchemasLoadAPI
+from infrahub.api.schema import router as schema_router
 from infrahub.core.constants import ComputedAttributeKind, HashableModelState
 from infrahub.core.schema import SchemaRoot, SchemaWarningType
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
@@ -465,3 +466,21 @@ def test_dropdown_choice_state_reaches_the_internal_schema() -> None:
         ("tier_3", HashableModelState.PRESENT),
     ]
     assert loaded.contract_warnings == []
+
+
+def test_load_takes_force_as_an_optional_query_parameter_that_is_false_by_default() -> None:
+    # Clients that do not know of a staged schema change send no force, so a load refuses such a branch by default.
+    app = FastAPI()
+    app.include_router(schema_router)
+
+    parameters = {
+        parameter["name"]: parameter for parameter in app.openapi()["paths"]["/schema/load"]["post"]["parameters"]
+    }
+
+    force = parameters["force"]
+    assert (force["in"], force["required"], force["schema"]["type"], force["schema"]["default"]) == (
+        "query",
+        False,
+        "boolean",
+        False,
+    )

@@ -20,6 +20,8 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.schema import NodeSchema
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR
+from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events import (
@@ -29,7 +31,12 @@ from infrahub.events import (
     ProposedChangeRejectedEvent,
     ProposedChangeRejectionRevokedEvent,
 )
-from infrahub.exceptions import BranchNotFoundError, PermissionDeniedError, ValidationError
+from infrahub.exceptions import (
+    BranchNotFoundError,
+    PermissionDeniedError,
+    StagedSchemaChangeRefusedError,
+    ValidationError,
+)
 from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
@@ -194,6 +201,16 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             source_branch = await Branch.get_by_name(db=graphql_context.db, name=obj.source_branch.value)
             if source_branch.status == BranchStatus.NEED_UPGRADE_REBASE:
                 raise ValidationError("The branch must be upgraded and rebased prior to merging the proposed change")
+            try:
+                await build_staged_schema_change_guard(db=graphql_context.db).refuse_unless_forced(
+                    branch=source_branch.name, force=False
+                )
+            except StagedSchemaChangeRefusedError as exc:
+                raise StagedSchemaChangeRefusedError(
+                    input_value=SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR.format(
+                        branch=source_branch.name
+                    )
+                ) from exc
 
             data["state"]["value"] = ProposedChangeState.MERGING.value
 
@@ -455,6 +472,7 @@ class ProposedChangeMerge(Mutation):
     class Arguments:
         data = ProposedChangeMergeInput(required=True)
         wait_until_completion = Boolean(required=False)
+        force = Boolean(required=False)
 
     ok = Boolean()
     task = Field(TaskInfo, required=False)
@@ -466,6 +484,7 @@ class ProposedChangeMerge(Mutation):
         info: GraphQLResolveInfo,
         data: dict[str, Any],
         wait_until_completion: bool = True,
+        force: bool = False,
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
         # The reason for doing so here is specifically that the proposed changes are of a branch agnostic kind
@@ -480,6 +499,9 @@ class ProposedChangeMerge(Mutation):
         state = ProposedChangeState(proposed_change.state.value.value)
         if state != ProposedChangeState.OPEN:
             raise ValidationError("Only proposed change in OPEN state can be merged")
+        await build_staged_schema_change_guard(db=graphql_context.db).refuse_unless_forced(
+            branch=proposed_change.source_branch.value, force=force
+        )
 
         async with graphql_context.db.start_session() as db:
             proposed_change.state.value = ProposedChangeState.MERGING.value
