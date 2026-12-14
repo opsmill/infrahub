@@ -607,6 +607,11 @@ class StagedSchemaChangeNotFoundError(Error):
         super().__init__(self.message)
 
 
+STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP = (
+    "Stage the file again against the current schema of the branch, or discard the staged schema change."
+)
+
+
 class StagedSchemaChangeInvalidError(Error):
     """The schema change staged on a branch no longer fits the schema of the branch, or would produce a schema that is not valid."""
 
@@ -636,19 +641,21 @@ class StagedSchemaChangeInvalidError(Error):
         if schema_error is not None:
             self.message = (
                 f"The schema change staged on branch '{branch_name}' would produce a schema that is not valid: "
-                f"{schema_error}"
+                f"{schema_error.rstrip('.')}. {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}"
             )
         else:
-            self.errors = [
+            problems = [
                 f"The operation at position {problem.position} of the schema change staged on branch '{branch_name}' "
                 f"no longer fits the schema of the branch ({problem.reason.value})."
                 for problem in self.invalid_operations
             ]
+            # A client can show each entry of `errors` on its own, so each one says what to do next.
+            self.errors = [f"{problem} {STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP}" for problem in problems]
             self.error_extensions = [
                 {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
                 for problem in self.invalid_operations
             ]
-            self.message = " ".join(self.errors)
+            self.message = " ".join([*problems, STAGED_SCHEMA_CHANGE_INVALID_NEXT_STEP])
         super().__init__(self.message)
 
 

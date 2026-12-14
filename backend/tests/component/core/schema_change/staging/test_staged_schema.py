@@ -242,7 +242,8 @@ class TestStagedSchemaProvider:
             StagedSchemaChangeInvalidError,
             match=(
                 rf"^The operation at position 1 of the schema change staged on branch '{BRANCH_NAME}' no longer fits "
-                r"the schema of the branch \(element_removed\)\.$"
+                r"the schema of the branch \(element_removed\)\. Stage the file again against the current schema of the "
+                r"branch, or discard the staged schema change\.$"
             ),
         ) as raised:
             await build_provider(db=db, cache=cache).get(branch=branch)
@@ -263,7 +264,8 @@ class TestStagedSchemaProvider:
             StagedSchemaChangeInvalidError,
             match=(
                 rf"^The schema change staged on branch '{BRANCH_NAME}' would produce a schema that is not valid: "
-                r"Unable to find the schema 'TestingRack' in the registry$"
+                r"Unable to find the schema 'TestingRack' in the registry\. Stage the file again against the current "
+                r"schema of the branch, or discard the staged schema change\.$"
             ),
         ) as raised:
             await build_provider(db=db, cache=cache).get(branch=branch)

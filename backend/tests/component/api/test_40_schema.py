@@ -1410,7 +1410,8 @@ async def test_schema_read_endpoints_with_staged_refuse_an_operation_that_no_lon
         "errors": [
             {
                 "message": f"The operation at position 1 of the schema change staged on branch '{_VIEW_BRANCH}' no "
-                "longer fits the schema of the branch (value_changed).",
+                "longer fits the schema of the branch (value_changed). Stage the file again against the current schema "
+                "of the branch, or discard the staged schema change.",
                 "extensions": {"code": 422, "position": 1, "reason": "value_changed", "current_value": "Color"},
             }
         ],
@@ -1434,7 +1435,8 @@ async def test_schema_read_endpoints_with_staged_refuse_a_change_that_produces_a
         "errors": [
             {
                 "message": f"The schema change staged on branch '{_VIEW_BRANCH}' would produce a schema that is not "
-                "valid: Unable to find the schema 'TestingRack' in the registry",
+                "valid: Unable to find the schema 'TestingRack' in the registry. Stage the file again against the "
+                "current schema of the branch, or discard the staged schema change.",
                 "extensions": {"code": 422},
             }
         ],
