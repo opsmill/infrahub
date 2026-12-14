@@ -88,13 +88,10 @@ class StagedApplyPlanner:
     ) -> StagedUpdatePlan:
         """Replace the impact of the staged schema change by a running one at `at`, calculate it, and plan the update.
 
-        The impact is replaced while the application of the apply is running, which the caller started.
+        The caller must have started the running application of the apply, which the replacement allows.
 
         Args:
-            staged: The staged schema change, whose branch is the one to update.
-            at: The time of the new impact.
-            user_id: The user who applies the schema change.
-            task_id: The ID of the task that runs the apply, which the impact stores.
+            task_id: Stored on the impact.
 
         Returns:
             The planned update; the refusal of an invalid schema change or of a validation that did not pass; or the

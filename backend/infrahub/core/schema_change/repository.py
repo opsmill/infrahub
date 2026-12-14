@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
@@ -44,9 +45,8 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-def _migration_closing_params() -> dict[str, str]:
-    """Return the statuses that the subquery that closes the migration records of a step reads as parameters."""
-    return {
+_MIGRATION_CLOSING_PARAMS: Mapping[str, str] = MappingProxyType(
+    {
         "applied_migration_status": SchemaChangeMigrationStatus.APPLIED.value,
         "rolled_back_migration_status": SchemaChangeMigrationStatus.ROLLED_BACK.value,
         "waiting_migration_status": SchemaChangeMigrationStatus.WAITING.value,
@@ -54,16 +54,11 @@ def _migration_closing_params() -> dict[str, str]:
         "running_migration_status": SchemaChangeMigrationStatus.RUNNING.value,
         "failed_migration_status": SchemaChangeMigrationStatus.FAILED.value,
     }
+)
+"""The statuses that the subquery that closes the migration records of a step reads as parameters."""
 
-
-def _close_migration_records_subquery() -> str:
-    """Return the subquery that closes the migration records of the step bound to `step`.
-
-    An applied record becomes rolled back, a waiting one cancelled, and a running one failed with `$error` added to
-    its errors; a failed one stays failed. It reads `$error`, `$updated_at` and the statuses as parameters.
+_CLOSE_MIGRATION_RECORDS_SUBQUERY = (
     """
-    return (
-        """
         CALL (step) {
             MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
             WHERE record.status IN [$applied_migration_status, $waiting_migration_status, $running_migration_status]
@@ -77,8 +72,13 @@ def _close_migration_records_subquery() -> str:
                 record.updated_at = $updated_at
         }
         """
-        % CYPHER_NAMES
-    )
+    % CYPHER_NAMES
+)
+"""Closes the migration records of the step bound to `step`.
+
+An applied record becomes rolled back, a waiting one cancelled, and a running one failed with `$error` added to its
+errors; a failed one stays failed. It reads `$error`, `$updated_at` and the migration statuses as parameters.
+"""
 
 
 def _delete_impact_subquery(schema_change: str) -> str:
@@ -328,7 +328,7 @@ class SchemaChangeMarkFailedQuery(Query):
         self.params["schema_change_status"] = SchemaChangeStatus.FAILED.value
         self.params["application_status"] = SchemaChangeApplicationStatus.FAILED.value
         self.params["step_status"] = SchemaChangeStepStatus.FAILED.value
-        self.params.update(_migration_closing_params())
+        self.params.update(_MIGRATION_CLOSING_PARAMS)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.add_to_query(
@@ -354,7 +354,7 @@ class SchemaChangeMarkFailedQuery(Query):
         WITH schema_change, step
         """
         )
-        self.add_to_query(_close_migration_records_subquery())
+        self.add_to_query(_CLOSE_MIGRATION_RECORDS_SUBQUERY)
         self.add_to_query("RETURN schema_change.uuid AS schema_change_id")
         self.return_labels = ["schema_change_id"]
 
@@ -1248,10 +1248,10 @@ class SchemaChangeStagedApplyEndQuery(Query):
             """
         )
         if failed:
-            self.params.update(_migration_closing_params())
+            self.params.update(_MIGRATION_CLOSING_PARAMS)
             self.add_to_query("SET step.error = $error")
             self.add_to_query("WITH application, step")
-            self.add_to_query(_close_migration_records_subquery())
+            self.add_to_query(_CLOSE_MIGRATION_RECORDS_SUBQUERY)
         self.add_to_query("RETURN application.uuid AS application_id")
         self.return_labels = ["application_id"]
 
@@ -1298,8 +1298,7 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
                 % CYPHER_NAMES
             )
         else:
-            # No index holds the status alone, so the read of every branch scans the schema changes, whose number is
-            # that of the schema loads of the database.
+            # No index holds the status alone, so the read of every branch scans every schema change of the database.
             self.add_to_query("MATCH (schema_change:%(schema_change_label)s {status: $staged_status})" % CYPHER_NAMES)
         query = (
             """

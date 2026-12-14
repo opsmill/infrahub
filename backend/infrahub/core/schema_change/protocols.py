@@ -420,10 +420,7 @@ class StagedApplyAnnouncer(Protocol):
 
         Args:
             branch: The branch after the update, which holds its new schema hash.
-            schema_change_id: The applied schema change.
             version: The version that the schema change got in the history of the branch.
-            diff: What the update changed in the schema.
-            context: The context of the request that applied the schema change.
 
         """
         ...

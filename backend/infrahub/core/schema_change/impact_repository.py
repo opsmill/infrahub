@@ -438,10 +438,6 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
         Args:
-            branch: The branch that the schema change is staged on.
-            schema_change_id: The staged schema change.
-            at: The time of the new impact.
-            user_id: The user who calculates the impact.
             allows_running_apply: Whether the impact is replaced while an application of an apply of the schema
                 change is running, as the apply itself does.
 

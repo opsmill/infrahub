@@ -45,7 +45,6 @@ class StagedApplyGate:
         """Return the schema change staged on a branch, with the refusal of an apply of it that did not end.
 
         Args:
-            branch_name: The branch that the schema change is staged on.
             holds_apply_lock: Whether the caller holds the apply lock of the branch. No apply runs then, so a running
                 application of an apply is one that no worker runs, whatever the lock and the workers tell.
 

@@ -73,7 +73,6 @@ class StagedApplyStateReader:
         by no worker.
 
         Args:
-            branch: The branch that the schema change is staged on.
             running_apply_started_at: The time of the running application of an apply of the staged schema change, or
                 none when no application of it is running.
             now: The time to measure the grace period against.

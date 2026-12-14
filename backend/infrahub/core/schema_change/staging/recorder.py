@@ -56,11 +56,8 @@ class StagedSchemaChangeRecorder(StagedApplyRecorder):
         """Create the running application of an apply at `at`, with its one running step; the schema change stays staged.
 
         Args:
-            schema_change_id: The staged schema change to apply.
-            branch: The branch that the schema change is staged on.
-            at: The time the apply starts, which the step holds until the update of the apply starts.
+            at: Held by the step until the update of the apply starts.
             branch_schema_changed_at: The time the schema of the branch last changed before the apply.
-            user_id: The user who applies the schema change.
 
         Returns:
             The IDs of the records; None, and nothing created, when the schema change is not staged on the branch or

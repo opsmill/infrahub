@@ -112,31 +112,17 @@ class StagedSchemaChangeApplier:
         migrations_run: WorkflowMigrations,
         task_id: str,
     ) -> StagedApplyResult:
-        """Apply the schema change staged on a branch, and record how the apply ended.
-
-        The impact is calculated again first. An invalid schema change, or a validation that did not pass, refuses the
-        apply. Otherwise the schema of the branch is updated and its migrations run, at a timestamp taken once the
-        calculation ended; the schema change then becomes applied with the next version of the branch, its impact is
-        deleted, and the apply is announced. An update that raises is rolled back and recorded as failed, and the
-        schema change stays staged.
-
-        A branch that does not accept the change, a branch whose staged schema change is not `schema_change_id`, and
-        an earlier apply that runs or that stopped with its worker refuse the apply before any record is written.
-
-        A cancellation of the caller does not stop the start of the apply, its update or the work after the update:
-        they run to their end, then the cancellation is raised. A cancellation before the update records the apply as
-        failed.
+        """Apply the staged schema change of a branch once its impact, calculated again, allows it; record how it ended.
 
         Args:
-            branch_name: The branch that the schema change is staged on.
-            schema_change_id: The staged schema change that the request named.
-            user_id: The user who applies the schema change.
-            migrations_run: The context under which the migrations run as a workflow.
-            task_id: The ID of the task that runs the apply, which the impact stores.
+            schema_change_id: The staged schema change that the request read; the apply is refused when the branch
+                stages another one.
+            task_id: Stored on the impact that the apply calculates.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
-            CancelledError: When the caller is cancelled.
+            CancelledError: When the caller is cancelled, once the start and the update of the apply ended; a
+                cancellation before the update records the apply as failed.
             Exception: What the calculation or the update raised, after the apply is recorded as failed.
 
         """
