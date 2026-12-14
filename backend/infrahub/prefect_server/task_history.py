@@ -775,11 +775,11 @@ _CLEANUP_JOBS = CleanupJobs(cancelled_step_time_limit=_CANCELLED_STEP_TIME_LIMIT
 _PROCESS_CLEANUP_LOCK = ProcessCleanupLock()
 
 
-def get_cleanup_jobs() -> CleanupJobs:
+async def get_cleanup_jobs() -> CleanupJobs:
     return _CLEANUP_JOBS
 
 
-def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)]) -> CleanupLock:
+async def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)]) -> CleanupLock:
     if isinstance(db.database_config, AsyncPostgresConfiguration):
         return PostgresAdvisoryLock(
             db=_maintenance_database(db), key=_CLEANUP_LOCK_KEY, check_interval=_CLEANUP_LOCK_CHECK_INTERVAL
@@ -787,7 +787,7 @@ def get_cleanup_lock(db: Annotated[PrefectDBInterface, Depends(aprovide_database
     return _PROCESS_CLEANUP_LOCK
 
 
-def build_task_history_cleanup(
+async def build_task_history_cleanup(
     db: Annotated[PrefectDBInterface, Depends(aprovide_database_interface)],
 ) -> TaskHistoryCleanup:
     ids_per_statement = get_max_query_parameters()

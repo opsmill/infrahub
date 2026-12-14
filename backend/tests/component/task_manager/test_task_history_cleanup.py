@@ -159,7 +159,8 @@ async def test_cleanup_and_prefect_vacuum_running_together_leave_the_same_task_h
     job = _job()
 
     with temporary_settings(updates={"server.services.db_vacuum.batch_size": 1}):
-        await asyncio.gather(vacuum_old_flow_runs(db=db), build_task_history_cleanup(db=db).delete(job=job))
+        cleanup = await build_task_history_cleanup(db=db)
+        await asyncio.gather(vacuum_old_flow_runs(db=db), cleanup.delete(job=job))
 
     assert await read_task_history_ids(db=db) == seeded.kept
 
