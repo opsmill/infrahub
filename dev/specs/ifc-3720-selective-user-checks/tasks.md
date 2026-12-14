@@ -525,7 +525,7 @@ fingerprint.
 
 **Independent test**: quickstart scenario 1.
 
-- [ ] T053 [P] [US2] Unit tests in new module
+- [X] T053 [P] [US2] Unit tests in new module
   `backend/tests/unit/git/fingerprint/test_composer_check_definition.py`, following
   `test_composer_generator_definition.py`: a change to each hashed input (query fingerprint,
   dependency blob SHA, `dependencies_complete`, `watch`, `parameters`, `file_path`, `class_name`,
@@ -535,7 +535,7 @@ fingerprint.
   is rejected in `__post_init__`. Pin literal expected hashes where the existing generator tests do.
   In `backend/tests/unit/git/fingerprint/test_composition_completeness.py`, move `check_definitions`
   from `SECTIONS_NOT_AN_INPUT` to `SECTIONS_WITH_A_DEFINITION_KIND`.
-- [ ] T054 [P] [US2] Unit tests for the closure: `git/closure_builder/python_closure.py::PythonClosure::supports`
+- [X] T054 [P] [US2] Unit tests for the closure: `git/closure_builder/python_closure.py::PythonClosure::supports`
   accepts a check definition config, and the closure of a check includes its Python file and its
   `watch` files. Put them next to the existing closure builder unit tests.
 - [ ] T055 [P] [US2] Import test in new module
@@ -552,13 +552,13 @@ fingerprint.
   - an import on another branch stores the attributes and submits nothing (D5);
   - an import on a branch that is not rebased neither reads nor writes the three attributes and
     succeeds (research R19).
-- [ ] T056 [US2] Add `CheckDefinitionFingerprintInput` (frozen, `kw_only`, fields as in
+- [X] T056 [US2] Add `CheckDefinitionFingerprintInput` (frozen, `kw_only`, fields as in
   contracts/internal-interfaces.md, "Fingerprint"),
   `git/fingerprint/composer.py::FingerprintComposer::compose_check_definition` and
   `CHECK_DEFINITION` in `git/fingerprint/registry.py::FingerprintKind`, following
   `GeneratorDefinitionFingerprintInput` and `compose_generator_definition`, with `timeout` added and
   `convert_query_response` left out.
-- [ ] T057 [US2] Add the check config to the closure builder and the import plan:
+- [X] T057 [US2] Add the check config to the closure builder and the import plan:
   `InfrahubCheckDefinitionConfig` in `git/closure_builder/protocols.py::TransformConfig` and in
   `PythonClosure::supports`; a pair type like `GeneratorDefinitionWithClosure` that carries the
   check's `CheckDefinitionInformation`, its `watch` block and its closure, used by

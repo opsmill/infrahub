@@ -209,6 +209,18 @@ class GeneratorDefinitionWithClosure:
 
 
 @dataclass
+class CheckDefinitionWithClosure:
+    """A check definition read from disk, paired with its `watch` block and the dependency closure computed for it.
+
+    The closure is computed at build time while the worktree is in scope, so the apply step never recomputes it.
+    """
+
+    information: CheckDefinitionInformation
+    watch: InfrahubWatchConfig | None
+    closure: ClosureResult
+
+
+@dataclass
 class ObjectImportPlan:
     """The desired state of a branch's objects, built by reading the pinned commit worktree.
 
@@ -222,7 +234,7 @@ class ObjectImportPlan:
     query_strings: dict[str, str]
     transform_definitions: list[TransformPythonInformation]
     jinja2_definitions: dict[str, InfrahubRepositoryJinja2]
-    check_definitions: list[CheckDefinitionInformation]
+    check_definitions: list[CheckDefinitionWithClosure]
     generator_definitions: list[GeneratorDefinitionWithClosure]
     artifact_definitions: dict[str, InfrahubRepositoryArtifactDefinitionConfig]
 
@@ -1394,8 +1406,11 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
 
     async def _build_python_check_definitions(
         self, branch_name: str, commit: str, config_file: InfrahubRepositoryConfig
-    ) -> list[CheckDefinitionInformation]:
+    ) -> list[CheckDefinitionWithClosure]:
         """Build the desired check definitions by reading the pinned commit worktree.
+
+        Each returned item pairs a check definition with its `watch` block and the dependency closure computed for it,
+        because the worktree is only in scope at build time.
 
         Performs no graph mutation, so it does not need to be serialized against concurrent imports.
 
@@ -1412,8 +1427,9 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if str(self.directory_root) not in sys.path:
             sys.path.append(str(self.directory_root))
 
-        checks: list[CheckDefinitionInformation] = []
+        checks: list[CheckDefinitionWithClosure] = []
         log.info(f"Found {len(config_file.check_definitions)} check definitions in the repository")
+        closure_builder = build_default_closure_builder(logger=log)
         for check in config_file.check_definitions:
             log.debug(f"{self.name}, file={check.file_path}")
 
@@ -1427,18 +1443,20 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
                 module = importlib.import_module(file_info.module_name)
 
-                checks.extend(
-                    await self.get_check_definition(
-                        module=module,
-                        file_path=file_info.relative_path_file,
-                        check_definition=check,
-                    )
+                information = await self.get_check_definition(
+                    module=module,
+                    file_path=file_info.relative_path_file,
+                    check_definition=check,
                 )
+                closure = closure_builder.build(transform_config=check, worktree_root=Path(branch_wt.directory))
+            checks.extend(
+                CheckDefinitionWithClosure(information=item, watch=check.watch, closure=closure) for item in information
+            )
 
         return checks
 
     async def _apply_python_check_definitions(
-        self, branch_name: str, definitions: list[CheckDefinitionInformation]
+        self, branch_name: str, definitions: list[CheckDefinitionWithClosure]
     ) -> dict[str, CoreCheckDefinition]:
         """Reconcile the desired check definitions against the graph by creating and updating.
 
@@ -1449,7 +1467,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         """
         log = get_run_logger()
 
-        local_check_definitions = {check.name: check for check in definitions}
+        local_check_definitions = {definition.information.name: definition.information for definition in definitions}
 
         # Resolve each query reference to its node id now that the queries have been applied.
         for check in local_check_definitions.values():
