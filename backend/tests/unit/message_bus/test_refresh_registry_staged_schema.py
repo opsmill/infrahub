@@ -5,11 +5,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.staging.staged_schema_cache import (
-    StagedSchemaCache,
-    StagedSchemaEntry,
-    get_staged_schema_cache,
-)
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.message_bus import Meta
 from infrahub.message_bus.messages import RefreshRegistryStagedSchema
 from infrahub.message_bus.operations import execute_message

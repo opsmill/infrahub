@@ -29,7 +29,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices

@@ -14,7 +14,7 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.test_app import TestInfrahubAppHoldingWorkflows
 

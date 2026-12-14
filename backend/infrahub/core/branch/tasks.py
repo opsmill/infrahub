@@ -72,7 +72,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_schema_change_guard,
 )
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner

@@ -7,11 +7,7 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
-from infrahub.core.schema_change.staging.staged_schema_cache import (
-    StagedSchemaCache,
-    StagedSchemaEntry,
-    get_staged_schema_cache,
-)
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
 from tests.constants import TestKind
 
 if TYPE_CHECKING:
@@ -61,13 +57,6 @@ def test_clear_drops_the_entry_of_the_branch_only(equivalence_base_schema: Schem
 
     assert cache.get(branch=BRANCH_NAME) is None
     assert cache.get(branch=OTHER_BRANCH_NAME) is other_branch
-
-
-def test_the_cache_of_the_process_is_the_same_on_each_call() -> None:
-    cache = get_staged_schema_cache()
-
-    assert isinstance(cache, StagedSchemaCache)
-    assert get_staged_schema_cache() is cache
 
 
 def test_staged_schema_built_on_a_copy_with_its_own_cache_reads_every_kind_after_the_registry_purges_its_cache(

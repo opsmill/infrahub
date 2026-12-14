@@ -1,4 +1,4 @@
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.log import get_logger
 from infrahub.message_bus import messages
 from infrahub.tasks.registry import refresh_branches

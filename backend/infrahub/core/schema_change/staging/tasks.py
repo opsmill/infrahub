@@ -17,7 +17,7 @@ from infrahub.core.schema_change.factory import build_staged_impact_calculator, 
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.applier import UnappliedStagedChange
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.exceptions import StagedSchemaChangeNotAppliedError
 from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaUpdateNotifier
 from infrahub.tasks.registry import reload_branch_registry

@@ -12,7 +12,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.database.validation import verify_graph
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import (

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cache
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -40,9 +39,3 @@ class StagedSchemaCache:
     def clear(self, *, branch: str) -> None:
         """Drop the entry of the branch, if it has one."""
         self._entries.pop(branch, None)
-
-
-@cache
-def get_staged_schema_cache() -> StagedSchemaCache:
-    """Return the staged schema cache of this process, built on the first call."""
-    return StagedSchemaCache()

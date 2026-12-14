@@ -13,7 +13,7 @@ from infrahub.core.schema_change.factory import (
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_discarder,
 )
-from infrahub.core.schema_change.staging.staged_schema_cache import get_staged_schema_cache
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent

@@ -69,10 +69,8 @@ from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate  # no
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard  # noqa: TC001
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider  # noqa: TC001
-from infrahub.core.schema_change.staging.staged_schema_cache import (
-    StagedSchemaCache,
-    get_staged_schema_cache,
-)
+from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache  # noqa: TC001
+from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
