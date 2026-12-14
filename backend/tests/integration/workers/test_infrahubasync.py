@@ -8,14 +8,8 @@ import pytest
 from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas import StateType
-<<<<<<< HEAD
-from prefect.client.schemas.objects import WorkPool
-from prefect.deployments import arun_deployment
-=======
 from prefect.client.schemas.objects import FlowRun, WorkPool
-from prefect.deployments import run_deployment
-from prefect.deployments.flow_runs import arun_deployment
->>>>>>> origin/stable
+from prefect.deployments import arun_deployment
 from pydantic import ValidationError
 
 from infrahub import __version__ as infrahub_version
