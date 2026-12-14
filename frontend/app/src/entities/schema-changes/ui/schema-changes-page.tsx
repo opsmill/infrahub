@@ -1,9 +1,13 @@
+import { Button } from "@infrahub/ui";
+
+import { Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
+import { getTotalPages } from "@/shared/utils/table-pagination";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -25,13 +29,29 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     return <ErrorScreen message={`Could not load the schema changes: ${error.message}`} />;
   }
 
-  const firstChange = data.items[0];
-  if (!firstChange) {
+  if (data.count === 0) {
     return (
       <NoDataFound
         title="No schema changes"
         message={`Branch ${branchName} has no schema change yet.`}
       />
+    );
+  }
+
+  const firstChange = data.items[0];
+  if (!firstChange) {
+    return (
+      <Row role="status" className="px-4 py-4 text-sm">
+        Page {page} doesn't exist.
+        <Button
+          variant="outline"
+          size="xs"
+          className="ml-auto"
+          onPress={() => setPage(getTotalPages(data.count, pageSize))}
+        >
+          Go to last page
+        </Button>
+      </Row>
     );
   }
 

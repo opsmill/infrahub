@@ -314,6 +314,31 @@ describe("SchemaChangesPage", () => {
     await expect.element(component.getByText("1 node you cannot view")).toBeVisible();
   });
 
+  test("offers the last page when the page in the URL is past the end of the history", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", "?schema_changes_page=3");
+    listApiMock.mockImplementation(async ({ offset }) =>
+      offset === 0
+        ? generateSchemaChangesApiResult([NEWEST, FAILED])
+        : generateSchemaChangesApiResult([], 2)
+    );
+    detailApiMock.mockResolvedValue(generateSchemaChangeApiResult(generateDetailWire(NEWEST)));
+    operationsApiMock.mockResolvedValue(generateOperationsApiResult("change-2", []));
+    const component = await render(<SchemaChangesPage />);
+    await expect.element(component.getByText("Page 3 doesn't exist.")).toBeVisible();
+
+    // WHEN
+    await component.getByRole("button", { name: "Go to last page" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "Make shortname of LocationSite mandatory" }))
+      .toBeVisible();
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_changes_page"))
+      .toBeNull();
+  });
+
   test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
     // GIVEN
     mockHistory();
