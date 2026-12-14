@@ -128,8 +128,8 @@ export function FieldCard({ field }: { field: DynamicFieldProps }) {
           panelId={panelId}
           onToggle={toggle}
           // A bulk field has "Set empty" under its input, so the ⋮ is pinned to the input's row (28px down), not the field's bottom.
-          // On a pool field the ⋮ sits inside the tab frame, on the picker's row.
-          className={hasPool ? "absolute right-3.25 bottom-3.25" : "relative mt-7"}
+          // On a pool field the ⋮ sits inside the tab frame, on the picker's row (70px down: label, tabs, frame padding).
+          className={hasPool ? "absolute top-17.5 right-3.25" : "relative mt-7"}
         />
       </div>
 
