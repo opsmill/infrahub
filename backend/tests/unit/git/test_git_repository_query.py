@@ -1,3 +1,8 @@
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
 from infrahub.git.graphql_queries import GitRepositoryNodeQuery, StoredUserCheckQuery
 from infrahub.git.models import GitRepoNode
 
@@ -74,17 +79,57 @@ class TestGitRepositoryNodeQuery:
         assert result == [GitRepoNode(id="abc-123", name="repo-a", location="git@github.com:a/a.git")]
 
 
+@dataclass(frozen=True)
+class StoredCheckResponseCase:
+    name: str
+    response: dict[str, Any]
+    expected: str | None
+
+
 class TestStoredUserCheckQuery:
     def test_name_starting_with_dollar_is_sent_as_a_variable(self) -> None:
-        q = StoredUserCheckQuery(validator_id="validator-1", name="$critical")
+        q = StoredUserCheckQuery(validator_id="validator-1", name="$critical", check_instance_id="instance-1")
         assert "$critical" not in q.render_query()
-        assert q.variables() == {"validator_id": "validator-1", "name": "$critical"}
+        assert q.variables() == {"validator_id": "validator-1", "name": "$critical", "check_instance_id": "instance-1"}
 
-    def test_parse_response_returns_stored_check_id(self) -> None:
+    def test_without_check_instance_only_looks_up_by_name(self) -> None:
         q = StoredUserCheckQuery(validator_id="validator-1", name="device-1")
-        response = {"CoreStandardCheck": {"edges": [{"node": {"id": "check-1"}}]}}
-        assert q.parse_response(response=response) == "check-1"
+        assert "by_check_instance" not in q.render_query()
+        assert "by_name" in q.render_query()
+        assert q.variables() == {"validator_id": "validator-1", "name": "device-1"}
 
-    def test_parse_response_without_stored_check(self) -> None:
-        q = StoredUserCheckQuery(validator_id="validator-1", name="device-1")
-        assert q.parse_response(response={"CoreStandardCheck": {"edges": []}}) is None
+    @pytest.mark.parametrize(
+        "case",
+        [
+            StoredCheckResponseCase(
+                name="check-of-the-instance-wins",
+                response={
+                    "by_check_instance": {"edges": [{"node": {"id": "check-1"}}]},
+                    "by_name": {"edges": [{"node": {"id": "check-2"}}]},
+                },
+                expected="check-1",
+            ),
+            StoredCheckResponseCase(
+                name="falls-back-to-name",
+                response={
+                    "by_check_instance": {"edges": []},
+                    "by_name": {"edges": [{"node": {"id": "check-2"}}]},
+                },
+                expected="check-2",
+            ),
+            StoredCheckResponseCase(
+                name="name-only-query",
+                response={"by_name": {"edges": [{"node": {"id": "check-2"}}]}},
+                expected="check-2",
+            ),
+            StoredCheckResponseCase(
+                name="no-stored-check",
+                response={"by_check_instance": {"edges": []}, "by_name": {"edges": []}},
+                expected=None,
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    def test_parse_response(self, case: StoredCheckResponseCase) -> None:
+        q = StoredUserCheckQuery(validator_id="validator-1", name="device-1", check_instance_id="instance-1")
+        assert q.parse_response(response=case.response) == case.expected
