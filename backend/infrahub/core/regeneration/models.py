@@ -255,6 +255,14 @@ class DefinitionSelection:
     def selected(self) -> bool:
         return bool(self.flags)
 
+    @property
+    def every_member(self) -> bool:
+        """Whether every member runs, because the query, the definition or a file it depends on changed."""
+        return bool(
+            self.flags
+            & (DefinitionSelect.QUERY_CHANGED | DefinitionSelect.DEFINITION_CHANGED | DefinitionSelect.FILE_CHANGES)
+        )
+
 
 class MemberRunReason(StrEnum):
     """Why one member of a definition runs, or why it does not."""
@@ -280,10 +288,15 @@ class MemberDecision:
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class MemberSelection:
-    """The decision for every member of a definition, and why narrowing was abandoned, if it was."""
+    """The decision for every member of a definition, and why narrowing was abandoned, if it was.
+
+    ``impacted_subscriber_ids`` holds every subscriber the change reached, including subscribers of other
+    definitions, so it can be non-empty when no decision is ``IMPACTED``.
+    """
 
     decisions: list[MemberDecision]
     widening: Widening | None = None
+    impacted_subscriber_ids: frozenset[str] = frozenset()
 
     def selected_ids(self) -> list[str]:
         return [decision.member_id for decision in self.decisions if decision.runs]
