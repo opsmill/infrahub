@@ -1,0 +1,29 @@
+---
+id: constants-calls
+valid:
+  - 'VALUE = MappingProxyType({"a": frozenset([1, 2])})'
+  - 'VALUE = int(sum((1, 2)))'
+  - 'class State(Enum): READY = auto()'
+  - |
+    class State(Enum):
+        READY = "ready"
+        def label(self):
+            return str(self.value)
+invalid:
+  - 'VALUE = resolve_limit()'
+  - 'class State(Enum): READY = get_setting()'
+---
+id: test-case-name
+valid:
+  - |
+    class ParseTestCase:
+        name: str
+        value: str
+  - |
+    class OtherRecord:
+        value: str
+invalid:
+  - |
+    class ParseTestCase:
+        value: str
+        name: str

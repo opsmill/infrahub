@@ -1,0 +1,7 @@
+---
+id: typescript-parse-error
+language: TypeScript
+severity: error
+message: The source parser could not understand this TypeScript syntax.
+rule:
+  kind: ERROR

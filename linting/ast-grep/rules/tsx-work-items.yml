@@ -1,0 +1,23 @@
+---
+id: tsx-work-items
+language: Tsx
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "frontend/app/src/entities/navigation/ui/breadcrumbs/items/breadcrumb-item-object.tsx"
+message: Describe the contract; keep work-item references in commit messages.
+rule:
+  regex: >-
+    (?x)(\b[A-Z][A-Z0-9]+-[0-9]+\b|\bT[0-9]{3,}\b|
+    github\.com/[^/\s]+/[^/\s]+/(issues|pull)/[0-9]+|(?i:issue)\s*\#[0-9]+)
+  any:
+    - kind: comment
+    - all:
+        - kind: string
+        - inside:
+            kind: arguments
+        - inside:
+            kind: call_expression
+            has:
+              field: function
+              regex: '^(test|it|describe)(\.(skip|only|todo))?$'
+            stopBy: end

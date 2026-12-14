@@ -1,0 +1,12 @@
+---
+id: source-parse-error
+valid: ['type Value = str | None']
+invalid: ['@! invalid syntax ???']
+---
+id: typescript-parse-error
+valid: ['const value: string = "hello";']
+invalid: ['const = ;']
+---
+id: tsx-parse-error
+valid: ['const view = <div />;']
+invalid: ['const = ;']

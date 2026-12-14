@@ -1,0 +1,23 @@
+---
+id: assert-subset
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/core/schema_manager/test_validate_node_deletion.py"
+  - "backend/tests/functional/git/test_git_branch_task_optimization.py"
+  - "backend/tests/functional/graphql/test_error_catalogue.py"
+  - "backend/tests/integration_docker/test_file_object.py"
+  - "backend/tests/integration_docker/test_propose_change_repository.py"
+  - "backend/tests/unit/errors/test_export.py"
+message: Assert the complete expected collection instead of a subset.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  any:
+    - pattern: assert $EXPECTED.issubset($ACTUAL)
+    - pattern: assert $ACTUAL != frozenset()

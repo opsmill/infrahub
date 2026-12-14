@@ -1,0 +1,20 @@
+---
+id: constants-calls
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/actions/constants.py"
+  - "backend/tests/helpers/constants.py"
+message: Keep runtime calls outside constants.py; use literal-derived immutable values.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  kind: call
+  all:
+    - not:
+        inside:
+          kind: function_definition
+          stopBy: end
+    - not:
+        has:
+          field: function
+          regex: '^(auto|enum\.auto|frozenset|tuple|MappingProxyType|types\.MappingProxyType|int|sum)$'

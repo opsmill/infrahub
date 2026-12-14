@@ -1,0 +1,60 @@
+---
+id: python-work-items
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/core/attribute.py"
+  - "backend/infrahub/core/file_processor.py"
+  - "backend/infrahub/core/migrations/graph/m019_restore_rels_to_time.py"
+  - "backend/infrahub/core/node/resource_manager/ip_prefix_pool.py"
+  - "backend/infrahub/core/query/node.py"
+  - "backend/infrahub/core/query/relationship.py"
+  - "backend/infrahub/core/relationship/model.py"
+  - "backend/infrahub/core/schema/definitions/internal.py"
+  - "backend/infrahub/core/validators/attribute/min_max.py"
+  - "backend/infrahub/git/fingerprint/hasher.py"
+  - "backend/infrahub/git/jinja2_entry_template.py"
+  - "backend/infrahub/git/utils.py"
+  - "backend/infrahub/graphql/manager.py"
+  - "backend/infrahub/graphql/mutations/relationship.py"
+  - "backend/infrahub/pytest_plugin.py"
+  - "backend/infrahub/storage_encryption/checksums.py"
+  - "backend/infrahub/storage_encryption/crypto.py"
+  - "backend/infrahub/storage_encryption/migrate.py"
+  - "backend/infrahub/task_manager/event/query.py"
+  - "backend/tests/benchmark/test_query_optimization.py"
+  - "backend/tests/component/core/diff/merge/test_agnostic_peer.py"
+  - "backend/tests/component/core/migrations/graph/test_019.py"
+  - "backend/tests/component/core/test_account.py"
+  - "backend/tests/component/core/test_attribute.py"
+  - "backend/tests/component/core/test_schema.py"
+  - "backend/tests/component/graphql/metadata/test_midnight_special_case.py"
+  - "backend/tests/component/graphql/mutations/test_schema.py"
+  - "backend/tests/component/graphql/test_graphql_query.py"
+  - "backend/tests/functional/branch/test_delete_agnostic_rel.py"
+  - "backend/tests/functional/ipam/test_load_concurrent_prefixes.py"
+  - "backend/tests/helpers/file_repo.py"
+  - "backend/tests/integration/proposed_change/test_proposed_change_conflict.py"
+  - "backend/tests/integration/schema_lifecycle/test_schema_attribute_remove_add.py"
+  - "backend/tests/unit/core/test_file_processor.py"
+  - "backend/tests/unit/storage/test_retrieve.py"
+  - "backend/tests/unit/storage_encryption/test_checksums.py"
+  - "tasks/dev.py"
+message: Describe the contract; keep work-item references in commit messages.
+rule:
+  any:
+    - all:
+        - kind: identifier
+        - regex: '^test_.*([A-Z]{2,}_[0-9]+|T[0-9]{3,})'
+        - inside:
+            kind: function_definition
+    - all:
+        - regex: >-
+            (?x)(\b[A-Z][A-Z0-9]+-[0-9]+\b|\bT[0-9]{3,}\b|
+            github\.com/[^/\s]+/[^/\s]+/(issues|pull)/[0-9]+|(?i:issue)\s*\#[0-9]+)
+        - any:
+            - kind: comment
+            - all:
+                - kind: string
+                - inside:
+                    kind: expression_statement

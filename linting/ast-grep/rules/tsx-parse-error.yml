@@ -1,0 +1,9 @@
+---
+id: tsx-parse-error
+language: Tsx
+severity: error
+message: The source parser could not understand this TSX syntax.
+rule:
+  kind: ERROR
+  not:
+    regex: '^(& [A-Za-z ]+|>\(\))$'

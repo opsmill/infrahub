@@ -1,0 +1,26 @@
+---
+id: assert-alternatives
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/core/migrations/graph/test_018_025.py"
+  - "backend/tests/component/core/node/test_node_field_name_update.py"
+  - "backend/tests/component/core/test_relationship_query.py"
+  - "backend/tests/component/git/test_repository_config.py"
+  - "backend/tests/component/graphql/queries/test_branch.py"
+  - "backend/tests/component/graphql/queries/test_preferences.py"
+  - "backend/tests/functional/profiles/test_profile_refresh_batching.py"
+  - "backend/tests/integration/git/conftest.py"
+  - "backend/tests/unit/core/diff/test_data_check_synchronizer.py"
+  - "backend/tests/unit/core/schema/submitted_ids/test_resolver.py"
+  - "backend/tests/unit/event/test_account_action.py"
+message: Assert the single expected outcome instead of accepting alternatives.
+files: &tests
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  pattern: assert $A or $B

@@ -1,0 +1,26 @@
+---
+id: constants-mutable
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/infrahub/actions/constants.py"
+  - "backend/infrahub/computed_attribute/constants.py"
+  - "backend/infrahub/core/schema/constants.py"
+  - "backend/infrahub/git/writeback/constants.py"
+  - "backend/infrahub/permissions/constants.py"
+  - "backend/infrahub/task_manager/flow_run/constants.py"
+  - "backend/infrahub/webhook/constants.py"
+  - "backend/tests/helpers/constants.py"
+message: Use immutable values in constants.py.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  any:
+    - kind: list
+    - kind: dictionary
+    - kind: set
+  inside:
+    kind: assignment
+  not:
+    inside:
+      kind: call
+      stopBy: end
