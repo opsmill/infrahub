@@ -52,6 +52,7 @@ from infrahub.core.schema_change.staging.apply_state import StagedApplyStateRead
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNeedsRebaseError, DatabaseError, MigrationError
@@ -595,10 +596,10 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
             is_stored=True, validations=(SERIAL_FAILED, PART_NUMBER_PASSED, PART_NUMBER_FAILED, SERIAL_FAILED)
         ),
         expected_text=(
-            "The validation attribute.optional.update of the attribute 'serial' of 'TestingDevice' failed for 1 node. "
+            "The validation attribute.optional.update of the attribute 'serial' of 'TestingDevice' failed for 1 object. "
             "Cause: the added attribute 'serial' of 'TestingDevice'.\n"
             "The validation attribute.optional.update of the attribute 'part_number' of 'TestingDevice' failed for "
-            "12 nodes. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
+            "12 objects. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
             f"{FAILING_VALIDATIONS_ADVICE}"
         ),
     ),
@@ -653,7 +654,7 @@ async def test_refusal_that_cannot_be_recorded_raises_its_error_and_records_no_f
         ApplyRefuseCall(
             started=STARTED,
             text="The validation attribute.optional.update of the attribute 'part_number' of 'TestingDevice' failed "
-            "for 12 nodes. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
+            "for 12 objects. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
             f"{FAILING_VALIDATIONS_ADVICE}",
             user_id=USER_ID,
         )
@@ -987,6 +988,7 @@ def build_calculator(
         operation_checker=build_staged_operation_checker(),
         planner=build_schema_replay_planner(),
         impact_builder=SchemaChangeImpactBuilder(
+            dependency_detector=MigrationCountDependencyDetector(),
             validation_runner=RecordingStepValidator(outcomes=(PART_NUMBER_PASSED,)),
             migration_counter=RecordingMigrationCounter(),
         ),
