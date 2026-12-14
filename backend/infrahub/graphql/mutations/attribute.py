@@ -4,13 +4,17 @@ from graphene import BigInt, Boolean, InputObjectType, Int, List, NonNull, Strin
 from graphene.types.generic import GenericScalar
 
 from infrahub.core import registry
-from infrahub.graphql.constants import OWNER_DEPRECATION_REASON, SOURCE_DEPRECATION_REASON
+from infrahub.graphql.constants import (
+    IS_PROTECTED_INPUT_DEPRECATION_REASON,
+    OWNER_DEPRECATION_REASON,
+    SOURCE_DEPRECATION_REASON,
+)
 from infrahub.graphql.types.attribute import GenericPoolInput
 from infrahub.graphql.types.ownership import OWNERS_INPUT_DESCRIPTION, SOURCES_INPUT_DESCRIPTION, MetadataNodeInput
 
 
 class BaseAttributeCreate(InputObjectType):
-    is_protected = Boolean(required=False)
+    is_protected = Boolean(required=False, deprecation_reason=IS_PROTECTED_INPUT_DEPRECATION_REASON)
     source = String(required=False, deprecation_reason=SOURCE_DEPRECATION_REASON)
     sources = List(NonNull(MetadataNodeInput), required=False, description=SOURCES_INPUT_DESCRIPTION)
     owner = String(required=False, deprecation_reason=OWNER_DEPRECATION_REASON)
@@ -24,7 +28,7 @@ class BaseAttributeCreate(InputObjectType):
 
 class BaseAttributeUpdate(InputObjectType):
     is_default = Boolean(required=False)
-    is_protected = Boolean(required=False)
+    is_protected = Boolean(required=False, deprecation_reason=IS_PROTECTED_INPUT_DEPRECATION_REASON)
     source = String(required=False, deprecation_reason=SOURCE_DEPRECATION_REASON)
     sources = List(NonNull(MetadataNodeInput), required=False, description=SOURCES_INPUT_DESCRIPTION)
     owner = String(required=False, deprecation_reason=OWNER_DEPRECATION_REASON)

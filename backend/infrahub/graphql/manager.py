@@ -26,6 +26,7 @@ from infrahub.graphql.types.metadata import OrderInput
 from infrahub.types import ATTRIBUTE_TYPES, InfrahubDataType, get_attribute_type
 
 from .constants import (
+    LINK_IS_PROTECTED_DEPRECATION_REASON,
     LINK_OWNER_DEPRECATION_REASON,
     NODE_METADATA_TYPE,
     OWNER_DEPRECATION_REASON,
@@ -108,7 +109,11 @@ RELATIONSHIP_OWNERSHIP_DESCRIPTION = (
     "Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners"
 )
 """Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
-FIELD_SOURCES_DESCRIPTION = "Sources of this field of the node. A deleted source has is_deleted: true"
+ATTRIBUTE_SOURCES_DESCRIPTION = "Sources of this field of the node. A deleted source has is_deleted: true"
+RELATIONSHIP_SOURCES_DESCRIPTION = (
+    "Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources."
+    " A deleted source has is_deleted: true"
+)
 
 
 class DeleteInput(graphene.InputObjectType):
@@ -155,7 +160,7 @@ def field_ownership_field(description: str = RELATIONSHIP_OWNERSHIP_DESCRIPTION)
     return graphene.Field(InfrahubOwnership, required=False, resolver=ownership_resolver, description=description)
 
 
-def sources_field(description: str = FIELD_SOURCES_DESCRIPTION) -> graphene.Field:
+def sources_field(description: str = RELATIONSHIP_SOURCES_DESCRIPTION) -> graphene.Field:
     return graphene.Field(
         graphene.List(graphene.NonNull(InfrahubMetadataNode)),
         required=True,
@@ -450,7 +455,7 @@ class GraphQLSchemaManager:
             gql_type._meta.fields["source"] = graphene.Field(
                 data_source, resolver=object_by_id_resolver, deprecation_reason=SOURCE_DEPRECATION_REASON
             )
-            gql_type._meta.fields["sources"] = sources_field()
+            gql_type._meta.fields["sources"] = sources_field(description=ATTRIBUTE_SOURCES_DESCRIPTION)
             gql_type._meta.fields["owner"] = graphene.Field(
                 data_owner, resolver=object_by_id_resolver, deprecation_reason=OWNER_DEPRECATION_REASON
             )
@@ -810,7 +815,7 @@ class GraphQLSchemaManager:
         }
 
         main_attrs = {
-            "is_protected": graphene.Boolean(required=False),
+            "is_protected": graphene.Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_DEPRECATION_REASON),
             "updated_at": graphene.DateTime(required=False),
             "source": graphene.Field(data_source),
             "owner": graphene.Field(data_owner, deprecation_reason=LINK_OWNER_DEPRECATION_REASON),

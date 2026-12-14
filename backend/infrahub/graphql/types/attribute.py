@@ -6,7 +6,11 @@ from graphene import BigInt, Boolean, DateTime, Field, InputObjectType, Int, Lis
 from graphene.types.generic import GenericScalar
 
 from infrahub.core import registry
-from infrahub.graphql.constants import IS_PROTECTED_DEPRECATION_REASON, LINK_OWNER_INPUT_DEPRECATION_REASON
+from infrahub.graphql.constants import (
+    IS_PROTECTED_DEPRECATION_REASON,
+    LINK_IS_PROTECTED_INPUT_DEPRECATION_REASON,
+    LINK_OWNER_INPUT_DEPRECATION_REASON,
+)
 
 from .enums import BranchRelativePermissionDecision
 from .interface import InfrahubInterface
@@ -23,7 +27,7 @@ class RelatedNodeInput(InputObjectType):
     hfid = Field(List(of_type=String), required=False)
     kind = String(required=False)  # Only used to resolve hfid of a related node on a generic relationship, see #4649
     from_pool = Field(GenericPoolInput, required=False)
-    _relation__is_protected = Boolean(required=False)
+    _relation__is_protected = Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_INPUT_DEPRECATION_REASON)
     _relation__owner = String(required=False, deprecation_reason=LINK_OWNER_INPUT_DEPRECATION_REASON)
     _relation__source = String(required=False)
 
@@ -43,7 +47,7 @@ class RelatedIPAddressNodeInput(InputObjectType):
     id = String(required=False)
     hfid = Field(List(of_type=String), required=False)
     from_pool = Field(IPAddressPoolInput, required=False)
-    _relation__is_protected = Boolean(required=False)
+    _relation__is_protected = Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_INPUT_DEPRECATION_REASON)
     _relation__owner = String(required=False, deprecation_reason=LINK_OWNER_INPUT_DEPRECATION_REASON)
     _relation__source = String(required=False)
 
@@ -52,7 +56,7 @@ class RelatedIPPrefixNodeInput(InputObjectType):
     id = String(required=False)
     hfid = Field(List(of_type=String), required=False)
     from_pool = Field(IPPrefixPoolInput, required=False)
-    _relation__is_protected = Boolean(required=False)
+    _relation__is_protected = Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_INPUT_DEPRECATION_REASON)
     _relation__owner = String(required=False, deprecation_reason=LINK_OWNER_INPUT_DEPRECATION_REASON)
     _relation__source = String(required=False)
 

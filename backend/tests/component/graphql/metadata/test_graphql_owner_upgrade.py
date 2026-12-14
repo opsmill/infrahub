@@ -208,7 +208,10 @@ async def test_schema_marks_the_replaced_inputs_and_outputs_as_deprecated(
         ],
         IS_PROTECTED_DEPRECATION_REASON,
     )
-    assert {field["name"] for field in data["link_properties"]["fields"] if field["isDeprecated"]} == {"owner"}
+    assert {field["name"] for field in data["link_properties"]["fields"] if field["isDeprecated"]} == {
+        "is_protected",
+        "owner",
+    }
     assert {
         type_name: {field["name"] for field in data[type_name]["inputFields"] if field["isDeprecated"]}
         for type_name in (
@@ -219,9 +222,9 @@ async def test_schema_marks_the_replaced_inputs_and_outputs_as_deprecated(
             "ip_prefix_peer_input",
         )
     } == {
-        "attribute_input": {"owner", "source"},
+        "attribute_input": {"is_protected", "owner", "source"},
         "node_metadata_input": {"field_owners"},
-        "peer_input": {"_relation__owner"},
-        "ip_address_peer_input": {"_relation__owner"},
-        "ip_prefix_peer_input": {"_relation__owner"},
+        "peer_input": {"_relation__is_protected", "_relation__owner"},
+        "ip_address_peer_input": {"_relation__is_protected", "_relation__owner"},
+        "ip_prefix_peer_input": {"_relation__is_protected", "_relation__owner"},
     }
