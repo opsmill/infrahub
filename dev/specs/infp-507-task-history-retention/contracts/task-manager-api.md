@@ -26,7 +26,7 @@ Response `202`:
 
 ## `GET /infrahub/task-history/cleanup/{id}`
 
-Response `200`: the job, same shape as above, with `state` `running`, `completed` or `failed`. `404` `{"detail": "the cleanup is unknown to this task manager"}` when the job is unknown (for example after a task-manager restart).
+Response `200`: the job, same shape as above, with `state` `running`, `completed` or `failed`. `404` `{"detail": "the cleanup is unknown to this task manager"}` when the job is unknown. A process keeps its 100 most recent jobs, including the running job. A restart, a request to another process or eviction of an older job can result in `404`.
 
 - `rewrite` is the job's mode: the one it was started with, raised by a request for `if_freed` while it runs. On Postgres, with `if_freed`, the job rewrites each of `flow_run`, `flow_run_state`, `task_run`, `task_run_state`, `log`, `artifact`, `events` and `event_resources` whose live rows hold less than half of its disk space, whoever deleted its rows and when: rows that Prefect's own cleanup deleted before the job started count too. A table's disk space is its main data and TOAST without indexes, and its live size the sum of `pg_column_size` per column plus 28 bytes a row, measured on a random sample of its pages above 10,000 pages. With `never`, and on SQLite, nothing is rewritten.
 - The job decides about the rewrite with the mode it holds once its deletes end. When `if_freed` arrives after a decision with `never`, the job decides again before it completes. A job rewrites at most once.
@@ -46,7 +46,7 @@ Response `200`:
 - `size` is the disk space in bytes of the six task-history tables with their indexes, from `pg_total_relation_size`, which reads no table data; `null` on SQLite.
 - `old_runs` is the number of finished top-level runs older than the task history retention, the runs a cleanup would delete now, counted up to 100,000; `old_runs_limit_reached` is `true` when there are more. The count works on SQLite too.
 - `deletion_off_reason` is `null` when the vacuum switch, as Prefect parses it, turns on `flow_runs`. Otherwise it says why old task runs are not deleted, as the `403` of the cleanup start does after `because`, for example `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED does not turn on flow_runs`. The count of old runs does not change with it.
-- The upgrade prints the size and the count in its "Task manager" step, with the reason when `deletion_off_reason` is set. Its "Task history cleanup" step then starts a cleanup with `{"rewrite": "if_freed"}` only when `old_runs` reaches 100,000, which is also the count limit, and `deletion_off_reason` is `null`; otherwise it prints why it skipped (see [cli.md](cli.md)). A task manager without this route answers `404`, and the upgrade then skips its cleanup.
+- On PostgreSQL, the upgrade prints the size and the count in its "Task manager" step, with the reason when `deletion_off_reason` is set. Its "Task history cleanup" step then starts a cleanup with `{"rewrite": "if_freed"}` only when `old_runs` reaches 100,000, which is also the count limit, and `deletion_off_reason` is `null`; otherwise it prints why it skipped (see [cli.md](cli.md)). A task manager without this route answers `404`, and the upgrade then skips its cleanup.
 
 ## `POST /infrahub/events/filter` (changed)
 

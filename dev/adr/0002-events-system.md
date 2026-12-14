@@ -96,15 +96,13 @@ held 7 days of events.
 The decision to store events in Prefect stands. Infrahub now sets the retention itself, through the
 `task_manager.retention` settings that the task manager translates into Prefect settings:
 
-- `activity_log` (7 days by default, at most 365 days) is Prefect's global event retention, so
-  Infrahub events are kept that long. OpsMill's Enterprise Docker Compose file and Helm chart set it
-  to 30 days; the code checks no edition, so both editions have the same settings and range.
-- `prefect_own_events` (2 days by default, at most `activity_log`) applies to Prefect's own event
-  types through Prefect's per-type retention when it is shorter than `activity_log`, so a longer
-  activity log does not keep them longer.
+- `activity_log` sets the global event retention (7 days by default, at most 365 days). Both
+  editions use the same default unless the deployment overrides it.
+- `prefect_own_events` (2 days by default, at most `activity_log`) sets a shorter retention for
+  the event types listed in `PREFECT_EVENT_TYPES`. Unlisted types follow the global retention.
 - `task_history` (30 days by default) bounds the flow runs stored in the same database.
 
-The activity log is therefore the history of the configured retention, not a complete history.
+Explicit Prefect settings take precedence. Deletion requires the corresponding vacuum service.
 Keeping events longer for audit or compliance means exporting them before they are deleted: log
 forwarding does this in the Enterprise Edition, and in the Community Edition, where log forwarding
 is not available, a script reads them with the `InfrahubEvent` GraphQL query. See

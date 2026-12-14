@@ -75,7 +75,6 @@ class TaskManagerRetentionSettings(BaseSettings):
         description=(
             "How long the events of the activity log are kept, as a number of days (`7d`) or an ISO 8601 "
             "duration (`P7D`), from 1 to 365 days, and at least `prefect_own_events`. "
-            "The Enterprise Docker Compose file and Helm chart set 30 days. "
             "`PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, takes "
             "precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not "
             "turn on `events`, old events are not deleted."
@@ -85,8 +84,9 @@ class TaskManagerRetentionSettings(BaseSettings):
         default="2d",
         validate_default=True,
         description=(
-            "How long the task manager's own Prefect events are kept, as a number of days (`2d`) or an ISO 8601 "
+            "How long known internal Prefect event types are kept, as a number of days (`2d`) or an ISO 8601 "
             "duration (`P2D`), from 1 to 365 days, and at most `activity_log`. "
+            "Unlisted types follow the activity log retention. "
             "`PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES` takes precedence when set. When "
             "`PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not turn on `events`, old "
             "events are not deleted."

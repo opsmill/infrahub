@@ -19,10 +19,10 @@ database: it sets Prefect settings, deletes rows in Prefect's existing tables, a
 | `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is already set | It is kept, and one warning per cleanup it turns off (`flow_runs`, `events`) names the retention that is not applied; an empty or blank value is removed first, because Prefect reads it as `false` |
 | `prefect_own_events` is longer than `activity_log` | Every process that loads the configuration refuses to start: the task manager and `background-services`, and the API server, the task workers and the CLI commands that load the whole configuration, because `config.py::Settings` includes the `task_manager` section. A retention outside its range stops the same processes |
 | `PREFECT__SERVER_WEBSERVER_ONLY` is set | The task manager logs at INFO that this process does not run Prefect's background services and names `infrahub tasks background-services` |
-| Every hour | Prefect deletes finished top-level runs older than `task_history` with their logs and artifacts, events older than `activity_log`, and listed Prefect event types older than `prefect_own_events`. Each pass that deletes records writes a `Database vacuum:` line to the log |
+| Every hour with the default cleanup settings | Prefect deletes finished top-level runs older than `task_history` with their logs and artifacts, events older than `activity_log`, and listed Prefect event types older than `prefect_own_events`. Each pass that deletes records writes a `Database vacuum:` line to the log |
 | A Prefect event type is missing from `PREFECT_EVENT_TYPES` | It is kept for `activity_log`: it costs disk, and no Infrahub event is ever deleted early |
 | `infrahub tasks flush flow-runs [--rewrite]` | Runs the cleanup job in the task manager with the rewrite mode `never`, or `if_freed` with `--rewrite`, and prints the runs deleted and the tables rewritten, left as mostly live, still locked, stopped at the time limit and failed with a database error; the task manager refuses it with `403`, and the CLI exits 1, when Prefect's vacuum switch does not turn on `flow_runs` |
-| `infrahub upgrade` | In its task manager step it prints the task history size and the count of old runs from `GET /infrahub/task-history/size`, with the reason when Prefect's vacuum switch keeps old task runs, or why it has no size when the size does not come within 10 s. In its last step, after the branch rebase, it runs the cleanup of `flush flow-runs --rewrite` when the task manager reported at least 100,000 old runs, and otherwise prints why it skipped; a cleanup that fails or cannot start never fails the upgrade; see the upgrade cleanup in [Task history cleanup job](#task-history-cleanup-job) |
+| `infrahub upgrade` | On PostgreSQL, the task manager step prints the task history size and the count of old runs from `GET /infrahub/task-history/size`, with the reason when Prefect's vacuum switch keeps old task runs, or why it has no size when the size does not come within 10 s. In its last step, after the branch rebase, it runs the cleanup of `flush flow-runs --rewrite` when the task manager reported at least 100,000 old runs, and otherwise prints why it skipped; a cleanup that fails or cannot start never fails the upgrade; see the upgrade cleanup in [Task history cleanup job](#task-history-cleanup-job) |
 | The task manager has no cleanup route (an older release) | `flush flow-runs` prints that the cleanup is not provided, deletes nothing and exits 1; the upgrade reads no size from it, so it skips its cleanup and prints the command |
 | A retention is lowered | The next hourly run deletes the older records; disk space returns only with `flush flow-runs --rewrite`, which rewrites each task history and activity log table that is mostly free space |
 | A run stays RUNNING or PENDING | Nothing deletes it until the zombie check or `infrahub tasks flush stale-runs` marks it CRASHED; see [Stuck runs](#stuck-runs) |
@@ -74,26 +74,16 @@ prefix. `prefect_server/retention.py` turns it into Prefect variables:
   8601 readers.
 - The cleanup job takes its cutoff from Prefect's `server.services.db_vacuum.retention_period` inside
   the task manager. The configuration of the process that runs the CLI never sets the cutoff.
-- The code default of `activity_log` is 7 days in every edition. OpsMill's Enterprise Docker Compose
-  file and Enterprise Helm chart set `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` to 30 days, as
-  they set `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`. Nothing in the code checks the edition: both
-  editions have the same settings and the same 1 to 365 days, a Community instance can set 30 days
-  too, and an Enterprise instance deployed with its own manifests, or configured in `infrahub.toml`
-  only, keeps 7 days unless it sets the variable. A Helm values file that sets its own
-  `prefect-server.global.prefect.env` list (`infrahub.prefect-server.global.prefect.env` in the
-  Enterprise chart) replaces the chart's list as a whole, so it must set all three retentions.
-  30 days keeps about 4 times as many Infrahub events as 7 days; see the
-  [task manager database storage](../../../docs/docs/deploy-manage/install-configure/hardware-requirements.mdx#task-manager-database-postgresql-storage)
-  guidance.
+- Both editions default to 7 days for `activity_log`. A 30-day deployment default requires an
+  explicit setting such as `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=30d`. See
+  [activity log sizing](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#plan-disk-space-for-a-longer-retention).
 
 ## Task history cleanup job
 
-Prefect's flow-run vacuum deletes the hourly increment well, but it deletes a large backlog about
-6 times slower than set-based deletes (1 h 50 min against 17 to 20 minutes on 25.8 GB of task
-history in CI; 18 times slower in a local benchmark of an earlier version), and it slows down as
-it goes. The cleanup job deletes the
-backlog with set-based SQL inside the task manager, the only process connected to Prefect's
-database, and can then rewrite the tables to return the disk space.
+The cleanup job runs set-based deletes in the task manager through a dedicated maintenance
+connection pool. Separate background services also connect to the database for hourly cleanup.
+On a 25.8 GB task history, the job with table rewrites took 17 to 20 minutes in CI. Prefect's
+flow-run vacuum took 1 hour 50 minutes to delete the backlog.
 
 - **Routes**: `POST /infrahub/task-history/cleanup` starts a job, `GET
   /infrahub/task-history/cleanup/{id}` reads it, and `GET /infrahub/task-history/size` answers the
@@ -178,10 +168,10 @@ database, and can then rewrite the tables to return the disk space.
   replica returns its running job and raises its mode to a stronger request's (`never` < `if_freed`). The job decides about the rewrite once its deletes end,
   decides again when `if_freed` arrives after a decision with `never`, and never rewrites twice. The mode change and the job's final check take the registry's
   start lock, so a request either reaches the job before that check or starts a new job.
-- **State in memory**: a task-manager restart loses the job (`GET` answers `404`) but not the
-  deletes already committed; a new job continues from the oldest remaining run. With several
-  replicas, a `GET` that reaches a replica other than the job's also answers `404`, so the CLI's wait
-  reason names both causes: another task manager may run the cleanup, or a restart ended it.
+- **State in memory**: each process retains the 100 most recent jobs, including the running job.
+  Starting another job at the limit evicts the oldest finished job. A status request returns `404`
+  for an evicted job, after a restart or on another replica. A restart preserves committed deletes,
+  so a new job continues from the oldest remaining run.
 - **Models**: the request and job models are in `prefect_server/task_history_models.py`, which
   imports neither Prefect's database layer nor its driver, so the CLI client can use them; a unit test
   checks it.
@@ -231,18 +221,8 @@ database, and can then rewrite the tables to return the disk space.
   The upgrade goes on without the cleanup. To finish it, run: infrahub tasks flush flow-runs --rewrite
   ```
 
-  `--no-task-history-cleanup` keeps no runs: the hourly cleanup still deletes every run older than
-  `task_history`, so only a longer retention set before the upgrade keeps them.
-
-  Docker Compose runs the upgrade with `docker compose run` while the instance is stopped, so the
-  cleanup adds to the time the instance is down. With Helm, `kubectl exec ... infrahub upgrade`
-  reaches the new task manager only once the `prefect-server` rollout has finished. The chart's
-  optional pre-upgrade hook Job (`upgrade.enabled`, `infrahub.upgrade.enabled` in the Enterprise
-  chart) runs before Helm replaces the task manager, and the chart passes
-  `--no-task-history-cleanup` to it, because Helm waits at most 5 minutes for a hook by default.
-  Without the option, the first upgrade to a release with the cleanup would still skip it, because
-  the hook reaches the old task manager, which has no size route. Helm operators therefore run the
-  command after the upgrade.
+  `--no-task-history-cleanup` skips the upgrade step only. Background services still delete
+  expired runs when the `flow_runs` vacuum is enabled. See the [upgrade instructions](../../../docs/docs/release-notes/deprecation-guides/task-history-retention.mdx).
 
 ## Stuck runs
 
@@ -263,13 +243,10 @@ Runs stuck in SCHEDULED, LATE, PAUSED or CANCELLING are not covered by either.
 
 ## Event retention
 
-Prefect deletes every event older than its global event retention, which is set to `activity_log`,
-and deletes the types listed in its per-type overrides after `prefect_own_events`. Prefect matches an
-override by exact event name and applies the shorter of the type's retention and the global one, so
-an override that is not shorter changes nothing: Infrahub writes the overrides only when
-`prefect_own_events` is shorter than `activity_log`, or when a Prefect source sets the event
-retention, and refuses a `prefect_own_events` longer than `activity_log`. Related resources are
-deleted with their event.
+When the event persister and `events` vacuum are enabled, Prefect deletes expired events and
+their related resources. It uses the shorter of the global retention and the override for the
+exact event type. Unlisted types follow the global retention. Explicit Prefect settings take
+precedence over the Infrahub settings.
 
 - `prefect_server/retention.py::PREFECT_EVENT_TYPES` lists Prefect's own event types for the pinned
   Prefect release: the flow-run and task-run state events for every built-in state name, the

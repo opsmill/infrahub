@@ -147,13 +147,10 @@ Not every number means the same thing over time. There are three kinds:
    schema, features, workers, database info) are the *current* value at gather time. Re-running
    the flow reflects the graph as it is now.
 
-2. **Cumulative over the activity log retention (7 days by default)**: the `prefect.events`
-   tally is a raw count of each event type that the task manager still stores. The hourly
-   cleanup deletes events older than `task_manager.retention.activity_log`, so this is a rolling
-   window bounded by that retention: not a per-day figure, and not comparable day to day or
-   between installs with different retentions. OpsMill's Enterprise Docker Compose file and Helm
-   chart set the activity log retention to 30 days, so an install on these files counts its
-   Infrahub event types over 30 days instead of 7. This is the older, coarse signal.
+2. **Cumulative over stored events** — `prefect.events` counts the events of each type still
+   stored by the task manager. With the default settings, hourly cleanup deletes Infrahub events
+   older than 7 days. Different retention settings make these totals hard to compare across
+   installations.
 
 3. **Windowed — previous full UTC day** — every `activity_24h.*` metric counts only events (or
    webhook flow-runs) that occurred within `[yesterday 00:00 UTC, today 00:00 UTC)`. This is the
@@ -174,17 +171,13 @@ midnight lands in one window only, never two.
 
 ### Retention interaction
 
-The task manager keeps events for the activity log retention (7 days by default, 30 days with
-OpsMill's Enterprise Docker Compose file and Helm chart) and flow runs for the task history
-retention (30 days by default); see
-[Task Manager Retention](task-manager-retention.md). The daily flow runs between 02:00 and
-03:00 UTC and reads a window that started 26 to 27 hours earlier, so the window is complete only
-while both retentions are longer than that. Both settings accept 1 day, and the Prefect settings
-that take precedence accept shorter values. With a 1-day retention the events and webhook runs of
-the first 1 to 3 hours of the window are already deleted when the flow reads it, and the
-`activity_24h` counts are lower than the activity, with no `null` or warning. The flow reads only
-the previous day and never reads a day it missed, so the metrics are a live daily sample, not a
-backfillable ledger; after the retention, the records of a missed day are deleted too.
+The daily flow runs between 02:00 and 03:00 UTC, 26 to 27 hours after the window starts.
+The [default retentions](task-manager-retention.md) cover that interval. With a one-day
+retention, hourly cleanup can remove records from the start of the window before the flow runs.
+Event counts depend on when events occurred. Webhook counts use the run's start time, but
+cleanup expires finished runs by end time. A webhook that started early and finished later can
+still count. Missing records can lower the counts without a warning or a `null` value. The
+flow reads only the previous day and does not backfill missed days.
 
 ## Graceful degradation
 

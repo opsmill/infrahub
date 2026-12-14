@@ -217,8 +217,8 @@ Webhook branch scoping matches an event against `meta.context.branch` (see [Webh
 
 | Situation | What happens |
 |---|---|
-| An Infrahub event is emitted | Prefect stores it and its related resources, keeps it for `task_manager.retention.activity_log` (7 days by default, 30 days with OpsMill's Enterprise Docker Compose file and Helm chart), then its hourly vacuum deletes both; see [Event retention](task-manager-retention.md#event-retention) |
-| Prefect records one of its own events (run states, heartbeats, workers) | It is never shown, and it is kept for `prefect_own_events` when its type is in `PREFECT_EVENT_TYPES`, otherwise for `activity_log` |
+| An Infrahub event is emitted | Prefect stores the event and its related resources. With the default cleanup settings, the hourly vacuum deletes both after `task_manager.retention.activity_log` (7 days by default). |
+| Prefect records one of its own events (run states, heartbeats, workers) | The activity log omits it. By default, listed types expire after `prefect_own_events` and other types after `activity_log`. |
 | The Activities page loads its first page | The task manager reads newest first, one window at a time: the 2,000 newest events of the requested event types, then the next 48,000, then the rest of the range. It stops at the window that fills the page |
 | The user loads more events | The page sends the time of the oldest event shown as `until` (`since` in ascending order) and drops the events it already shows by ID |
 | Every event of a full page has the same time | The next request keeps that time and adds `offset`, the number of events of that time already shown, so the page continues inside that time. The task manager orders the events of one time by ID, so the offset skips exactly the events already shown. The page stops if a request adds no new event |
@@ -319,10 +319,9 @@ without an index, so a label filter reads every related row in the range, while 
 
 ## Retention
 
-The activity log is kept for `task_manager.retention.activity_log`, and Prefect's own events for
-`prefect_own_events`, through Prefect's global and per-type event retention. The settings, the list
-of Prefect event types and the tests that guard it are described in
-[Task Manager Retention](task-manager-retention.md#event-retention).
+Explicit Prefect settings take precedence over Infrahub's retention settings. Disabling the
+`events` vacuum stops automatic deletion of events. See [event retention](task-manager-retention.md#event-retention)
+for the event types that expire sooner and the tests that check this list.
 
 ## Key Locations
 

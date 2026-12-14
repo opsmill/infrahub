@@ -191,15 +191,12 @@ in-window events.
 
 ### Edge Cases
 
-- **Event-retention leakage**: With the default retentions (7 days for events, or 30 days
-  with OpsMill's Enterprise Docker Compose file and Helm chart, and 30 days for webhook flow
-  runs) the task manager stores records outside the 24h window, so a correct window must
-  never include retained-but-out-of-window records.
+- **Event-retention leakage**: The default retention periods (7 days for activity log events
+  and 30 days for task history) exceed the 24-hour window. Exclude older records.
 - **Retention shorter than the window's age**: The job reads the window 26 to 27 hours
-  after the window starts. When the activity log or task history retention is shorter
-  than that (both settings accept 1 day), the hourly cleanup has already deleted the
-  records of the first hours of the window, so the counts are lower than the activity.
-  The metrics are not set to `null` in that case.
+  after it starts. With a one-day retention, cleanup can remove events and finished webhook
+  runs before collection. The count uses the webhook's start time, while cleanup uses its end
+  time. Missing records reduce the counts without setting them to `null`.
 - **Window anchoring vs. jittered schedule**: The daily job runs at a per-deployment
   random minute. If the window were anchored to the job's execution time, day-over-day
   execution drift would make consecutive windows overlap (double-count) or gap (miss
@@ -362,11 +359,8 @@ in-window events.
   timestamp, so a windowed event query is the correct and only source.
 - The 24h window is anchored to the previous full UTC calendar day (a fixed
   boundary, not job-execution time), so consecutive daily snapshots tile exactly.
-  All in-window records are available at gather time only while the event
-  retention and the webhook flow-run retention are both longer than the window's
-  age at gather time, 26 to 27 hours. The defaults (7 days for events, or 30 days with
-  OpsMill's Enterprise Docker Compose file and Helm chart, and 30 days for flow runs) meet
-  this; a 1-day retention, which the settings accept, does not.
+  The defaults for event and task history retention cover the age of the window at gather
+  time, 26 to 27 hours. A one-day retention may leave the window incomplete.
 - Activity counts are best-effort trend signals (event dispatch can drop), not
   billing-grade exact figures; correctness is judged on windowing behavior, not
   against an external ground truth.

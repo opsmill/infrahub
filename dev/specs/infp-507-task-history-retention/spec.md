@@ -204,7 +204,7 @@ An operator sets how long task history, the activity log and the task manager's 
 - **Run (task history)**: one execution of a background task, with a state, an end time once finished, task runs, logs and artifacts. Finished runs older than the task history retention are deleted.
 - **Infrahub event (activity log)**: a change recorded by Infrahub and shown on the Activities page, with related items (account, branch, node, parent event). Kept for the activity log retention.
 - **Task-manager event**: an internal event of the task manager (run state changes, heartbeats, worker and deployment events). Never shown; kept for the own-event retention.
-- **Retention settings**: the three durations above, owned by the Infrahub configuration; OpsMill's Enterprise Docker Compose file and Helm chart set the activity log to 30 days.
+- **Retention settings**: Both editions use the same three durations. A 30-day Enterprise activity log requires a deployment override of the 7-day default.
 - **Command for old runs**: the existing operator command, reimplemented to delete like the automatic cleanup, with a rewrite option that rewrites each task history and activity log table that is mostly free space; the upgrade prints the task history size, runs the same cleanup as its last step when at least 100,000 runs are older than the retention, and otherwise prints this command.
 
 ## Success Criteria *(mandatory)*
@@ -268,7 +268,7 @@ From the design doc's "Design changes for implementation" list, entries of 8 and
 
 ## Assumptions
 
-- The task manager is the only component that connects to its own database, so the cleanup used by the command for old runs runs inside the task manager.
+- The cleanup command submits a job to the task manager, which uses a dedicated maintenance pool. Separate background services also connect to this database.
 - The task manager's built-in cleanup of old runs follows the same rules in the pinned version as measured (finished top-level runs by end time, logs and artifacts with their runs).
 - Infrahub sets no custom run-state names, so the task manager's state events come only from its built-in states.
 - The command for old runs runs with the instance up, so tasks that read or write a table wait while it is rewritten. The upgrade's cleanup runs with the instance stopped on Docker Compose and with the instance up on Helm.

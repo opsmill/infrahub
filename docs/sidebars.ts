@@ -718,6 +718,7 @@ const sidebars: SidebarsConfig = {
                 'release-notes/deprecation-guides/number-pool-ranges',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
+                'release-notes/deprecation-guides/task-history-retention',
               ],
             },
           ],
