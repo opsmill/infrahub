@@ -633,25 +633,11 @@ GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE = WorkflowDefinition(
     function="create",
 )
 
-GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER = WorkflowDefinition(
-    name="git-repository-user-checks-definition-trigger",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_repository_user_checks_definitions",
-)
-
 GIT_REPOSITORY_USER_CHECK_RUN = WorkflowDefinition(
     name="git-repository-run-user-check",
     type=WorkflowType.USER,
     module="infrahub.git.tasks",
     function="run_user_check",
-)
-
-GIT_REPOSITORY_USER_CHECKS_TRIGGER = WorkflowDefinition(
-    name="git-repository-trigger-user-checks",
-    type=WorkflowType.USER,
-    module="infrahub.git.tasks",
-    function="trigger_user_checks",
 )
 
 GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN = WorkflowDefinition(
@@ -815,8 +801,6 @@ WORKFLOWS = [
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
-    GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     GIT_REPOSITORY_USER_CHECK_RUN,
     GIT_REPOSITORY_WARM_UP,
     GRAPHQL_QUERY_GROUP_UPDATE,

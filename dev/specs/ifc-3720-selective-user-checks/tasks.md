@@ -831,16 +831,16 @@ members, and the task log states why.
   - it logs the counts by reason.
 
   Keep the steps in components, as in T085.
-- [ ] T087 [US1] Register `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`) and
+- [X] T087 [US1] Register `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`) and
   `REQUEST_USER_CHECK_DEFINITION_CHECK` (`user-check-definition-validation`) as
   `WorkflowType.INTERNAL` in `workflows/catalogue.py`, in alphabetical order in `WORKFLOWS`. Remove
   `GIT_REPOSITORY_USER_CHECKS_TRIGGER` and `GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER` from the
   definitions and from `WORKFLOWS`.
-- [ ] T088 [US1] In `proposed_change/tasks.py::repository_checks`, replace the per-repository
+- [X] T088 [US1] In `proposed_change/tasks.py::repository_checks`, replace the per-repository
   submission of `GIT_REPOSITORY_USER_CHECKS_TRIGGER` with one submission of
   `REQUEST_PROPOSED_CHANGE_USER_CHECKS` after the loop, when `run_user_checks` is set. Extend the
   T009 test to assert it.
-- [ ] T089 [US1] Remove `git/tasks.py::trigger_user_checks`,
+- [X] T089 [US1] Remove `git/tasks.py::trigger_user_checks`,
   `git/tasks.py::trigger_repository_user_checks_definitions`, `git/models.py::TriggerRepositoryUserChecks`
   and `git/models.py::UserCheckDefinitionData`, and their imports in `git/tasks.py` and
   `proposed_change/tasks.py`. No backend test, event, trigger or docs file references them; the

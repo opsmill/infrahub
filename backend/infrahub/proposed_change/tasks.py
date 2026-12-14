@@ -100,7 +100,7 @@ from infrahub.exceptions import (
 )
 from infrahub.generators.models import build_generator_definition
 from infrahub.git.base import extract_repo_file_information
-from infrahub.git.models import TriggerRepositoryInternalChecks, TriggerRepositoryUserChecks
+from infrahub.git.models import TriggerRepositoryInternalChecks
 from infrahub.git.repository import InfrahubRepository, get_initialized_repo
 from infrahub.git.utils import fetch_artifact_definition_targets, fetch_proposed_change_generator_definition_targets
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
@@ -155,7 +155,6 @@ from infrahub.workers.dependencies import get_cache, get_client, get_database, g
 from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     REQUEST_ARTIFACT_DEFINITION_CHECK,
     REQUEST_GENERATOR_DEFINITION_CHECK,
     REQUEST_PROPOSED_CHANGE_DATA_INTEGRITY,
@@ -163,6 +162,7 @@ from infrahub.workflows.catalogue import (
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
     REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
 )
@@ -723,22 +723,20 @@ async def repository_checks(model: RequestProposedChangeRepositoryChecks, contex
                 parameters={"model": trigger_internal_checks_model},
             )
 
-        if model.run_user_checks:
-            trigger_user_checks_model = TriggerRepositoryUserChecks(
-                proposed_change=model.proposed_change,
-                repository_id=repository.repository_id,
-                repository_name=repository.repository_name,
-                repository_kind=InfrahubKind.READONLYREPOSITORY if repository.read_only else InfrahubKind.REPOSITORY,
-                source_branch=model.source_branch,
-                source_branch_sync_with_git=model.source_branch_sync_with_git,
-                target_branch=model.destination_branch,
-                branch_diff=model.branch_diff,
-            )
-            await get_workflow().submit_workflow(
-                workflow=GIT_REPOSITORY_USER_CHECKS_TRIGGER,
-                context=context,
-                parameters={"model": trigger_user_checks_model},
-            )
+    if model.run_user_checks:
+        await get_workflow().submit_workflow(
+            workflow=REQUEST_PROPOSED_CHANGE_USER_CHECKS,
+            context=context,
+            parameters={
+                "model": RequestProposedChangeUserChecks(
+                    proposed_change=model.proposed_change,
+                    source_branch=model.source_branch,
+                    source_branch_sync_with_git=model.source_branch_sync_with_git,
+                    destination_branch=model.destination_branch,
+                    branch_diff=model.branch_diff,
+                )
+            },
+        )
 
 
 @flow(name="proposed-changed-user-checks", flow_run_name="Select the user checks to run")

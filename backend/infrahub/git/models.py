@@ -281,23 +281,6 @@ class GitDiffNamesOnlyResponse(BaseModel):
     files_removed: list[str] = Field(..., description="Files removed")
 
 
-class UserCheckDefinitionData(BaseModel):
-    """Triggers user defined checks to run based on a Check Definition."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    check_definition_id: str = Field(..., description="The unique ID of the check definition")
-    commit: str = Field(..., description="The commit to target")
-    repository_id: str = Field(..., description="The unique ID of the Repository")
-    repository_name: str = Field(..., description="The name of the Repository")
-    repository_kind: str = Field(..., description="The kind of the repository")
-    branch_name: str = Field(..., description="The branch where the check is run")
-    file_path: str = Field(..., description="The path and filename of the check")
-    class_name: str = Field(..., description="The name of the class containing the check")
-    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
-    branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
-
-
 class UserCheckData(BaseModel):
     """Runs a check as defined within a CoreCheckDefinition within a repository."""
 
@@ -332,21 +315,6 @@ class UserCheckData(BaseModel):
         ..., description="The ID of the check instance that stores the outcome, none on a branch that is not rebased"
     )
     run_reason: str = Field(..., description="Why the check runs, recorded in the task log")
-
-
-class TriggerRepositoryUserChecks(BaseModel):
-    """Sent to trigger the user defined checks on a repository."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
-    repository_id: str = Field(..., description="The unique ID of the Repository")
-    repository_name: str = Field(..., description="The name of the Repository")
-    repository_kind: str = Field(..., description="The kind of the repository")
-    source_branch: str = Field(..., description="The source branch")
-    source_branch_sync_with_git: bool = Field(..., description="Indicates if the source branch should sync with git")
-    target_branch: str = Field(..., description="The target branch")
-    branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
 
 
 class TriggerRepositoryInternalChecks(BaseModel):

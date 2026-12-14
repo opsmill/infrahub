@@ -7,7 +7,6 @@ from infrahub_sdk import InfrahubClient
 from infrahub_sdk.node import InfrahubNode, RelationshipManager
 from infrahub_sdk.protocols import (
     CoreArtifactDefinition,
-    CoreCheckDefinition,
     CoreGroup,
     CoreReadOnlyRepository,
     CoreRepository,
@@ -259,16 +258,6 @@ async def fetch_artifact_definition_targets(
     client: InfrahubClient,
     branch: str,
     definition: CoreArtifactDefinition,
-) -> CoreGroup:
-    return await _fetch_definition_targets(
-        client=client, branch=branch, group_id=definition.targets.id, parameters=definition.parameters.value
-    )
-
-
-async def fetch_check_definition_targets(
-    client: InfrahubClient,
-    branch: str,
-    definition: CoreCheckDefinition,
 ) -> CoreGroup:
     return await _fetch_definition_targets(
         client=client, branch=branch, group_id=definition.targets.id, parameters=definition.parameters.value

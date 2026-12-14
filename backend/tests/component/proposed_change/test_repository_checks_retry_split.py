@@ -21,12 +21,13 @@ from infrahub.proposed_change.models import (
     RequestProposedChangePipeline,
     RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
+    RequestProposedChangeUserChecks,
 )
 from infrahub.proposed_change.tasks import repository_checks, run_generators, run_proposed_change_pipeline
 from infrahub.workflows.catalogue import (
     GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER,
-    GIT_REPOSITORY_USER_CHECKS_TRIGGER,
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
 )
 
 from .conftest import FLOW_RUN_LOGGER, ArtifactRegenTestBase
@@ -47,7 +48,7 @@ MANAGED_REPOSITORY = "retry-split-managed"
 READ_ONLY_REPOSITORY = "retry-split-read-only"
 CONFLICTING_FILE = "settings.txt"
 INTERNAL = GIT_REPOSITORY_INTERNAL_CHECKS_TRIGGER.name
-USER = GIT_REPOSITORY_USER_CHECKS_TRIGGER.name
+USER = REQUEST_PROPOSED_CHANGE_USER_CHECKS.name
 MERGE_CONFLICT_MESSAGE = "User checks cannot run while a repository has merge conflicts"
 
 
@@ -55,19 +56,26 @@ MERGE_CONFLICT_MESSAGE = "User checks cannot run while a repository has merge co
 class RetryCase:
     name: str
     check_type: CheckType
-    expected: list[str]
+    internal_per_repository: bool
+    user_checks: bool
 
 
 RETRY_CASES = [
-    RetryCase(name="repository", check_type=CheckType.REPOSITORY, expected=[INTERNAL]),
-    RetryCase(name="user", check_type=CheckType.USER, expected=[USER]),
+    RetryCase(name="repository", check_type=CheckType.REPOSITORY, internal_per_repository=True, user_checks=False),
+    RetryCase(name="user", check_type=CheckType.USER, internal_per_repository=False, user_checks=True),
 ]
 
 CONFLICT_RETRY_CASES = [
-    RetryCase(name="repository", check_type=CheckType.REPOSITORY, expected=[INTERNAL]),
-    RetryCase(name="all", check_type=CheckType.ALL, expected=[INTERNAL]),
-    RetryCase(name="artifact", check_type=CheckType.ARTIFACT, expected=[INTERNAL]),
+    RetryCase(name="repository", check_type=CheckType.REPOSITORY, internal_per_repository=True, user_checks=False),
+    RetryCase(name="all", check_type=CheckType.ALL, internal_per_repository=True, user_checks=False),
+    RetryCase(name="artifact", check_type=CheckType.ARTIFACT, internal_per_repository=True, user_checks=False),
 ]
+
+
+@dataclass(frozen=True)
+class SubmittedChecks:
+    internal_by_repository: dict[str, int]
+    user_check_requests: list[RequestProposedChangeUserChecks]
 
 
 @dataclass(frozen=True)
@@ -101,13 +109,33 @@ async def _set_commit(db: InfrahubDatabase, repository_id: str, branch: Branch, 
     await repository.save(db=db)
 
 
-def _submitted_by_repository(calls: list[dict[str, Any]]) -> dict[str, list[str]]:
-    submitted: dict[str, list[str]] = {}
+def _split_submissions(calls: list[dict[str, Any]]) -> SubmittedChecks:
+    internal_by_repository: dict[str, int] = {}
+    user_check_requests: list[RequestProposedChangeUserChecks] = []
     for call in calls:
         model = call["parameters"]["model"]
-        repository_id = model.repository if call["workflow"].name == INTERNAL else model.repository_id
-        submitted.setdefault(repository_id, []).append(call["workflow"].name)
-    return submitted
+        if call["workflow"].name == INTERNAL:
+            internal_by_repository[model.repository] = internal_by_repository.get(model.repository, 0) + 1
+        else:
+            assert call["workflow"].name == USER
+            user_check_requests.append(model)
+    return SubmittedChecks(internal_by_repository=internal_by_repository, user_check_requests=user_check_requests)
+
+
+def _expected_user_check_request(request: RequestProposedChangeRepositoryChecks) -> RequestProposedChangeUserChecks:
+    return RequestProposedChangeUserChecks(
+        proposed_change=request.proposed_change,
+        source_branch=request.source_branch,
+        source_branch_sync_with_git=request.source_branch_sync_with_git,
+        destination_branch=request.destination_branch,
+        branch_diff=request.branch_diff,
+    )
+
+
+def _expected_internal(dataset: RetrySplitDataset, run: bool) -> dict[str, int]:
+    if not run:
+        return {}
+    return {dataset.managed_repository_id: 1, dataset.read_only_repository_id: 1}
 
 
 class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
@@ -185,7 +213,7 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
 
     async def _run_repository_checks(
         self, *, workflow_recorder: WorkflowRecorder, context: InfrahubContext
-    ) -> dict[str, list[str]]:
+    ) -> tuple[RequestProposedChangeRepositoryChecks, SubmittedChecks]:
         requests = workflow_recorder.get_submit_calls_for(REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS)
         assert len(requests) == 1
         request = requests[0]["parameters"]["model"]
@@ -193,7 +221,7 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
         workflow_recorder.reset()
         await repository_checks(model=request, context=context)
         assert len(workflow_recorder.submit_calls) > 0
-        return _submitted_by_repository(workflow_recorder.submit_calls)
+        return request, _split_submissions(workflow_recorder.submit_calls)
 
     @pytest.mark.parametrize("case", RETRY_CASES, ids=lambda case: case.name)
     async def test_pipeline_retry_runs_only_its_own_checks(
@@ -212,12 +240,11 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
         assert [call["workflow"].name for call in workflow_recorder.submit_calls] == [
             REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS.name
         ]
-        submitted = await self._run_repository_checks(workflow_recorder=workflow_recorder, context=context)
-        assert len(workflow_recorder.submit_calls) == 2
-        assert submitted == {
-            dataset.managed_repository_id: case.expected,
-            dataset.read_only_repository_id: case.expected,
-        }
+        request, submitted = await self._run_repository_checks(workflow_recorder=workflow_recorder, context=context)
+        assert submitted.internal_by_repository == _expected_internal(dataset=dataset, run=case.internal_per_repository)
+        assert submitted.user_check_requests == (
+            [_expected_user_check_request(request=request)] if case.user_checks else []
+        )
 
     async def test_full_run_through_generators_runs_internal_and_user_checks(
         self,
@@ -260,12 +287,11 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
         assert [call["workflow"].name for call in workflow_recorder.submit_calls] == [
             REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS.name
         ]
-        submitted = await self._run_repository_checks(workflow_recorder=workflow_recorder, context=context)
-        assert len(workflow_recorder.submit_calls) == 4
-        assert submitted == {
-            dataset.managed_repository_id: [INTERNAL, USER],
-            dataset.read_only_repository_id: [INTERNAL, USER],
-        }
+        request, submitted = await self._run_repository_checks(workflow_recorder=workflow_recorder, context=context)
+        assert len(workflow_recorder.submit_calls) == 3
+        assert workflow_recorder.submit_calls[-1]["workflow"].name == USER
+        assert submitted.internal_by_repository == _expected_internal(dataset=dataset, run=True)
+        assert submitted.user_check_requests == [_expected_user_check_request(request=request)]
 
     async def test_user_retry_with_merge_conflicts_starts_nothing(
         self,
@@ -299,8 +325,6 @@ class TestRepositoryChecksRetrySplit(ArtifactRegenTestBase):
             dataset=dataset, source_branch=CONFLICT_BRANCH, check_type=case.check_type, context=context
         )
 
-        assert len(workflow_recorder.submit_calls) == 2
-        assert _submitted_by_repository(workflow_recorder.submit_calls) == {
-            dataset.managed_repository_id: case.expected,
-            dataset.read_only_repository_id: case.expected,
-        }
+        submitted = _split_submissions(workflow_recorder.submit_calls)
+        assert submitted.internal_by_repository == _expected_internal(dataset=dataset, run=case.internal_per_repository)
+        assert submitted.user_check_requests == []

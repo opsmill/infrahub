@@ -11,7 +11,6 @@ from infrahub_sdk.exceptions import Error as SdkError
 from infrahub_sdk.protocols import (
     CoreArtifact,
     CoreArtifactDefinition,
-    CoreCheckDefinition,
     CoreCheckInstance,
     CoreFileCheck,
     CoreGenericRepository,
@@ -20,7 +19,6 @@ from infrahub_sdk.protocols import (
     CoreRepository,
     CoreRepositoryValidator,
     CoreStandardCheck,
-    CoreUserValidator,
 )
 from infrahub_sdk.uuidt import UUIDT
 from prefect import flow, task
@@ -48,7 +46,6 @@ from infrahub.core.constants import (
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreGenericAccount
 from infrahub.core.regeneration.definitions import selects_repository
-from infrahub.core.regeneration.models import MemberRunReason
 from infrahub.core.registry import registry
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import (
@@ -82,8 +79,6 @@ from ..tasks.artifact import define_artifact
 from ..workflows.catalogue import (
     GIT_REPOSITORY_IMPORT_STATUS_CHECKS_RUN,
     GIT_REPOSITORY_MERGE_CONFLICTS_CHECKS_RUN,
-    GIT_REPOSITORY_USER_CHECK_RUN,
-    GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
     REQUEST_ARTIFACT_GENERATE,
 )
@@ -117,9 +112,7 @@ from .models import (
     RequestArtifactDefinitionGenerate,
     RequestArtifactGenerate,
     TriggerRepositoryInternalChecks,
-    TriggerRepositoryUserChecks,
     UserCheckData,
-    UserCheckDefinitionData,
 )
 from .refs_check.checker import ReadOnlyRepositoryRefsChecker
 from .refs_check.constants import REFS_CHECK_CONCURRENCY
@@ -151,7 +144,7 @@ from .sync import (
     raise_if_branches_failed,
 )
 from .sync_status import BranchImportVerdict, RepositoryBranchSyncStatusReader, classify_branch_import
-from .utils import fetch_artifact_definition_targets, fetch_check_definition_targets, get_repositories_commit_per_branch
+from .utils import fetch_artifact_definition_targets, get_repositories_commit_per_branch
 from .writeback.constants import DELIVERY_RETRIES, DELIVERY_RETRY_DELAYS_SECONDS
 from .writeback.content import read_pending_merge_of_commit, read_pending_merges
 from .writeback.factory import build_recovery_check, build_writeback_abandoner, build_writeback_service
@@ -1841,167 +1834,6 @@ async def git_repository_diff_names_only(model: GitDiffNamesOnly) -> GitDiffName
         files_added = await repo.list_all_files(commit=model.first_commit)
 
     return GitDiffNamesOnlyResponse(files_added=files_added, files_changed=files_changed, files_removed=files_removed)
-
-
-@flow(
-    name="git-repository-user-checks-definition-trigger",
-    flow_run_name="Trigger user defined checks for repository {model.repository_name}",
-)
-async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionData, context: InfrahubContext) -> None:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
-
-    log = get_run_logger()
-    client = get_client()
-    client.request_context = context.to_request_context()
-
-    definition = await client.get(kind=CoreCheckDefinition, id=model.check_definition_id, branch=model.branch_name)
-    proposed_change = await client.get(kind=CoreProposedChange, id=model.proposed_change)
-    validator_execution_id = str(UUIDT())
-    check_execution_ids: list[str] = []
-    await proposed_change.validations.fetch()
-
-    previous_validator: CoreUserValidator | None = None
-    for relationship in proposed_change.validations.peers:
-        existing_validator = relationship.peer
-
-        if (
-            existing_validator.typename == InfrahubKind.USERVALIDATOR
-            and existing_validator.repository.id == model.repository_id
-            and existing_validator.check_definition.id == model.check_definition_id
-        ):
-            previous_validator = existing_validator
-            get_logger().info("Found the same validator", validator=previous_validator)
-
-    validator = await start_validator(
-        client=client,
-        validator=previous_validator,
-        validator_type=CoreUserValidator,
-        proposed_change=model.proposed_change,
-        data={
-            "label": f"Check: {definition.name.value}",
-            "repository": model.repository_id,
-            "check_definition": model.check_definition_id,
-        },
-        context=context,
-    )
-
-    if definition.targets.id:
-        # Check against a group of targets
-        group = await fetch_check_definition_targets(client=client, branch=model.branch_name, definition=definition)
-        check_models = []
-        for relationship in group.members.peers:
-            member = relationship.peer
-
-            check_execution_id = str(UUIDT())
-            check_execution_ids.append(check_execution_id)
-            check_model = UserCheckData(
-                name=member.display_label,
-                validator_id=validator.id,
-                validator_execution_id=validator_execution_id,
-                check_execution_id=check_execution_id,
-                repository_id=model.repository_id,
-                repository_name=model.repository_name,
-                repository_kind=model.repository_kind,
-                commit=model.commit,
-                file_path=model.file_path,
-                class_name=model.class_name,
-                branch_name=model.branch_name,
-                check_definition_id=model.check_definition_id,
-                proposed_change=model.proposed_change,
-                variables=await member.extract(params=definition.parameters.value),
-                branch_diff=model.branch_diff,
-                timeout=definition.timeout.value,
-                check_instance_id=None,
-                run_reason=MemberRunReason.EVERY_MEMBER,
-            )
-            check_models.append(check_model)
-    else:
-        check_execution_id = str(UUIDT())
-        check_execution_ids.append(check_execution_id)
-        check_models = [
-            UserCheckData(
-                name=definition.name.value,
-                validator_id=validator.id,
-                validator_execution_id=validator_execution_id,
-                check_execution_id=check_execution_id,
-                repository_id=model.repository_id,
-                repository_name=model.repository_name,
-                repository_kind=model.repository_kind,
-                commit=model.commit,
-                file_path=model.file_path,
-                class_name=model.class_name,
-                branch_name=model.branch_name,
-                check_definition_id=model.check_definition_id,
-                proposed_change=model.proposed_change,
-                branch_diff=model.branch_diff,
-                timeout=definition.timeout.value,
-                check_instance_id=None,
-                run_reason=MemberRunReason.EVERY_MEMBER,
-            )
-        ]
-
-    checks_in_execution = ",".join(check_execution_ids)
-    log.info(f"Checks in execution {checks_in_execution}")
-
-    workflow = get_workflow()
-    checks_coroutines = [
-        workflow.execute_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECK_RUN,
-            context=context,
-            parameters={"model": model},
-            expected_return=ValidatorConclusion,
-        )
-        for model in check_models
-    ]
-
-    event_service = await get_event_service()
-    await run_checks_and_update_validator(
-        event_service=event_service,
-        checks=checks_coroutines,
-        validator=validator,
-        context=context,
-        proposed_change_id=model.proposed_change,
-    )
-
-
-@flow(
-    name="git-repository-trigger-user-checks",
-    flow_run_name="Evaluating user-defined checks on repository {model.repository_name}",
-)
-async def trigger_user_checks(model: TriggerRepositoryUserChecks, context: InfrahubContext) -> None:
-    """Request to start validation checks on a specific repository for User-defined checks."""
-    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
-
-    log = get_run_logger()
-    client = get_client()
-    client.request_context = context.to_request_context()
-
-    repository = await client.get(
-        kind=CoreGenericRepository, id=model.repository_id, branch=model.source_branch, fragment=True
-    )
-    await repository.checks.fetch()
-
-    workflow = get_workflow()
-    for relationship in repository.checks.peers:
-        log.info("Adding check for user defined check")
-        check_definition = relationship.peer
-        user_check_definition_model = UserCheckDefinitionData(
-            check_definition_id=check_definition.id,
-            repository_id=repository.id,
-            repository_name=repository.name.value,
-            repository_kind=model.repository_kind,
-            commit=repository.commit.value,
-            file_path=check_definition.file_path.value,
-            class_name=check_definition.class_name.value,
-            branch_name=model.source_branch,
-            proposed_change=model.proposed_change,
-            branch_diff=model.branch_diff,
-        )
-        await workflow.submit_workflow(
-            workflow=GIT_REPOSITORY_USER_CHECKS_DEFINITIONS_TRIGGER,
-            context=context,
-            parameters={"model": user_check_definition_model},
-        )
 
 
 @flow(
