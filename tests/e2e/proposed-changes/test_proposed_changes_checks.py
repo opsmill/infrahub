@@ -1,16 +1,20 @@
 """Port of frontend/app/tests/e2e/proposed-changes/proposed-changes_checks.spec.ts.
 
-/proposed-changes checks (a serial flow): create a proposed change against the
-pre-seeded `atl1-delete-upstream` branch, open its Checks tab and verify the
+/proposed-changes checks (a serial flow): create a proposed change against a
+branch that changes a backbone circuit, open its Checks tab and verify the
 checks summary lists every check category, then delete the proposed change.
 
 Serial handling: both tests share the `pc-checks` proposed change the first one
-creates. They live in one class and every method depends on the SAME
-`demo_edge_repo` fixture and the chain relies on pytest's default
-definition-order collection (see the README's serial-specs gotcha). The checks
-(repository / data / schema / artifact / generator / user validators) and the
-`atl1-delete-upstream` source branch come from the demo-edge repository and the
-demo dataset behind it, hence the `demo_edge_repo` dependency.
+creates and the class-scoped `checks_branch` it is opened against. They live in
+one class and the chain relies on pytest's default definition-order collection
+(see the README's serial-specs gotcha). The checks (repository / data / schema /
+artifact / generator / user validators) come from the demo-edge repository and
+the demo dataset behind it, hence the `demo_edge_repo` dependency.
+
+A proposed change runs a user check only when its branch changes data that the
+check's query reads, so the source branch is cut from main after the repository
+import (which brings the `backbone_link_redundancy` check definition along) and
+drains one backbone circuit, a node that check reads.
 
 The screenshot-only reload/poll loop (gated on UPDATE_DOCS_SCREENSHOTS in the
 source, where checks are async and the page is reloaded until they appear) is
@@ -19,30 +23,61 @@ ported faithfully.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import save_screenshot_for_docs
+from helpers import Deadline, generate_random_branch_name, save_screenshot_for_docs
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from infrahub_sdk import InfrahubClient
     from playwright.async_api import Page
+
+PROPOSED_CHANGE_NAME = "pc-checks"
+USER_CHECK_DEFINITION = "backbone_link_redundancy"
 
 
 class TestProposedChangesChecks:
-    async def test_should_display_checks_on_a_proposed_change(self, admin_page: Page, demo_edge_repo: None) -> None:
+    @pytest.fixture(scope="class")
+    async def checks_branch(self, infrahub_client: InfrahubClient, demo_edge_repo: None) -> AsyncGenerator[str]:
+        name = generate_random_branch_name("pc-checks-")
+        await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
+        circuits = await infrahub_client.filters(kind="InfraCircuit", role__value="backbone", branch=name, limit=1)
+        circuits[0].status.value = "drained"
+        await circuits[0].save()
+        yield name
+        with contextlib.suppress(Exception):
+            await infrahub_client.branch.delete(branch_name=name)
+
+    async def test_should_display_checks_on_a_proposed_change(
+        self, admin_page: Page, infrahub_client: InfrahubClient, checks_branch: str
+    ) -> None:
         await admin_page.goto("/proposed-changes/new")
 
         # create a new proposed change
         await expect(admin_page.get_by_role("heading", name="Create a proposed change")).to_be_visible()
-        await admin_page.get_by_label("Name *").fill("pc-checks")
+        await admin_page.get_by_label("Name *").fill(PROPOSED_CHANGE_NAME)
         await admin_page.get_by_label("Source Branch *").click()
-        await admin_page.get_by_role("option", name="atl1-delete-upstream").click()
+        await admin_page.get_by_role("option", name=checks_branch).click()
         await admin_page.get_by_role("button", name="Open").click()
         await expect(admin_page.get_by_text("Proposed change created")).to_be_visible()
+
+        # the branch drains a backbone circuit, so the user check that reads backbone circuits runs
+        proposed_change = await infrahub_client.get(kind="CoreProposedChange", name__value=PROPOSED_CHANGE_NAME)
+        deadline = Deadline(f"a user validator on the proposed change {PROPOSED_CHANGE_NAME}")
+        while not (
+            validators := await infrahub_client.filters(
+                kind="CoreUserValidator", proposed_change__ids=[proposed_change.id], prefetch_relationships=True
+            )
+        ):
+            await deadline.tick(pause=2)
+        assert [validator.check_definition.peer.name.value for validator in validators] == [USER_CHECK_DEFINITION]
 
         # go to Checks tab and see summary for all checks
         await admin_page.get_by_label("Tabs").get_by_text("Checks").click()
@@ -69,9 +104,9 @@ class TestProposedChangesChecks:
         await admin_page.wait_for_timeout(3000)  # wait for circle animation to finish
         await save_screenshot_for_docs(admin_page, "topics/proposed_change/pc_tab_checks")
 
-    async def test_should_delete_proposed_changes(self, admin_page: Page, demo_edge_repo: None) -> None:
+    async def test_should_delete_proposed_changes(self, admin_page: Page, checks_branch: str) -> None:
         await admin_page.goto("/proposed-changes")
-        await admin_page.get_by_test_id("actions-row-button-pc-checks").click()
+        await admin_page.get_by_test_id(f"actions-row-button-{PROPOSED_CHANGE_NAME}").click()
         await admin_page.get_by_test_id("delete-row-button").click()
         await expect(admin_page.get_by_test_id("modal-delete")).to_be_visible()
         await admin_page.get_by_test_id("modal-delete-confirm").click()

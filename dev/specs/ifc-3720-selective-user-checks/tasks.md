@@ -957,7 +957,7 @@ after Phases 5 to 9.
   `backend/tests/component/core/merge/test_held_regeneration.py`, `backend/tests/functional/checks/`,
   the changed integration tests, plus `uv run invoke backend.test-unit`. Run component tests with
   `INFRAHUB_USE_TEST_CONTAINERS=true`.
-- [ ] T102 Add test data to `tests/e2e/proposed-changes/test_proposed_changes_checks.py` that makes a
+- [X] T102 Add test data to `tests/e2e/proposed-changes/test_proposed_changes_checks.py` that makes a
   user check run in its proposed change, so the "User" entry it expects is present whether or not PR
   #11868 has merged (owner decision 7). Then run the E2E proposed change suite and keep it green:
   `uv run pytest -c tests/e2e/pytest.ini tests/e2e/proposed-changes -s --pdb`, including
