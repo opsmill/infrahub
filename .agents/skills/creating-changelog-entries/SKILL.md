@@ -81,23 +81,40 @@ End the fragment with a credit sentence for every external contributor who wrote
 change, including when a maintainer took over their pull request and finished it in a new one.
 The release notes are where contributors get public credit for their work.
 
-Before writing the fragment, find the external contributors:
+Before writing the fragment, list the people who wrote part of the change:
 
-- The author of the current PR, when
-  `gh api repos/<owner>/<repo>/pulls/<PR> --jq '.user.login + " " + .author_association'` reports an
-  association other than `MEMBER`, `OWNER` or `COLLABORATOR`.
-- The author of any PR that the current one takes over, supersedes or builds on, as named in its
-  description ("takes over #N", "based on #N", "replaces #N"). Check that author's association the
-  same way.
-- Authors of commits on the branch, and `Co-authored-by` trailers, that belong to an external
-  account.
+- The author of the current PR.
+- The author of any PR whose work the current one keeps, as its description states it ("Supersedes
+  #N", "takes over #N", "keeps the commit from #N"). Follow the same links from that PR in turn. A
+  PR that the description only mentions, or that merged on its own, is not one of them.
+- The authors of the commits of these PRs, and the people in their `Co-authored-by` trailers.
+  `gh api repos/<owner>/<repo>/pulls/<PR>/commits --paginate` returns each commit with its author
+  login (`null` when the email has no GitHub account), its message and its parents.
+
+Leave out:
+
+- Bots: a login ending in `[bot]`, or shown as `app/<name>` by `gh pr view`.
+- AI assistants: a `Co-authored-by` trailer with a `noreply@anthropic.com` address.
+- Authors of merge commits, which bring in the base branch rather than part of the change.
+- A commit author with no GitHub account, unless the PR description names that person.
+
+Then check each remaining login against the organization that owns the repository:
+
+```bash
+gh api orgs/<org>/members/<login> --silent 2>/dev/null && echo member || echo external
+```
+
+Run the check on your own login first. When it does not report `member`, your token cannot see the
+private members of the organization and every login reports `external`: ask who is external instead.
+Do not use the `author_association` of a pull request: GitHub reports `CONTRIBUTOR` for an
+organization member whose membership is private, depending on who asks.
 
 Credit the contributor's own PR, not the takeover PR, so the link points to their work:
 
 ```text
-✅ Fixed CSV previews dropping escaped double quotes inside cells. Contributed by @octocat in [#11806](https://github.com/opsmill/infrahub/pull/11806).
+✅ Fixed CSV previews splitting a quoted cell that contains a line break into several rows. Contributed by @pcbeingused33 in [#11896](https://github.com/opsmill/infrahub/pull/11896).
 ✅ Added ... Contributed by @octocat in [#11500](https://github.com/opsmill/infrahub/pull/11500) and @hubot in [#11620](https://github.com/opsmill/infrahub/pull/11620).
-❌ Fixed CSV previews dropping escaped double quotes inside cells.   (work taken over from an external PR, no credit)
+❌ Fixed CSV previews splitting a quoted cell that contains a line break into several rows.   (PR that supersedes an external PR, no credit)
 ```
 
 When the PR description or the commits leave it unclear whether an external contributor wrote part
