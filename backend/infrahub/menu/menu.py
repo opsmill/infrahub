@@ -109,6 +109,16 @@ default_menu = [
     ),
     MenuItemDefinition(
         namespace="Builtin",
+        name="SchemaChanges",
+        label="Schema Changes",
+        path="/schema-changes",
+        icon="mdi:file-clock-outline",
+        protected=True,
+        section=MenuSection.INTERNAL,
+        order_weight=1750,
+    ),
+    MenuItemDefinition(
+        namespace="Builtin",
         name="ObjectManagement",
         label="Object Management",
         icon="mdi:cube-outline",
