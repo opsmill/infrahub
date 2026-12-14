@@ -2,6 +2,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -30,6 +31,8 @@ from infrahub.config import (
 from infrahub.constants.database import DatabaseType
 from infrahub.workflows.constants import WorkflowPriority
 from tests.conftest import TestHelper
+
+DOCKERFILE = Path(__file__).resolve().parents[4] / "development" / "Dockerfile"
 
 
 def test_load_sso_config(helper: TestHelper) -> None:
@@ -130,6 +133,23 @@ def test_valid_git_settings__sync_branch_names() -> None:
     import_sync_branch_names = ["main", "infrahub/.*", "release/.*"]
     git_settings = GitSettings(import_sync_branch_names=import_sync_branch_names)
     assert git_settings.import_sync_branch_names == import_sync_branch_names
+
+
+def test_default_git_config_file_is_the_one_the_image_ships() -> None:
+    """The default git config file is the `$HOME/.gitconfig` that the final image stage writes the credential helper to.
+
+    A task worker that cannot write that file then still reads the image's credential helper.
+    """
+    dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+    stage = re.search(r"^FROM .* AS backend$(?P<body>.*?)(?=^FROM |\Z)", dockerfile, flags=re.MULTILINE | re.DOTALL)
+    assert stage is not None
+    home = re.search(r'^ENV HOME="(?P<path>[^"]+)"', stage["body"], flags=re.MULTILINE)
+    helper = re.search(r"^\s*git config --global credential\.helper", stage["body"], flags=re.MULTILINE)
+
+    assert home is not None
+    assert helper is not None
+    assert home.start() < helper.start()
+    assert GitSettings.model_fields["global_config_file"].default == f"{home['path']}/.gitconfig"
 
 
 def test_invalid_git_settings__sync_branch_names() -> None:

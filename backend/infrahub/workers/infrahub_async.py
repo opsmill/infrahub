@@ -1,4 +1,3 @@
-import contextlib
 import logging
 import os
 from datetime import UTC, datetime
@@ -338,9 +337,16 @@ class InfrahubWorkerAsync(BaseWorker):
     async def set_git_global_config(self) -> None:
         global_config_file = config.SETTINGS.git.global_config_file
         if not os.getenv("GIT_CONFIG_GLOBAL") and global_config_file:
-            config_dir = Path(global_config_file).parent
-            with contextlib.suppress(FileExistsError):
-                config_dir.mkdir(exist_ok=True, parents=True)
+            try:
+                Path(global_config_file).parent.mkdir(exist_ok=True, parents=True)
+            except OSError as exc:
+                # Pointing git at a file in a directory that cannot exist would drop the image's own git config,
+                # and writing the settings without GIT_CONFIG_GLOBAL would change the git config of the current user.
+                self._logger.error(
+                    f"Failed to create the directory of the git config file {global_config_file}, "
+                    f"git keeps its default config file and no git setting is written: {exc}"
+                )
+                return
             os.environ["GIT_CONFIG_GLOBAL"] = global_config_file
             self._logger.info(f"Set git config file to {global_config_file}")
 

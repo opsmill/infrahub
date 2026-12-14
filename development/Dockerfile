@@ -168,7 +168,7 @@ RUN mkdir /prom_shared /remote && \
 # --------------------------------------------
 # Configure Git
 # --------------------------------------------
-# In $HOME/.gitconfig, which the task worker replaces with its own file at startup (git.global_config_file).
+# In $HOME/.gitconfig, the task worker's default git config file, so a worker that cannot write it keeps the credential helper.
 RUN git config --global user.name "Infrahub" && \
     git config --global user.email "infrahub@opsmill.com" && \
     git config --global --add safe.directory '*' && \

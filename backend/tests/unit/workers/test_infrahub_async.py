@@ -1,6 +1,10 @@
 import ast
 import inspect
-from typing import Any
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -8,6 +12,7 @@ from fastapi.testclient import TestClient
 from prefect import flow
 from prefect.workers.server import build_healthcheck_server
 
+from infrahub import config
 from infrahub.services import InfrahubServices
 from infrahub.workers import infrahub_async
 from infrahub.workers.infrahub_async import (
@@ -80,3 +85,26 @@ def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> N
         "frozenset",
         "PREFECT_WORKER_HEALTHCHECK_PATH",
     }
+
+
+async def test_set_git_global_config_survives_a_git_config_directory_that_cannot_be_created(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A worker that cannot create the directory of its git config file starts, and changes no git configuration."""
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
+    monkeypatch.setattr(config.SETTINGS.git, "global_config_file", "/home/infrahub/.gitconfig")
+    set_setting = AsyncMock()
+    apply_tls = AsyncMock()
+    monkeypatch.setattr(infrahub_async, "set_git_global_setting", set_setting)
+    monkeypatch.setattr(infrahub_async, "apply_git_tls_config", apply_tls)
+    monkeypatch.setattr(Path, "mkdir", MagicMock(side_effect=PermissionError("Permission denied")))
+    logger = MagicMock()
+    worker = cast("InfrahubWorkerAsync", SimpleNamespace(_logger=logger))
+
+    await InfrahubWorkerAsync.set_git_global_config(worker)
+
+    assert "GIT_CONFIG_GLOBAL" not in os.environ
+    set_setting.assert_not_awaited()
+    apply_tls.assert_not_awaited()
+    logger.error.assert_called_once()
+    assert "/home/infrahub/.gitconfig" in logger.error.call_args.args[0]
