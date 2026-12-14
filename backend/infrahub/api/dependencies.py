@@ -44,7 +44,7 @@ async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase]:
         yield db
 
 
-def get_artifact_content_reader(db: InfrahubDatabase = Depends(get_db)) -> ArtifactContentReader:
+async def get_artifact_content_reader(db: InfrahubDatabase = Depends(get_db)) -> ArtifactContentReader:
     return build_artifact_content_reader(db=db, storage=registry.storage, settings=config.SETTINGS.storage)
 
 
