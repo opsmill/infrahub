@@ -110,11 +110,11 @@ quickstart.md and the contracts state them too.
   `proposed_change/tasks.py::_wait_for_check_run` and `proposed_change/artifact_retry.py::ArtifactRunPlanner`
   from #11724 are present. Report any difference from plan.md, "Key implementation notes", to the
   owner instead of changing the plan.
-- [ ] T002 Run `uv sync --all-groups` and reinstall the editable packages so `infrahub_sdk` imports
+- [X] T002 Run `uv sync --all-groups` and reinstall the editable packages so `infrahub_sdk` imports
   from the submodule; run `uv run invoke backend.test-unit` once to record which tests fail before
   any change (with the local environment overrides for Prefect and Neo4j), so later failures can be
   attributed.
-- [ ] T003 [P] Check whether PR #11868 ("retry failed checks from the CI Pipeline tab") has merged
+- [X] T003 [P] Check whether PR #11868 ("retry failed checks from the CI Pipeline tab") has merged
   into `develop`: look for `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy`
   and for the rule "Send `check_type: USER` or `check_type: REPOSITORY`, never both" in
   `dev/guidelines/checks-pipeline.md`. On 2026-12-14 it had not merged. T090 and T112 check again
