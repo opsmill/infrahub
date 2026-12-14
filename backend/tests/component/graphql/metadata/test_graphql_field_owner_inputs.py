@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -57,15 +57,17 @@ query($ids: [ID]) {
 
 CREATE_TENANT = """
 mutation($name: String!, $owners: [MetadataNodeInput!]) {
-    TestTenantCreate(data: {name: {value: $name, owners: $owners}}) { object { id } }
+    TestTenantCreate(data: {name: {value: $name, owners: $owners}}) {
+        object { id name { value owner { id } %(ownership)s } }
+    }
 }
-"""
+""" % {"ownership": OWNERSHIP}
 
 UPDATE_TENANT_NAME = """
 mutation($id: String!, $name: TextAttributeUpdate) {
-    TestTenantUpdate(data: {id: $id, name: $name}) { ok }
+    TestTenantUpdate(data: {id: $id, name: $name}) { object { name { value owner { id } %(ownership)s } } }
 }
-"""
+""" % {"ownership": OWNERSHIP}
 
 READ_TENANT = """
 query($ids: [ID]) {
@@ -215,46 +217,73 @@ class TestFieldOwnerInputs:
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
     ) -> None:
         branch = default_branch_scope_class
-        tenant_id = await create(
-            db,
-            branch,
-            CREATE_TENANT,
-            "TestTenant",
-            name="tenant-owners",
-            owners=[{"kind": "CoreAccountGroup", "hfid": ["dc-emea"]}, {"id": groups["network-emea"]}],
+        one_owner = await run(
+            db=db,
+            branch=branch,
+            query=CREATE_TENANT,
+            variables={"name": "tenant-one-owner", "owners": [{"id": groups["security"]}]},
         )
+        one_owner_id = one_owner["TestTenantCreate"]["object"]["id"]
+        created_response = await run(
+            db=db,
+            branch=branch,
+            query=CREATE_TENANT,
+            variables={
+                "name": "tenant-owners",
+                "owners": [{"kind": "CoreAccountGroup", "hfid": ["dc-emea"]}, {"id": groups["network-emea"]}],
+            },
+        )
+        tenant_id = created_response["TestTenantCreate"]["object"]["id"]
 
         created = await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id)
 
+        assert one_owner["TestTenantCreate"]["object"]["name"] == {
+            "value": "tenant-one-owner",
+            "owner": {"id": groups["security"]},
+            "ownership": own(one_owner_id, groups["security"]),
+        }
         assert created["name"] == {
             "value": "tenant-owners",
             "owner": None,
             "ownership": own(tenant_id, groups["dc-emea"], groups["network-emea"]),
         }
+        assert created_response["TestTenantCreate"]["object"]["name"] == created["name"]
 
-        await run(
-            db=db,
-            branch=branch,
-            query=UPDATE_TENANT_NAME,
-            variables={"id": tenant_id, "name": {"value": "tenant-renamed", "owners": [{"id": groups["security"]}]}},
+        steps = (
+            {"value": "tenant-renamed", "owners": [{"id": groups["security"]}]},
+            {"owners": [{"id": groups["dc-emea"]}, {"id": groups["network-emea"]}]},
+            {"owners": [{"id": groups["security"]}]},
+            {"owners": []},
+            {"owners": None},
         )
-        renamed = await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id)
-        await run(db=db, branch=branch, query=UPDATE_TENANT_NAME, variables={"id": tenant_id, "name": {"owners": []}})
-        no_owner = await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id)
-        await run(db=db, branch=branch, query=UPDATE_TENANT_NAME, variables={"id": tenant_id, "name": {"owners": None}})
-        inherit = await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id)
+        responses: list[dict[str, Any]] = []
+        reads: list[dict[str, Any]] = []
+        for name in steps:
+            response = await run(
+                db=db, branch=branch, query=UPDATE_TENANT_NAME, variables={"id": tenant_id, "name": name}
+            )
+            responses.append(response["TestTenantUpdate"]["object"]["name"])
+            reads.append(
+                (await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id))["name"]
+            )
 
-        assert renamed["name"] == {
-            "value": "tenant-renamed",
-            "owner": {"id": groups["security"]},
-            "ownership": own(tenant_id, groups["security"]),
-        }
-        assert no_owner["name"] == {"value": "tenant-renamed", "owner": None, "ownership": own(tenant_id)}
-        assert inherit["name"] == {
-            "value": "tenant-renamed",
-            "owner": None,
-            "ownership": {"state": "INHERIT", "origin": None, "origin_node": None, "owners": []},
-        }
+        security = {"value": "tenant-renamed", "owner": {"id": groups["security"]}}
+        assert reads == [
+            security | {"ownership": own(tenant_id, groups["security"])},
+            {
+                "value": "tenant-renamed",
+                "owner": None,
+                "ownership": own(tenant_id, groups["dc-emea"], groups["network-emea"]),
+            },
+            security | {"ownership": own(tenant_id, groups["security"])},
+            {"value": "tenant-renamed", "owner": None, "ownership": own(tenant_id)},
+            {
+                "value": "tenant-renamed",
+                "owner": None,
+                "ownership": {"state": "INHERIT", "origin": None, "origin_node": None, "owners": []},
+            },
+        ]
+        assert responses == reads
 
     async def test_deprecated_owner_gives_the_one_own_owner_and_a_write_replaces_the_own_owners(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
