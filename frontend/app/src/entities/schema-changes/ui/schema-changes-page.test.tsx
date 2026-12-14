@@ -497,7 +497,7 @@ describe("SchemaChangesPage", () => {
     expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBe("branch-1");
   });
 
-  test("summarizes the selected schema change: its revision, the data it ran on and its runs", async () => {
+  test("summarizes the selected schema change: its revision, its result, the data it ran on and its operations", async () => {
     // GIVEN
     mockHistory();
 
@@ -508,11 +508,159 @@ describe("SchemaChangesPage", () => {
     const summary = component.getByRole("region", {
       name: "Make shortname of LocationSite mandatory",
     });
+    await expect.element(summary.getByText("Revision 00002")).toBeVisible();
+    await expect.element(summary.getByText("00002_locationsite_shortname_update")).toBeVisible();
     await expect
-      .element(summary.getByText("Revision 00002 · 00002_locationsite_shortname_update"))
+      .element(summary.getByRole("button", { name: "Copy the schema change name" }))
       .toBeVisible();
-    await expect.element(summary.getByText("Ran on the data of main.")).toBeVisible();
-    await expect.element(summary.getByText("1 load")).toBeVisible();
+    const result = summary.getByRole("list", { name: "Result of the schema change" });
+    await expect.element(result).toMatchTextContent("Applied to main on Dec 1, 2026");
+    await expect.element(result).toMatchTextContent("Ran on the data of main in 1 load");
+    await expect.element(result).toMatchTextContent("1 operation · 0 migrations");
+    await expect
+      .element(summary.getByRole("list", { name: "Operations by effect" }))
+      .toHaveTextContent("1 changed data");
+  });
+
+  test("moves to the group of operations that a count of the summary names", async () => {
+    // GIVEN
+    mockHistory();
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("link", { name: "1 changed data" }).click();
+
+    // THEN
+    await expect
+      .poll(() => document.activeElement?.id)
+      .toBe("schema-change-operations-CHANGED_DATA");
+  });
+
+  test("shows the error of a failed schema change with the step that failed, and moves to its failing nodes", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", "?branch=branch-1");
+    mockHistory();
+    detailApiMock.mockResolvedValue(
+      generateSchemaChangeApiResult(
+        generateDetailWire({
+          ...NEWEST,
+          status: "FAILED",
+          steps: {
+            count: 1,
+            edges: [
+              {
+                node: generateStepWire({
+                  id: "step-merge",
+                  status: "FAILED",
+                  error: "2 nodes have no shortname",
+                  application: {
+                    ...generateStepWire().application,
+                    type: "MERGE",
+                    status: "FAILED",
+                    source_branch: "branch-1",
+                    final_validations: {
+                      count: 1,
+                      edges: [
+                        {
+                          node: {
+                            id: "validation-1",
+                            constraint_name: "attribute.optional.update",
+                            path: "schema/LocationSite/shortname/optional",
+                            result: "FAILED",
+                            error: null,
+                            failing_nodes: { count: 0, hidden_count: 2, total: 2, edges: [] },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                }),
+              },
+            ],
+          },
+        })
+      )
+    );
+    const component = await render(<SchemaChangesPage />);
+    const result = component.getByRole("list", { name: "Result of the schema change" });
+    await expect.element(result).toMatchTextContent("Merge of branch-1 into main failed");
+    await expect.element(result).toMatchTextContent("2 nodes have no shortname");
+
+    // WHEN
+    await result.getByRole("link", { name: "View the failing nodes" }).click();
+
+    // THEN
+    await expect.poll(() => document.activeElement?.id).toBe("schema-change-step-step-merge");
+  });
+
+  test("opens the parent revision when the history lists it", async () => {
+    // GIVEN
+    mockHistory();
+    detailApiMock.mockImplementation(async ({ offset }) =>
+      generateSchemaChangeApiResult(
+        offset === 0
+          ? generateDetailWire({
+              ...NEWEST,
+              parent: { id: "change-1", name: "00001_devicesite_rename", version: 1 },
+            })
+          : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
+      )
+    );
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: "View the parent revision 00001" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component.getByRole("heading", {
+          name: "Add the attribute serial to DcimDevice, and 1 more operation",
+        })
+      )
+      .toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+  });
+
+  test("names a parent revision that the history does not list, without a button to open it", async () => {
+    // GIVEN
+    mockHistory();
+    detailApiMock.mockResolvedValue(
+      generateSchemaChangeApiResult(
+        generateDetailWire({
+          ...NEWEST,
+          parent: { id: "change-on-main", name: "00001_infraendpoint_add", version: 1 },
+        })
+      )
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect.element(component.getByText("Follows revision 00001")).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: /View the parent revision/ }))
+      .not.toBeInTheDocument();
+  });
+
+  test("links a schema change of a branch to the comparison of the branch's schema with the default branch", async () => {
+    // GIVEN
+    mockHistory();
+    detailApiMock.mockResolvedValue(
+      generateSchemaChangeApiResult(generateDetailWire({ ...NEWEST, branch: "test-branch" }))
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const link = component.getByRole("link", {
+      name: "Compare the schema of the branch with main",
+    });
+    await expect.element(link).toBeVisible();
+    const href = link.element().getAttribute("href") ?? "";
+    expect(new URL(href, window.location.origin).pathname).toBe("/branches/test-branch/schema");
   });
 
   test("lists the failed operations first, opened, then those that deleted or changed data, then the rest", async () => {

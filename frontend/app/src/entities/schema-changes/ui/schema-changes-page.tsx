@@ -99,6 +99,8 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           schemaChangeId={schemaChangeId}
           offsetHint={indexOnPage >= 0 ? offset + indexOnPage : offset}
           onShowNewest={showNewest}
+          isListed={(id) => data.items.some((change) => change.id === id)}
+          onSelect={setSelectedId}
         />
       </article>
     </div>

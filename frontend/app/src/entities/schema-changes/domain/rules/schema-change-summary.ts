@@ -15,13 +15,22 @@ const NOT_RUN_STATUSES: ReadonlySet<SchemaChangeStepStatus> = new Set([
   SchemaChangeStepStatus.SKIPPED,
 ]);
 
-/** The error of the last step that has one, or of its load or merge. */
-export function getSchemaChangeError(steps: SchemaChangeStep[]): string | null {
+export interface StepError {
+  step: SchemaChangeStep;
+  error: string;
+}
+
+/** The last step that has an error, or whose load or merge has one, with that error. */
+export function getFailedStep(steps: SchemaChangeStep[]): StepError | null {
   for (const step of [...steps].reverse()) {
     const error = step.error ?? step.application.error;
-    if (error) return error;
+    if (error) return { step, error };
   }
   return null;
+}
+
+export function getRunningStep(steps: SchemaChangeStep[]): SchemaChangeStep | null {
+  return steps.find((step) => step.status === SchemaChangeStepStatus.RUNNING) ?? null;
 }
 
 /** The branches whose data the steps ran on, in the order of the steps. */
@@ -58,4 +67,9 @@ export function getStepValidations(steps: SchemaChangeStep[]): SchemaChangeValid
     ...step.validations.items,
     ...step.application.final_validations.items,
   ]);
+}
+
+/** Whether a validation of the step, or of the merge that holds it, lists a node that fails it. */
+export function hasFailingNodes(step: SchemaChangeStep): boolean {
+  return getStepValidations([step]).some((validation) => validation.failing_nodes.total > 0);
 }

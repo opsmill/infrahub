@@ -9,30 +9,20 @@ import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
-import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
 import { groupOperationsByEffect } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import {
+  EFFECT_DOT,
+  EFFECT_TITLE,
+  getEffectGroupTitleId,
+} from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { CauseTag } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import { SchemaChangeOperationRow } from "@/entities/schema-changes/ui/schema-change-operation-row";
 
 // Past this many, the operations without a migration wait behind a button, so the ones that touched data stay in view.
 const NO_MIGRATION_SHOWN_MAX = 3;
-
-const EFFECT_TITLE: Record<OperationEffect, string> = {
-  FAILED: "Failed",
-  DELETED_DATA: "Deleted data",
-  CHANGED_DATA: "Changed data",
-  NO_MIGRATION: "No migration",
-};
-
-const EFFECT_DOT: Record<OperationEffect, string> = {
-  FAILED: "bg-danger",
-  DELETED_DATA: "bg-warning",
-  CHANGED_DATA: "bg-info",
-  NO_MIGRATION: "bg-border-strong",
-};
 
 interface SchemaChangeOperationsProps {
   schemaChangeId: string;
@@ -89,11 +79,15 @@ export function SchemaChangeOperations({
               groups.length > 1 &&
               operations.length > NO_MIGRATION_SHOWN_MAX &&
               !isNoMigrationShown;
-            const titleId = `schema-change-operations-${effect}`;
+            const titleId = getEffectGroupTitleId(effect);
 
             return (
               <section key={effect} aria-labelledby={titleId} className="flex flex-col gap-2">
-                <h3 id={titleId} className="flex items-center gap-2 font-medium text-sm">
+                <h3
+                  id={titleId}
+                  tabIndex={-1}
+                  className="flex scroll-mt-4 items-center gap-2 font-medium text-sm outline-none"
+                >
                   <span
                     aria-hidden="true"
                     className={classNames("size-2 rounded-full", EFFECT_DOT[effect])}

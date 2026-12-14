@@ -18,6 +18,7 @@ import {
   formatEnumValue,
   getApplicationTitle,
   getDirectionLabel,
+  getStepCardId,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
@@ -106,7 +107,11 @@ function StepCard({
   const isMerge = application.type === SchemaChangeApplicationType.MERGE;
 
   return (
-    <li className="flex flex-col gap-4 rounded-lg border bg-content p-4">
+    <li
+      id={getStepCardId(step.id)}
+      tabIndex={-1}
+      className="flex scroll-mt-4 flex-col gap-4 rounded-lg border bg-content p-4 outline-none"
+    >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="font-medium text-sm">{getApplicationTitle(application)}</h3>

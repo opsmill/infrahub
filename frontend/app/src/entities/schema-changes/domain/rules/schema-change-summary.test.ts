@@ -5,7 +5,9 @@ import {
   countApplicationsByType,
   countStepMigrations,
   getDataBranches,
-  getSchemaChangeError,
+  getFailedStep,
+  getRunningStep,
+  hasFailingNodes,
 } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 
 function stepWith(
@@ -38,20 +40,78 @@ function stepWith(
   };
 }
 
-describe("getSchemaChangeError", () => {
-  test("gives the error of the last step that has one", () => {
+describe("getFailedStep", () => {
+  test("gives the last step that has an error, with the error of the step or of its merge", () => {
     // GIVEN
-    const steps = [
-      stepWith({ error: "first error" }),
-      stepWith({ application: { error: "merge error" } }),
-      stepWith(),
-    ];
+    const merge = stepWith({ id: "step-2", application: { error: "merge error" } });
+    const steps = [stepWith({ error: "first error" }), merge, stepWith({ id: "step-3" })];
 
     // WHEN
-    const error = getSchemaChangeError(steps);
+    const failed = getFailedStep(steps);
 
     // THEN
-    expect(error).toBe("merge error");
+    expect(failed).toEqual({ step: merge, error: "merge error" });
+  });
+
+  test("gives nothing when no step has an error", () => {
+    // GIVEN
+    const steps = [stepWith()];
+
+    // WHEN
+    const failed = getFailedStep(steps);
+
+    // THEN
+    expect(failed).toBeNull();
+  });
+});
+
+describe("getRunningStep", () => {
+  test("gives the step that runs", () => {
+    // GIVEN
+    const running = stepWith({ id: "step-2", status: "RUNNING" });
+    const steps = [stepWith(), running];
+
+    // WHEN
+    const step = getRunningStep(steps);
+
+    // THEN
+    expect(step).toBe(running);
+  });
+});
+
+describe("hasFailingNodes", () => {
+  const failingNodes = (total: number) => ({ count: 0, items: [], hidden_count: 0, total });
+  const validation = (total: number) => ({
+    id: "validation-1",
+    constraint_name: "attribute.optional.update",
+    path: "schema/LocationSite/shortname/optional",
+    result: "FAILED" as const,
+    error: null,
+    failing_nodes: failingNodes(total),
+  });
+
+  test("finds a failing node in a validation of the merge that holds the step", () => {
+    // GIVEN
+    const step = stepWith({
+      application: { final_validations: { count: 1, items: [validation(2)] } },
+    });
+
+    // WHEN
+    const hasNodes = hasFailingNodes(step);
+
+    // THEN
+    expect(hasNodes).toBe(true);
+  });
+
+  test("finds none when the validations list no node", () => {
+    // GIVEN
+    const step = stepWith({ validations: { count: 1, items: [validation(0)] } });
+
+    // WHEN
+    const hasNodes = hasFailingNodes(step);
+
+    // THEN
+    expect(hasNodes).toBe(false);
   });
 });
 

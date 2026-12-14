@@ -5,6 +5,7 @@ import {
 } from "@/shared/api/graphql/generated/types";
 
 import type { SchemaChangeApplication } from "@/entities/schema-changes/domain/model/schema-change";
+import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
 
 type StatusTone = "success" | "danger" | "warning" | "info" | "muted";
 
@@ -37,6 +38,15 @@ export const STATUS_TONE_TEXT: Record<StatusTone, string> = {
   warning: "text-warning-strong",
   info: "text-info",
   muted: "text-foreground-muted",
+};
+
+// Thinner than a badge's surface, because a whole row of text sits on it.
+export const STATUS_TONE_SURFACE: Record<StatusTone, string> = {
+  success: "bg-success-surface/50",
+  danger: "bg-danger-surface/60",
+  warning: "bg-warning-surface/60",
+  info: "bg-info-surface/50",
+  muted: "bg-neutral-100 dark:bg-white/5",
 };
 
 export function getStatusLook(status: string): StatusLook {
@@ -99,4 +109,28 @@ const MIGRATION_LABEL: Record<string, string> = {
 
 export function getMigrationLabel(migrationName: string): string {
   return MIGRATION_LABEL[migrationName] ?? migrationName;
+}
+
+export const EFFECT_TITLE: Record<OperationEffect, string> = {
+  FAILED: "Failed",
+  DELETED_DATA: "Deleted data",
+  CHANGED_DATA: "Changed data",
+  NO_MIGRATION: "No migration",
+};
+
+export const EFFECT_DOT: Record<OperationEffect, string> = {
+  FAILED: "bg-danger",
+  DELETED_DATA: "bg-warning",
+  CHANGED_DATA: "bg-info",
+  NO_MIGRATION: "bg-border-strong",
+};
+
+/** The ID of the heading of a group of operations, which the summary links to. */
+export function getEffectGroupTitleId(effect: OperationEffect): string {
+  return `schema-change-operations-${effect}`;
+}
+
+/** The ID of the card of a step, which the summary links to. */
+export function getStepCardId(stepId: string): string {
+  return `schema-change-step-${stepId}`;
 }
