@@ -153,6 +153,22 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         )
         return {instance.object.id: instance for instance in instances}
 
+    @staticmethod
+    def instance_states(
+        instances: dict[str | None, CoreCheckInstance],
+    ) -> dict[str | None, tuple[str, str, str, str, str | None, str | None]]:
+        return {
+            member_id: (
+                instance.id,
+                instance.name.value,
+                instance.conclusion.value,
+                instance.severity.value,
+                instance.message.value,
+                instance.last_run_at.value,
+            )
+            for member_id, instance in instances.items()
+        }
+
     async def test_run_over_every_member(
         self,
         client: InfrahubClient,
@@ -161,6 +177,15 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         branch = branch_data["branch"]
+        # The import of the repository on the default branch already ran the check for John there.
+        main_before = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch="main")
+        john_on_main = main_before[branch_data["john"]]
+        assert list(main_before) == [branch_data["john"]]
+        assert (john_on_main.name.value, john_on_main.conclusion.value, john_on_main.message.value) == (
+            f"{TARGETED_DEFINITION}: John",
+            ValidatorConclusion.SUCCESS.value,
+            passed_message(owner="John", number_of_cars=1),
+        )
         model = RequestCheckDefinitionRun(
             branch=branch,
             check_definition_id=branch_data["targeted"],
@@ -191,8 +216,10 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         assert john.last_run_at.value is not None
         assert paul.last_run_at.value is not None
 
-        main_instances = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch="main")
-        assert main_instances == {}
+        main_after = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch="main")
+        assert self.instance_states(main_after) == self.instance_states(main_before)
+        assert john.id == john_on_main.id
+        assert john.last_run_at.value != john_on_main.last_run_at.value
         assert await client.filters(kind=CoreStandardCheck) == []
 
         messages = run_flow_messages(caplog)
@@ -206,6 +233,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         instances = await self.read_instances(
             client=client, definition_id=branch_data["targeted"], branch=branch_data["branch"]
         )
+        branch = branch_data["branch"]
         instance_tag = WorkflowTag.RELATED_NODE.render(identifier=instances[branch_data["john"]].id)
 
         async with get_prefect_client(sync_client=False) as prefect:
@@ -214,9 +242,13 @@ class TestCheckDefinitionRun(TestInfrahubApp):
                 flow_run_filter=FlowRunFilter(tags=FlowRunFilterTags(all_=[instance_tag])),
             )
 
-        assert len(runs) == 1
+        # John's check instance comes from the default branch, where the import of the repository ran it first.
+        runs_by_branch = {run.parameters["model"]["branch_name"]: run for run in runs}
+        assert len(runs) == 2
+        assert sorted(runs_by_branch) == sorted(["main", branch])
         related_node_prefix = WorkflowTag.RELATED_NODE.render(identifier="")
-        assert {tag for tag in runs[0].tags if tag.startswith(related_node_prefix)} == {instance_tag}
+        branch_run_tags = runs_by_branch[branch].tags
+        assert {tag for tag in branch_run_tags if tag.startswith(related_node_prefix)} == {instance_tag}
 
     async def test_check_query_subscribes_the_check_instances(
         self, client: InfrahubClient, branch_data: dict[str, str]
@@ -232,10 +264,14 @@ class TestCheckDefinitionRun(TestInfrahubApp):
             kind=CoreGraphQLQueryGroup, query__ids=[query.id], branch="main", include=["subscribers"]
         )
 
+        main_instances = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch="main")
+
         subscriber_ids = {peer.id for group in groups for peer in group.subscribers.peers}
-        assert subscriber_ids == {instance.id for instance in instances.values()}
+        assert subscriber_ids == {instances[branch_data["john"]].id, instances[branch_data["paul"]].id}
+        # Only the run of the import on the default branch subscribed an instance there: John's.
+        assert list(main_instances) == [branch_data["john"]]
         main_subscriber_ids = {peer.id for group in main_groups for peer in group.subscribers.peers}
-        assert main_subscriber_ids & subscriber_ids == set()
+        assert main_subscriber_ids == {main_instances[branch_data["john"]].id}
 
     async def test_run_of_named_members_deletes_no_check_instance(
         self,
