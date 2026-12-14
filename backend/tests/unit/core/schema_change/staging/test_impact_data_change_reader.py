@@ -84,7 +84,7 @@ class ReadCase:
     answer_without_change: bool | None = False
 
 
-READ_CASES = [
+READ_CASES: list[ReadCase] = [
     ReadCase(
         name="a_kind_that_a_record_names_changed",
         record_kinds=("TestingCard", "TestingRack", "TestingSlot"),

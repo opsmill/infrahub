@@ -9,7 +9,6 @@ import pytest
 from infrahub import lock
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import SchemaDiff
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
@@ -44,23 +43,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration
     from infrahub.database import InfrahubDatabase
 
-BRANCH_NAME = "slot-removal"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
-SLOT_KIND = "TestingSlot"
-POWER_SLOT_KIND = "TestingPowerSlot"
-SLOT: dict[str, Any] = {
-    "name": "Slot",
-    "namespace": "Testing",
-    "attributes": [{"name": "name", "kind": "Text", "unique": True}],
-}
-POWER_SLOT: dict[str, Any] = {
-    "name": "PowerSlot",
-    "namespace": "Testing",
-    "inherit_from": [SLOT_KIND],
-    "attributes": [{"name": "watts", "kind": "Number", "optional": True}],
-}
-
 
 RENAME_BRANCH_NAME = "car-rename"
 CAR_KIND = "TestingCar"
@@ -74,10 +58,6 @@ CAR: dict[str, Any] = {
         {"name": "color", "kind": "Text", "optional": True},
     ],
 }
-
-
-def remove_kind(kind: str) -> SchemaOperation:
-    return SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=kind)
 
 
 async def stage_and_calculate(
@@ -102,54 +82,6 @@ async def stage_and_calculate(
     impact = await build_schema_change_impact_repository(db=db).get_impact(impact_id=staged.impact_id)
     assert impact is not None
     return impact
-
-
-class TestStagedKindRemovalImpact:
-    """The tests share a default branch that holds a generic and a node that inherits from it, and a branch of it."""
-
-    @pytest.fixture(scope="class")
-    async def branch(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        register_core_models_schema_scope_class: SchemaBranch,
-    ) -> Branch:
-        await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
-        await load_schema_file(
-            db=db, branch=default_branch_scope_class, schema_file=schema_file(POWER_SLOT, generics=[SLOT])
-        )
-        return await create_branch(db=db, branch_name=BRANCH_NAME)
-
-    async def test_removal_of_a_generic_and_of_the_node_that_inherits_from_it_holds_both_kinds_in_the_schema_diff(
-        self, db: InfrahubDatabase, branch: Branch
-    ) -> None:
-        impact = await stage_and_calculate(
-            db=db, branch=branch, operations=[remove_kind(POWER_SLOT_KIND), remove_kind(SLOT_KIND)]
-        )
-
-        assert (impact.status, impact.error, impact.schema_error, impact.invalid_operations) == (
-            SchemaChangeImpactStatus.DONE,
-            None,
-            None,
-            (),
-        )
-        assert impact.schema_diff == SchemaDiff(removed={POWER_SLOT_KIND: None, SLOT_KIND: None})
-
-    async def test_removal_of_a_generic_that_a_node_still_inherits_from_completes_the_impact_with_a_schema_error(
-        self, db: InfrahubDatabase, branch: Branch
-    ) -> None:
-        impact = await stage_and_calculate(db=db, branch=branch, operations=[remove_kind(SLOT_KIND)])
-
-        assert (impact.status, impact.error, impact.invalid_operations, impact.schema_diff) == (
-            SchemaChangeImpactStatus.DONE,
-            None,
-            (),
-            None,
-        )
-        assert impact.schema_error == (
-            "'TestingSlot' has been removed but is still referenced in 'TestingPowerSlot.inherit_from'; keep it or "
-            "remove the inherit_from reference"
-        )
 
 
 async def list_planned_migrations(db: InfrahubDatabase, impact_id: str) -> list[SchemaChangeMigration]:

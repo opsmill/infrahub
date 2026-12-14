@@ -176,10 +176,10 @@ changes of one branch. Both read nothing for a `running` or `failed` impact, and
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
   stores (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
 - `data_changed` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`.
-  It reads the kinds that the migration and validation records of the impact name
-  (`list_impact_record_kinds`), then asks `StagedDataChangeChecker`
-  (`staging/data_change_checker.py`) whether the impact's branch or the global branch changed a
-  node of one of these kinds after `calculated_at`. It is false for an impact with no record.
+  It reads the kinds that the migration and validation records of the impact name, through
+  `list_impact_record_kinds`, then asks `StagedDataChangeChecker` (`staging/data_change_checker.py`)
+  whether the impact's branch or the global branch changed a node of one of these kinds after
+  `calculated_at`. It is false for an impact with no record.
 
 The check follows these rules:
 

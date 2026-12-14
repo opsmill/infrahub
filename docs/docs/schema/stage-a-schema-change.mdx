@@ -4,7 +4,7 @@ title: Stage a schema change
 
 # Stage a schema change
 
-A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of nodes each migration would change, and the nodes that would fail a validation.
+A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation.
 
 Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time.
 
@@ -17,7 +17,7 @@ Stage a schema file when you need these numbers before you change a branch, for 
 
 Send the schema files to `POST /api/schema/stage`, with the branch as the `branch` parameter. The body has the same format as the body of a schema load: a `schemas` list with one entry for each [schema file](./create-and-load#schema-file), as JSON.
 
-In this example, the branch `add-serial` has 12 `InfraDevice` nodes, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
+In this example, the branch `add-serial` has 12 `InfraDevice` objects, and none of them has a serial. The file sets `optional: false` on `serial` and adds an optional `asset_tag` attribute:
 
 ```json title="stage.json"
 {
@@ -219,13 +219,13 @@ For the example, the step is `WOULD_FAIL`:
 }
 ```
 
-The example output shows one of the 12 failing nodes.
+The example output shows one of the 12 failing objects.
 
-- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has nodes the migration would change: `node_count` is the number of these nodes, and `deleted_count` is the number of values the migration would delete on them, which are nodes, attribute values, or peers. An empty list means that the migration would change no node. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
+- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of values the migration would delete on them, which are objects, attribute values, or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
 - **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
-- **`failing_nodes`** lists the nodes that do not meet the constraint. `total` is the number of failing nodes, and can be higher than the number of nodes listed. `hidden_count` is the number of failing nodes that the query leaves out: the nodes of a kind that your account cannot view on the branch, the nodes that no longer exist, and the nodes of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
+- **`failing_nodes`** lists the objects that do not meet the constraint. `total` is the number of failing objects, and can be higher than the number of objects listed. `hidden_count` is the number of failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
-To make a failed validation pass, change the failing nodes on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
+To make a failed validation pass, change the failing objects on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
 
 ## Check that the impact is still current
 
@@ -312,7 +312,7 @@ When the branch holds no staged schema change, this mutation and `SchemaChangeSt
 
 ## Known limitations
 
-- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects nodes by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
+- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
   - `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
   - `ATTRIBUTE_RENAMED`: the staged schema change renames the attribute of the migration.
   - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.

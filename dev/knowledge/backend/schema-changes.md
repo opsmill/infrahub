@@ -71,8 +71,7 @@ change, its application, its step or its impact.
   (`node_count`) and the number of values it would delete (`deleted_count`), ordered by kind; `[]`
   for every other record. A `planned` record that is not counted holds `[]` and
   `kind_counts_unknown_reason`. How the entries are counted, and which migrations are not counted,
-  is in
-  [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
+  is in [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
