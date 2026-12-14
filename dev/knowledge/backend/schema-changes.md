@@ -613,7 +613,7 @@ other schema change, and the resolvers read nothing for them.
 - `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
   read with no lock. The branch is read from the database, because the version of a branch with no
   applied schema change depends on its `branched_from`, which a rebase on another worker changes.
-- `out_of_date` and `data_changes` are calculated at each read, from the branch as it is then
+- `out_of_date` and `data_changed` are calculated at each read, from the branch as it is then
   ([Staged Schema Changes](schema-change-staging.md#fields-calculated-when-the-impact-is-read)).
 
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each

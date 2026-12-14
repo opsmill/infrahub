@@ -15,6 +15,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -46,7 +47,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_application_steps_resolver,
     schema_change_expected_version_resolver,
     schema_change_final_validations_resolver,
-    schema_change_impact_data_changes_resolver,
+    schema_change_impact_data_changed_resolver,
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
@@ -689,15 +690,6 @@ class InfrahubSchemaChangeApplication(ObjectType):
     )
 
 
-class InfrahubSchemaChangeDataChange(ObjectType):
-    kind = String(required=True)
-    count = Int(required=True)
-    more = Boolean(
-        required=True,
-        description="True when the count stopped at its limit: at least count nodes of this kind changed.",
-    )
-
-
 class InfrahubSchemaChangeInvalidOperation(ObjectType):
     position = Int(required=True, description="The position of the operation in its schema change.")
     reason = Field(SchemaChangeInvalidOperationReason, required=True)
@@ -747,16 +739,17 @@ class InfrahubSchemaChangeImpact(ObjectType):
         ),
         resolver=schema_change_impact_out_of_date_resolver,
     )
-    data_changes = List(
-        of_type=NonNull(InfrahubSchemaChangeDataChange),
-        required=True,
+    data_changed = Boolean(
+        required=False,
         description=(
-            "For each kind that a migration or validation of this impact names, the number of nodes of that kind, or "
-            "of a kind that inherits from it, created, changed or deleted after the calculation on this branch and on "
-            "the global branch. A constraint that involves a peer of another kind is not covered. When more is true, "
-            "the count stopped at its limit and the number is at least the one returned."
+            "True when an object of a kind that a migration or validation of this impact names, or of a kind that "
+            "inherits from it, was created, changed or deleted after the calculation on this branch or on the global "
+            "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
+            "while the calculation runs or when it failed, and null when none of the first "
+            f"{SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT:,} objects of these kinds changed and the kinds have "
+            "more objects."
         ),
-        resolver=schema_change_impact_data_changes_resolver,
+        resolver=schema_change_impact_data_changed_resolver,
     )
     invalid_operations = List(
         of_type=NonNull(InfrahubSchemaChangeInvalidOperation),

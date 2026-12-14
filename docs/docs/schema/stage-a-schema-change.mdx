@@ -119,7 +119,7 @@ query {
           out_of_date
           invalid_operations { position reason current_value }
           schema_error
-          data_changes { kind count more }
+          data_changed
           steps {
             edges {
               node {
@@ -229,23 +229,17 @@ To make a failed validation pass, change the failing nodes on the branch, or sta
 
 ## Check that the impact is still current
 
-Infrahub calculates the impact once, and the branch can change afterwards. Read two fields of the impact to compare it with the branch as it is at the time of the query. Both are empty while the impact is `RUNNING` or `FAILED`: `out_of_date` is `null` and `data_changes` is an empty list.
+Infrahub calculates the impact once, and the branch can change afterwards. Read two fields of the impact to compare it with the branch as it is at the time of the query. Both are `null` while the impact is `RUNNING` or `FAILED`.
 
 `out_of_date` is `true` when the schema of the branch changed after the calculation, or when the branch was rebased. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
 
-`data_changes` has one entry for each kind that a migration or a validation of the impact names:
+`data_changed` is `true` when an object of a kind that a migration or a validation of the impact names, or of a kind that inherits from it, was created, changed, or deleted on the branch after the calculation. In the example, setting a serial on a device on `add-serial` after the calculation sets `data_changed` to `true`. The impact still lists 12 failing objects until you recalculate it.
 
-| Field | Content |
-| --- | --- |
-| `kind` | The kind, with the name that the staged schema change gives it when the staged schema change renames it |
-| `count` | Number of nodes of this kind, or of a kind that inherits from it, that were created, changed, or deleted on the branch after the calculation |
-| `more` | `true` when Infrahub stopped counting at its limit. `count` is then a minimum |
+`data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-In the example, setting a serial on 4 devices on `add-serial` after the calculation gives `{ "kind": "InfraDevice", "count": 4, "more": false }`. The impact still lists 12 failing nodes until you recalculate it.
+Infrahub reads at most 10,000 objects of these kinds, on every branch, and stops at the first object that changed. When none of the objects it read changed and the kinds have more objects, `data_changed` is `null`.
 
-`data_changes` counts the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, `data_changes` does not count a change made on the default branch. It does not count a change to a peer of another kind either, although a constraint can involve that peer.
-
-When `out_of_date` is `true`, a `count` is above 0, or a `more` is `true`, [recalculate the impact](#recalculate-the-impact) before you use its numbers. An entry can have a `count` of 0 and `more: true`: Infrahub counts the changes of every branch against its limit, so it can stop before it reads the changes of this branch.
+When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
 
 ## Recalculate the impact
 

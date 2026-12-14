@@ -1,22 +1,21 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+import pytest
 
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus, SchemaOperationSection
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
-from infrahub.core.schema_change.staging.impact_data_change_reader import (
-    ImpactDataChanges,
-    KindDataChange,
-    StagedImpactDataChangeReader,
-)
+from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.timestamp import Timestamp
 from tests.unit.core.schema_change.replay.helpers import rename_kind, set_element_property
 from tests.unit.core.schema_change.staging.helpers import (
-    DataChangeCountCall,
+    DataChangeCheckCall,
     FixedImpactRecordKindReader,
     FixedStagedSchemaChangeReader,
-    RecordingDataChangeCounter,
+    RecordingDataChangeChecker,
 )
 
 if TYPE_CHECKING:
@@ -44,7 +43,7 @@ def build_reader(
     *,
     record_kinds: Mapping[str, tuple[str, ...]],
     operations: Sequence[SchemaOperation] | None,
-    counter: RecordingDataChangeCounter,
+    checker: RecordingDataChangeChecker,
 ) -> StagedImpactDataChangeReader:
     """Build a reader of a branch that holds a staged schema change of these operations, or none without operations."""
     staged = {}
@@ -68,85 +67,86 @@ def build_reader(
     return StagedImpactDataChangeReader(
         record_kinds=FixedImpactRecordKindReader(kinds=record_kinds),
         staged_schema_changes=FixedStagedSchemaChangeReader(staged=staged),
-        counter=counter,
+        checker=checker,
     )
 
 
-async def test_each_kind_that_a_record_names_has_the_count_of_its_nodes_changed_on_the_branch() -> None:
-    counter = RecordingDataChangeCounter(counts={"TestingCard": 4, "TestingRack": 2})
-    reader = build_reader(
-        record_kinds={IMPACT_ID: ("TestingCard", "TestingRack", "TestingSlot")},
+@dataclass(frozen=True)
+class ReadCase:
+    name: str
+    record_kinds: tuple[str, ...]
+    operations: list[SchemaOperation] | None
+    changed_kinds: list[str]
+    expected: bool | None
+    expected_calls: list[tuple[str, ...]]
+    """The kinds of each check, in the order of the checks."""
+
+    answer_without_change: bool | None = False
+
+
+READ_CASES = [
+    ReadCase(
+        name="a_kind_that_a_record_names_changed",
+        record_kinds=("TestingCard", "TestingRack", "TestingSlot"),
         operations=[REQUIRE_SERIAL],
-        counter=counter,
-    )
-
-    data_changes = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
-
-    assert data_changes == ImpactDataChanges(
-        kinds=(
-            KindDataChange(kind="TestingCard", count=4),
-            KindDataChange(kind="TestingRack", count=2),
-            KindDataChange(kind="TestingSlot", count=0),
-        ),
-        limit_reached=False,
-    )
-    assert counter.calls == [
-        DataChangeCountCall(
-            branch=BRANCH_NAME, kinds=("TestingCard", "TestingRack", "TestingSlot"), since=CALCULATED_AT
-        )
-    ]
-
-
-async def test_kind_that_the_staged_change_renames_is_counted_under_its_name_on_the_branch_and_keeps_its_new_name() -> (
-    None
-):
-    counter = RecordingDataChangeCounter(counts={"TestingCard": 4, "TestingBoard": 0, "TestingRack": 1})
-    reader = build_reader(
-        record_kinds={IMPACT_ID: ("TestingBoard", "TestingRack")},
+        changed_kinds=["TestingRack"],
+        expected=True,
+        expected_calls=[("TestingCard", "TestingRack", "TestingSlot")],
+    ),
+    ReadCase(
+        name="no_kind_that_a_record_names_changed",
+        record_kinds=("TestingCard", "TestingRack"),
+        operations=[REQUIRE_SERIAL],
+        changed_kinds=["TestingSlot"],
+        expected=False,
+        expected_calls=[("TestingCard", "TestingRack")],
+    ),
+    ReadCase(
+        name="a_kind_that_the_staged_change_renames_is_read_under_its_name_on_the_branch",
+        record_kinds=("TestingBoard", "TestingRack"),
         operations=[RENAME_CARD_TO_BOARD, REQUIRE_SERIAL],
-        counter=counter,
-    )
-
-    data_changes = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
-
-    assert data_changes == ImpactDataChanges(
-        kinds=(KindDataChange(kind="TestingBoard", count=4), KindDataChange(kind="TestingRack", count=1)),
-        limit_reached=False,
-    )
-    assert counter.calls == [
-        DataChangeCountCall(branch=BRANCH_NAME, kinds=("TestingCard", "TestingRack"), since=CALCULATED_AT)
-    ]
-
-
-async def test_count_that_stopped_at_its_limit_is_reported_with_the_counts() -> None:
-    reader = build_reader(
-        record_kinds={IMPACT_ID: ("TestingCard",)},
-        operations=[REQUIRE_SERIAL],
-        counter=RecordingDataChangeCounter(counts={"TestingCard": 4}, limit_reached=True),
-    )
-
-    data_changes = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
-
-    assert data_changes == ImpactDataChanges(kinds=(KindDataChange(kind="TestingCard", count=4),), limit_reached=True)
-
-
-async def test_kinds_are_counted_under_the_names_of_the_records_when_the_branch_holds_no_staged_change() -> None:
-    reader = build_reader(
-        record_kinds={IMPACT_ID: ("TestingBoard",)},
+        changed_kinds=["TestingCard"],
+        expected=True,
+        expected_calls=[("TestingCard", "TestingRack")],
+    ),
+    ReadCase(
+        name="kinds_are_read_under_the_names_of_the_records_when_the_branch_holds_no_staged_change",
+        record_kinds=("TestingBoard",),
         operations=None,
-        counter=RecordingDataChangeCounter(counts={"TestingBoard": 3}),
+        changed_kinds=["TestingBoard"],
+        expected=True,
+        expected_calls=[("TestingBoard",)],
+    ),
+    ReadCase(
+        name="the_answer_is_not_known_when_the_checker_cannot_tell",
+        record_kinds=("TestingCard",),
+        operations=[REQUIRE_SERIAL],
+        changed_kinds=[],
+        expected=None,
+        expected_calls=[("TestingCard",)],
+        answer_without_change=None,
+    ),
+    ReadCase(
+        name="an_impact_without_a_record_reads_nothing",
+        record_kinds=(),
+        operations=[REQUIRE_SERIAL],
+        changed_kinds=["TestingCard"],
+        expected=False,
+        expected_calls=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", READ_CASES, ids=lambda case: case.name)
+async def test_read_tells_whether_the_branch_changed_a_node_of_a_kind_that_a_record_names(case: ReadCase) -> None:
+    checker = RecordingDataChangeChecker(
+        changed_kinds=case.changed_kinds, answer_without_change=case.answer_without_change
     )
+    reader = build_reader(record_kinds={IMPACT_ID: case.record_kinds}, operations=case.operations, checker=checker)
 
-    data_changes = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
+    data_changed = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
 
-    assert data_changes == ImpactDataChanges(kinds=(KindDataChange(kind="TestingBoard", count=3),), limit_reached=False)
-
-
-async def test_impact_without_a_record_has_no_entry_and_counts_nothing() -> None:
-    counter = RecordingDataChangeCounter(counts={})
-    reader = build_reader(record_kinds={IMPACT_ID: ()}, operations=[REQUIRE_SERIAL], counter=counter)
-
-    data_changes = await reader.read(impact_id=IMPACT_ID, branch=BRANCH_NAME, since=CALCULATED_AT)
-
-    assert data_changes == ImpactDataChanges(kinds=(), limit_reached=False)
-    assert counter.calls == []
+    assert data_changed is case.expected
+    assert checker.calls == [
+        DataChangeCheckCall(branch=BRANCH_NAME, kinds=kinds, since=CALCULATED_AT) for kinds in case.expected_calls
+    ]

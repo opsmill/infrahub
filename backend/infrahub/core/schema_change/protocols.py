@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
-    from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.timestamp import Timestamp
@@ -219,11 +218,11 @@ class ImpactRecordKindReader(Protocol):
         ...
 
 
-class DataChangeCounter(Protocol):
-    """Counts the nodes of some kinds that a branch changed after a time."""
+class DataChangeChecker(Protocol):
+    """Tells whether a branch changed a node of some kinds after a time."""
 
-    async def count(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> DataChangeCounts:
-        """Return, for each kind, how many nodes with the kind as a label the branch changed after `since`."""
+    async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
+        """Return whether the branch changed a node with one of the kinds as a label after `since`, `None` when not known."""
         ...
 
 

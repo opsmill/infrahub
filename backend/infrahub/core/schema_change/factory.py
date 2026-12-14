@@ -11,7 +11,7 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
-    SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT,
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
@@ -49,7 +49,7 @@ from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
-from infrahub.core.schema_change.staging.data_change_counter import StagedDataChangeCounter
+from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
@@ -202,15 +202,19 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
     return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)
 
 
-def build_staged_data_change_counter(db: InfrahubDatabase) -> StagedDataChangeCounter:
-    return StagedDataChangeCounter(db=db, scan_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_SCAN_LIMIT)
+def build_staged_data_change_checker(db: InfrahubDatabase, schema_manager: SchemaManager) -> StagedDataChangeChecker:
+    return StagedDataChangeChecker(
+        db=db, schema_manager=schema_manager, node_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT
+    )
 
 
-def build_staged_impact_data_change_reader(db: InfrahubDatabase) -> StagedImpactDataChangeReader:
+def build_staged_impact_data_change_reader(
+    db: InfrahubDatabase, schema_manager: SchemaManager
+) -> StagedImpactDataChangeReader:
     return StagedImpactDataChangeReader(
         record_kinds=build_schema_change_history_reader(db=db),
         staged_schema_changes=build_schema_change_repository(db=db),
-        counter=build_staged_data_change_counter(db=db),
+        checker=build_staged_data_change_checker(db=db, schema_manager=schema_manager),
     )
 
 

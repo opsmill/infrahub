@@ -2946,7 +2946,7 @@ query {
           invalid_operations { position reason current_value }
           schema_error
           diff
-          data_changes { kind count more }
+          data_changed
           steps { count }
         }
       }
@@ -2986,10 +2986,10 @@ query {
 }
 """
 
-DATA_CHANGES_QUERY = """
+DATA_CHANGED_QUERY = """
 query {
   InfrahubSchemaChange(status: [STAGED]) {
-    edges { node { impact { data_changes { kind count more } } } }
+    edges { node { impact { data_changed } } }
   }
 }
 """
@@ -3122,7 +3122,6 @@ def _impact_without_step(**values: Any) -> dict[str, Any]:
         "invalid_operations": [],
         "schema_error": None,
         "diff": None,
-        "data_changes": [],
         "steps": {"count": 0},
         **values,
     }
@@ -3132,12 +3131,12 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
     ImpactWithoutStepCase(
         name="running",
         branch=RUNNING_IMPACT_BRANCH,
-        expected=_impact_without_step(status="RUNNING", task_id=IMPACT_TASK_ID, out_of_date=None),
+        expected=_impact_without_step(status="RUNNING", task_id=IMPACT_TASK_ID, out_of_date=None, data_changed=None),
     ),
     ImpactWithoutStepCase(
         name="failed",
         branch=FAILED_IMPACT_BRANCH,
-        expected=_impact_without_step(status="FAILED", error=IMPACT_FAILURE, out_of_date=None),
+        expected=_impact_without_step(status="FAILED", error=IMPACT_FAILURE, out_of_date=None, data_changed=None),
     ),
     ImpactWithoutStepCase(
         name="invalid_operations",
@@ -3145,6 +3144,7 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
         expected=_impact_without_step(
             status="DONE",
             out_of_date=False,
+            data_changed=False,
             invalid_operations=[
                 {"position": 0, "reason": "VALUE_CHANGED", "current_value": "S/N"},
                 {"position": 1, "reason": "ELEMENT_EXISTS", "current_value": {"name": "color", "kind": "Text"}},
@@ -3155,7 +3155,9 @@ IMPACT_WITHOUT_STEP_CASES: list[ImpactWithoutStepCase] = [
     ImpactWithoutStepCase(
         name="schema_error",
         branch=SCHEMA_ERROR_BRANCH,
-        expected=_impact_without_step(status="DONE", out_of_date=False, schema_error=STAGED_SCHEMA_ERROR),
+        expected=_impact_without_step(
+            status="DONE", out_of_date=False, data_changed=False, schema_error=STAGED_SCHEMA_ERROR
+        ),
     ),
 ]
 
@@ -3476,14 +3478,7 @@ class TestStagedSchemaChangeQuery:
                                 "invalid_operations": [],
                                 "schema_error": None,
                                 "diff": STAGED_SCHEMA_DIFF,
-                                "data_changes": [
-                                    {"kind": STICKER_KIND, "count": 0, "more": False},
-                                    {
-                                        "kind": TAG_KIND,
-                                        "count": NBR_TAGS_CHANGED_AFTER_THE_CALCULATION,
-                                        "more": False,
-                                    },
-                                ],
+                                "data_changed": True,
                                 "steps": {"count": 1},
                             },
                         }
@@ -3679,20 +3674,14 @@ class TestStagedSchemaChangeQuery:
             **case.expected,
         }
 
-    async def test_data_changes_of_a_kind_that_the_staged_change_renames_count_the_nodes_of_its_name_on_the_branch(
+    async def test_data_changed_of_a_kind_that_the_staged_change_renames_reads_the_nodes_of_its_name_on_the_branch(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         node = await self._staged_node(
-            db=db, seeded=seeded_staged_changes, query=DATA_CHANGES_QUERY, branch=RENAMED_KIND_BRANCH
+            db=db, seeded=seeded_staged_changes, query=DATA_CHANGED_QUERY, branch=RENAMED_KIND_BRANCH
         )
 
-        assert node == {
-            "impact": {
-                "data_changes": [
-                    {"kind": RENAMED_TAG_KIND, "count": NBR_TAGS_CHANGED_AFTER_THE_CALCULATION, "more": False}
-                ]
-            }
-        }
+        assert node == {"impact": {"data_changed": True}}
 
     @pytest.fixture
     def anonymous_access_allowed(self) -> Iterator[None]:

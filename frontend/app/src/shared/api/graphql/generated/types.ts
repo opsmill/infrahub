@@ -18757,14 +18757,6 @@ export type InfrahubSchemaChangeApplicationStepsArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
-export type InfrahubSchemaChangeDataChange = {
-  __typename: 'InfrahubSchemaChangeDataChange';
-  count: Scalars['Int']['output'];
-  kind: Scalars['String']['output'];
-  /** True when the count stopped at its limit: at least count nodes of this kind changed. */
-  more: Scalars['Boolean']['output'];
-};
-
 export type InfrahubSchemaChangeEdge = {
   __typename: 'InfrahubSchemaChangeEdge';
   node: InfrahubSchemaChangeNode;
@@ -18805,8 +18797,8 @@ export type InfrahubSchemaChangeImpact = {
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
   calculated_at: Scalars['String']['output'];
   calculated_by: Scalars['String']['output'];
-  /** For each kind that a migration or validation of this impact names, the number of nodes of that kind, or of a kind that inherits from it, created, changed or deleted after the calculation on this branch and on the global branch. A constraint that involves a peer of another kind is not covered. When more is true, the count stopped at its limit and the number is at least the one returned. */
-  data_changes: Array<InfrahubSchemaChangeDataChange>;
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 10,000 objects of these kinds changed and the kinds have more objects. */
+  data_changed: Maybe<Scalars['Boolean']['output']>;
   /** The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when the staged schema change is invalid. */
   diff: Maybe<Scalars['GenericScalar']['output']>;
   /** The stage at which the calculation failed. The log of the task task_id holds the details. */

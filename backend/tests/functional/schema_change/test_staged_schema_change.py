@@ -21,7 +21,6 @@ from .shared import (
     RACK_KIND,
     SERIAL_ATTRIBUTE,
     SERIAL_LABEL,
-    SLOT_KIND,
     SchemaChangeDataset,
     TestSchemaChangeBase,
     attribute_names,
@@ -143,7 +142,7 @@ query {
           invalid_operations { position reason current_value }
           schema_error
           diff
-          data_changes { kind count more }
+          data_changed
           steps {
             edges {
               node {
@@ -236,7 +235,7 @@ def impact_without_step(
         "invalid_operations": invalid_operations or [],
         "schema_error": schema_error,
         "diff": None,
-        "data_changes": [],
+        "data_changed": False,
         "steps": {"edges": []},
     }
 
@@ -448,7 +447,7 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
                 "invalid_operations": [],
                 "schema_error": None,
                 "diff": staged_serial.diff,
-                "data_changes": [{"kind": CARD_KIND, "count": 0, "more": False}],
+                "data_changed": False,
                 "steps": {
                     "edges": [
                         {
@@ -530,15 +529,16 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         assert staging_events(events) == events_before
         assert await read_one_staged(client=client, branch_name=SERIAL_BRANCH) == staged_before
 
-    async def test_impact_counts_the_cards_changed_on_its_branch_and_stays_up_to_date(
+    async def test_impact_reads_the_cards_changed_on_its_branch_only_and_stays_up_to_date(
         self, client: InfrahubClient, staged_serial: StagedChange, card_ids: list[str]
     ) -> None:
-        await set_serials(client=client, card_ids=card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=SERIAL_BRANCH)
         await set_serials(client=client, card_ids=card_ids, branch_name=registry.default_branch)
+        after_the_default_branch = (await read_one_staged(client=client, branch_name=SERIAL_BRANCH))["impact"]
+        await set_serials(client=client, card_ids=card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=SERIAL_BRANCH)
 
         impact = (await read_one_staged(client=client, branch_name=SERIAL_BRANCH))["impact"]
 
-        assert impact["data_changes"] == [{"kind": CARD_KIND, "count": NBR_CARDS_CHANGED_ON_BRANCH, "more": False}]
+        assert (after_the_default_branch["data_changed"], impact["data_changed"]) == (False, True)
         assert impact["out_of_date"] is False
 
     async def test_schema_load_on_the_branch_sets_the_impact_out_of_date(
@@ -596,7 +596,7 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
                 "invalid_operations": [],
                 "schema_error": None,
                 "diff": card_attributes_diff(added=[], changed={SERIAL_ATTRIBUTE: ["label"]}),
-                "data_changes": [],
+                "data_changed": False,
                 "steps": {
                     "edges": [
                         {
@@ -745,15 +745,13 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         )
         assert response.status_code == 202, response.json()
 
+        impact_before = (await read_one_staged(client=client, branch_name=branch_name))["impact"]
         await set_serials(
             client=client, card_ids=card_ids[:NBR_CARDS_CHANGED_ON_BRANCH], branch_name=branch_name, prefix="BOARD"
         )
 
         impact = (await read_one_staged(client=client, branch_name=branch_name))["impact"]
-        assert impact["data_changes"] == [
-            {"kind": BOARD_KIND, "count": NBR_CARDS_CHANGED_ON_BRANCH, "more": False},
-            {"kind": SLOT_KIND, "count": 0, "more": False},
-        ]
+        assert (impact_before["data_changed"], impact["data_changed"]) == (False, True)
         assert impact["out_of_date"] is False
 
     async def test_impact_names_the_operation_whose_previous_value_the_branch_no_longer_holds(
