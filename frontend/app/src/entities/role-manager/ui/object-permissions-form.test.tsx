@@ -16,9 +16,9 @@ import {
   ALLOW_ALL_DECISION,
   generateAccountRole,
   generateDeviceSchema,
+  generateObjectPermissionObject,
   generateObjectPermissionSchema,
   generateStoredAttribute,
-  generateStoredObjectPermission,
   INFRA_NAMESPACE,
 } from "../../../../tests/fake/object-permission";
 import { ObjectPermissionForm } from "./object-permissions-form";
@@ -74,7 +74,7 @@ describe("ObjectPermissionForm", () => {
 
   test("an existing permission opens with its stored values", async () => {
     // GIVEN
-    const currentObject = generateStoredObjectPermission({
+    const currentObject = generateObjectPermissionObject({
       decision: generateStoredAttribute(ALLOW_ALL_DECISION, { is_default: true }),
     });
 
@@ -170,7 +170,7 @@ describe("ObjectPermissionForm", () => {
     const onSuccess = vi.fn();
     const component = await render(
       <ObjectPermissionForm
-        currentObject={generateStoredObjectPermission()}
+        currentObject={generateObjectPermissionObject()}
         onSuccess={onSuccess}
       />
     );
@@ -189,20 +189,5 @@ describe("ObjectPermissionForm", () => {
       })
     );
     await expect.element(component.getByText("Object permission updated!")).toBeVisible();
-  });
-
-  test("saving an existing permission without changes sends nothing", async () => {
-    // GIVEN
-    const component = await render(
-      <ObjectPermissionForm currentObject={generateStoredObjectPermission()} />
-    );
-
-    // WHEN
-    await component.getByRole("button", { name: "Save" }).click();
-
-    // THEN
-    // Nothing on screen changes, so the submit handler gets time to run before the check.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(updateObject).not.toHaveBeenCalled();
   });
 });

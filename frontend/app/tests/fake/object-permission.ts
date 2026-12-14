@@ -62,7 +62,7 @@ export const generateStoredAttribute = (
     ...overrides,
   }) as NodeAttributeWithMetadata;
 
-export const generateStoredObjectPermission = (
+export const generateObjectPermissionObject = (
   overrides?: Partial<Record<string, unknown>>
 ): NodeFieldsWithMetadata =>
   ({
