@@ -469,7 +469,8 @@ class BranchNameFilterCase:
     event_type: list[str] | None
     event_type_filter: dict[str, Any]
     expected_event_names: list[str]
-    expected_resource: dict[str, Any]
+    expected_resource: dict[str, Any] | None
+    expected_ids_by_event: dict[str, list[str]] | None = None
 
 
 BRANCH_NAME_FILTER_CASES = [
@@ -489,7 +490,33 @@ BRANCH_NAME_FILTER_CASES = [
             "branch_rebased": {"branches": ["feature-z"]},
         },
         expected_event_names=["infrahub.branch.merged", "infrahub.branch.migrated", "infrahub.branch.rebased"],
-        expected_resource={"id": ["infrahub.branch.feature-z"], "distinct": False},
+        expected_resource={
+            "id": ["infrahub.branch.feature-x", "infrahub.branch.feature-y", "infrahub.branch.feature-z"],
+            "distinct": False,
+        },
+        expected_ids_by_event={
+            "infrahub.branch.merged": ["infrahub.branch.feature-x"],
+            "infrahub.branch.migrated": ["infrahub.branch.feature-y"],
+            "infrahub.branch.rebased": ["infrahub.branch.feature-z"],
+        },
+    ),
+    BranchNameFilterCase(
+        name="merged_and_rebased_with_the_same_branches",
+        event_type=None,
+        event_type_filter={
+            "branch_merged": {"branches": ["feature-x", "feature-y"]},
+            "branch_rebased": {"branches": ["feature-y", "feature-x"]},
+        },
+        expected_event_names=["infrahub.branch.merged", "infrahub.branch.rebased"],
+        expected_resource={"id": ["infrahub.branch.feature-x", "infrahub.branch.feature-y"], "distinct": False},
+    ),
+    BranchNameFilterCase(
+        name="merged_on_one_branch_and_rebased_on_any_branch",
+        event_type=None,
+        event_type_filter={"branch_merged": {"branches": ["feature-x"]}, "branch_rebased": {"branches": []}},
+        expected_event_names=["infrahub.branch.merged", "infrahub.branch.rebased"],
+        expected_resource=None,
+        expected_ids_by_event={"infrahub.branch.merged": ["infrahub.branch.feature-x"]},
     ),
     BranchNameFilterCase(
         name="with_another_event_type",
@@ -522,7 +549,9 @@ def test_branch_name_filter(test_case: BranchNameFilterCase) -> None:
 
     assert event_filter.event is not None
     assert event_filter.event.name == test_case.expected_event_names
-    assert _resource(event_filter) == test_case.expected_resource
+    request = event_filter.to_request()
+    assert request.get("resource") == test_case.expected_resource
+    assert request.get("resource_ids_by_event") == test_case.expected_ids_by_event
 
 
 def test_request_leaves_an_unset_start_to_the_task_manager() -> None:

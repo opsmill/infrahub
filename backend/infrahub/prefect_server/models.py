@@ -1,15 +1,32 @@
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
+from prefect.server.database.orm_models import Event
 from prefect.server.events.filters import EventFilter, EventNameFilter, EventOrder
 from prefect.server.events.schemas.events import ReceivedEvent
 from prefect.server.utilities.schemas import PrefectBaseModel
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from sqlalchemy.sql.expression import ColumnExpressionArgument
 
 MINIMUM_DEFAULT_RANGE = timedelta(days=180)
 """Prefect's own default range, which a query that sets no start reads at least."""
 
 
 class InfrahubEventFilter(EventFilter):
+    resource_ids_by_event: dict[str, list[str]] | None = None
+
+    def build_where_clauses(self) -> "Sequence[ColumnExpressionArgument[bool]]":
+        """Restrict each named event type to its own resource IDs before counting or paging."""
+        clauses = list(super().build_where_clauses())
+        for event, ids in (self.resource_ids_by_event or {}).items():
+            clauses.append(or_(Event.event != event, Event.resource_id.in_(ids)))
+        return clauses
+
     def set_prefix(self) -> None:
         if self.event:
             if self.event.prefix is not None and "infrahub." not in self.event.prefix:

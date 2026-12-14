@@ -54,6 +54,8 @@ MERGED_PAGE_MAX_EVENTS = 1_000
 
 
 class InfrahubEventFilter(EventFilter):
+    resource_ids_by_event: dict[str, list[str]] | None = None
+
     def to_request(self) -> dict[str, Any]:
         """Serialize the filter for the task manager, which bounds an unset start by its read window.
 
@@ -109,7 +111,7 @@ class InfrahubEventFilter(EventFilter):
         event_type = list(event_type or [])
         event_type_filter = event_type_filter or {}
 
-        branch_names: list[str] = []
+        branches_by_event: dict[str, list[str]] = {}
         for option, event_name in (
             ("branch_merged", BranchMergedEvent.event_name),
             ("branch_migrated", BranchMigratedEvent.event_name),
@@ -118,7 +120,7 @@ class InfrahubEventFilter(EventFilter):
             if branch_option := event_type_filter.get(option):
                 if BranchCreatedEvent.event_name not in event_type:
                     event_type.append(event_name)
-                branch_names = branch_option.get("branches") or branch_names
+                branches_by_event[event_name] = branch_option.get("branches") or []
 
         resource_labels: dict[str, list[str] | str] = {}
         if (group_auto_create := event_type_filter.get("group_auto_create")) is not None:
@@ -137,8 +139,16 @@ class InfrahubEventFilter(EventFilter):
 
         if resource_labels:
             self.resource = EventResourceFilter(labels=ResourceSpecification(resource_labels))
-        elif branch_names:
-            self.resource = self._branch_name_resource_filter(branch_names=branch_names, event_names=event_type)
+        elif branches_by_event:
+            if all(branches_by_event.values()):
+                branch_names = list(dict.fromkeys(name for names in branches_by_event.values() for name in names))
+                self.resource = self._branch_name_resource_filter(branch_names=branch_names, event_names=event_type)
+            if len({frozenset(names) for names in branches_by_event.values()}) > 1:
+                self.resource_ids_by_event = {
+                    event: [f"infrahub.branch.{name}" for name in names]
+                    for event, names in branches_by_event.items()
+                    if names
+                }
 
         if event_type:
             self.event = EventNameFilter(name=event_type)
