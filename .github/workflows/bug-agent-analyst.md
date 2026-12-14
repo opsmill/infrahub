@@ -43,6 +43,7 @@ tools:
   bash: [":*"]
 checkout:
   fetch-depth: 0
+  submodules: true
 safe-outputs:
   # These workers run on `workflow_dispatch`, so no issue or pull request triggers
   # them and the default `target: triggering` resolves nothing. gh-aw v1.2.2 rejects
@@ -59,7 +60,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-analyst.md@main
-source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
+source-sha: "4cc0bf3c07da70ed1af9c255130d88c64a6a255c"
 ---
 
 # Bug analyst agent

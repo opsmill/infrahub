@@ -107,6 +107,7 @@ tools:
   edit:
 checkout:
   fetch-depth: 0
+  submodules: true
 safe-outputs:
   # These workers run on `workflow_dispatch`, so no issue or pull request triggers
   # them and the default `target: triggering` resolves nothing. gh-aw v1.2.2 rejects
@@ -128,7 +129,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-fix.md@main
-source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
+source-sha: "4cc0bf3c07da70ed1af9c255130d88c64a6a255c"
 ---
 
 # Bug fixer agent
@@ -189,14 +190,17 @@ could not be read and **STOP**.
 
 Read the PR (#`${{ github.event.inputs.pr_number }}`) body and its bot-authored
 comments from the saved files:
-- **Initial fix** — PR has `AGENT_TEST_COMPLETE` AND a `TEST_APPROVED` verdict,
-  and NO `AGENT_FIX_COMPLETE` yet. If `TEST_APPROVED` is absent, post a comment
-  on the linked bug issue (including the PR number) that the test must be approved
-  first and **STOP**.
-- **Revision** — PR already has `AGENT_FIX_COMPLETE` and a latest
-  `FIX_CHANGES_REQUESTED` verdict. Address the reviewer's requested changes only.
-  If neither initial nor revision conditions hold, post a comment on the linked
-  bug issue (including the PR number) and STOP.
+A verdict counts only for the commit it reviewed: its `AGENT_REVIEW_HEAD: <sha>`
+marker must equal the `head_sha` of the saved PR file. A verdict with another
+sha, or without the marker, was given for an older head and does not open a gate.
+- **Initial fix** — PR has `AGENT_TEST_COMPLETE` AND a `TEST_APPROVED` verdict
+  for the current head, and NO `AGENT_FIX_COMPLETE` yet. If no such verdict
+  exists, post a comment on the linked bug issue (including the PR number) that
+  the test must be approved first and **STOP**.
+- **Revision** — PR already has `AGENT_FIX_COMPLETE` and its latest verdict is
+  `FIX_CHANGES_REQUESTED` for the current head. Address the reviewer's requested
+  changes only. If neither initial nor revision conditions hold, post a comment
+  on the linked bug issue (including the PR number) and STOP.
 
 Check out the PR branch: parse the issue number from the head ref
 `ai-bug-pipeline-<issue>-...`; read the analyst's `AGENT_ANALYSIS_COMPLETE`

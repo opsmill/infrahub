@@ -119,6 +119,7 @@ tools:
   edit:
 checkout:
   fetch-depth: 0
+  submodules: true
 safe-outputs:
   # These workers run on `workflow_dispatch`, so no issue or pull request triggers
   # them and the default `target: triggering` resolves nothing. gh-aw v1.2.2 rejects
@@ -145,7 +146,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-test.md@main
-source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
+source-sha: "4cc0bf3c07da70ed1af9c255130d88c64a6a255c"
 ---
 
 # Bug test-writer agent
@@ -238,7 +239,10 @@ Determine the mode from the dispatch inputs above:
   If it is anything other than `AGENT_REVIEW_VERDICT: TEST_CHANGES_REQUESTED` —
   including `null`, meaning the reviewer has not ruled on the current state yet —
   post a comment saying so and **STOP**: do not check out the branch, do not
-  push, do not emit a marker. Otherwise skip to "Revision".
+  push, do not emit a marker. The verdict also counts only for the commit it
+  reviewed: its `AGENT_REVIEW_HEAD: <sha>` marker must equal the `head_sha` of
+  the saved PR file, otherwise post a comment saying the current head has no
+  verdict and **STOP**. Otherwise skip to "Revision".
 
 ## Initial test
 
