@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Annotated, Protocol, assert_never
 from uuid import uuid4
 
 import sqlalchemy as sa
+from cachetools import FIFOCache
 from fastapi import APIRouter, Depends, HTTPException, status
 from prefect.logging import get_logger
 from prefect.server.database import PrefectDBInterface, provide_database_interface
@@ -61,6 +62,7 @@ _REWRITE_MAX_PAUSE = timedelta(seconds=60)
 _SQLSTATE_LOCK_NOT_AVAILABLE = "55P03"
 _SQLSTATE_QUERY_CANCELED = "57014"
 _CLEANUP_LOCK_KEY = int.from_bytes(b"taskhist", byteorder="big")
+_MAX_CLEANUP_JOBS = 100
 # Shorter than the usual idle timeouts that end a quiet database session, so the checks also keep the session open.
 _CLEANUP_LOCK_CHECK_INTERVAL = timedelta(seconds=30)
 # A step cancelled while the database does not answer ends only once it answers, so the job stops waiting for it after this long.
@@ -623,16 +625,19 @@ class TaskHistoryCleanup:
 
 
 class CleanupJobs:
-    """The cleanups this task manager process ran, of which at most one runs at a time.
+    """The most recent cleanups on this task manager process, of which at most one runs at a time.
 
     Args:
         cancelled_step_time_limit: How long a job that lost the cleanup lock waits for its cancelled step to end.
+        max_jobs: Number of jobs available to polling clients, including the running job.
 
     """
 
-    def __init__(self, cancelled_step_time_limit: timedelta) -> None:
+    def __init__(self, cancelled_step_time_limit: timedelta, max_jobs: int = _MAX_CLEANUP_JOBS) -> None:
+        if max_jobs < 1:
+            raise ValueError("The cleanup registry must hold at least the running job")
         self._cancelled_step_time_limit = cancelled_step_time_limit
-        self._jobs: dict[str, CleanupJob] = {}
+        self._jobs: FIFOCache[str, CleanupJob] = FIFOCache(maxsize=max_jobs)
         self._running: CleanupJob | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         self._starting = asyncio.Lock()

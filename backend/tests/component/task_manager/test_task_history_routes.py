@@ -280,6 +280,38 @@ async def test_a_start_after_a_failed_cleanup_starts_a_new_cleanup(app: FastAPI,
     assert failed_again == second.json() | failure | {"deleted_runs": 0, "current_day": None}
 
 
+async def test_cleanup_history_evicts_the_oldest_job_only_when_a_new_one_starts(
+    app: FastAPI, db: PrefectDBInterface
+) -> None:
+    jobs = CleanupJobs(cancelled_step_time_limit=timedelta(seconds=30), max_jobs=2)
+    app.dependency_overrides[get_cleanup_jobs] = lambda: jobs
+    _rewrite_through(app=app, db=db, rewriter=FailingRewriter())
+    async with _client(app) as client:
+        first = (await client.post(CLEANUP_URL, json={"rewrite": "if_freed"})).json()
+        failed = await _finished_job(client=client, job_id=first["id"])
+        second = (await client.post(CLEANUP_URL, json={"rewrite": "never"})).json()
+        completed = await _finished_job(client=client, job_id=second["id"])
+        assert (failed["state"], completed["state"]) == ("failed", "completed")
+        assert (await client.get(f"{CLEANUP_URL}/{first['id']}")).json() == failed
+
+        rewriter = RecordingRewriter(spaces=SPACES, pause_at_call=1)
+        _rewrite_through(app=app, db=db, rewriter=rewriter)
+        third = (await client.post(CLEANUP_URL, json={"rewrite": "never"})).json()
+        await rewriter.wait_until_paused()
+        try:
+            assert (await client.post(CLEANUP_URL, json={"rewrite": "never"})).json() == third
+            assert (await client.get(f"{CLEANUP_URL}/{first['id']}")).status_code == 404
+            assert (await client.get(f"{CLEANUP_URL}/{second['id']}")).json() == completed
+            assert (await client.get(f"{CLEANUP_URL}/{third['id']}")).json() == third
+        finally:
+            rewriter.resume()
+            await _finished_job(client=client, job_id=third["id"])
+
+        fourth = (await client.post(CLEANUP_URL, json={"rewrite": "never"})).json()
+        await _finished_job(client=client, job_id=fourth["id"])
+        assert (await client.get(f"{CLEANUP_URL}/{second['id']}")).status_code == 404
+
+
 async def test_a_cleanup_that_loses_its_lock_fails_keeps_its_deletes_and_lets_the_next_start_run(
     app: FastAPI, db: PrefectDBInterface
 ) -> None:
