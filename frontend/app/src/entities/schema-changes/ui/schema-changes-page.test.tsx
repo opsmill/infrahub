@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 
 import { render } from "../../../../tests/components/render";
+import { generateBranch } from "../../../../tests/fake/branch";
 import {
   generateDetailWire,
   generateOperationMigrationEdge,
@@ -310,5 +312,87 @@ describe("SchemaChangesPage", () => {
     await expect.element(component.getByText("2 failing nodes")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "Paris" })).toBeVisible();
     await expect.element(component.getByText("1 node you cannot view")).toBeVisible();
+  });
+
+  test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
+    // GIVEN
+    mockHistory();
+    const OTHER = generateSummaryWire({
+      id: "change-other",
+      name: "00001_infradevice_add",
+      version: 1,
+      operations: {
+        count: 1,
+        edges: [
+          {
+            node: generateOperationWire({
+              operation_type: "NODE_ADD",
+              kind: "InfraDevice",
+              node_type: "NODE",
+              section: null,
+              element_name: null,
+              property_name: null,
+            }),
+          },
+        ],
+      },
+    });
+    listApiMock.mockImplementation(async ({ branchName }) =>
+      generateSchemaChangesApiResult(branchName === "branch-b" ? [OTHER] : [NEWEST, FAILED])
+    );
+    detailApiMock.mockImplementation(async ({ branchName, offset }) => {
+      if (branchName === "branch-b") return generateSchemaChangeApiResult(generateDetailWire(OTHER));
+      return generateSchemaChangeApiResult(
+        offset === 0
+          ? generateDetailWire(NEWEST)
+          : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
+      );
+    });
+    function PageOnBranch({ branchName }: { branchName: string }) {
+      return (
+        <BranchContext
+          value={{ currentBranch: generateBranch({ name: branchName }), setCurrentBranch: () => {} }}
+        >
+          <SchemaChangesPage />
+        </BranchContext>
+      );
+    }
+    const component = await render(<PageOnBranch branchName="branch-a" />);
+    await component.getByRole("button", { name: /Add the attribute serial to DcimDevice/ }).click();
+    await expect.poll(() => new URLSearchParams(window.location.search).get("schema_change")).toBe(
+      "change-1"
+    );
+
+    // WHEN
+    await component.rerender(<PageOnBranch branchName="branch-b" />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "Add the kind InfraDevice" }))
+      .toBeVisible();
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBeNull();
+  });
+
+  test("offers the newest schema change when the branch has none with the selected ID", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", "?schema_change=change-gone");
+    mockHistory();
+    const component = await render(<SchemaChangesPage />);
+    await expect
+      .element(component.getByText("This branch has no schema change with this ID."))
+      .toBeVisible();
+
+    // WHEN
+    await component.getByRole("button", { name: "View the newest schema change" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "Make shortname of LocationSite mandatory" }))
+      .toBeVisible();
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBeNull();
   });
 });

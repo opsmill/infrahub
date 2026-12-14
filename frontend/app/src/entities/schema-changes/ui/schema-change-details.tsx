@@ -1,5 +1,7 @@
+import { Button } from "@infrahub/ui";
 import type { ReactNode } from "react";
 
+import { Col } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -24,25 +26,37 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
   offsetHint: number;
+  onShowNewest: () => void;
 }
 
-export function SchemaChangeDetails({ schemaChangeId, offsetHint }: SchemaChangeDetailsProps) {
+export function SchemaChangeDetails({
+  schemaChangeId,
+  offsetHint,
+  onShowNewest,
+}: SchemaChangeDetailsProps) {
   const { data, error, isPending } = useGetSchemaChange({ schemaChangeId, offsetHint });
 
   if (isPending) {
     return <LoadingIndicator message="Loading the schema change..." className="p-6" />;
   }
 
-  if (error) {
+  if (error instanceof SchemaChangeNotFoundError) {
     return (
       <ErrorScreen
         message={
-          error instanceof SchemaChangeNotFoundError
-            ? "This branch has no schema change with this ID."
-            : `Could not load the schema change: ${error.message}`
+          <Col className="items-center gap-2 text-sm">
+            This branch has no schema change with this ID.
+            <Button variant="outline" size="xs" onPress={onShowNewest}>
+              View the newest schema change
+            </Button>
+          </Col>
         }
       />
     );
+  }
+
+  if (error) {
+    return <ErrorScreen message={`Could not load the schema change: ${error.message}`} />;
   }
 
   const { value: change, offset } = data;

@@ -4,21 +4,17 @@ import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
-import { useTablePagination } from "@/shared/hooks/use-table-pagination";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
+import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
-import { SCHEMA_CHANGES_PAGINATION_PREFIX } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
 
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
-  const { page, pageSize, offset, setPage } = useTablePagination({
-    urlPrefix: SCHEMA_CHANGES_PAGINATION_PREFIX,
-  });
-  const [selectedId, setSelectedId] = useSelectedSchemaChangeId();
+  const { page, pageSize, offset, setPage, selectedId, setSelectedId, showNewest } =
+    useSchemaChangesLocation(branchName);
   const { data, error, isPending } = useGetSchemaChanges({ limit: pageSize, offset });
 
   if (isPending) {
@@ -69,6 +65,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
           offsetHint={indexOnPage >= 0 ? offset + indexOnPage : offset}
+          onShowNewest={showNewest}
         />
       </article>
     </div>
