@@ -150,7 +150,7 @@ stores the application as `refused` with the text of the error, its steps `not_r
 `Schema change '<summary>' (version <n>):` and a space, except a refusal of item 3, which belongs to no step. A
 failed validation is a sentence with its constraint, the element it checks, its total of failing
 nodes and its causes, and the text then ends with
-`Fix the nodes that fail these validations, and merge again.`. The text holds no value of a node
+`Fix the objects that fail these validations, and merge again.`. The text holds no value of a node
 and no error of a validation. The gate builds the text. A database error while the gate stores the refused
 application is logged with its traceback (`merge.schema_gate.refused_application_not_created` or
 `merge.schema_gate.refused_application_not_closed`) and does not replace the refusal. When the close fails, or the

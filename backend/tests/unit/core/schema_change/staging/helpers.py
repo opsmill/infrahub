@@ -11,7 +11,7 @@ from infrahub.core.schema_change.protocols import (
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
-    DataChangeCounter,
+    DataChangeChecker,
     ImpactCalculator,
     ImpactRecordKindReader,
     MigrationCounter,
@@ -25,7 +25,6 @@ from infrahub.core.schema_change.protocols import (
     StagedSchemaVersionReader,
     StepValidator,
 )
-from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
 from tests.unit.core.schema_change.helpers import RELEASE_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
@@ -377,25 +376,25 @@ class FixedImpactRecordKindReader(ImpactRecordKindReader):
 
 
 @dataclass(frozen=True)
-class DataChangeCountCall:
+class DataChangeCheckCall:
     branch: str
     kinds: tuple[str, ...]
     since: Timestamp
 
 
-class RecordingDataChangeCounter(DataChangeCounter):
-    """Returns the count it was built with for each kind asked for, zero for another kind, and keeps each call."""
+class RecordingDataChangeChecker(DataChangeChecker):
+    """Tells that a node changed when a kind asked for is one of its changed kinds, else returns its answer, and keeps each call."""
 
-    def __init__(self, *, counts: Mapping[str, int], limit_reached: bool = False) -> None:
-        self.counts = dict(counts)
-        self.limit_reached = limit_reached
-        self.calls: list[DataChangeCountCall] = []
+    def __init__(self, *, changed_kinds: Sequence[str], answer_without_change: bool | None = False) -> None:
+        self.changed_kinds = frozenset(changed_kinds)
+        self.answer_without_change = answer_without_change
+        self.calls: list[DataChangeCheckCall] = []
 
-    async def count(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> DataChangeCounts:
-        self.calls.append(DataChangeCountCall(branch=branch, kinds=tuple(kinds), since=since))
-        return DataChangeCounts(
-            counts={kind: self.counts.get(kind, 0) for kind in kinds}, limit_reached=self.limit_reached
-        )
+    async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
+        self.calls.append(DataChangeCheckCall(branch=branch, kinds=tuple(kinds), since=since))
+        if not self.changed_kinds.isdisjoint(kinds):
+            return True
+        return self.answer_without_change
 
 
 class FixedBranchReader(BranchStateReader):

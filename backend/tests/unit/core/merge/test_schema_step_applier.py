@@ -128,7 +128,7 @@ MIGRATION_FAILURE = "Neo.ClientError.Statement.SyntaxError near part_number='PN-
 SAVE_FAILURE = "Unable to connect to bolt://database:7687"
 DUPLICATES_FINAL_CHECK_FAILURE = (
     "the final check failed. The validation attribute.unique.update of the attribute 'part_number' of "
-    "'TestingDevice' failed for 2 nodes."
+    "'TestingDevice' failed for 2 objects."
 )
 
 

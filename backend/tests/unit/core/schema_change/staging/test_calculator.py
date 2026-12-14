@@ -36,6 +36,7 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLockRegistry
@@ -229,7 +230,11 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         ),
         operation_checker=operation_checker,
         planner=planner,
-        impact_builder=SchemaChangeImpactBuilder(validation_runner=validator, migration_counter=counter),
+        impact_builder=SchemaChangeImpactBuilder(
+            dependency_detector=MigrationCountDependencyDetector(),
+            validation_runner=validator,
+            migration_counter=counter,
+        ),
         lock_registry=lock_registry,
         lock_ttl_seconds=LOCK_TTL_SECONDS,
         default_branch_name=DEFAULT_BRANCH_NAME,

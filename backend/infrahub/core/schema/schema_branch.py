@@ -162,6 +162,13 @@ def _removed_inherited_element_sources(
     )
 
 
+def _removed_generic_still_inherited_error(generic_kind: str, kind: str) -> str:
+    return (
+        f"'{generic_kind}' has been removed but is still referenced in '{kind}.inherit_from'; keep it or remove the "
+        "inherit_from reference"
+    )
+
+
 class SchemaBranchDict(TypedDict):
     name: str
     nodes: dict[str, NodeSchema]
@@ -432,10 +439,7 @@ class SchemaBranch:
             if isinstance(node, (NodeSchema, ProfileSchema, TemplateSchema)):
                 for generic_kind in node.inherit_from or []:
                     if generic_kind in removed_schema_names:
-                        raise ValueError(
-                            f"'{generic_kind}' has been removed but is still referenced in '{name}.inherit_from'; keep it or remove the "
-                            "inherit_from reference"
-                        )
+                        raise ValueError(_removed_generic_still_inherited_error(generic_kind=generic_kind, kind=name))
 
     def validate_update(
         self, other: SchemaBranch, diff: SchemaDiff, enforce_update_support: bool = True
@@ -1626,10 +1630,15 @@ class SchemaBranch:
 
             for generic_kind in node.inherit_from:
                 if self.has(name=generic_kind):
-                    if not isinstance(self.get(name=generic_kind, duplicate=False), GenericSchema):
+                    generic = self.get(name=generic_kind, duplicate=False)
+                    if not isinstance(generic, GenericSchema):
                         raise ValueError(
                             f"{node.kind}: Only generic model can be used as part of inherit_from, {generic_kind!r} is not a valid entry."
                         ) from None
+                    if generic.state == HashableModelState.ABSENT and node.state != HashableModelState.ABSENT:
+                        raise ValueError(
+                            _removed_generic_still_inherited_error(generic_kind=generic_kind, kind=node.kind)
+                        )
                 else:
                     raise ValueError(
                         f"{node.kind}: {generic_kind!r} is not a invalid Generic to inherit from"

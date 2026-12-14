@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
 
 
 def build_refusal_text(

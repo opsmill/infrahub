@@ -13,13 +13,11 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.failing_node_filter import FailingNodeScope
 from infrahub.core.schema_change.models import SchemaChangeApplication, SchemaChangeImpact
-from infrahub.core.schema_change.staging.impact_data_change_reader import ImpactDataChanges, KindDataChange
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
     SchemaChangeImpactNodeValue,
     build_schema_change_application_node,
     build_schema_change_impact_node,
-    data_changes_to_graphql,
 )
 
 if TYPE_CHECKING:
@@ -116,36 +114,3 @@ def test_failing_nodes_of_a_staged_impact_are_read_and_checked_on_the_branch_of_
     assert _impact_node().failing_node_scope == FailingNodeScope(
         branch=IMPACT_BRANCH, permission_branches=(IMPACT_BRANCH,)
     )
-
-
-def test_data_changes_have_one_entry_for_each_kind_in_the_order_given() -> None:
-    data_changes = data_changes_to_graphql(
-        data_changes=ImpactDataChanges(
-            kinds=(
-                KindDataChange(kind="DcimDevice", count=4),
-                KindDataChange(kind="DcimInterface", count=0),
-                KindDataChange(kind="LocationSite", count=2),
-            ),
-            limit_reached=False,
-        )
-    )
-
-    assert data_changes == [
-        {"kind": "DcimDevice", "count": 4, "more": False},
-        {"kind": "DcimInterface", "count": 0, "more": False},
-        {"kind": "LocationSite", "count": 2, "more": False},
-    ]
-
-
-def test_every_data_change_has_more_set_when_the_count_stopped_at_its_limit() -> None:
-    data_changes = data_changes_to_graphql(
-        data_changes=ImpactDataChanges(
-            kinds=(KindDataChange(kind="DcimDevice", count=4), KindDataChange(kind="LocationSite", count=0)),
-            limit_reached=True,
-        )
-    )
-
-    assert data_changes == [
-        {"kind": "DcimDevice", "count": 4, "more": True},
-        {"kind": "LocationSite", "count": 0, "more": True},
-    ]
