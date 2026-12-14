@@ -167,7 +167,8 @@ not be allowed to view the staged change. A forced request leaves the change sta
 
 - A Git repository sync loads the schema files of a branch with `force`
   (`git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`), so a staged change does
-  not stop the import of a repository; the impact then reads `out_of_date`.
+  not stop the import of a repository; when the files change the schema of the branch, the impact
+  then reads `out_of_date`.
 
 A merge into the branch, a rebase and an upgrade of the branch are not refused.
 

@@ -1,1 +1,1 @@
-Added the apply of a staged schema change with the `SchemaChangeStagedApply` mutation, which calculates the impact again and refuses the apply while a validation fails or the change no longer fits the schema of the branch, and the `infrahub recover apply` command, which rolls back an apply whose task worker stopped and leaves the schema change staged.
+Added the `SchemaChangeStagedApply` mutation, which applies the schema change staged on a branch, and the `infrahub recover apply` command, which rolls back an apply whose task worker stopped.
