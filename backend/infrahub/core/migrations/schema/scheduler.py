@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.migrations.schema.phases import MIGRATION_PHASE_RANKS, MigrationPhase
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -12,7 +12,22 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
 
-_PHASE_RANKS: dict[MigrationPhase, int] = {phase: rank for rank, phase in enumerate(MigrationPhase)}
+type MigrationSortKey = tuple[int, str, str, str, str, str]
+
+
+def migration_sort_key(
+    migration: SchemaUpdateMigrationInfo, migration_class: type[SchemaMigration]
+) -> MigrationSortKey:
+    """Return the key that orders the migrations of one schema application in the order they run."""
+    path = migration.path
+    return (
+        MIGRATION_PHASE_RANKS[migration_class.phase],
+        path.schema_kind,
+        path.field_name or "",
+        path.property_name or "",
+        path.path_type.value,
+        migration.migration_name,
+    )
 
 
 @dataclass(frozen=True)
@@ -41,16 +56,8 @@ class _ClassifiedMigration:
     migration_class: type[SchemaMigration]
 
     @property
-    def sort_key(self) -> tuple[int, str, str, str, str, str]:
-        path = self.migration.path
-        return (
-            _PHASE_RANKS[self.migration_class.phase],
-            path.schema_kind,
-            path.field_name or "",
-            path.property_name or "",
-            path.path_type.value,
-            self.migration.migration_name,
-        )
+    def sort_key(self) -> MigrationSortKey:
+        return migration_sort_key(migration=self.migration, migration_class=self.migration_class)
 
 
 class MigrationScheduler:

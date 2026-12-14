@@ -1,1 +1,0 @@
-Added staging of a schema change on a branch, which stores the changes of schema files without applying them and shows the migrations they would run, the number of objects each would change, and the objects that would fail a validation.

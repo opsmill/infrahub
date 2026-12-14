@@ -15,7 +15,7 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
-    SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT,
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
@@ -223,7 +223,7 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
 
 def build_staged_data_change_checker(db: InfrahubDatabase, schema_manager: SchemaManager) -> StagedDataChangeChecker:
     return StagedDataChangeChecker(
-        db=db, schema_manager=schema_manager, node_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT
+        db=db, schema_manager=schema_manager, edge_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
     )
 
 

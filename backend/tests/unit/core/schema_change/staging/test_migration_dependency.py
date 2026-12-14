@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
 LABEL_KIND = "TestingLabel"
+VIF_KIND = "TestingVif"
+BOX_KIND = "TestingBox"
 KIND_RENAMED = SchemaChangeMigrationCountUnknownReason.KIND_RENAMED
 ATTRIBUTE_RENAMED = SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED
 INHERITANCE_CHANGED = SchemaChangeMigrationCountUnknownReason.INHERITANCE_CHANGED
@@ -41,7 +43,7 @@ class DependencyCase:
     """The reason of each migration, by its migration name and its path."""
 
 
-DEPENDENCY_CASES = [
+DEPENDENCY_CASES: list[DependencyCase] = [
     DependencyCase(
         name="kind_rename_then_attribute_removal_on_the_renamed_kind",
         operations=[
@@ -108,6 +110,56 @@ DEPENDENCY_CASES = [
         },
     ),
     DependencyCase(
+        name="attribute_rename_then_uniqueness_constraints_update_on_its_kind",
+        operations=[
+            rename_element(kind=TestKind.SFP, section=ATTRIBUTES, name="part_number", new_name="part_code"),
+            set_kind_property(kind=TestKind.SFP, property_name="uniqueness_constraints", value=[["part_code__value"]]),
+        ],
+        expected={
+            f"attribute.name.update schema/{TestKind.SFP}/part_code/name": None,
+            f"attribute.unique.update schema/{TestKind.SFP}/part_code/unique": ATTRIBUTE_RENAMED,
+            f"node.uniqueness_constraints.update schema/{TestKind.SFP}/uniqueness_constraints": ATTRIBUTE_RENAMED,
+        },
+    ),
+    DependencyCase(
+        name="kind_rename_then_attribute_removal_on_a_generic_of_the_renamed_kind",
+        operations=[
+            rename_kind(kind=TestKind.VIRTUAL_INTERFACE, namespace="Testing", name="Vif"),
+            remove_element(kind=TestKind.INTERFACE, section=ATTRIBUTES, name="enabled"),
+        ],
+        expected={
+            f"node.name.update schema/{VIF_KIND}/name": None,
+            f"node.attribute.remove schema/{TestKind.INTERFACE}/enabled": KIND_RENAMED,
+        },
+    ),
+    DependencyCase(
+        name="kind_rename_then_attribute_add_on_a_generic_of_the_renamed_kind",
+        operations=[
+            rename_kind(kind=TestKind.DEVICE, namespace="Testing", name="Box"),
+            add_element(
+                kind=TestKind.INTERFACE_HOLDER,
+                section=ATTRIBUTES,
+                definition={"name": "location", "kind": "Text", "optional": True},
+            ),
+        ],
+        expected={
+            f"node.name.update schema/{BOX_KIND}/name": None,
+            f"node.attribute.add schema/{BOX_KIND}/location": KIND_RENAMED,
+            f"node.attribute.add schema/{TestKind.INTERFACE_HOLDER}/location": KIND_RENAMED,
+        },
+    ),
+    DependencyCase(
+        name="kind_rename_and_inherit_from_update_of_the_same_kind",
+        operations=[
+            rename_kind(kind=TestKind.TAG, namespace="Testing", name="Label"),
+            set_kind_property(kind=LABEL_KIND, property_name="inherit_from", value=[TestKind.INTERFACE_HOLDER]),
+        ],
+        expected={
+            f"node.inherit_from.update schema/{LABEL_KIND}": None,
+            f"node.name.update schema/{LABEL_KIND}/name": INHERITANCE_CHANGED,
+        },
+    ),
+    DependencyCase(
         name="migrations_each_alone_on_their_kind_and_attribute",
         operations=[
             rename_kind(kind=TestKind.TAG, namespace="Testing", name="Label"),
@@ -128,7 +180,7 @@ DEPENDENCY_CASES = [
 
 
 @pytest.mark.parametrize("case", DEPENDENCY_CASES, ids=lambda case: case.name)
-def test_a_migration_that_selects_what_a_migration_of_an_earlier_phase_writes_has_a_reason(
+def test_a_migration_that_selects_what_an_earlier_migration_writes_has_a_reason(
     equivalence_base_schema: SchemaBranch, case: DependencyCase
 ) -> None:
     candidate = build_schema_candidate_builder().from_operations(

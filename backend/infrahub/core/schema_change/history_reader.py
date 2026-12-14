@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub.core.constants import SchemaOperationCause
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 
@@ -505,10 +507,12 @@ def _stored_link(value: CypherValue) -> StoredMigrationLink:
 class SchemaOperationMigrationPageQuery(Query):
     """Return one page of the migration records that each operation of a set caused, with the number of them.
 
-    The operations are given as the positions of each schema change. The page and the count read only the records
-    that hang from a step of an application, so they leave out the planned records of an impact. A page is in the
-    order of the `at` of the application of each record, then the `uuid` of the application, then the position of
-    the step, then the position of the record.
+    The operations are given as the positions of each schema change. The page and the count read the records that
+    hang from a step of an application, then the planned records of the impact of the schema change, which hang
+    from a step of that impact; a record of another impact is left out. A page holds the records of the applications
+    first, in the order of the `at` of the application of each record, then the `uuid` of the application, then the
+    position of the step, then the position of the record; then those of the impact, in the order of the position
+    of the step, then the position of the record.
     """
 
     name = "schema-operation-migration-page"
@@ -531,17 +535,34 @@ class SchemaOperationMigrationPageQuery(Query):
         MATCH (schema_change:%(schema_change_label)s {uuid: requested.schema_change_id})
             -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
         WHERE stored_operation.position IN requested.positions
-        CALL (stored_operation) {
-            MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
-                <-[:%(step_has_migration)s]-(:%(step_label)s)<-[:%(application_has_step)s]-(:%(application_label)s)
+        CALL (schema_change, stored_operation) {
+            CALL (schema_change, stored_operation) {
+                MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
+                    <-[:%(step_has_migration)s]-(:%(step_label)s)<-[:%(application_has_step)s]-(:%(application_label)s)
+                RETURN counted
+                UNION ALL
+                MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
+                    <-[:%(step_has_migration)s]-(:%(step_label)s)<-[:%(impact_has_step)s]-(:%(impact_label)s)
+                    -[:%(impact_has_schema_change)s]->(schema_change)
+                RETURN counted
+            }
             RETURN count(counted) AS count
         }
-        CALL (stored_operation) {
-            MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
-                <-[:%(step_has_migration)s]-(step:%(step_label)s)
-                <-[:%(application_has_step)s]-(application:%(application_label)s)
-            WITH link, record, step, application
-            ORDER BY application.at, application.uuid, step.position, record.position
+        CALL (schema_change, stored_operation) {
+            CALL (schema_change, stored_operation) {
+                MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
+                    <-[:%(step_has_migration)s]-(step:%(step_label)s)
+                    <-[:%(application_has_step)s]-(application:%(application_label)s)
+                RETURN link, record, step, 0 AS holder_order, application.at AS holder_at,
+                    application.uuid AS holder_id
+                UNION ALL
+                MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
+                    <-[:%(step_has_migration)s]-(step:%(step_label)s)
+                    <-[:%(impact_has_step)s]-(impact:%(impact_label)s)-[:%(impact_has_schema_change)s]->(schema_change)
+                RETURN link, record, step, 1 AS holder_order, NULL AS holder_at, impact.uuid AS holder_id
+            }
+            WITH link, record, step, holder_order, holder_at, holder_id
+            ORDER BY holder_order, holder_at, holder_id, step.position, record.position
             SKIP $page_offset
             LIMIT $page_limit
             RETURN collect({link: link {.*}, migration: record {.*}}) AS links
@@ -561,6 +582,66 @@ class SchemaOperationMigrationPageQuery(Query):
                 count=result.get_as_type(label="count", return_type=int),
                 links=tuple(_stored_link(value=item) for item in result.get_list(label="links")),
             )
+
+
+@dataclass(frozen=True)
+class RecordCauseQueryResult:
+    record_id: str
+    position: int
+    """The position of the operation in its schema change."""
+
+    cause: str
+
+
+class RecordCausesQuery(Query):
+    """Return one row for each operation that caused a record of a set, with the cause on its edge.
+
+    A subclass states the label of its records and the type of the edge from the operations in `cypher`, which
+    returns the columns `record_id`, `position` and `cause`. A record that no operation caused gives no row.
+    """
+
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+    cypher: str
+
+    def __init__(self, record_ids: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["record_ids"] = list(record_ids)
+        self.add_to_query(self.cypher % CYPHER_NAMES)
+        self.return_labels = ["record_id", "position", "cause"]
+
+    def get_data(self) -> Generator[RecordCauseQueryResult]:
+        for result in self.get_results():
+            yield RecordCauseQueryResult(
+                record_id=result.get_as_type(label="record_id", return_type=str),
+                position=result.get_as_type(label="position", return_type=int),
+                cause=result.get_as_type(label="cause", return_type=str),
+            )
+
+
+class SchemaChangeMigrationCausesQuery(RecordCausesQuery):
+    """Return the operations that caused each migration record of a set, with the cause of each."""
+
+    name = "schema-change-migration-causes"
+    cypher = """
+        MATCH (record:%(migration_label)s)
+        WHERE record.uuid IN $record_ids
+        MATCH (stored_operation:%(operation_label)s)-[link:%(caused_migration)s]->(record)
+        RETURN record.uuid AS record_id, stored_operation.position AS position, link.cause AS cause
+        """
+
+
+class SchemaChangeValidationCausesQuery(RecordCausesQuery):
+    """Return the operations that caused each validation record of a set, with the cause of each."""
+
+    name = "schema-change-validation-causes"
+    cypher = """
+        MATCH (record:%(validation_label)s)
+        WHERE record.uuid IN $record_ids
+        MATCH (stored_operation:%(operation_label)s)-[link:%(caused_validation)s]->(record)
+        RETURN record.uuid AS record_id, stored_operation.position AS position, link.cause AS cause
+        """
 
 
 @dataclass(frozen=True)
@@ -879,10 +960,39 @@ class SchemaChangeHistoryReader:
             )
         return failing_nodes
 
+    async def list_migration_causes(self, *, migration_ids: Sequence[str]) -> dict[str, tuple[SchemaItemCause, ...]]:
+        """Return the operations that caused each migration record, in the order of their position.
+
+        A record that no operation caused, or that is not stored, has no key.
+        """
+        return await self._record_causes(query=SchemaChangeMigrationCausesQuery(record_ids=migration_ids))
+
+    async def list_validation_causes(self, *, validation_ids: Sequence[str]) -> dict[str, tuple[SchemaItemCause, ...]]:
+        """Return the operations that caused each validation record, in the order of their position.
+
+        A record that no operation caused, or that is not stored, has no key.
+        """
+        return await self._record_causes(query=SchemaChangeValidationCausesQuery(record_ids=validation_ids))
+
+    async def _record_causes(self, query: RecordCausesQuery) -> dict[str, tuple[SchemaItemCause, ...]]:
+        await query.execute(db=self.db)
+        causes: dict[str, list[SchemaItemCause]] = {}
+        for row in query.get_data():
+            causes.setdefault(row.record_id, []).append(
+                SchemaItemCause(operation_position=row.position, cause=SchemaOperationCause(row.cause))
+            )
+        return {
+            record_id: tuple(sorted(record_causes, key=lambda cause: cause.operation_position))
+            for record_id, record_causes in causes.items()
+        }
+
     async def list_operation_migrations(
         self, *, operations: Sequence[SchemaOperationKey], limit: int, offset: int
     ) -> dict[SchemaOperationKey, SchemaOperationMigrationPage]:
-        """Return one page of the migration records that each operation caused, with one query for all of them."""
+        """Return one page of the migration records that each operation caused, with one query for all of them.
+
+        A page holds the records of the applications of the schema change, then the planned records of its impact.
+        """
         positions: dict[str, set[int]] = {}
         for key in operations:
             positions.setdefault(key.schema_change_id, set()).add(key.position)

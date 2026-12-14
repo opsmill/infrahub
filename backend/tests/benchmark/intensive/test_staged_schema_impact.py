@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.data_change_checker import DATA_CHANGE_EDGE_TYPES
@@ -71,8 +71,13 @@ DATA_CHANGE_KIND_COUNT = 4
 DATA_CHANGE_ATTRIBUTE_COUNT = 20
 DATA_CHANGE_RELATIONSHIP_COUNT = 1
 DATA_CHANGE_SAMPLE_NODES = 10
-DATA_CHANGE_OTHER_BRANCH_EDGES = (100_000, 400_000)
-"""How many edges another branch has written before each read, on nodes of a kind that the impact does not name."""
+DATA_CHANGE_OTHER_BRANCH_EDGES = (50_000, 150_000)
+"""How many edges another branch has written before each read, on nodes of a kind that the impact does not name.
+
+Both are below the limit of the check, so the check reads every edge and finds no change.
+"""
+DATA_CHANGE_EDGES_ABOVE_THE_LIMIT = 1_000
+"""How many edges more than the limit of the check another branch writes before the read at the limit."""
 
 IMPACT_QUERY = """
 query {
@@ -642,13 +647,13 @@ class TestBenchmarkStagedDataChangedRead(StagedDataChangesReadBenchmark):
 
 
 @pytest.mark.timeout(3600)
-class TestBenchmarkStagedDataChangedReadAtTheNodeLimit(StagedDataChangesReadBenchmark):
-    """A read of `data_changed` of an impact after another branch created more nodes of a kind it names than the limit.
+class TestBenchmarkStagedDataChangedReadAtTheEdgeLimit(StagedDataChangesReadBenchmark):
+    """A read of `data_changed` of an impact after another branch wrote more edges than the limit.
 
-    The check reads the nodes of every branch, so it reads as many nodes as the limit and finds no change.
+    The check reads the changed edges of every branch, so it reads as many edges as the limit and finds no change.
     """
 
-    def test_read_of_more_nodes_than_the_limit(
+    def test_read_of_more_edges_than_the_limit(
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
@@ -662,12 +667,12 @@ class TestBenchmarkStagedDataChangedReadAtTheNodeLimit(StagedDataChangesReadBenc
         writes: BranchWrites = exec_async(
             self.start_writes, db=db, schema=wide_schema, branch_name=branch.name, kind=wide_schema.changed_kind
         )
-        exec_async(
-            self.write_nodes,
+        written = exec_async(
+            self.write_edges,
             db=db,
             schema=wide_schema,
             writes=writes,
-            nodes=SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT,
+            edges=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT + DATA_CHANGE_EDGES_ABOVE_THE_LIMIT,
         )
 
         seconds, data_changed = self.measure_read(
@@ -675,7 +680,7 @@ class TestBenchmarkStagedDataChangedReadAtTheNodeLimit(StagedDataChangesReadBenc
         )
 
         with capsys.disabled():
-            print(f"\nRead of data_changed, node limit {SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT}")
-            print(report_line(name=f"after {writes.nodes} nodes created by another branch", seconds=seconds))
-        assert writes.nodes > SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT
+            print(f"\nRead of data_changed, edge limit {SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT}")
+            print(report_line(name=f"after {written} edges written by another branch", seconds=seconds))
+        assert written > SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
         assert data_changed is None

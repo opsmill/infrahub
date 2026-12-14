@@ -9788,10 +9788,10 @@ type InfrahubSchemaChangeImpact {
   """
   The time the calculation started reading the branch, or the time it was requested while it runs.
   """
-  calculated_at: String!
+  calculated_at: DateTime!
   calculated_by: String!
   """
-  True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 10,000 objects of these kinds changed and the kinds have more objects.
+  True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 200,000 graph edges that any branch wrote or ended after the calculation changes an object of these kinds and more edges were written or ended.
   """
   data_changed: Boolean
   """
@@ -9853,6 +9853,10 @@ type InfrahubSchemaChangeLeftOutOperation {
 
 """One migration that a step runs on the data of a branch."""
 type InfrahubSchemaChangeMigration {
+  """
+  The operations of the schema change of the step that caused the migration, in the order of their position. Empty when no cause is recorded.
+  """
+  causes: [InfrahubSchemaChangeMigrationCause!]!
   errors: [String!]!
   field_name: String
   id: ID!
@@ -9878,6 +9882,13 @@ type InfrahubSchemaChangeMigration {
   status: SchemaChangeMigrationStatus!
   """Time of the last status change."""
   updated_at: DateTime!
+}
+
+"""One operation that caused a migration."""
+type InfrahubSchemaChangeMigrationCause {
+  cause: SchemaChangeMigrationCause!
+  """The position of the operation in its schema change."""
+  position: Int!
 }
 
 type InfrahubSchemaChangeMigrationEdge {
@@ -9962,7 +9973,7 @@ type InfrahubSchemaChangeOperation {
   element_name: String
   kind: String!
   """
-  Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out.
+  Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out.
   """
   migrations(
     """Number of migrations to return. Default 50, maximum 500, minimum 1."""
@@ -10098,6 +10109,10 @@ type InfrahubSchemaChangeSteps {
 
 """One constraint validation on one schema path."""
 type InfrahubSchemaChangeValidation {
+  """
+  The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge.
+  """
+  causes: [InfrahubSchemaChangeValidationCause!]!
   """Name of the constraint, for example "attribute.optional.update"."""
   constraint_name: String!
   """Set when the result is ERROR."""
@@ -10120,6 +10135,13 @@ type InfrahubSchemaChangeValidation {
   property_name: String
   result: SchemaChangeValidationResult!
   schema_kind: String!
+}
+
+"""One operation that caused a validation."""
+type InfrahubSchemaChangeValidationCause {
+  cause: SchemaChangeValidationCause!
+  """The position of the operation in its schema change."""
+  position: Int!
 }
 
 type InfrahubSchemaChangeValidationEdge {
@@ -29197,14 +29219,16 @@ enum SchemaChangeMigrationCountUnknownReason {
   """
   ATTRIBUTE_RENAMED
   """
-  An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind.
+  An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates.
   """
   INHERITANCE_CHANGED
   """
   An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship.
   """
   KIND_REMOVED
-  """An earlier migration renames the kind that this migration selects."""
+  """
+  An earlier migration renames the kind that this migration selects, or a kind that inherits from the generic that this migration selects.
+  """
   KIND_RENAMED
 }
 
@@ -29281,6 +29305,18 @@ enum SchemaChangeStepStatus {
   WAITING
   """A step of an impact with a validation that failed or could not run."""
   WOULD_FAIL
+}
+
+"""How an operation of a schema change caused a validation."""
+enum SchemaChangeValidationCause {
+  """
+  Schema processing calculated the value that the validation checks from the value that the operation changes, and the operation does not change that value itself.
+  """
+  DERIVED
+  """
+  The operation changes the value that the validation checks, including when schema processing also calculated that value from a value that the operation changes.
+  """
+  STATED
 }
 
 """Result of one constraint validation on one schema path."""
