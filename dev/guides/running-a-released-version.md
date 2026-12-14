@@ -10,10 +10,16 @@ From the root of the checkout:
 
 ```bash
 docker compose ls
+docker manifest inspect registry.opsmill.io/opsmill/infrahub:<version>
 INFRAHUB_BUILD_NAME=<unique name> INFRAHUB_IMAGE_VER=<version> uv run invoke demo.start --wait
 ```
 
 - `docker compose ls`: lists the stacks that are already up. Note them before you start a new one
+- `docker manifest inspect`: checks that the registry has the image of that version. When it fails,
+  do not start the stack: the `server` and `task-worker` services of
+  `development/docker-compose.yml` have a `build` section, so `demo.start` builds an image from the
+  current checkout and tags it with the requested version. That stack runs the code of the checkout,
+  not the released version. A GitHub release can exist without its image in the registry
 - `INFRAHUB_IMAGE_VER`: the tag of the `registry.opsmill.io/opsmill/infrahub` image, which is the
   Git tag without its `infrahub-v` prefix (`infrahub-v1.12.5` gives `1.12.5`). Without it, the stack
   runs `latest`
