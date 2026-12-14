@@ -29,6 +29,7 @@ from tests.unit.core.schema_change.helpers import stated
 from tests.unit.core.schema_change.replay.helpers import (
     add_element,
     remove_element,
+    remove_kind,
     set_element_property,
     set_kind_property,
     stored_schema_change,
@@ -51,6 +52,7 @@ ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 CALCULATED_AT = Timestamp("2026-03-02T10:00:00Z")
 ATTRIBUTE_ADD = "node.attribute.add"
 ATTRIBUTE_REMOVE = "node.attribute.remove"
+NODE_REMOVE = "node.remove"
 OPTIONAL_UPDATE = "attribute.optional.update"
 REMOVE_WEIGHT = remove_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="weight")
 REQUIRE_PART_NUMBER = set_element_property(
@@ -162,6 +164,22 @@ async def test_one_direct_step_is_built_with_its_counted_migrations_and_its_vali
             at=CALCULATED_AT,
         )
     ]
+
+
+async def test_impact_of_a_kind_removal_holds_the_removed_kind_in_its_schema_diff(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    (step,) = plan_directly(equivalence_base_schema, [remove_kind(kind=TestKind.TAG)])
+    assert step.candidate is not None
+    builder = SchemaChangeImpactBuilder(
+        validation_runner=RecordingStepValidator(), migration_counter=RecordingMigrationCounter()
+    )
+
+    built = await builder.build(steps=[step], branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
+
+    (built_step,) = built.steps
+    assert [planned.migration.migration_name for planned in built_step.migrations] == [NODE_REMOVE]
+    assert built.schema_diff.removed == {TestKind.TAG: None}
 
 
 @dataclass(frozen=True)
