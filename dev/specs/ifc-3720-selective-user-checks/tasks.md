@@ -133,9 +133,9 @@ also carries the regenerated SDK protocols and schema files.
 `subscribers=[<check instance ID>]` with its query; a check without it sends the same request as
 before.
 
-- [ ] T004 In `python_sdk/`, create a branch from `origin/infrahub-develop` (for example
+- [X] T004 In `python_sdk/`, create a branch from `origin/infrahub-develop` (for example
   `ifc-3720-check-instance-subscriber`).
-- [ ] T005 Unit tests (SDK unit level) in `python_sdk/tests/unit/sdk/checks/test_checks.py`:
+- [X] T005 Unit tests (SDK unit level) in `python_sdk/tests/unit/sdk/checks/test_checks.py`:
   - with `check_instance` set to an ID, `InfrahubCheck.collect_data` sends the query with
     `update_group=true` and `subscribers=[<ID>]`;
   - with `check_instance` left at `None`, the request is unchanged: `update_group=false` (which
@@ -145,12 +145,12 @@ before.
     sets `check_instance` after construction.
 
   Use the SDK's existing HTTP test fixtures for the request assertions, not `unittest.mock`.
-- [ ] T006 Implement in `python_sdk/infrahub_sdk/checks.py::InfrahubCheck`: a class attribute
+- [X] T006 Implement in `python_sdk/infrahub_sdk/checks.py::InfrahubCheck`: a class attribute
   `check_instance: str | None = None`, and in `InfrahubCheck::collect_data` pass
   `update_group=True` and `subscribers=[self.check_instance]` to `query_gql_query` only when it is
   set, following `python_sdk/infrahub_sdk/generator.py::InfrahubGenerator::collect_data`. Do not add
   a constructor argument (plan, Complexity Tracking).
-- [ ] T007 [P] Add an `added` changelog fragment in `python_sdk/changelog/` (towncrier, use the
+- [X] T007 [P] Add an `added` changelog fragment in `python_sdk/changelog/` (towncrier, use the
   `creating-changelog-entries` skill) that says a check run by Infrahub now registers the nodes its
   query reads, so Infrahub can tell which members a change affects, and that a check overriding
   `collect_data` must pass `update_group` and `subscribers` itself.
