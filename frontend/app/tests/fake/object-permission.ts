@@ -1,10 +1,7 @@
-import type {
-  NodeAttributeWithMetadata,
-  NodeCore,
-  NodeFieldsWithMetadata,
-} from "@/entities/nodes/object/domain/model/node";
+import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type { Namespace } from "@/entities/schema/domain/model/schema";
 
+import { generateNodeAttributeWithMetadata, generateRelationshipNode } from "./node";
 import { generateAttributeSchema, generateNodeSchema, generateRelationshipSchema } from "./schema";
 
 const ALLOW_ALL_DECISION = 6;
@@ -37,30 +34,7 @@ export const generateObjectPermissionSchema = () =>
     ],
   });
 
-/** A kind the permission can target, so the Namespace and Name dropdowns have a value to show. */
-export const generateDeviceSchema = () =>
-  generateNodeSchema({ kind: "InfraDevice", name: "Device", namespace: "Infra", label: "Device" });
-
 export const INFRA_NAMESPACE: Namespace = { name: "Infra", user_editable: true };
-
-export const generateAccountRole = (overrides?: Partial<NodeCore>): NodeCore => ({
-  id: "role-administrator",
-  display_label: "Administrator",
-  __typename: "CoreAccountRole",
-  ...overrides,
-});
-
-const generateStoredAttribute = (
-  value: string | number,
-  overrides?: Partial<NodeAttributeWithMetadata>
-) =>
-  ({
-    value,
-    is_default: false,
-    is_from_profile: false,
-    source: null,
-    ...overrides,
-  }) as NodeAttributeWithMetadata;
 
 export const generateObjectPermissionObject = (
   overrides?: Partial<Record<string, unknown>>
@@ -69,10 +43,20 @@ export const generateObjectPermissionObject = (
     id: "permission-id",
     __typename: "CoreObjectPermission",
     display_label: "object:Infra:Device:update:deny",
-    namespace: generateStoredAttribute("Infra"),
-    name: generateStoredAttribute("Device"),
-    action: generateStoredAttribute("update"),
-    decision: generateStoredAttribute(1),
-    roles: { edges: [{ node: generateAccountRole() }] },
+    namespace: generateNodeAttributeWithMetadata({ value: "Infra" }),
+    name: generateNodeAttributeWithMetadata({ value: "Device" }),
+    action: generateNodeAttributeWithMetadata({ value: "update" }),
+    decision: generateNodeAttributeWithMetadata({ value: 1 }),
+    roles: {
+      edges: [
+        {
+          node: generateRelationshipNode({
+            id: "role-administrator",
+            display_label: "Administrator",
+            __typename: "CoreAccountRole",
+          }),
+        },
+      ],
+    },
     ...overrides,
   }) as unknown as NodeFieldsWithMetadata;

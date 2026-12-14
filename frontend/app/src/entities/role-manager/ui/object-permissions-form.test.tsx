@@ -13,13 +13,13 @@ import {
 } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../tests/components/render";
+import { generateRelationshipNode } from "../../../../tests/fake/node";
 import {
-  generateAccountRole,
-  generateDeviceSchema,
   generateObjectPermissionObject,
   generateObjectPermissionSchema,
   INFRA_NAMESPACE,
 } from "../../../../tests/fake/object-permission";
+import { generateNodeSchema } from "../../../../tests/fake/schema";
 import { ObjectPermissionForm } from "./object-permissions-form";
 
 vi.mock("@/entities/nodes/object/domain/use-cases/create-object");
@@ -41,12 +41,26 @@ const savedPermission = {
 
 describe("ObjectPermissionForm", () => {
   beforeEach(() => {
-    store.set(nodeSchemasAtom, [generateObjectPermissionSchema(), generateDeviceSchema()]);
+    store.set(nodeSchemasAtom, [
+      generateObjectPermissionSchema(),
+      generateNodeSchema({
+        kind: "InfraDevice",
+        name: "Device",
+        namespace: "Infra",
+        label: "Device",
+      }),
+    ]);
     store.set(genericSchemasAtom, []);
     store.set(namespacesAtom, [INFRA_NAMESPACE]);
     vi.mocked(createObject).mockResolvedValue(savedPermission);
     vi.mocked(updateObject).mockResolvedValue(savedPermission);
-    vi.mocked(getRelationships).mockResolvedValue([generateAccountRole()]);
+    vi.mocked(getRelationships).mockResolvedValue([
+      generateRelationshipNode({
+        id: "role-administrator",
+        display_label: "Administrator",
+        __typename: "CoreAccountRole",
+      }),
+    ]);
   });
 
   afterEach(async () => {
