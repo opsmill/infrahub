@@ -260,10 +260,11 @@ curl "http://localhost:8000/api/schema?branch=add-serial&staged=true" \
   -H "X-INFRAHUB-KEY: $INFRAHUB_API_TOKEN"
 ```
 
-The response has the format of the same request without `staged`, and holds what that request returns after the apply, with two differences:
+The response has the format of the same request without `staged`, and holds what that request returns after the apply, with these differences:
 
-- An attribute or a relationship that the staged schema change adds has `"id": null`. Infrahub gives it an ID when the apply stores it.
-- Because of that ID, the hash of a kind that gains an attribute or a relationship, and the `main` hash, differ from the hashes after the apply.
+- A kind, an attribute, or a relationship that the staged schema change adds has `"id": null`. Infrahub gives it an ID when the apply stores it.
+- Because of those IDs, the hash of a kind that the staged schema change adds, the hash of a kind that gains an attribute or a relationship, and the `main` hash differ from the hashes after the apply.
+- On a branch other than the default branch, `GET /api/schema/{schema_kind}` with `staged=true` returns 422 for a kind that the staged schema change removes. After the apply, the same request without `staged` returns the definition of that kind on the default branch when the default branch has the kind, and 422 when it does not.
 
 A kind that the staged schema change removes is not in the response, and neither are its Profile and Template kinds. An attribute or a relationship that it removes is not in its kind.
 
@@ -292,7 +293,7 @@ For an operation that no longer fits, the `extensions` of each error hold the `p
 }
 ```
 
-After one of these two errors, stage the file again so that Infrahub builds the operations from the schema that the branch has now, or [discard the staged schema change](#discard-the-staged-schema-change).
+When an operation no longer fits the schema of the branch, or the operations produce a schema that is not valid, stage the file again so that Infrahub builds the operations from the schema that the branch has now, or [discard the staged schema change](#discard-the-staged-schema-change).
 
 ## Recalculate the impact
 
