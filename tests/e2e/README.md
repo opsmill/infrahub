@@ -61,7 +61,8 @@ CI builds and uses its own `local-<runner>-<sha>` tag.
 
 On every branch, CI runs the stack on the experimental Redis message bus
 driver. Add `INFRAHUB_TESTING_BROKER_DRIVER=redis` to reproduce a CI run;
-without it the stack uses the default RabbitMQ driver.
+without it the stack uses RabbitMQ, which `infrahub-testcontainers` keeps as
+its default so that a stack of an older Infrahub image still starts.
 
 ### Response-delay mode
 

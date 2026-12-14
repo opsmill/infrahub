@@ -53,7 +53,10 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
+        INFRAHUB_BROKER_DRIVER: rabbitmq # the broker settings default to the redis driver
         INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
+        INFRAHUB_BROKER_USERNAME: infrahub # the user of the messagequeue release; the broker credentials default to empty
+        INFRAHUB_BROKER_PASSWORD: infrahub
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
@@ -88,7 +91,10 @@ infrahub:
       env:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
+        INFRAHUB_BROKER_DRIVER: rabbitmq # the broker settings default to the redis driver
         INFRAHUB_BROKER_ADDRESS: messagequeue-rabbitmq
+        INFRAHUB_BROKER_USERNAME: infrahub # the user of the messagequeue release; the broker credentials default to empty
+        INFRAHUB_BROKER_PASSWORD: infrahub
         INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200

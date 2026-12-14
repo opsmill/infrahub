@@ -288,9 +288,9 @@ BROKER_CONNECTION_STRING_CASES = [
         expected_url="redis://redis.internal:6379/0",
     ),
     BrokerConnectionStringCase(
-        name="rabbitmq_default_credentials_are_not_sent",
+        name="username_infrahub_is_sent_like_any_other_username",
         broker_kwargs={"address": "redis.internal", "username": "infrahub", "password": "infrahub"},
-        expected_url="redis://redis.internal:6379/0",
+        expected_url="redis://infrahub:infrahub@redis.internal:6379/0",
     ),
     BrokerConnectionStringCase(
         name="password_alone_authenticates_the_default_user",
@@ -329,6 +329,10 @@ BROKER_CONNECTION_STRING_CASES = [
 @pytest.mark.parametrize("case", BROKER_CONNECTION_STRING_CASES, ids=lambda case: case.name)
 def test_build_broker_connection_string(case: BrokerConnectionStringCase) -> None:
     assert build_broker_connection_string(_broker(**case.broker_kwargs)) == case.expected_url
+
+
+def test_default_broker_settings_connect_to_redis_without_credentials() -> None:
+    assert build_broker_connection_string(BrokerSettings(address="redis.internal")) == "redis://redis.internal:6379/0"
 
 
 @dataclass
