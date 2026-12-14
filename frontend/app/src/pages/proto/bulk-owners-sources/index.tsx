@@ -19,8 +19,7 @@ import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
 import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { OBJECT_KIND } from "./bulk-shared";
-import { EditWithLineageAction } from "./variant-form";
+import { EditAction, OBJECT_KIND } from "./edit-form";
 
 /** Children of the real toolbar: 1 "N selected", 2 divider, 3 Edit, 4–6 group and delete actions, 7 the slot's divider, 8 the prototype's Edit. */
 const TOOLBAR_ORDER = `
@@ -68,7 +67,7 @@ function ProtoObjectTable() {
         isLoading={isPending || isFetchingNextPage}
         renderEmpty={() => <ObjectTableEmpty schema={selectedSchema} />}
         // The toolbar calls this slot as a plain function, so the action must be its own component to keep its state.
-        toolbarActions={({ selectedRows }) => <EditWithLineageAction selectedRows={selectedRows} />}
+        toolbarActions={({ selectedRows }) => <EditAction selectedRows={selectedRows} />}
         data-testid="object-items"
       />
     </InfiniteScroll>

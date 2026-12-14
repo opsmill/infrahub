@@ -2,13 +2,12 @@ import { Tooltip } from "@infrahub/ui";
 import { EllipsisVerticalIcon } from "lucide-react";
 import React from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { useWatch } from "react-hook-form";
 
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
 import { classNames } from "@/shared/utils/common";
 
-import { fieldMetaName, INHERIT, type LineageValue, QuietPicker } from "./lineage";
+import { fieldMetaName, type LineageKind, LineageRow, useHasLineage } from "./lineage";
 
 export const LOCKED_HINT = "Can't close while values are set";
 
@@ -28,11 +27,7 @@ export function useAdvancedDisclosure(isSet: boolean) {
   };
 }
 
-function useHasFieldLineage(field: DynamicFieldProps) {
-  const owners: LineageValue = useWatch({ name: fieldMetaName(field.name, "owners") }) ?? INHERIT;
-  const sources: LineageValue = useWatch({ name: fieldMetaName(field.name, "sources") }) ?? INHERIT;
-  return owners.state !== "inherit" || sources.state !== "inherit";
-}
+const KINDS: LineageKind[] = ["owners", "sources"];
 
 /** Lifts only the input's frame above the grey shape, one level, so the field's dropdown (level 10) still covers the fields below. */
 const INPUT_ABOVE_SHAPE =
@@ -103,7 +98,7 @@ function AdvancedButton({
 
 /** A field with its ⋮; opening shades the field and lists its owners and sources under the input. */
 export function FieldCard({ field }: { field: DynamicFieldProps }) {
-  const isSet = useHasFieldLineage(field);
+  const isSet = useHasLineage(KINDS.map((kind) => fieldMetaName(field.name, kind)));
   const { isOpen, isLocked, panelId, toggle } = useAdvancedDisclosure(isSet);
   const hasPool = "pool" in field && !!field.pool;
   // Row labels start where the input's text starts: 9px in, or inside the pool tab frame.
@@ -138,8 +133,17 @@ export function FieldCard({ field }: { field: DynamicFieldProps }) {
           id={panelId}
           className="motion-safe:fade-in-0 mt-2 flex flex-col border-border border-t pt-1.5 motion-safe:animate-in motion-safe:duration-150"
         >
-          <QuietPicker field={field} kind="owners" spacing={rowSpacing} />
-          <QuietPicker field={field} kind="sources" spacing={rowSpacing} />
+          {KINDS.map((kind) => (
+            <LineageRow
+              key={kind}
+              name={fieldMetaName(field.name, kind)}
+              kind={kind}
+              label={kind === "owners" ? "Owners" : "Sources"}
+              ariaLabel={`${field.label} ${kind}`}
+              labelClassName="w-14"
+              spacing={rowSpacing}
+            />
+          ))}
         </div>
       )}
     </ShadedArea>
