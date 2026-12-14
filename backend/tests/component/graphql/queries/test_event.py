@@ -818,6 +818,16 @@ MATCH_PATTERN_CASES = [
         ],
     ),
     MatchPatternCase(
+        name="wildcard_in_a_primary_node_id",
+        variables={"primary_node__ids": ["4a1f6c1e-*"]},
+        expected_errors=["The parameter 'primary_node__ids' takes exact values, not match patterns: '4a1f6c1e-*'"],
+    ),
+    MatchPatternCase(
+        name="negated_primary_node_id",
+        variables={"primary_node__ids": ["!node"]},
+        expected_errors=["The parameter 'primary_node__ids' takes exact values, not match patterns: '!node'"],
+    ),
+    MatchPatternCase(
         name="branch_name_that_starts_with_an_exclamation_mark",
         variables={"branch": [f"!no-such-branch-{_TEST_ID}"]},
         expected_errors=[],
@@ -834,7 +844,7 @@ async def test_event_query_rejects_match_patterns_in_exact_filters(
     prefect_client: PrefectClient,
     session_admin: AccountSession,
 ) -> None:
-    """Account, parent and branch filters match exact values, so a match pattern is refused instead of matching nothing."""
+    """Account, parent, primary node and branch filters accept exact values only."""
     result = await run_query(
         db=db, branch=default_branch, query=QUERY_EVENT, variables=test_case.variables, account_session=session_admin
     )
