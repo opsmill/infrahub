@@ -1,0 +1,1 @@
+Fixed the CSV table preview of artifacts and file objects showing empty lines as blank rows, leaving rows with fewer values than the header without their last cells, and showing an empty header cell instead of the message "This CSV file is empty." for an empty file.
