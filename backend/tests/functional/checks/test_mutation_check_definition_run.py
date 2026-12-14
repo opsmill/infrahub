@@ -137,7 +137,9 @@ class TestMutationCheckDefinitionRun(TestInfrahubApp):
         return [(validator.id, validator.conclusion.value) for validator in validators]
 
     @staticmethod
-    async def read_results(client: InfrahubClient, validator_id: str) -> list[tuple[str, str | None, str | None, str | None]]:
+    async def read_results(
+        client: InfrahubClient, validator_id: str
+    ) -> list[tuple[str, str | None, str | None, str | None]]:
         results = await client.filters(kind=CoreStandardCheck, validator__ids=[validator_id])
         return [
             (result.id, result.message.value, result.conclusion.value, result.created_at.value) for result in results
