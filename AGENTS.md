@@ -10,11 +10,7 @@ Style: be direct and substantive. Challenge flawed approaches and ask before gue
 
 Exact versions: `pyproject.toml` (Python) and `frontend/pnpm-workspace.yaml` / `frontend/package.json` / `frontend/app/package.json` (frontend; `frontend/package.json` also pins pnpm via `packageManager`).
 
-<<<<<<< HEAD
-- **Backend:** Python 3.14, FastAPI, Neo4j 2026.10 (driver 6), Pydantic 2
-=======
-- **Backend:** Python (supported versions: `dev/guidelines/backend/supported-python-versions.md`), FastAPI, Neo4j 2026.05 (driver 6), Pydantic 2
->>>>>>> origin/stable
+- **Backend:** Python (supported versions: `dev/guidelines/backend/supported-python-versions.md`), FastAPI, Neo4j 2026.10 (driver 6), Pydantic 2
 - **Frontend:** TypeScript 6, React 19, Vite 8, Tailwind CSS 4
 - **Testing:** pytest 9, Vitest 5, Playwright
 - **Linting:** ruff, mypy 2, Biome 2
@@ -151,11 +147,7 @@ checkout.
 
 - Checks pipeline: `dev/guidelines/checks-pipeline.md` — load before planning, changing, or reviewing Infrahub's proposed-change checks or CI pipeline; assess other validator/check types and shared layers before choosing scope
 - Constants and literals: `dev/guidelines/constants.md` — avoid magic numbers; load before writing or reviewing code that introduces or uses domain limits, defaults, thresholds, other policy values, or a pattern for an identifier format; create named constants and reuse existing owners
-<<<<<<< HEAD
-- Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/calls-per-item.md` (load before writing or reviewing code that makes the same call for several items, or moves a loop body into a function that runs once per item), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
-=======
-- Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one), `dev/guidelines/backend/supported-python-versions.md` (load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
->>>>>>> origin/stable
+- Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/calls-per-item.md` (load before writing or reviewing code that makes the same call for several items, or moves a loop body into a function that runs once per item), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one), `dev/guidelines/backend/supported-python-versions.md` (load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
 - Frontend: `frontend/app/AGENTS.md`
 - Docstrings and comments: `dev/guidelines/code-doc-style.md` — load before writing or reviewing a docstring or comment
 - Git workflow: `dev/guidelines/git-workflow.md`
