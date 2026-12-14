@@ -76,7 +76,7 @@ describe("parseCSV", () => {
     ]);
   });
 
-  test("does not let a quote in a later value close a stray quote", () => {
+  test("keeps a stray quote as text when the next quote is followed by more of its value", () => {
     // GIVEN
     const csv = 'a,b\n"abc,def\nx,55" screen\ny,z';
 
@@ -89,6 +89,36 @@ describe("parseCSV", () => {
       ['"abc', "def"],
       ["x", '55" screen'],
       ["y", "z"],
+    ]);
+  });
+
+  test("reads a stray quote up to a later value that ends with a quote as one quoted value", () => {
+    // GIVEN
+    const csv = 'a,b\n"abc,def\nx,55"\ny,z';
+
+    // WHEN
+    const rows = parseCSV(csv);
+
+    // THEN
+    expect(rows).toEqual([
+      ["a", "b"],
+      ["abc,def\nx,55", ""],
+      ["y", "z"],
+    ]);
+  });
+
+  test("skips a non-breaking space before an opening quote and after a closing quote", () => {
+    // GIVEN
+    const csv = 'a,b,c\n "q",z,1\n"a,b" ,z,2';
+
+    // WHEN
+    const rows = parseCSV(csv);
+
+    // THEN
+    expect(rows).toEqual([
+      ["a", "b", "c"],
+      ["q", "z", "1"],
+      ["a,b", "z", "2"],
     ]);
   });
 

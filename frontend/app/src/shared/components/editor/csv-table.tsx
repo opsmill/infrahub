@@ -4,81 +4,67 @@ interface CsvTableProps {
   content: string;
 }
 
-const isSpace = (char: string | undefined) => char === " " || char === "\t";
+// Matches what String.prototype.trim removes, except the line break that ends a row.
+const isSpace = (char: string | undefined) =>
+  char !== undefined && char !== "\n" && char.trim() === "";
 
-const endsValueAt = (text: string, index: number) => {
+const skipSpaces = (text: string, index: number) => {
   let next = index;
   while (isSpace(text[next])) next++;
+  return next;
+};
+
+const endsValueAt = (text: string, index: number) => {
+  const next = skipSpaces(text, index);
   return next >= text.length || text[next] === "," || text[next] === "\n";
+};
+
+// Returns null when the quote does not enclose a whole value, so that it is read as a normal character.
+const readQuotedValue = (text: string, start: number): { value: string; end: number } | null => {
+  let value = "";
+  for (let index = start + 1; index < text.length; index++) {
+    if (text[index] !== '"') {
+      value += text[index];
+      continue;
+    }
+    if (text[index + 1] === '"') {
+      value += '"';
+      index++;
+      continue;
+    }
+    return endsValueAt(text, index + 1) ? { value, end: skipSpaces(text, index + 1) } : null;
+  }
+  return null;
 };
 
 export const parseCSV = (csv: string): string[][] => {
   const text = csv.trim().replace(/\r\n?/g, "\n");
   const rows: string[][] = [];
   let values: string[] = [];
-  let current = "";
-  let isQuotedValue = false;
   let rowHasQuotedValue = false;
-  let openQuoteIndex: number | null = null;
-  let textBeforeQuote = "";
-
-  const endValue = () => {
-    // Spaces and line breaks inside quotes belong to the value.
-    values.push(isQuotedValue ? current : current.trim());
-    current = "";
-    isQuotedValue = false;
-  };
-
-  const endRow = () => {
-    endValue();
-    if (values.length > 1 || values[0] !== "" || rowHasQuotedValue) rows.push(values);
-    values = [];
-    rowHasQuotedValue = false;
-  };
-
-  // A quote that never closes a whole value is a normal character, so the scan resumes right after it.
-  const readOpeningQuoteAsText = (quoteIndex: number) => {
-    current = `${textBeforeQuote}"`;
-    openQuoteIndex = null;
-    return quoteIndex + 1;
-  };
 
   let index = 0;
-  while (index < text.length || openQuoteIndex !== null) {
-    if (index >= text.length && openQuoteIndex !== null) {
-      index = readOpeningQuoteAsText(openQuoteIndex);
-      continue;
+  while (index <= text.length) {
+    const valueStart = skipSpaces(text, index);
+    const quoted = text[valueStart] === '"' ? readQuotedValue(text, valueStart) : null;
+    let end = valueStart;
+    if (quoted) {
+      // Spaces and line breaks inside quotes belong to the value.
+      values.push(quoted.value);
+      rowHasQuotedValue = true;
+      end = quoted.end;
+    } else {
+      while (end < text.length && text[end] !== "," && text[end] !== "\n") end++;
+      values.push(text.slice(valueStart, end).trim());
     }
 
-    const char = text[index];
-    if (openQuoteIndex !== null) {
-      if (char === '"' && text[index + 1] === '"') {
-        current += char;
-        index++;
-      } else if (char === '"' && endsValueAt(text, index + 1)) {
-        openQuoteIndex = null;
-        isQuotedValue = true;
-        rowHasQuotedValue = true;
-      } else if (char === '"') {
-        index = readOpeningQuoteAsText(openQuoteIndex);
-        continue;
-      } else {
-        current += char;
-      }
-    } else if (char === '"' && !isQuotedValue && current.trim() === "") {
-      textBeforeQuote = current;
-      current = "";
-      openQuoteIndex = index;
-    } else if (char === ",") {
-      endValue();
-    } else if (char === "\n") {
-      endRow();
-    } else if (!isQuotedValue) {
-      current += char;
+    if (end >= text.length || text[end] === "\n") {
+      if (values.length > 1 || values[0] !== "" || rowHasQuotedValue) rows.push(values);
+      values = [];
+      rowHasQuotedValue = false;
     }
-    index++;
+    index = end + 1;
   }
-  endRow();
 
   const columnCount = rows[0]?.length ?? 0;
   return rows.map((row) =>
