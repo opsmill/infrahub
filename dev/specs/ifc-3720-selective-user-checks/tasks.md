@@ -336,7 +336,7 @@ definition on a branch and read the check instances and their query group subscr
   none matches, it finds a result by display label only among results with no `check_instance_id`
   (D7); two members with the same display label get two results, and a renamed member keeps one
   result (SC-005).
-- [ ] T029 [P] Functional test in new module `backend/tests/functional/checks/test_check_definition_run.py`
+- [X] T029 [P] Functional test in new module `backend/tests/functional/checks/test_check_definition_run.py`
   (create `backend/tests/functional/checks/__init__.py`), async tasks inline, for
   `checks/tasks.py::request_check_definition_run` and `git/tasks.py::run_user_check`:
   - a run over every member writes `conclusion`, `severity`, `message` and `last_run_at` on each
@@ -443,19 +443,19 @@ definition on a branch and read the check instances and their query group subscr
 - [X] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
   `validator__ids` and `check_instance_id__value`, and when nothing is found, by `validator__ids`,
   `name__value` and `check_instance_id__isnull: true` (research R11).
-- [ ] T045 Implement `checks/tasks.py::request_check_definition_run(model: RequestCheckDefinitionRun)`
+- [X] T045 Implement `checks/tasks.py::request_check_definition_run(model: RequestCheckDefinitionRun)`
   with the steps in research R8, using T039 and T040: load the member IDs and the check instances;
   create the missing instances, and when `evaluates_every_member`, delete the obsolete ones; run each
   member through `GIT_REPOSITORY_USER_CHECK_RUN` with reason `REQUESTED` for named members and
   `EVERY_MEMBER` otherwise; return a `CheckDefinitionRunSummary`; log the counts by reason (FR-024).
   Handle a global check with one `UserCheckData` and no variables (research R9). On a branch that is
   not rebased (T038), raise an error that asks for a rebase.
-- [ ] T046 Implement `checks/tasks.py::run_check_definitions(branch, source, include_repository_ids=None,
+- [X] T046 Implement `checks/tasks.py::run_check_definitions(branch, source, include_repository_ids=None,
   exclude_repository_ids=None)`, which submits `REQUEST_CHECK_DEFINITION_RUN` once per check
   definition of the branch that has a query, filtered with
   `core/regeneration/definitions.py::selects_repository`, and logs one line per definition without a
   query that it skips (owner decision 3).
-- [ ] T047 Register `REQUEST_CHECK_DEFINITION_RUN` (`request-check-definition-run`) and
+- [X] T047 Register `REQUEST_CHECK_DEFINITION_RUN` (`request-check-definition-run`) and
   `TRIGGER_CHECK_DEFINITION_RUN` (`trigger-check-definition-run`) as `WorkflowType.CORE` in
   `workflows/catalogue.py`, with the parameters in contracts/internal-interfaces.md, "Workflows".
   Give them the same `tags` as `REQUEST_GENERATOR_DEFINITION_RUN` and
