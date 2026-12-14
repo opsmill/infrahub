@@ -239,20 +239,19 @@ Events can be queried through:
 
 ### Query-path performance constraints
 
-The `/infrahub/events/filter` endpoint reads the `LIMIT`-ed page newest first, one window at a
-time, and runs an unbounded `count(*)` over the whole range when asked. The first two windows target 2,000 and
-48,000 events of the requested types (`NEWEST_FIRST_WINDOW_EVENT_COUNTS`), starting at the
-filter's `until`. A tie at the oldest timestamp expands the window to include every event at
-that time. The final window covers the rest of the range. For each window, one read finds the time span of its events
-and a second reads the page in that span with the whole filter. The reads stop at the window that
-fills the page, or when the range holds no more events of those types; a range that holds none
-returns an empty page after the first read.
-Time gaps between events do not change the target number of events in a window. A window of a
-duration does not: when a few events are much newer than the rest, the narrow windows hold only
-those few and the page is read in the widest one. A login stores an `infrahub.account.logged_in`
-event, so one login on a restored backup has this effect.
-A filter that few of the 50,000 newest events match is read over the rest of the range.
-Within one time, events are ordered by ID, so an `offset` skips the same events in every request.
+For a newest-first page, `/infrahub/events/filter` finds the time span of the newest 2,000 events
+of the requested types at or before `until`, then applies the full filter within that span. If the
+page is still short, it tries the next 48,000 events, then the rest of the range. These counts
+(`NEWEST_FIRST_WINDOW_EVENT_COUNTS`) are targets. Each window includes all events tied at its oldest
+timestamp. The search stops when the page fills or no events of the requested types remain.
+
+For example, suppose a login today is the only new event after restoring a month-old backup.
+If the range includes that `infrahub.account.logged_in` event and thousands of older events of
+the requested types, the first window spans a month. It includes the login and the newest 1,999
+eligible events from the backup, plus any ties. If too few match the full filter, the next window
+targets 48,000 older events.
+
+Within each timestamp, events are ordered by ID so an `offset` skips the same events on each read.
 The range starts at the filter's `since` when the caller set one, and otherwise at the task manager's
 event retention, and at least 180 days (`default_range`), back from `until`. `InfrahubEventFilter.to_request` leaves an unset `since` out of the request so
 that this default applies. A wider window reads only the events older than the window before it,
@@ -296,9 +295,12 @@ without an index, so a label filter reads every related row in the range, while 
 | Merged, rebased or migrated by branch name | Resource ID `infrahub.branch.<name>` when every listed event type is a branch event; otherwise the `infrahub.branch.name` label, which other event types also have |
 | Primary node | Two filters (`InfrahubEventFilter.for_primary_nodes`). The first matches the resource ID forms `infrahub.node.<id>`, `<id>`, `infrahub.account.<id>` and `infrahub.proposed_change.<id>` plus the `infrahub.node.id` label, for every requested event type except `infrahub.branch.merged`, `infrahub.branch.deleted` and `infrahub.group.auto_created`, which have the node only in a label. The second lists those three event types, as far as the request asks for them, and matches the label alone. In both filters these conditions are added to the resource conditions that `event_type_filter` sets (the group auto-create labels, or the branch names of merged, rebased or migrated events), so an event must match both |
 
-- When merged, migrated and rebased events specify different branch lists, the task manager
-  applies each list to its own event type before counting and paging. An empty list leaves
-  that event type unrestricted.
+- When merge, migration or rebase filters specify different sets of branch names,
+  `add_event_type_filter` sends `resource_ids_by_event` unless a group creation provider or protocol
+  filter takes precedence. For each nonempty set,
+  `prefect_server/models.py::InfrahubEventFilter.build_where_clauses` restricts only that event type
+  to its resource IDs before paging and counting. An empty set leaves that type unrestricted.
+  A single option or identical sets of names require no per-type predicate.
 - Match the primary node with the `prefect.resource.id` label of `EventResourceFilter`, which Prefect
   looks up in the related-resources table, not with `EventResourceFilter.id`, which reads the
   `resource_id` column of the events table: the only index containing that column starts with the
@@ -319,6 +321,21 @@ without an index, so a label filter reads every related row in the range, while 
   upgrade that changes how resource IDs are stored fails CI.
 - A label-only filter is correct but slow on a long activity log; give a new filter an ID match
   before adding it to the Activities page.
+
+### Measure branch filters on PostgreSQL
+
+The benchmarks in `backend/tests/query_benchmark/` profile Cypher queries on Neo4j. The task
+manager runs the event queries against Prefect's database. To measure the per-type predicate,
+use a task manager backed by PostgreSQL with both merges and rebases on two branches. Time
+`POST /infrahub/events/filter` for merges on one branch and rebases on the other. Fix the time
+range, limit and offset. Repeat with `include_total=false` for the page alone and `true` for the
+page plus the full-range count. Compare with the same branch selected for both event types.
+Use branches with similar numbers of events and record both match counts and timings.
+
+`backend/tests/unit/task_manager/event/test_models.py::test_branch_name_filter` checks when the
+request includes the predicate. In `backend/tests/component/task_manager/test_event_filter_equivalence.py`,
+`test_branch_event_types_keep_their_own_branch_names_when_paging` checks the IDs and total across
+two pages.
 
 ## Retention
 
