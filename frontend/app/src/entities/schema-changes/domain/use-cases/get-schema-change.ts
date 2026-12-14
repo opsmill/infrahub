@@ -34,7 +34,9 @@ export const getSchemaChange: GetSchemaChange = async ({
       throwOnGraphQLErrors(errors);
 
       const node = data?.InfrahubSchemaChange.edges[0]?.node;
-      return node ? { schemaChangeId: node.id, value: mapToSchemaChangeDetail(node) } : null;
+      return node
+        ? { schemaChangeId: node.id, readValue: () => mapToSchemaChangeDetail(node) }
+        : null;
     }
   );
 };

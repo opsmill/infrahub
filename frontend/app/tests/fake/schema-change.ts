@@ -1,6 +1,7 @@
 import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
+import type { SchemaChangeStepMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import type {
   SchemaChangeMigration,
@@ -150,4 +151,28 @@ export const generateOperationMigrationsApiResult = (
       ],
     },
   } satisfies SchemaChangeOperationMigrationsResponse,
+});
+
+export const generateStepMigrationsApiResult = (
+  schemaChangeId: string,
+  stepId: string,
+  migrations: SchemaChangeMigration[],
+  count = migrations.length
+) => ({
+  data: {
+    InfrahubSchemaChange: {
+      edges: [
+        {
+          node: {
+            id: schemaChangeId,
+            steps: {
+              edges: [
+                { node: { id: stepId, migrations: { count, edges: migrations.map((node) => ({ node })) } } },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  } satisfies SchemaChangeStepMigrationsResponse,
 });

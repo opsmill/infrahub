@@ -25,7 +25,9 @@ const LOCATION = {
 function historyReader(history: string[]) {
   return vi.fn(async (offset: number) => {
     const schemaChangeId = history[offset];
-    return schemaChangeId ? { schemaChangeId, value: `value of ${schemaChangeId}` } : null;
+    return schemaChangeId
+      ? { schemaChangeId, readValue: () => `value of ${schemaChangeId}` }
+      : null;
   });
 }
 
@@ -80,5 +82,26 @@ describe("readSchemaChangeAt", () => {
 
     // THEN
     await expect(reading).rejects.toBeInstanceOf(SchemaChangeNotFoundError);
+  });
+
+  test("does not read the value of another schema change found at the offset hint", async () => {
+    // GIVEN
+    const history = ["change-new", "change-b"];
+    mockHistoryPages(history);
+    const readValue = vi.fn(() => {
+      throw new Error("The schema change has no step step-1 at offset 0");
+    });
+    const read = vi.fn(async (offset: number) =>
+      offset === 0
+        ? { schemaChangeId: "change-new", readValue }
+        : { schemaChangeId: "change-b", readValue: () => "value of change-b" }
+    );
+
+    // WHEN
+    const located = await readSchemaChangeAt(LOCATION, read);
+
+    // THEN
+    expect(located).toEqual({ offset: 1, value: "value of change-b" });
+    expect(readValue).not.toHaveBeenCalled();
   });
 });

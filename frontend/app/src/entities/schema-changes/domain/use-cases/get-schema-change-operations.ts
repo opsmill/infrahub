@@ -44,7 +44,10 @@ export const getSchemaChangeOperations: GetSchemaChangeOperations = async ({
 
       const node = data?.InfrahubSchemaChange.edges[0]?.node;
       return node
-        ? { schemaChangeId: node.id, value: mapToSchemaChangeOperationPage(node.operations) }
+        ? {
+            schemaChangeId: node.id,
+            readValue: () => mapToSchemaChangeOperationPage(node.operations),
+          }
         : null;
     }
   );

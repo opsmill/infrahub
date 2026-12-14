@@ -45,11 +45,16 @@ export const getSchemaChangeStepMigrations: GetSchemaChangeStepMigrations = asyn
       const node = data?.InfrahubSchemaChange.edges[0]?.node;
       if (!node) return null;
 
-      const step = node.steps.edges[0]?.node;
-      if (step?.id !== stepId) {
-        throw new Error(`The schema change has no step ${stepId} at offset ${page.stepOffset}`);
-      }
-      return { schemaChangeId: node.id, value: mapToStepMigrationPage(step.migrations) };
+      return {
+        schemaChangeId: node.id,
+        readValue: () => {
+          const step = node.steps.edges[0]?.node;
+          if (step?.id !== stepId) {
+            throw new Error(`The schema change has no step ${stepId} at offset ${page.stepOffset}`);
+          }
+          return mapToStepMigrationPage(step.migrations);
+        },
+      };
     }
   );
   return value;

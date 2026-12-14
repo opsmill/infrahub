@@ -50,11 +50,16 @@ export const getSchemaChangeOperationMigrations: GetSchemaChangeOperationMigrati
       const node = data?.InfrahubSchemaChange.edges[0]?.node;
       if (!node) return null;
 
-      const operation = node.operations.edges[0]?.node;
-      if (operation?.position !== position) {
-        throw new Error(`The schema change has no operation at position ${position}`);
-      }
-      return { schemaChangeId: node.id, value: mapToOperationMigrationPage(operation.migrations) };
+      return {
+        schemaChangeId: node.id,
+        readValue: () => {
+          const operation = node.operations.edges[0]?.node;
+          if (operation?.position !== position) {
+            throw new Error(`The schema change has no operation at position ${position}`);
+          }
+          return mapToOperationMigrationPage(operation.migrations);
+        },
+      };
     }
   );
   return value;

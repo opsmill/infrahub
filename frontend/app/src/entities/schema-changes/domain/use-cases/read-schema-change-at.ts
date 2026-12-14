@@ -12,9 +12,13 @@ export interface SchemaChangeLocationParams extends BranchContextParams {
   lookupLimit: number;
 }
 
+/**
+ * Reads the schema change at an offset. `readValue` runs only once the ID matches, so its checks
+ * of the response never run against another schema change.
+ */
 export type SchemaChangeReader<TValue> = (
   offset: number
-) => Promise<{ schemaChangeId: string; value: TValue } | null>;
+) => Promise<{ schemaChangeId: string; readValue: () => TValue } | null>;
 
 async function findSchemaChangeOffset({
   branchName,
@@ -40,7 +44,7 @@ export async function readSchemaChangeAt<TValue>(
 ): Promise<Located<TValue>> {
   const atHint = await read(offsetHint);
   if (atHint?.schemaChangeId === location.schemaChangeId) {
-    return { offset: offsetHint, value: atHint.value };
+    return { offset: offsetHint, value: atHint.readValue() };
   }
 
   const offset = await findSchemaChangeOffset(location);
@@ -48,5 +52,5 @@ export async function readSchemaChangeAt<TValue>(
   if (offset === null || atOffset?.schemaChangeId !== location.schemaChangeId) {
     throw new SchemaChangeNotFoundError(location);
   }
-  return { offset, value: atOffset.value };
+  return { offset, value: atOffset.readValue() };
 }
