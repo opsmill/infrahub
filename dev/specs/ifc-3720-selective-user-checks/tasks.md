@@ -473,7 +473,7 @@ definition on a branch and read the check instances and their query group subscr
 
 **Independent test**: quickstart scenario 4 and the mutation part of scenario 5b.
 
-- [ ] T048 [P] [US3] Component test in new module
+- [X] T048 [P] [US3] Component test in new module
   `backend/tests/component/graphql/test_mutation_check_definition_run.py`, with `WorkflowRecorder`
   (not `unittest.mock`):
   - with create and update permission on `CoreCheckInstance` (`ALLOW_OTHER`) on branch `feat-x`, the
@@ -488,13 +488,13 @@ definition on a branch and read the check instances and their query group subscr
   - an unknown definition ID returns the exact not-found error;
   - on a branch that is not rebased, the mutation returns the exact error that asks for a rebase;
   - `nodes` is ignored for a global check.
-- [ ] T049 [P] [US3] Functional test in new module
+- [X] T049 [P] [US3] Functional test in new module
   `backend/tests/functional/checks/test_mutation_check_definition_run.py`, following
   `backend/tests/functional/generator/test_mutation_generator.py`: with `wait_until_completion: true`,
   the call returns after both members ran and their check instances on `feat-x` hold the results;
   `wait_until_completion: false` returns a `task` at once; with an open proposed change on `feat-x`,
   its `CoreUserValidator` nodes and results do not change (FR-022).
-- [ ] T050 [US3] Implement `graphql/mutations/check_definition.py::CheckDefinitionRequestRun` with
+- [X] T050 [US3] Implement `graphql/mutations/check_definition.py::CheckDefinitionRequestRun` with
   the input and output in contracts/check-definition-run.graphql, following
   `GeneratorDefinitionRequestRun` for the mutation shape and `api/artifact.py::generate_artifact` for
   the order of checks (owner decision 11). In `mutate`: first call
@@ -507,9 +507,9 @@ definition on a branch and read the check instances and their query group subscr
   `source=USER` and the default workflow priority (not `WorkflowPriority.HIGH`), depending on
   `wait_until_completion` (default true). Do not repeat the branch status check, which the GraphQL
   middleware already applies.
-- [ ] T051 [US3] Register the mutation as `CoreCheckDefinitionRun` in `graphql/schema.py`, next to
+- [X] T051 [US3] Register the mutation as `CoreCheckDefinitionRun` in `graphql/schema.py`, next to
   `CoreGeneratorDefinitionRun` in `InfrahubBaseMutation`.
-- [ ] T052 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition can be run
+- [X] T052 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition can be run
   on a branch through the GraphQL mutation `CoreCheckDefinitionRun`, for every member or for selected
   members, and each member's last result is stored as a check instance node (`CoreCheckInstance`).
 
