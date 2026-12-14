@@ -1,5 +1,6 @@
 import { RadioCard, RadioCardGroup } from "@infrahub/ui";
 
+import { Col } from "@/shared/components/container";
 import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { FormAttributeValue, FormFieldProps } from "@/shared/components/form/type";
@@ -37,7 +38,7 @@ export function RadioCardField({
         const selectedItem = items.find((item) => item.value === fieldData.value);
 
         return (
-          <div className="flex flex-col gap-2">
+          <Col>
             <LabelFormField label={label} required={!!rules?.required} description={description} />
 
             <RadioCardGroup
@@ -64,7 +65,7 @@ export function RadioCardField({
             </RadioCardGroup>
 
             <FormMessage />
-          </div>
+          </Col>
         );
       }}
     />
