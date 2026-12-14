@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
 
@@ -50,7 +51,9 @@ describe("ObjectPermissionForm", () => {
     vi.mocked(getRelationships).mockResolvedValue([generateAccountRole()]);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // The form throws when its schema is missing, so it must be unmounted before the schemas are cleared.
+    await cleanup();
     store.set(nodeSchemasAtom, []);
     store.set(namespacesAtom, []);
     vi.resetAllMocks();
