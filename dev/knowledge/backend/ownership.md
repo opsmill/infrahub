@@ -282,13 +282,15 @@ its copy from an object template, then the owners of its node (`OBJECT`, with th
 that a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template
 stores them.
 
-The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data
-loader for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the
-reference of the node that holds its link. Without `include_descendants`, that node is the node of the field, so the
-owners are read once for the field. With `include_descendants`, the owners are read for each node that holds a link,
-in the same batch as the field. A relationship of cardinality one that asks only for `ownership` reads no peer. The `ancestors` and `descendants` fields of a hierarchical node share their
-GraphQL types with `children`, but they are not relationships and have no owners, so their `ownership` is always
-null.
+The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data loader
+for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the reference of
+the node that holds its link. Without `include_descendants`, that node is the node of the field, so the owners are read
+once for the field. With `include_descendants`, the owners are read for each node that holds a link. The relationship
+resolver starts the read of the owners of the field before it awaits a count or a read of the peers, so the fields of
+all the parent nodes share one batch. With `include_descendants`, it starts this read early only when the query selects
+`ownership` on the field, because the edges of the descendants hold other keys. A relationship of cardinality one that
+asks only for `ownership` reads no peer. The `ancestors` and `descendants` fields of a hierarchical node share their
+GraphQL types with `children`, but they are not relationships and have no owners, so their `ownership` is always null.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.

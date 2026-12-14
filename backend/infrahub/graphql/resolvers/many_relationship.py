@@ -25,7 +25,6 @@ from infrahub.graphql.metadata import build_metadata_query_options, get_metadata
 from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
 from ..order import deserialize_order_input
 from ..types import RELATIONS_PROPERTY_MAP, RELATIONS_PROPERTY_MAP_REVERSED
-from .ownership import field_ownership_reference
 from .peer_filters import build_peer_filters
 
 if TYPE_CHECKING:
@@ -156,8 +155,13 @@ class ManyRelationshipResolver:
         response: dict[str, Any] = {
             "edges": [],
             "count": None,
-            "ownership": field_ownership_reference(
-                schema=node_schema, node_id=parent["id"], field_name=info.field_name
+            # The edges of descendants hold other keys, so an early read of this key would split their batch.
+            "ownership": graphql_context.ownership_resolver.field_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="ownership" in fields or ("ownership" in edges and not include_descendants),
             ),
         }
 

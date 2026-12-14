@@ -114,12 +114,6 @@ class MetadataNodeLoader(DataLoader[str, OwnerReference]):
         return references
 
 
-def field_ownership_reference(schema: MainSchemaTypes, node_id: str, field_name: str) -> dict[str, Any] | None:
-    """Return the reference that the `ownership` of one field of a node resolves from, and None for another field."""
-    holder = HolderKey.for_field(schema=schema, field_name=field_name)
-    return {"node_id": node_id, "holder": holder} if holder else None
-
-
 def _to_graphql(resolved: ResolvedOwnership) -> dict[str, Any]:
     return {
         "state": resolved.state,
@@ -166,6 +160,21 @@ class OwnershipGraphqlResolver:
         if key not in self._metadata_node_loaders:
             self._metadata_node_loaders[key] = MetadataNodeLoader(db=context.db, branch=branch, at=context.at)
         return self._metadata_node_loaders[key]
+
+    def field_reference(
+        self, context: GraphqlContext, schema: MainSchemaTypes, node_id: str, field_name: str, load: bool
+    ) -> dict[str, Any] | None:
+        """Return the reference that the `ownership` of one field of a node resolves from, and None for another field.
+
+        With `load`, the read of the owners starts now, so that the fields of all parent nodes share one batch also
+        when the caller awaits a read for each parent before the `ownership` resolver runs.
+        """
+        holder = HolderKey.for_field(schema=schema, field_name=field_name)
+        if holder is None:
+            return None
+        if load:
+            self._field_loader(context=context).load((node_id, holder))
+        return {"node_id": node_id, "holder": holder}
 
     async def resolve_ownership(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Resolve the owners of a node or of one of its fields from the reference that the parent holds.
