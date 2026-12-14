@@ -264,6 +264,7 @@ async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_even
         branch=BRANCH_NAME,
         entry=StagedSchemaEntry(
             schema_hash="hash-before-the-apply",
+            default_branch_schema_hash="default-hash-before-the-apply",
             schema_change_id=SCHEMA_CHANGE_ID,
             schema=SchemaBranch(cache={}, name=BRANCH_NAME),
         ),

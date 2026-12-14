@@ -54,7 +54,10 @@ def _staged_schemas(branch_names: list[str]) -> StagedSchemaCache:
         staged_schemas.store(
             branch=branch_name,
             entry=StagedSchemaEntry(
-                schema_hash="hash-1", schema_change_id="change-1", schema=SchemaBranch(cache={}, name=branch_name)
+                schema_hash="hash-1",
+                default_branch_schema_hash="default-hash-1",
+                schema_change_id="change-1",
+                schema=SchemaBranch(cache={}, name=branch_name),
             ),
         )
     return staged_schemas

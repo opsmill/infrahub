@@ -23,7 +23,10 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaCache,
+    StagedSchemaEntry,
+)
 from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.core.timestamp import Timestamp
 
@@ -458,7 +461,10 @@ def staged_schemas_of_this_process(branch_names: Sequence[str]) -> Iterator[Stag
         cache.store(
             branch=branch_name,
             entry=StagedSchemaEntry(
-                schema_hash="hash-1", schema_change_id="change-1", schema=SchemaBranch(cache={}, name=branch_name)
+                schema_hash="hash-1",
+                default_branch_schema_hash="default-hash-1",
+                schema_change_id="change-1",
+                schema=SchemaBranch(cache={}, name=branch_name),
             ),
         )
     try:

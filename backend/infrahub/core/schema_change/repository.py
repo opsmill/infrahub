@@ -947,11 +947,14 @@ class SchemaChangeStagedVersionQueryResult:
     stored_schema_hash: str
     """The schema hash that the branch stores, as JSON text."""
 
+    default_branch_schema_hash: str | None
+    """The schema hash that the default branch stores, as JSON text; none when the database does not hold it."""
+
     schema_change_id: str | None
 
 
 class SchemaChangeStagedVersionQuery(Query):
-    """Return the schema hash that a branch stores and the ID of its staged schema change, or none for the ID.
+    """Return the schema hashes that a branch and the default branch store, and the ID of the branch's staged schema change.
 
     A branch that is being deleted gives no row. A branch that holds more than one staged schema change gives the one
     created last.
@@ -961,26 +964,30 @@ class SchemaChangeStagedVersionQuery(Query):
     type = QueryType.READ
     insert_return = False
 
-    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+    def __init__(self, branch_name: str, default_branch_name: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
+        self.params["default_branch_name"] = default_branch_name
         self.params["deleting_status"] = BranchStatus.DELETING.value
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         query = (
             """
         MATCH (branch:Branch {name: $branch_name})
         WHERE branch.status <> $deleting_status
-        RETURN branch.schema_hash AS stored_schema_hash, head(COLLECT {
-            MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
-            RETURN schema_change.uuid AS schema_change_id
-            ORDER BY schema_change_id DESC
-            LIMIT 1
-        }) AS schema_change_id
+        OPTIONAL MATCH (default_branch:Branch {name: $default_branch_name})
+        RETURN branch.schema_hash AS stored_schema_hash,
+            default_branch.schema_hash AS default_branch_schema_hash,
+            head(COLLECT {
+                MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+                RETURN schema_change.uuid AS schema_change_id
+                ORDER BY schema_change_id DESC
+                LIMIT 1
+            }) AS schema_change_id
         """
             % CYPHER_NAMES
         )
         self.add_to_query(query)
-        self.return_labels = ["stored_schema_hash", "schema_change_id"]
+        self.return_labels = ["stored_schema_hash", "default_branch_schema_hash", "schema_change_id"]
 
     def get_data(self) -> SchemaChangeStagedVersionQueryResult | None:
         result = self.get_result()
@@ -988,6 +995,7 @@ class SchemaChangeStagedVersionQuery(Query):
             return None
         return SchemaChangeStagedVersionQueryResult(
             stored_schema_hash=result.get_as_type(label="stored_schema_hash", return_type=str),
+            default_branch_schema_hash=result.get_as_optional_type(label="default_branch_schema_hash", return_type=str),
             schema_change_id=result.get_as_optional_type(label="schema_change_id", return_type=str),
         )
 
@@ -1461,6 +1469,9 @@ class StagedSchemaVersion:
     schema_hash: str | None
     """The hash of the schema that the branch stores; none when the branch stores no hash."""
 
+    default_branch_schema_hash: str | None
+    """The hash of the schema that the default branch stores; none when it stores no hash."""
+
     schema_change_id: str | None
     """The ID of the staged schema change of the branch; none when the branch holds none."""
 
@@ -1491,6 +1502,13 @@ class AppliedSchemaChanges:
 
 OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 """The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
+
+
+def _read_stored_schema_hash(stored: str | None) -> str | None:
+    """Return the main hash of a schema hash that a branch stores as JSON text, or none when it stores none."""
+    if stored is None or stored == NULL_VALUE:
+        return None
+    return SchemaBranchHash.model_validate_json(stored).main
 
 
 class SchemaChangeRepository:
@@ -1666,25 +1684,26 @@ class SchemaChangeRepository:
             else None,
         )
 
-    async def get_staged_schema_version(self, *, branch: str) -> StagedSchemaVersion:
-        """Return the schema hash that a branch stores and the ID of its staged schema change, in one statement.
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        """Return the schema hashes that the branch and the default branch store, and the ID of its staged schema change.
+
+        Both are read in one statement.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
-            ValueError: When the stored schema hash cannot be read.
+            ValueError: When a stored schema hash cannot be read.
 
         """
-        query = SchemaChangeStagedVersionQuery(branch_name=branch)
+        query = SchemaChangeStagedVersionQuery(branch_name=branch, default_branch_name=default_branch)
         await query.execute(db=self.db)
         stored = query.get_data()
         if stored is None:
             raise BranchNotFoundError(identifier=branch)
-        schema_hash = (
-            None
-            if stored.stored_schema_hash == NULL_VALUE
-            else SchemaBranchHash.model_validate_json(stored.stored_schema_hash).main
+        return StagedSchemaVersion(
+            schema_hash=_read_stored_schema_hash(stored.stored_schema_hash),
+            default_branch_schema_hash=_read_stored_schema_hash(stored.default_branch_schema_hash),
+            schema_change_id=stored.schema_change_id,
         )
-        return StagedSchemaVersion(schema_hash=schema_hash, schema_change_id=stored.schema_change_id)
 
     async def discard_staged_schema_change(self, *, branch: str) -> str | None:
         """Delete the staged schema change of a branch with its operations and its impact, in one statement.

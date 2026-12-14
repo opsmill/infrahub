@@ -470,6 +470,17 @@ class SchemaBranch:
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
+    def purge_unused_cache_entries(self) -> None:
+        """Delete from the node cache every node schema that no kind of this schema uses.
+
+        Only for a schema with a cache of its own, such as a copy made by `duplicate_with_own_cache`: a shared cache
+        also holds the node schemas of other branches.
+        """
+        used_hashes = {*self.nodes.values(), *self.generics.values(), *self.profiles.values(), *self.templates.values()}
+        for schema_hash in list(self._cache):
+            if schema_hash not in used_hashes:
+                del self._cache[schema_hash]
+
     def set(self, name: str, schema: MainSchemaTypes) -> str:
         """Store a NodeSchema or GenericSchema associated with a specific name.
 

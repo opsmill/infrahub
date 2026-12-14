@@ -167,8 +167,8 @@ class StagedSchemaChangeReader(Protocol):
 class StagedSchemaVersionReader(Protocol):
     """Reads what the staged schema of a branch is built from."""
 
-    async def get_staged_schema_version(self, *, branch: str) -> StagedSchemaVersion:
-        """Return the schema hash that a branch stores and the ID of its staged schema change.
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        """Return the schema hashes that the branch and the default branch store, and the ID of its staged schema change.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch, or the branch is being deleted.
@@ -263,6 +263,19 @@ class BranchSchemaStateReader(Protocol):
     """Reads the schema of a branch as the database holds it, with its hash."""
 
     async def read(self, *, branch: Branch) -> BranchSchemaState: ...
+
+
+class BranchSchemaCopyReader(Protocol):
+    """Reads a copy of the schema of a branch as the database holds it, with its hash."""
+
+    async def read_copy(self, *, branch: Branch) -> BranchSchemaState:
+        """Return a copy of the schema of the branch with a node cache of its own, made in the same step as the read.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
 
 
 class StagedOperationFitChecker(Protocol):

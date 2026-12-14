@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
+    BranchSchemaCopyReader,
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
@@ -21,6 +22,7 @@ from infrahub.core.schema_change.protocols import (
     StagedOperationFitChecker,
     StagedSchemaChangeDiscardStore,
     StagedSchemaChangeReader,
+    StagedSchemaVersionReader,
     StepValidator,
 )
 from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StagedSchemaVersion, StartedApply
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
@@ -411,8 +413,11 @@ class FixedBranchReader(BranchStateReader):
         return self.branches[name]
 
 
-class FixedBranchSchemaReader(BranchSchemaStateReader):
-    """Returns the schema and the hash it was built with for each branch, by name."""
+class FixedBranchSchemaReader(BranchSchemaStateReader, BranchSchemaCopyReader):
+    """Returns the schema and the hash it was built with for each branch, by name, or a copy of that schema.
+
+    A test changes `states` to give a branch another schema.
+    """
 
     def __init__(self, *, states: Mapping[str, BranchSchemaState], journal: list[str]) -> None:
         self.states = dict(states)
@@ -421,6 +426,26 @@ class FixedBranchSchemaReader(BranchSchemaStateReader):
     async def read(self, *, branch: Branch) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
         return self.states[branch.name]
+
+    async def read_copy(self, *, branch: Branch) -> BranchSchemaState:
+        self.journal.append(READ_SCHEMA)
+        state = self.states[branch.name]
+        return replace(state, schema=state.schema.duplicate_with_own_cache(name=branch.name))
+
+
+class FixedStagedSchemaVersionReader(StagedSchemaVersionReader):
+    """Returns the version it holds for each branch, and keeps the default branch named by each read.
+
+    A test changes `versions` to give a branch another version.
+    """
+
+    def __init__(self, *, versions: Mapping[str, StagedSchemaVersion]) -> None:
+        self.versions = dict(versions)
+        self.default_branches: list[str] = []
+
+    async def get_staged_schema_version(self, *, branch: str, default_branch: str) -> StagedSchemaVersion:
+        self.default_branches.append(default_branch)
+        return self.versions[branch]
 
 
 class LockingBranchSchemaReader(BranchSchemaStateReader):

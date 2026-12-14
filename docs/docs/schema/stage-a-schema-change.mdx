@@ -267,7 +267,7 @@ The response has the format of the same request without `staged`, and holds what
 
 A kind that the staged schema change removes is not in the response, and neither are its Profile and Template kinds. An attribute or a relationship that it removes is not in its kind.
 
-The request needs the same access as the request without `staged`: an authenticated account, or an anonymous request when anonymous read access is on. The first request after a staging, or after a change to the schema of the branch, takes longer than a request without `staged`, because Infrahub checks the operations against the schema of the branch and builds the schema. Each process of an API server keeps the schema it built, and returns it until the staged schema change or the schema of the branch changes.
+The request needs the same access as the request without `staged`: an authenticated account, or an anonymous request when anonymous read access is on. The first request after a staging, or after a change to the schema of the branch, takes longer than a request without `staged`, because Infrahub checks the operations against the schema of the branch and builds the schema. Each process of an API server keeps the schema it built, and returns it until the staged schema change, the schema of the branch or the schema of the default branch changes.
 
 Infrahub refuses a request with `staged=true` in these cases:
 

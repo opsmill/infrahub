@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
@@ -42,10 +41,11 @@ SCHEMA_READ_REPEATS = 5
 STAGED_SCHEMA_BUILD = "build of the staged schema"
 FIRST_CALL_PARTS: dict[str, TimedFunction] = {
     STAGED_SCHEMA_BUILD: TimedFunction(StagedSchemaProvider.get),
-    "read of the branch and its schema": TimedFunction(BranchSchemaReader.read),
-    "copy of the schema of the branch": TimedFunction(SchemaBranch.duplicate_with_own_cache),
+    "read of the schemas of the branch and the default branch, with their copies": TimedFunction(
+        BranchSchemaReader.read_copy
+    ),
     "operation check, which processes the schema": TimedFunction(StagedOperationChecker.check),
-    "apply of the operations, which processes the schema again": TimedFunction(SchemaChangeApplier.apply),
+    "purge of the node cache of the copy": TimedFunction(SchemaBranch.purge_unused_cache_entries),
 }
 """The functions that the report of a first read with `staged=true` times, by the part that each one does."""
 

@@ -342,8 +342,7 @@ def build_staged_schema_provider(
         schema_reader=build_branch_schema_reader(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),
-        operation_checker=build_staged_operation_checker(),
-        applier=SchemaChangeApplier(processor=SavedSchemaProcessor()),
+        operation_checker=StagedOperationChecker(applier=SchemaChangeApplier(processor=SavedSchemaProcessor())),
         cache=cache,
         default_branch_name=default_branch_name,
     )

@@ -5,7 +5,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache, StagedSchemaEntry
+from infrahub.core.schema_change.staging.staged_schema_cache import (
+    StagedSchemaCache,
+    StagedSchemaEntry,
+)
 from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.message_bus import Meta
 from infrahub.message_bus.messages import RefreshRegistryStagedSchema
@@ -24,7 +27,10 @@ OTHER_WORKER_IDENTITY = "another-worker"
 
 def build_entry(branch_name: str) -> StagedSchemaEntry:
     return StagedSchemaEntry(
-        schema_hash="hash-1", schema_change_id="change-1", schema=SchemaBranch(cache={}, name=branch_name)
+        schema_hash="hash-1",
+        default_branch_schema_hash="default-hash-1",
+        schema_change_id="change-1",
+        schema=SchemaBranch(cache={}, name=branch_name),
     )
 
 

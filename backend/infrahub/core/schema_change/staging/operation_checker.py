@@ -38,6 +38,9 @@ class StagedOperationCheck:
     schema_error: str | None
     """Why the schema that the operations produce is not valid; set only when every operation fits."""
 
+    schema: SchemaBranch | None
+    """The processed schema that the operations produce; set only when there is no problem and no schema error."""
+
 
 class StagedOperationChecker(StagedOperationFitChecker):
     """Compares the stored operations of a staged schema change with the schema of its branch, in memory."""
@@ -52,7 +55,7 @@ class StagedOperationChecker(StagedOperationFitChecker):
         default_branch_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
     ) -> StagedOperationCheck:
-        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce.
+        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce, or that schema.
 
         Each operation is compared with the schema after the operations before it, so an operation that an earlier
         one makes valid is not reported. `branch_schema` is unchanged.
@@ -64,7 +67,8 @@ class StagedOperationChecker(StagedOperationFitChecker):
             The problems, where an operation whose previous value differs is still applied and one whose target is
             missing or already exists is not. When every operation fits and processing the schema raises a
             `ValueError`, a `ValidationError` or a `SchemaNotFoundError`, the schema error is the text that a
-            schema load shows for it.
+            schema load shows for it. Otherwise the check holds the processed copy of `branch_schema` with the
+            operations applied.
 
         """
         application = self.applier.start(target_schema=branch_schema)
@@ -82,18 +86,18 @@ class StagedOperationChecker(StagedOperationFitChecker):
             if problem is not None:
                 problems.append(problem)
         if problems:
-            return StagedOperationCheck(problems=tuple(problems), schema_error=None)
+            return StagedOperationCheck(problems=tuple(problems), schema_error=None, schema=None)
 
         try:
-            self.applier.finish(application=application, default_branch_schema=default_branch_schema)
+            applied = self.applier.finish(application=application, default_branch_schema=default_branch_schema)
         except SchemaOperationTargetExistsError as exc:
             problem = self._existing(application=application, branch_schema=branch_schema, error=exc)
-            return StagedOperationCheck(problems=(problem,), schema_error=None)
+            return StagedOperationCheck(problems=(problem,), schema_error=None, schema=None)
         except (SchemaNotFoundError, ValidationError) as exc:
-            return StagedOperationCheck(problems=(), schema_error=exc.message)
+            return StagedOperationCheck(problems=(), schema_error=exc.message, schema=None)
         except ValueError as exc:
-            return StagedOperationCheck(problems=(), schema_error=str(exc))
-        return StagedOperationCheck(problems=(), schema_error=None)
+            return StagedOperationCheck(problems=(), schema_error=str(exc), schema=None)
+        return StagedOperationCheck(problems=(), schema_error=None, schema=applied.schema)
 
     def _changed_value(
         self, application: PartialSchemaApplication, position: int, operation: SchemaOperation

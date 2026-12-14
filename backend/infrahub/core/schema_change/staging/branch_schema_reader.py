@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
-from infrahub.core.schema_change.protocols import BranchSchemaStateReader
+from infrahub.core.schema_change.protocols import BranchSchemaCopyReader, BranchSchemaStateReader
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -28,7 +28,7 @@ class BranchSchemaState:
     """The hash of `schema`."""
 
 
-class BranchSchemaReader(BranchSchemaStateReader):
+class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaCopyReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
     def __init__(
@@ -55,9 +55,26 @@ class BranchSchemaReader(BranchSchemaStateReader):
 
         """
         async with self.lock_registry.local_schema_lock():
-            stored_branch = await Branch.get_by_name(db=self.db, name=branch.name)
-            schema = self.schema_manager.get_schema_branch(name=branch.name)
-            if schema.get_hash() != stored_branch.active_schema_hash.main:
-                await self.registry_reloader(db=self.db, branch=stored_branch)
-                schema = self.schema_manager.get_schema_branch(name=branch.name)
+            schema = await self._read_current(branch=branch)
             return BranchSchemaState(schema=schema, schema_hash=schema.get_hash())
+
+    async def read_copy(self, *, branch: Branch) -> BranchSchemaState:
+        """Return a copy of the schema of the branch with a node cache of its own, read as `read` reads it.
+
+        A refresh of the registry changes its schema in place, so the copy is made before any other task runs.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        async with self.lock_registry.local_schema_lock():
+            schema = (await self._read_current(branch=branch)).duplicate_with_own_cache(name=branch.name)
+            return BranchSchemaState(schema=schema, schema_hash=schema.get_hash())
+
+    async def _read_current(self, branch: Branch) -> SchemaBranch:
+        stored_branch = await Branch.get_by_name(db=self.db, name=branch.name)
+        schema = self.schema_manager.get_schema_branch(name=branch.name)
+        if schema.get_hash() != stored_branch.active_schema_hash.main:
+            await self.registry_reloader(db=self.db, branch=stored_branch)
+            schema = self.schema_manager.get_schema_branch(name=branch.name)
+        return schema

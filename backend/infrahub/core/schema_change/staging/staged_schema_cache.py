@@ -14,9 +14,15 @@ class StagedSchemaEntry:
     schema_hash: str
     """The hash of the schema of the branch that the staged schema change was applied to."""
 
+    default_branch_schema_hash: str
+    """The hash of the schema of the default branch that the staged schema was processed with."""
+
     schema_change_id: str
     schema: SchemaBranch
-    """A copy with a node cache of its own, so a purge of the registry's node cache leaves every kind readable."""
+    """A copy with a node cache of its own, which holds only the node schemas of its kinds.
+
+    A purge of the registry's node cache leaves every kind of the copy readable.
+    """
 
 
 class StagedSchemaCache:
