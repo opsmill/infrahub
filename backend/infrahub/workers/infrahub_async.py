@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import logging
 import os
@@ -13,6 +14,7 @@ from prefect import Flow
 from prefect import settings as prefect_settings
 from prefect.client.schemas.objects import FlowRun
 from prefect.context import AsyncClientContext
+from prefect.exceptions import Abort, Pause
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
@@ -77,6 +79,16 @@ def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: In
         if any(isinstance(param_value, InfrahubServices) for param_value in parameters.values()):
             raise ValueError(f"{func.name} parameters contains an InfrahubServices object while it should be injected")
         parameters[service_parameter_name] = service
+
+
+def is_cancellation_pending_on_current_task() -> bool:
+    """Tell whether a cancellation request is still pending on the current task.
+
+    A cancel scope that cancels itself withdraws its request when it exits, so a request that is still
+    pending was made from outside the code that raised the cancellation.
+    """
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 def build_worker_client_config(log: Any | None = None) -> Config:
@@ -241,7 +253,15 @@ class InfrahubWorkerAsync(BaseWorker):
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client
-                await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")
+                try:
+                    await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")
+                except (Abort, Pause) as signal:
+                    flow_run_logger.info(f"Flow run stopped on a decision of the task manager: {signal!r}")
+                except asyncio.CancelledError:
+                    # Only this flow run is cancelled unless the worker asked for it, and its state is already recorded.
+                    if is_cancellation_pending_on_current_task():
+                        raise
+                    flow_run_logger.warning("Flow run cancelled on its own, the worker keeps its other flow runs")
 
         return InfrahubWorkerAsyncResult(status_code=0, identifier=str(flow_run.id))
 
