@@ -7,10 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
-from infrahub.core.schema_change.factory import build_schema_change_impact_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_change_history_reader,
+    build_schema_change_impact_repository,
+)
 from infrahub.database.validation import verify_graph
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import (
@@ -49,6 +53,7 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
+    from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
     from tests.adapters.workflow import HeldWorkflow, HoldingWorkflowExecution
@@ -453,8 +458,8 @@ def planned_node_counts(staged: dict[str, Any]) -> list[tuple[str, list[tuple[st
     )
 
 
-async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
-    """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
+async def read_applied_migrations(*, db: InfrahubDatabase, schema_change_id: str) -> list[SchemaChangeMigration]:
+    """Return the migration records of the apply that applied a schema change."""
     applications = (await read_applications_with_migrations(db=db, schema_change_ids=[schema_change_id]))[
         schema_change_id
     ]
@@ -464,9 +469,31 @@ async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) ->
         if (application.application.application_type, application.application.status)
         == (SchemaChangeApplicationType.APPLY, SchemaChangeApplicationStatus.APPLIED)
     ]
+    return applied.migrations
+
+
+async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
+    """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
     return sorted(
         (migration.migration_name, migration.schema_kind, migration.nbr_migrations_executed)
-        for migration in applied.migrations
+        for migration in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
+    )
+
+
+async def applied_migration_causes(
+    *, db: InfrahubDatabase, schema_change_id: str
+) -> list[tuple[str, list[tuple[int, SchemaOperationCause]]]]:
+    """Return the name of each migration record of the apply of a schema change, with the operations that caused it."""
+    migrations = await read_applied_migrations(db=db, schema_change_id=schema_change_id)
+    causes = await build_schema_change_history_reader(db=db).list_migration_causes(
+        migration_ids=[migration.uuid for migration in migrations]
+    )
+    return sorted(
+        (
+            migration.migration_name,
+            [(cause.operation_position, cause.cause) for cause in causes.get(migration.uuid, ())],
+        )
+        for migration in migrations
     )
 
 
@@ -1138,6 +1165,10 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         assert await applied_node_counts(db=db, schema_change_id=staged_serial["id"]) == [
             ("attribute.optional.update", CARD_KIND, 0),
             ("node.attribute.add", CARD_KIND, NBR_CARDS),
+        ]
+        assert await applied_migration_causes(db=db, schema_change_id=staged_serial["id"]) == [
+            ("attribute.optional.update", [(0, SchemaOperationCause.STATED)]),
+            ("node.attribute.add", [(1, SchemaOperationCause.STATED)]),
         ]
 
         schema_hash = (

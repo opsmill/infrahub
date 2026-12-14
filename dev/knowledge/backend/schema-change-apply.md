@@ -175,7 +175,10 @@ A merge into the branch, a rebase and an upgrade of the branch are not refused.
 ## The records of an apply
 
 An apply is an application of type `apply` with one `direct` step, linked to the staged schema
-change. `SchemaChangeRepository` writes and reads them:
+change. The update writes the migration records of the step as a load does, each with an edge to
+the operations of the staged schema change that caused it, so `causes` of a migration and
+`migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)).
+`SchemaChangeRepository` writes and reads them:
 
 - `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
   type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
