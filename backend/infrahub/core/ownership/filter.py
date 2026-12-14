@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import PROFILE_NODE_RELATIONSHIP_IDENTIFIER, InfrahubKind
 from infrahub.core.schema import GenericSchema
 
-from .constants import MAX_INHERITANCE_DEPTH, OWNERS_IDS_FILTER, OWNERS_ISNULL_FILTER, PROFILE_PRIORITY_ATTRIBUTE
+from .constants import (
+    MAX_INHERITANCE_DEPTH,
+    OWNERS_IDS_FILTER,
+    OWNERS_ISNULL_FILTER,
+    PROFILE_PRIORITY_ATTRIBUTE,
+    SOURCES_IDS_FILTER,
+)
 from .queries import ActiveEdgeFilter, parent_relationships_by_kind
 
 if TYPE_CHECKING:
@@ -14,11 +20,18 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
 
 OWNER_FILTERS = (OWNERS_IDS_FILTER, OWNERS_ISNULL_FILTER)
+OWNERSHIP_FILTERS = (*OWNER_FILTERS, SOURCES_IDS_FILTER)
+"""The filters on the owners and on the sources of a node, which are not filters on an attribute or a relationship."""
 _PARAMS_PREFIX = "owner_filter_"
 
 
 def has_owner_filter(filters: dict[str, Any] | None) -> bool:
     return filters is not None and any(filters.get(name) is not None for name in OWNER_FILTERS)
+
+
+def has_ownership_filter(filters: dict[str, Any] | None) -> bool:
+    """Return True when an owner or a source filter binds `n` before the first `MATCH` of the list query."""
+    return filters is not None and any(filters.get(name) is not None for name in OWNERSHIP_FILTERS)
 
 
 class OwnerFilter(ActiveEdgeFilter):

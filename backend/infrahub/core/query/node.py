@@ -35,12 +35,11 @@ from infrahub.core.order import (
     OrderModel,
 )
 from infrahub.core.ownership.constants import SOURCES_IDS_FILTER
-from infrahub.core.ownership.filter import OwnerFilter, has_owner_filter
+from infrahub.core.ownership.filter import OWNERSHIP_FILTERS, OwnerFilter, has_owner_filter, has_ownership_filter
 from infrahub.core.ownership.sources import SourceFilter
 from infrahub.core.query import Query, QueryResult, QueryType
 from infrahub.core.query.node_get_list_filters import (
     NODE_METADATA_PREFIX,
-    OWNERSHIP_FILTERS,
     FieldAttributeRequirement,
     FieldAttributeRequirementType,
     get_filter_requirements,
@@ -1955,7 +1954,7 @@ class NodeGetListQuery(Query):
             **kwargs: Passed to the base query.
 
         Raises:
-            ValueError: When an index start comes with a filter on node ids.
+            ValueError: When an index start comes with a filter on node ids, on owners or on sources.
 
         """
         self.schema = schema
@@ -1963,6 +1962,8 @@ class NodeGetListQuery(Query):
         self.partial_match = partial_match
         if index_start and filters and ("id" in filters or "ids" in filters):
             raise ValueError("A list query filtered on node ids cannot start from an index")
+        if index_start and has_ownership_filter(filters=filters):
+            raise ValueError("A list query filtered on owners or on sources cannot start from an index")
         self.index_start = index_start
         self._variables_to_track = ["n", "rb"]
         self._validate_filters()
@@ -2236,7 +2237,9 @@ WITH %(tracked_vars)s,
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
-                "scan_hint": "" if node_ids_where else f"USING SCAN n:{self.schema.kind}",
+                "scan_hint": ""
+                if node_ids_where or has_ownership_filter(filters=self.filters)
+                else f"USING SCAN n:{self.schema.kind}",
             }
             self.add_to_query(topquery)
 
