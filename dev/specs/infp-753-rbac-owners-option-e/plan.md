@@ -218,15 +218,16 @@ The decisions, the API review and the spike produce no pull request. The spike b
 | Order | Pull request | Content | Layers | Needs |
 |---|---|---|---|---|
 | 1 | Storage, branch and upgrade | Graph structure, `core/ownership/` (storage, resolution of node owners, node sources; the owner filter moved to pull request 2 on 2026-11-19), the copy of template owners at the create, query benchmarks, `dev/knowledge/backend/database-schema.md`. Diff, merge, conflicts, rebase and changelog of owners and sources. Graph migrations, schema migrations, the kind change, the object conversion, the upgrade report, the refusal of repositories as owners. Since 2026-12-01: the storage, diff, merge, changelog and migrations of field sources | Database layer, branch layer, upgrade | The spike. The storage option is decided: option E |
-| 2 | GraphQL API | Types, resolvers, fields, inputs and filters, the deprecated `owner` and `is_protected`, owner labels in the activity log. No E2E tests (Constitution Check, principle IV). Since 2026-12-01: no `field_owners`, the relationship input as an object, the `sources` inputs and outputs of fields, the deprecated `source` | GraphQL layer | Pull request 1 |
+| 2 | GraphQL API | Types, resolvers, fields, inputs and filters, the deprecated `owner` and `is_protected`, owner labels in the activity log. No E2E tests (Constitution Check, principle IV). Since 2026-12-01: the `sources` input of attributes, the `sources` output of attributes and relationships, the deprecated `source`. Since 2026-12-14, no `field_owners` and the relationship input as an object are in a separate pull request, after the pull request on the SDK repository. Pull request 2 marks `field_owners`, `properties { owner }` of links and `_relation__owner` as deprecated | GraphQL layer | Pull request 1 |
 | 3 | Permissions | The change check and its calls in the mutations, "applies to" and its graph migration, the permission report of each node, `dev/knowledge/backend/permissions.md` and `dev/knowledge/backend/mutations.md`. The account group tree: the setting, the permission queries, the report | Permission layer, account group tree | Pull request 2 |
 | 4 | Sources from profiles and object templates | The sources that profiles and object templates give (FR-054, release 1.13): the storage on the target set, the profile and template appliers, the refresh of the nodes of a profile, the diff and the merge, and the inputs and outputs `target_sources` and `target_field_sources`. Decided on 2026-12-11 ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-11: pull request 4 holds the sources from profiles and object templates") | Database layer, branch layer, GraphQL layer | Pull request 3 |
-| 5 | Object files | The backend part of the object files and the submodule pointer. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3") | Object files | Pull request 3, the tasks T163 and T164 of pull request 2, and the pull request on the SDK repository |
+| 5 | Object files | The backend part of the object files and the submodule pointer. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3") | Object files | Pull request 3, the pull request of the relationship input, and the pull request on the SDK repository |
 
 Outside these 5 pull requests:
 
 - The user documentation: the pages in `docs/docs/`. It is one pull request after the 5 others.
 - The pull request on the SDK repository for the object files. It merges before pull request 5.
+- The relationship input as an object, the removal of `field_owners` and the refusal of link owners (T161 to T164). It is one pull request after pull request 2, and it merges after the pull request on the SDK repository that sends the new relationship input (decision of 2026-12-14).
 - The work of FR-055: the sources that attributes and relationships inherit from their node (tasks.md, Phase 15). Its pull request and its release are not decided.
 
 Order of the pull requests:
@@ -252,7 +253,7 @@ What this split costs:
 - Pull request 1 is the largest pull request, because it holds three layers.
 - Pull request 1 has changes that users notice before the API exists:
   - The save of an attribute refuses an owner that is not an account or an account group, and the save of a link writes no owner. The graph migration `m085` ends the ownership of attributes by repositories on every branch, and deletes nothing. Since 2026-12-01, it also ends the owners of links in the same way (D-9).
-  - Since 2026-12-01: in pull request 1 the save of a link writes no owner, and the refusal of a link owner in the API comes with pull request 2 (T161). Between the two, the API accepts a link owner and stores nothing. Only the feature branch has this state.
+  - Since 2026-12-01: in pull request 1 the save of a link writes no owner, and the refusal of a link owner in the API comes with the pull request of the relationship input (T161, moved out of pull request 2 on 2026-12-14). Between the two, the API accepts a link owner and stores nothing. Only the feature branch has this state.
   - The diff gives the owner of an attribute as a JSON list of the sorted owner IDs, for example `["<id>"]`. Before, the diff gave the owner ID alone.
   - A rebase needs a resolution in favor of the branch for a conflict of an owner list or a source list, as for the value of an attribute. The rebase then writes the list of the branch again, so the branch keeps its own list (decision of 2026-12-11).
   - The new command `infrahub db ownership-report`.
@@ -284,6 +285,7 @@ Order and dependencies:
 - The pull request 2 changes for field sources need the pull request 1 changes. Pull request 2 rebases on pull request 1 after them.
 - The removal of `field_owners` and the deprecation of `source` need nothing from pull request 1.
 - The relationship input breaks the current clients. The Python SDK and the frontend change in separate tickets, and the server change ships in the same release as these changes, or after them.
+- Infrahub writes nodes through the Python SDK of the `python_sdk` submodule, for example in the import of a repository. So the relationship input is a separate pull request that merges after the SDK sends the new input (decision of 2026-12-14).
 - The inputs of profiles and object templates do not change until their separate review.
 
 ## Write paths and the change check

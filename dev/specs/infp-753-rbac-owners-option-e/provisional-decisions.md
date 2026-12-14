@@ -205,6 +205,7 @@ The maintainer made these decisions on 2026-12-01. spec.md ("Session 2026-12-01"
 - The changes of 2026-11-30 are split by layer. Pull request 1 holds the storage, diff, merge, changelog and migrations of field sources. Pull request 2 holds the API changes.
 - When the last peer of a relationship field is removed, its sources stay, like its owners. Only `sources: null` or `sources: []` clears them. The maintainer confirmed this on 2026-12-01, with the behaviour of the deprecated `source` and of profiles above.
   - Since 2026-12-11, `null` gives inherit and `[]` gives no source (PD-20).
+  - Until FR-055 is done, the API refuses `sources: null` (decision of 2026-12-14).
 
 ## Decisions of 2026-12-01: link owners
 
@@ -230,7 +231,7 @@ The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02"
 The maintainer made these decisions on 2026-12-07, before the work on pull request 3 ([IFC-3629](https://opsmill.atlassian.net/browse/IFC-3629)) started.
 
 - Pull request 3 holds the permission layer and the account group tree. The object files (T139 to T143) move to a separate pull request after it.
-  - Reason: the object files need the pull request on the SDK repository ([IFC-3628](https://opsmill.atlassian.net/browse/IFC-3628)), which does not exist yet. They also need the open tasks T163 and T164 of pull request 2, because the SDK sends the owners of a field through the inputs that these tasks change. Infrahub Enterprise needs only the change check to start its work.
+  - Reason: the object files need the pull request on the SDK repository ([IFC-3628](https://opsmill.atlassian.net/browse/IFC-3628)), which does not exist yet. They also need the open tasks T163 and T164, in the pull request of the relationship input since 2026-12-14, because the SDK sends the owners of a field through the inputs that these tasks change. Infrahub Enterprise needs only the change check to start its work.
 - The change check follows [contracts/change-check.md](contracts/change-check.md) as written. Pull request 3 adds none of the points that the Enterprise draft spec asks for and that are not decided:
   - C-2: the owners that applied before the write.
   - C-4: a declared way to rank a list of permissions.
@@ -401,5 +402,5 @@ The maintainer decided this on 2026-12-11. It replaces the point of the decision
 
 - Pull request 4 holds the sources that profiles and object templates give (FR-054, tasks T169 to T177), as the decisions of 2026-12-10 say. It ships in release 1.13, after pull request 3.
 - The object files (T139 to T143) become pull request 5. The decisions of 2026-12-07 moved them out of pull request 3 and gave them the number 4.
-- Reason: the work of FR-054 has a release target, and its backend part needs nothing outside this repository. The object files wait for the pull request on the SDK repository and for the open tasks T163 and T164 of pull request 2.
+- Reason: the work of FR-054 has a release target, and its backend part needs nothing outside this repository. The object files wait for the pull request on the SDK repository and for the open tasks T163 and T164, in the pull request of the relationship input since 2026-12-14.
 - The pull request and the release of FR-055 stay not decided.
