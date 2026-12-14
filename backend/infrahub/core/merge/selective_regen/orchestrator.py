@@ -89,12 +89,16 @@ class MergeSelectiveRegeneration(RegenerationPlanner):
             (participant, await participant.load(target_branch=target_branch)) for participant in participants
         ]
 
-        # Aggregated over every participant's definitions so a repository escalated by any missing
-        # fingerprint regenerates all of its definitions, not only the kind that carried the null one.
-        all_definitions: list[DefinitionModel] = [
-            loaded.definition for _, loaded_definitions in loaded_by_participant for loaded in loaded_definitions
+        # Aggregated over the definitions of every participant that follows the fallback, so a repository
+        # escalated by any missing fingerprint regenerates all of those definitions, not only the kind that
+        # carried the null one.
+        fallback_definitions: list[DefinitionModel] = [
+            loaded.definition
+            for participant, loaded_definitions in loaded_by_participant
+            if participant.follows_repository_fallback
+            for loaded in loaded_definitions
         ]
-        forced_repositories = repositories_forcing_full_regeneration(definitions=all_definitions)
+        forced_repositories = repositories_forcing_full_regeneration(definitions=fallback_definitions)
 
         entries: list[PlannedRegeneration] = []
         for participant, loaded_definitions in loaded_by_participant:
@@ -143,9 +147,10 @@ def build_merge_selective_regeneration(
 ) -> MergeSelectiveRegeneration:
     """Wire the participants for one merge follow-up, sharing the gate and impact resolver.
 
-    The generator participant runs before the artifact participant so the plan awaits generator output
-    before the artifacts that may read it are selected. The generator participant is the cascade source;
-    its output capture is built once at the composition root and injected here.
+    The generator participant runs before the terminal participants (artifact and check definitions) so the
+    plan awaits generator output before the definitions that may read it are selected. The generator
+    participant is the cascade source; its output capture is built once at the composition root and injected
+    here.
     """
     gate = DefinitionGate(log=log)
     impacted_resolver = FieldLevelImpactResolver(db=db, client=client)

@@ -29,6 +29,7 @@ class GeneratorSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition
     subscriber_kind = InfrahubKind.GENERATORINSTANCE
     workflow = REQUEST_GENERATOR_DEFINITION_RUN
     full_regeneration_workflow = TRIGGER_GENERATOR_DEFINITION_RUN
+    follows_repository_fallback = True
 
     def full_regeneration_parameters(self, *, target_branch: str) -> dict[str, Any]:
         return {"branch": target_branch, "source": GeneratorDefinitionRunSource.MERGE}
@@ -79,7 +80,12 @@ class GeneratorSelector(DefinitionSelectorBase[ProposedChangeGeneratorDefinition
         return [relationship.peer.id for relationship in group.members.peers]
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self,
+        *,
+        subscriber_id: str | None,
+        subscribed: bool,  # noqa: ARG002
+        regenerate_all_members: bool,
+        impacted: Collection[str],
     ) -> bool:
         return (
             member_run_reason(

@@ -26,6 +26,7 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
     subscriber_kind = InfrahubKind.ARTIFACT
     workflow = REQUEST_ARTIFACT_DEFINITION_GENERATE
     full_regeneration_workflow = TRIGGER_ARTIFACT_DEFINITION_GENERATE
+    follows_repository_fallback = True
 
     def consolidate(
         self, requests: Sequence[RequestArtifactDefinitionGenerate]
@@ -81,7 +82,12 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
         return [relationship.peer.id for relationship in group.members.peers]
 
     def _should_render(
-        self, *, subscriber_id: str | None, regenerate_all_members: bool, impacted: Collection[str]
+        self,
+        *,
+        subscriber_id: str | None,
+        subscribed: bool,  # noqa: ARG002
+        regenerate_all_members: bool,
+        impacted: Collection[str],
     ) -> bool:
         return (
             member_run_reason(

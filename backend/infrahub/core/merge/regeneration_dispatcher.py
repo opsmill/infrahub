@@ -4,6 +4,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Literal, assert_never
 
 from infrahub import config
+from infrahub.checks.models import RequestCheckDefinitionRun
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.merge.regeneration_barrier import OwnedRegeneration
 from infrahub.core.merge.selective_regen.models import CascadeRole, PlannedRegeneration, SelectiveRegenerationPlan
@@ -44,7 +45,7 @@ async def submit_full_regeneration(
     exclude_repository_ids: list[str] | None = None,
     include_repository_ids: list[str] | None = None,
 ) -> None:
-    """Regenerate every generator and artifact definition on the branch whose repository the lists allow.
+    """Regenerate every generator, artifact definition and check definition on the branch whose repository the lists allow.
 
     An empty or missing list allows every repository.
     """
@@ -88,11 +89,11 @@ def _repository_filters(
 
 
 class PostMergeRegenerationDispatcher:
-    """Decide and submit which generators and artifacts a committed merge or a release should regenerate.
+    """Decide and submit which generators, artifacts and checks a committed merge or a release should run again.
 
     A merge runs the selective path only when the feature is enabled and a merge diff summary is available.
     Every other outcome, and any failure during selection or dispatch, falls back to the blanket regeneration,
-    so no path can leave an affected artifact stale. The requests of a release have no such fallback: a failed
+    so no path can leave an affected artifact or check result stale. The requests of a release have no such fallback: a failed
     fire-and-forget submission raises.
 
     The dispatches of a merge or a release pass the barrier first: the work of a repository whose merges wait
@@ -425,6 +426,12 @@ class PostMergeRegenerationDispatcher:
         ]
 
     def _owned(self, *, request: RegenerationRequest) -> OwnedRegeneration[RegenerationRequest]:
+        """Pair the request with the held regeneration that names its definition.
+
+        Raises:
+            TypeError: The request is a check definition run, which a held regeneration cannot record.
+
+        """
         match request:
             case RequestArtifactDefinitionGenerate():
                 return OwnedRegeneration(
@@ -444,6 +451,8 @@ class PostMergeRegenerationDispatcher:
                     request=request,
                     union=self._join_requests,
                 )
+            case RequestCheckDefinitionRun():
+                raise TypeError("A held regeneration cannot record a check definition run")
             case _:
                 assert_never(request)
 

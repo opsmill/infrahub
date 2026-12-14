@@ -190,8 +190,8 @@ class PredicateOutcome:
 class RegenerationDefinition(Protocol):
     """The fields and diagnostic nouns the regeneration predicates read off a definition.
 
-    Both the artifact-definition and generator-definition pipeline models satisfy this
-    structurally, so the same predicates evaluate either kind without branching on type.
+    The artifact definition, generator definition and check definition pipeline models satisfy this
+    structurally, so the same predicates evaluate every kind without branching on type.
     ``source_noun`` / ``instance_noun`` supply the kind-correct wording for the reason strings.
     """
 
@@ -274,6 +274,14 @@ class MemberRunReason(StrEnum):
     NOT_IMPACTED = "not_impacted"
     BRANCH_NOT_REBASED = "branch_not_rebased"
     REQUESTED = "requested"
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class MemberSubscriber:
+    """The subscriber of one member for a definition, and whether it belongs to any group."""
+
+    subscriber_id: str
+    subscribed: bool
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)

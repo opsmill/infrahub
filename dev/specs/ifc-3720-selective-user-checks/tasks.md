@@ -616,7 +616,7 @@ generator cascade and held runs.
   member of a selected definition runs; a merge that does not select a definition with no check
   instances runs nothing for it (FR-018); `consolidate` joins `target_members` with an empty list
   meaning every member; `full_regeneration_parameters` pass `source=MERGE`.
-- [ ] T063 [P] [US2] Unit tests in `backend/tests/unit/core/merge/selective_regen/test_orchestrator.py`
+- [X] T063 [P] [US2] Unit tests in `backend/tests/unit/core/merge/selective_regen/test_orchestrator.py`
   and `test_fallbacks.py`: `_plan` passes only the definitions of participants with
   `follows_repository_fallback` to `repositories_forcing_full_regeneration`; for artifact
   definitions and generators the result is the same as before. In `test_gate.py`: `evaluate` with
@@ -648,18 +648,18 @@ generator cascade and held runs.
 
 ### Implementation for Phase 8
 
-- [ ] T067 [US2] Update the docstring of `core/regeneration/models.py::RegenerationDefinition` and the
+- [X] T067 [US2] Update the docstring of `core/regeneration/models.py::RegenerationDefinition` and the
   text of `RegenerationReason.MISSING_FINGERPRINT` to name the definition kinds they cover. Update
   the docstrings that name only artifact and generator definitions:
   `core/merge/regeneration_dispatcher.py::submit_full_regeneration` and the dispatcher class,
   `core/merge/selective_regen/models.py`,
   `core/merge/selective_regen/orchestrator.py::build_merge_selective_regeneration` and
   `core/merge/selective_regen/participant.py::CascadeParticipant::load`.
-- [ ] T068 [US2] In `core/merge/selective_regen/models.py`, add `CheckDefinitionModel` to
+- [X] T068 [US2] In `core/merge/selective_regen/models.py`, add `CheckDefinitionModel` to
   `DefinitionModel` and `RequestCheckDefinitionRun` to `RegenerationRequest`, and change
   `LoadedDefinition.group_id` to `str | None`. In
   `core/merge/selective_regen/gate.py::DefinitionGate::evaluate`, accept `group_id: str | None`.
-- [ ] T069 [US2] In `core/merge/selective_regen/definition_selector/base.py::DefinitionSelectorBase`:
+- [X] T069 [US2] In `core/merge/selective_regen/definition_selector/base.py::DefinitionSelectorBase`:
   add `follows_repository_fallback: ClassVar[bool]` (set to `True` on `ArtifactSelector` and
   `GeneratorSelector`); apply `forced_repositories` only when it is set; add the branch for a
   definition with `group_id is None` before `_map_subscribers_by_member`; add a hook for extra
@@ -669,7 +669,7 @@ generator cascade and held runs.
   `dict[str, str]` of `core/regeneration/members.py::map_subscriber_ids_by_member`; the artifact and
   generator selectors pass `subscribed=True` to `member_run_reason`, so their behavior does not
   change.
-- [ ] T070 [US2] Add a public read-only `follows_repository_fallback` property to
+- [X] T070 [US2] Add a public read-only `follows_repository_fallback` property to
   `core/merge/selective_regen/participant.py::CascadeParticipant`, and in
   `core/merge/selective_regen/orchestrator.py::MergeSelectiveRegeneration::_plan` pass only those
   participants' definitions to `repositories_forcing_full_regeneration`.

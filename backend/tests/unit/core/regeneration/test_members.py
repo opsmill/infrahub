@@ -9,8 +9,12 @@ from infrahub_sdk.node import InfrahubNode
 from infrahub_sdk.schema import NodeSchemaAPI, RelationshipSchemaAPI
 from infrahub_sdk.schema.main import RelationshipCardinality, RelationshipKind
 
-from infrahub.core.regeneration.members import map_subscriber_ids_by_member, member_run_reason
-from infrahub.core.regeneration.models import MemberRunReason
+from infrahub.core.regeneration.members import (
+    map_subscriber_ids_by_member,
+    map_subscribers_by_member,
+    member_run_reason,
+)
+from infrahub.core.regeneration.models import MemberRunReason, MemberSubscriber
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -30,6 +34,24 @@ SUBSCRIBER_SCHEMA = NodeSchemaAPI(
     ],
 )
 MEMBER_SCHEMA = NodeSchemaAPI(name="Member", namespace="Test")
+GROUP_SUBSCRIBER_SCHEMA = NodeSchemaAPI(
+    name="Subscriber",
+    namespace="Test",
+    relationships=[
+        RelationshipSchemaAPI(
+            name="object",
+            peer="TestMember",
+            kind=RelationshipKind.ATTRIBUTE,
+            cardinality=RelationshipCardinality.ONE,
+        ),
+        RelationshipSchemaAPI(
+            name="subscriber_of_groups",
+            peer="CoreGroup",
+            kind=RelationshipKind.GROUP,
+            cardinality=RelationshipCardinality.MANY,
+        ),
+    ],
+)
 
 
 def _member(client: InfrahubClient, *, member_id: str | None) -> InfrahubNode:
@@ -56,6 +78,33 @@ def test_map_subscriber_ids_by_member_resolves_members_through_the_object_peer(
     result = map_subscriber_ids_by_member(existing_subscribers=subscribers, definition_name=DEFINITION_NAME, log=log)
 
     assert result == {"member-1": "sub-1", "member-2": "sub-2"}
+
+
+def test_map_subscribers_by_member_records_whether_each_subscriber_belongs_to_a_group(
+    client: InfrahubClient, log: logging.Logger
+) -> None:
+    subscribers = [
+        InfrahubNode(
+            client=client,
+            schema=GROUP_SUBSCRIBER_SCHEMA,
+            data={
+                "id": subscriber_id,
+                "__typename": "TestSubscriber",
+                "object": _member(client, member_id=member_id),
+                "subscriber_of_groups": {"edges": [{"node": {"id": group_id, "__typename": "CoreGraphQLQueryGroup"}}]}
+                if group_id
+                else {"edges": []},
+            },
+        )
+        for subscriber_id, member_id, group_id in (("sub-1", "member-1", "group-1"), ("sub-2", "member-2", None))
+    ]
+
+    result = map_subscribers_by_member(existing_subscribers=subscribers, definition_name=DEFINITION_NAME, log=log)
+
+    assert result == {
+        "member-1": MemberSubscriber(subscriber_id="sub-1", subscribed=True),
+        "member-2": MemberSubscriber(subscriber_id="sub-2", subscribed=False),
+    }
 
 
 @dataclass(frozen=True, kw_only=True)

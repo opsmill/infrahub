@@ -36,8 +36,16 @@ class CascadeParticipant[RequestT: RegenerationRequest](ABC):
         """The workflow that runs this participant's requests."""
         return self._selector.workflow
 
+    @property
+    def follows_repository_fallback(self) -> bool:
+        """Whether this participant's definitions take part in the missing-fingerprint repository fallback."""
+        return self._selector.follows_repository_fallback
+
     async def load(self, *, target_branch: str) -> list[LoadedDefinition[Any]]:
-        """Load this participant's candidate definitions, each paired with its target group id."""
+        """Load this participant's candidate definitions, each paired with its target group id.
+
+        The group id is None for a check definition that targets no group.
+        """
         return await self._selector.load_definitions(target_branch=target_branch)
 
     async def plan(

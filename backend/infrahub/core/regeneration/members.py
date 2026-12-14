@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.exceptions import NodeNotFoundError
 
-from .models import MemberRunReason
+from .models import MemberRunReason, MemberSubscriber
 
 if TYPE_CHECKING:
     import logging
@@ -25,18 +25,43 @@ def map_subscriber_ids_by_member(
     """
     subscriber_by_member: dict[str, str] = {}
     for subscriber in existing_subscribers:
-        try:
-            # The member id lives on the object peer; subscriber.object.id is None for some kinds.
-            member_id = subscriber.object.peer.id
-        except (ValueError, NodeNotFoundError):
-            log.warning(
-                f"Skipping orphan subscriber {subscriber.id} for definition {definition_name}: object peer unresolvable"
-            )
-            continue
-        if member_id is None:
-            continue
-        subscriber_by_member[member_id] = subscriber.id
+        member_id = _member_id_of(subscriber=subscriber, definition_name=definition_name, log=log)
+        if member_id is not None:
+            subscriber_by_member[member_id] = subscriber.id
     return subscriber_by_member
+
+
+def map_subscribers_by_member(
+    existing_subscribers: list[InfrahubNode],
+    definition_name: str,
+    log: logging.Logger | logging.LoggerAdapter,
+) -> dict[str, MemberSubscriber]:
+    """Map each member id to its existing subscriber and whether that subscriber belongs to a group.
+
+    The subscribers must be loaded with ``subscriber_of_groups``. Subscribers whose object peer cannot be
+    resolved are skipped with a warning.
+    """
+    subscriber_by_member: dict[str, MemberSubscriber] = {}
+    for subscriber in existing_subscribers:
+        member_id = _member_id_of(subscriber=subscriber, definition_name=definition_name, log=log)
+        if member_id is not None:
+            subscriber_by_member[member_id] = MemberSubscriber(
+                subscriber_id=subscriber.id, subscribed=bool(subscriber.subscriber_of_groups.peers)
+            )
+    return subscriber_by_member
+
+
+def _member_id_of(
+    *, subscriber: InfrahubNode, definition_name: str, log: logging.Logger | logging.LoggerAdapter
+) -> str | None:
+    try:
+        # The member id lives on the object peer; subscriber.object.id is None for some kinds.
+        return subscriber.object.peer.id
+    except (ValueError, NodeNotFoundError):
+        log.warning(
+            f"Skipping orphan subscriber {subscriber.id} for definition {definition_name}: object peer unresolvable"
+        )
+        return None
 
 
 def member_run_reason(
