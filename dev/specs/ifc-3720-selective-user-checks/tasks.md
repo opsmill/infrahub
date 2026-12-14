@@ -913,7 +913,7 @@ after Phases 5 to 9.
   contracts/check-definition-run.graphql), and the permissions it needs: create and update on
   `CoreCheckInstance` for the branch, plus `edit_default_branch` for a run on the default branch, so
   an external CI pipeline's API token needs both to run checks on the default branch (plan finding 6).
-- [ ] T097 Write the release notes items from plan.md, "Release notes and docs", as a `changed`
+- [X] T097 Write the release notes items from plan.md, "Release notes and docs", as a `changed`
   changelog fragment in `changelog/` and in a "Release notes" section of the backend pull request
   description:
   - the first import on the default branch after the upgrade runs every check once;
@@ -927,16 +927,16 @@ after Phases 5 to 9.
 
   No release notes page for the next release exists on this branch (the latest is
   `docs/docs/release-notes/infrahub/release-1_12_5.mdx`); ask the owner before creating one.
-- [ ] T098 [P] Create a `dev/knowledge/backend/` file for user checks (for example
+- [X] T098 [P] Create a `dev/knowledge/backend/` file for user checks (for example
   `dev/knowledge/backend/user-checks.md`) that covers check instances, the selection in a proposed
   change, the cleanup rules, the locks and their order, default-branch runs, definitions without a
   query and branches that are not rebased. Follow `dev/guidelines/documentation.md`, "Writing Style,
   For Internal Docs" and the "Don't" list. Add it to the "Knowledge" list in `backend/AGENTS.md`.
-- [ ] T099 [P] Update `dev/knowledge/backend/selective-merge-regeneration.md` for the third kind:
+- [X] T099 [P] Update `dev/knowledge/backend/selective-merge-regeneration.md` for the third kind:
   `CheckSelector`, `follows_repository_fallback` and the narrowed missing-fingerprint fallback,
   global definitions without a target group, definitions without a query, held regeneration format 2.
   Update `dev/knowledge/backend/git-push-queue.md` where it describes the held regeneration format.
-- [ ] T100 Grep the diff for every claim in the changelog fragments, the docs pages, the
+- [X] T100 Grep the diff for every claim in the changelog fragments, the docs pages, the
   `dev/knowledge/` files and the pull request description (identifiers, defaults, conditions), as
   AGENTS.md "Always Do" requires. If a later fix changed a value that this spec set states, update
   every file in `dev/specs/ifc-3720-selective-user-checks/` that repeats it.
