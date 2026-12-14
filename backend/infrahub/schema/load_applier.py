@@ -4,9 +4,11 @@ from typing import TYPE_CHECKING, Protocol
 
 from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.enums import SchemaChangeSource
+from infrahub.core.schema_change.protocols import StagedApplyAnnouncer
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
+from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
 from infrahub.worker import WORKER_IDENTITY
 
 if TYPE_CHECKING:
@@ -17,6 +19,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationsRun
     from infrahub.core.schema_change.candidate import SchemaCandidate
+    from infrahub.core.schema_change.protocols import SchemaUpdateAnnouncer
     from infrahub.services.adapters.event import InfrahubEventService
 
 
@@ -61,8 +64,16 @@ class SchemaUpdateNotifier:
             meta: The metadata of the event, which decides whether it is the child of another event.
 
         """
+        await self.refresh(branch=branch)
+        await self.send_schema_updated(branch=branch, diff=diff, meta=meta)
+
+    async def refresh(self, *, branch: Branch) -> None:
+        """Replace the cached branch with `branch`, which holds its new schema hash, and refresh the schema hash of the worker."""
         self.branch_registry.refresh_cached_branch(branch)
         await self.schema_hash_refresher.refresh_schema_hash(branches=[branch.name])
+
+    async def send_schema_updated(self, *, branch: Branch, diff: SchemaDiff, meta: EventMeta) -> None:
+        """Send the schema update event of the branch, which names what the update changed."""
         await self.event_service.send(
             event=SchemaUpdatedEvent(
                 branch_name=branch.name,
@@ -73,10 +84,37 @@ class SchemaUpdateNotifier:
         )
 
 
+class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
+    """Refreshes this worker's cached branch and schema hash after the apply of a staged schema change, and sends the events.
+
+    The applied event is sent first, and the schema update event as its child.
+    """
+
+    def __init__(self, *, schema_update_notifier: SchemaUpdateNotifier, event_service: InfrahubEventService) -> None:
+        self.schema_update_notifier = schema_update_notifier
+        self.event_service = event_service
+
+    async def announce_applied(
+        self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
+    ) -> None:
+        await self.schema_update_notifier.refresh(branch=branch)
+        applied_event = SchemaChangeAppliedEvent(
+            branch_name=branch.name,
+            schema_change_id=schema_change_id,
+            version=version,
+            schema_hash=branch.active_schema_hash.main,
+            meta=EventMeta.from_context(context=context.to_event_context(), branch=branch),
+        )
+        # The meta of the child marks the applied event as a parent, so it is built before that event is sent.
+        schema_update_meta = EventMeta.from_parent(parent=applied_event)
+        await self.event_service.send(event=applied_event)
+        await self.schema_update_notifier.send_schema_updated(branch=branch, diff=diff, meta=schema_update_meta)
+
+
 class SchemaLoadApplier:
     """Applies the schema load of a user, then refreshes this worker's cached branch and schema hash and sends the event."""
 
-    def __init__(self, *, runner: SchemaLoadRunner, notifier: SchemaUpdateNotifier) -> None:
+    def __init__(self, *, runner: SchemaLoadRunner, notifier: SchemaUpdateAnnouncer) -> None:
         self.runner = runner
         self.notifier = notifier
 

@@ -95,9 +95,11 @@ def _by_position(records: dict[str, StoredSchemaChangeRecord], record_ids: list[
 
 
 async def _stage(db: InfrahubDatabase, branch: str = BRANCH_NAME) -> StagedSchemaChange:
-    return await build_schema_change_repository(db=db).stage_schema_change(
+    staged = await build_schema_change_repository(db=db).stage_schema_change(
         branch=branch, operations=_operations(), at=Timestamp(), user_id=STAGING_USER_ID
     )
+    assert staged is not None
+    return staged
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,7 @@ class TestCompleteImpact:
         staged = await build_schema_change_repository(db=db).stage_schema_change(
             branch=BRANCH_NAME, operations=_operations(), at=staged_at, user_id=STAGING_USER_ID
         )
+        assert staged is not None
         facts = _facts()
         completed = await build_schema_change_impact_repository(db=db).complete_impact(
             impact_id=staged.impact_id, built=_built(staged), facts=facts, invalid_operations=(), schema_error=None
@@ -369,6 +372,7 @@ class TestReplaceStagedImpact:
             schema_change_id=staged.schema_change_id,
             at=replaced_at,
             user_id=RECALCULATING_USER_ID,
+            allows_running_apply=False,
         )
         return ReplacedImpact(
             staged=staged,
@@ -444,7 +448,11 @@ class TestReplaceStagedImpact:
         }[case.name]
 
         new_impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
-            branch=BRANCH_NAME, schema_change_id=schema_change_id, at=Timestamp(), user_id=RECALCULATING_USER_ID
+            branch=BRANCH_NAME,
+            schema_change_id=schema_change_id,
+            at=Timestamp(),
+            user_id=RECALCULATING_USER_ID,
+            allows_running_apply=False,
         )
 
         assert new_impact_id is None
@@ -510,7 +518,11 @@ async def test_completion_and_failure_write_nothing_when_the_impact_was_replaced
     staged = await _stage(db=db)
     repository = build_schema_change_impact_repository(db=db)
     new_impact_id = await repository.replace_staged_impact(
-        branch=BRANCH_NAME, schema_change_id=staged.schema_change_id, at=Timestamp(), user_id=RECALCULATING_USER_ID
+        branch=BRANCH_NAME,
+        schema_change_id=staged.schema_change_id,
+        at=Timestamp(),
+        user_id=RECALCULATING_USER_ID,
+        allows_running_apply=False,
     )
     before = await read_schema_change_records(db=db)
 
@@ -685,6 +697,7 @@ async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_i
                     schema_change_id=staged.schema_change_id,
                     at=Timestamp(),
                     user_id=RECALCULATING_USER_ID,
+                    allows_running_apply=False,
                 )
             )
             await wait_for_a_blocked_transaction(db=db)

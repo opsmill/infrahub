@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+import pytest
+
+from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.models import SchemaChange
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
+from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
+from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError, StagedSchemaChangeNotFoundError
+from tests.adapters.cache import MemoryCache
+from tests.adapters.worker_liveness import StaticWorkerLiveness
+from tests.unit.core.schema_change.staging.helpers import (
+    RecordingDiscardStore,
+    SequencedStagedSchemaChangeReader,
+    SteppingClock,
+)
+
+BRANCH_NAME = "device-serials"
+SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+STAGED_AT = "2026-03-02T09:00:00.000000Z"
+NOW = Timestamp("2026-03-03T10:00:00.000000Z")
+GRACE_PERIOD_SECONDS = 60
+APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+
+
+def build_staged(running_apply_started_at: Timestamp | None) -> StagedSchemaChangeState:
+    return StagedSchemaChangeState(
+        schema_change=SchemaChange(
+            uuid=SCHEMA_CHANGE_ID,
+            branch=BRANCH_NAME,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary="Add the serial of a device",
+            format_version=1,
+            created_at=STAGED_AT,
+            created_by=USER_ID,
+            updated_at=STAGED_AT,
+            updated_by=USER_ID,
+        ),
+        operations=(),
+        running_apply_started_at=running_apply_started_at,
+    )
+
+
+def build_discarder(
+    *, staged: list[StagedSchemaChangeState | None], store: RecordingDiscardStore
+) -> StagedSchemaChangeDiscarder:
+    return StagedSchemaChangeDiscarder(
+        gate=StagedApplyGate(
+            schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
+            apply_state_reader=StagedApplyStateReader(
+                cache=MemoryCache(),
+                worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
+                grace_period_seconds=GRACE_PERIOD_SECONDS,
+            ),
+            clock=SteppingClock(start=NOW, step_seconds=0),
+        ),
+        store=store,
+    )
+
+
+async def test_discard_returns_the_id_that_the_statement_deleted() -> None:
+    store = RecordingDiscardStore(discarded_id=SCHEMA_CHANGE_ID)
+    discarder = build_discarder(staged=[build_staged(running_apply_started_at=None)], store=store)
+
+    discarded_id = await discarder.discard(branch_name=BRANCH_NAME)
+
+    assert discarded_id == SCHEMA_CHANGE_ID
+    assert store.branches == [BRANCH_NAME]
+
+
+async def test_discard_is_refused_before_the_statement_while_an_apply_runs() -> None:
+    store = RecordingDiscardStore(discarded_id=SCHEMA_CHANGE_ID)
+    discarder = build_discarder(staged=[build_staged(running_apply_started_at=NOW)], store=store)
+
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING)}$"):
+        await discarder.discard(branch_name=BRANCH_NAME)
+
+    assert store.branches == []
+
+
+@dataclass(frozen=True)
+class DeletedNothingCase:
+    name: str
+    second_read: StagedSchemaChangeState | None
+    error: type[Exception]
+    message: str
+
+
+DELETED_NOTHING_CASES = [
+    DeletedNothingCase(
+        name="an_apply_that_started_after_the_first_read",
+        second_read=build_staged(running_apply_started_at=NOW),
+        error=StagedSchemaChangeApplyUnfinishedError,
+        message=APPLY_RUNNING,
+    ),
+    DeletedNothingCase(
+        name="a_staged_change_that_is_gone",
+        second_read=None,
+        error=StagedSchemaChangeNotFoundError,
+        message=NO_STAGED_CHANGE,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", DELETED_NOTHING_CASES, ids=lambda case: case.name)
+async def test_discard_whose_statement_deleted_nothing_reads_the_apply_again_and_is_refused_for(
+    case: DeletedNothingCase,
+) -> None:
+    store = RecordingDiscardStore(discarded_id=None)
+    discarder = build_discarder(staged=[build_staged(running_apply_started_at=None), case.second_read], store=store)
+
+    with pytest.raises(case.error, match=f"^{re.escape(case.message)}$"):
+        await discarder.discard(branch_name=BRANCH_NAME)
+
+    assert store.branches == [BRANCH_NAME]

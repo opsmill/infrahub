@@ -211,7 +211,9 @@ stage, recalculate, and discard, the calculation, and the reasons for its rules 
   operations of the replaced schema change, its impact with the step and records of the impact, and
   each `apply` application that holds a step of it, with the steps of that application and their
   records. The applied schema changes of the branch and the staged schema change of another branch
-  are not matched. It returns the IDs of the new schema change and of the new impact.
+  are not matched. It returns the IDs of the new schema change and of the new impact. When a
+  `running` `apply` application holds a step of the staged schema change it would replace, it
+  deletes and creates nothing, and returns `None`.
 - `get_staged_schema_change` (`SchemaChangeStagedQuery`): the staged schema change of a branch with
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
@@ -222,8 +224,12 @@ stage, recalculate, and discard, the calculation, and the reasons for its rules 
 - `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
   type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
   step with the same timestamp, linked to the staged schema change, whose summary it takes. The
-  schema change stays `staged`. It returns `None` and creates nothing when the schema change is not
+  application keeps that timestamp as the start of the apply. The schema change stays `staged`. It returns `None` and creates nothing when the schema change is not
   stored, is not `staged` on the branch given, or already has a `running` `apply` application.
+- `set_staged_apply_update_at` (`SchemaChangeStagedApplyUpdateStartQuery`): sets the `at` and
+  `updated_at` of the step of the running application to the timestamp of the update, which the
+  apply takes after its calculation. The statement commits before the update writes, so the step
+  holds the timestamp of the writes of the update. The application keeps the start of the apply.
 - `mark_staged_applied` (`SchemaChangeStagedApplyMarkAppliedQuery`): sets the schema change, the
   step and the application to `applied`, with the version, `applied_at` and the parent, and
   deletes the impact with its step and records. The applications of earlier applies of the schema
@@ -236,11 +242,15 @@ stage, recalculate, and discard, the calculation, and the reasons for its rules 
   schema change stays `staged` and keeps its impact.
 - `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
   applications of the staged schema change of one branch, or of every branch, in the order of the
-  branch: the IDs of the schema change, the application and the step, the `at` of the step,
+  branch: the IDs of the schema change, the application and the step, the `at` of the step (the
+  timestamp of the update once the update started, or else the start of the apply),
   `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running`.
+  With no branch, it reads every `SchemaChange` vertex, because no index holds the status; the
+  recovery command that calls it runs by hand and rarely.
 
-The four statements that end an apply take the ID of its application, and write only when it is the
-`running` application of an `apply` whose schema change is `staged`; each returns whether it wrote.
+`set_staged_apply_update_at` and the four statements that end an apply take the ID of its
+application, and write only when it is the `running` application of an `apply` whose schema change
+is `staged`; each returns whether it wrote.
 `mark_staged_applied` also writes nothing when the parent is not stored.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
@@ -248,7 +258,9 @@ The four statements that end an apply take the ID of its application, and write 
 - `replace_staged_impact` (`SchemaChangeImpactReplaceQuery`): deletes the `staged` impact of the
   branch with its step and records, and creates a `running` one linked to the staged schema change.
   When the schema change given is not stored, is of another branch, or is not `staged`, it returns
-  `None` and writes nothing.
+  `None` and writes nothing. Unless `allows_running_apply` is set, it also writes nothing when a
+  `running` `apply` application holds a step of the schema change: a recalculation sets it to false,
+  and an apply, which replaces the impact of the schema change it applies, sets it to true.
 - `complete_impact` (`SchemaChangeImpactCompleteQuery`): sets the impact to `done` with
   `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores `schema_diff`
   and one step (direction `direct`, position 0, no `at`, the status given, linked to the impact and
@@ -290,11 +302,11 @@ the other holds. A staging and a discard match the schema change again by its ID
 because a status read before the wait is not read again: a statement that waited behind one that
 set the schema change to `applied` then deletes nothing.
 
-`start_staged_apply` and the four statements that end an apply take the write lock of the schema
-change in the same way, and read the status of the schema change and of the application only after
-a new match. `start_staged_apply` links its step to the schema change in the same statement. So a
-staging or a discard that waits behind the start of an apply finds its `running` application: the
-discard deletes nothing. A start that waits behind a discard finds no schema change and creates
+`start_staged_apply`, `set_staged_apply_update_at` and the four statements that end an apply take
+the write lock of the schema change in the same way, and read the status of the schema change and of
+the application only after a new match. `start_staged_apply` links its step to the schema change in
+the same statement. So a staging, a discard or a recalculation that waits behind the start of an
+apply finds its `running` application, and writes nothing. A start that waits behind a discard finds no schema change and creates
 nothing. Of two statements that end the same apply, the second finds the application no longer
 `running` and writes nothing. `mark_staged_applied` takes the lock of the schema change, then that
 of the impact.

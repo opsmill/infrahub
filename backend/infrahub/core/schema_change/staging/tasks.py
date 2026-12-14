@@ -15,10 +15,10 @@ from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, Wor
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
 from infrahub.core.schema_change.factory import build_staged_impact_calculator, build_staged_schema_change_applier
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
-from infrahub.core.schema_change.staging.applier import StagedApplyStatus
+from infrahub.core.schema_change.staging.applier import UnappliedStagedChange
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.exceptions import StagedSchemaChangeNotAppliedError
-from infrahub.schema.load_applier import SchemaUpdateNotifier
+from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaUpdateNotifier
 from infrahub.tasks.registry import reload_branch_registry
 from infrahub.workers.dependencies import get_cache, get_component, get_database, get_event_service, get_workflow
 from infrahub.workflows.utils import add_tags
@@ -53,8 +53,8 @@ async def calculate_staged_impact(branch_name: str, impact_id: str, context: Inf
     name="schema-change-staged-apply",
     flow_run_name="Apply the schema change staged on branch {branch_name}",
 )
-async def apply_staged_schema_change(branch_name: str, context: InfrahubContext) -> None:
-    """Apply the schema change staged on a branch.
+async def apply_staged_schema_change(branch_name: str, schema_change_id: str, context: InfrahubContext) -> None:
+    """Apply the schema change staged on a branch, when it is still the one that the request named.
 
     Raises:
         StagedSchemaChangeNotAppliedError: When the apply is refused, or the calculation of its impact failed; the
@@ -88,18 +88,21 @@ async def apply_staged_schema_change(branch_name: str, context: InfrahubContext)
                 rollbacker=GraphRollbacker(db=db),
                 migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
             ),
-            after_update=SchemaUpdateNotifier(
-                branch_registry=registry, schema_hash_refresher=component, event_service=event_service
+            announcer=SchemaChangeAppliedNotifier(
+                schema_update_notifier=SchemaUpdateNotifier(
+                    branch_registry=registry, schema_hash_refresher=component, event_service=event_service
+                ),
+                event_service=event_service,
             ),
-            event_service=event_service,
             cache=cache,
             worker_liveness=component,
         )
         result = await applier.apply(
             branch_name=branch_name,
+            schema_change_id=schema_change_id,
             user_id=context.account.account_id or SYSTEM_USER_ID,
             migrations_run=WorkflowMigrations(context=context),
             task_id=str(flow_run.id),
         )
-    if result.status is not StagedApplyStatus.APPLIED:
-        raise StagedSchemaChangeNotAppliedError(input_value=result.error or "")
+    if isinstance(result, UnappliedStagedChange):
+        raise StagedSchemaChangeNotAppliedError(input_value=result.error)

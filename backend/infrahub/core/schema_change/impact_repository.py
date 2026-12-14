@@ -9,6 +9,8 @@ from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
     SchemaChangeMigrationStatus,
@@ -72,7 +74,8 @@ class SchemaChangeImpactReplaceQuery(Query):
 
     The staged impact that the branch holds is deleted first, with its steps and their migration and validation
     records. A schema change that is not stored, that belongs to another branch or that is not staged gives no row,
-    and then nothing is deleted or created.
+    and then nothing is deleted or created. Unless `allows_running_apply` is set, so does a schema change that has a
+    running application of an apply.
     """
 
     name = "schema-change-impact-replace"
@@ -81,7 +84,12 @@ class SchemaChangeImpactReplaceQuery(Query):
     raise_error_if_empty = False
 
     def __init__(
-        self, branch_name: str, schema_change_id: str, impact_properties: RecordProperties, **kwargs: Any
+        self,
+        branch_name: str,
+        schema_change_id: str,
+        impact_properties: RecordProperties,
+        allows_running_apply: bool,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
@@ -91,13 +99,33 @@ class SchemaChangeImpactReplaceQuery(Query):
         self.params["impact"] = impact_properties
         # The schema change is written before its status is read and before the impact, and the impact before its
         # steps are matched, because a completion holds both locks until it commits.
-        query = (
+        self.add_to_query(
             """
         MATCH (schema_change:%(schema_change_label)s {uuid: $schema_change_id})
         SET schema_change._write_lock = true
         REMOVE schema_change._write_lock
         WITH schema_change
         WHERE schema_change.branch = $branch_name AND schema_change.status = $staged_status
+        """
+            % CYPHER_NAMES
+        )
+        if not allows_running_apply:
+            self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+            self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+            # The start of an apply holds the lock of the schema change until it commits, so this match reads it.
+            self.add_to_query(
+                """
+        AND NOT EXISTS {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+        }
+        """
+                % CYPHER_NAMES
+            )
+        query = (
+            """
         CALL () {
             MATCH (replaced:%(impact_label)s {branch: $branch_name})
             WHERE replaced.impact_type = $staged_impact_type
@@ -403,15 +431,23 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         await query.execute(db=self.db)
 
     async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
     ) -> str | None:
         """Delete the staged impact of a branch with its step and records, and create a running one at `at`.
 
         The new impact is linked to the staged schema change, and is calculated by `user_id`.
 
+        Args:
+            branch: The branch that the schema change is staged on.
+            schema_change_id: The staged schema change.
+            at: The time of the new impact.
+            user_id: The user who calculates the impact.
+            allows_running_apply: Whether the impact is replaced while an application of an apply of the schema
+                change is running, as the apply itself does.
+
         Returns:
-            The ID of the new impact; none when the branch does not hold that staged schema change, and then nothing
-            is deleted or created.
+            The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
+            of it is running and `allows_running_apply` is not set, and then nothing is deleted or created.
 
         """
         impact = build_running_staged_impact(branch=branch, at=at, user_id=user_id)
@@ -419,6 +455,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             branch_name=branch,
             schema_change_id=schema_change_id,
             impact_properties=self.serializer.impact_to_properties(record=impact),
+            allows_running_apply=allows_running_apply,
         )
         await self._write(query=query)
         return query.get_data()

@@ -29,7 +29,6 @@ from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
-from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -784,13 +783,14 @@ class SchemaChangeStageQuery(Query):
 
     The staged schema change that the branch holds is deleted first, and its impact with its steps and their
     migration and validation records, and each application of an apply that holds a step of it, with the steps of
-    that application and their records. A branch without a staged schema change only gets the new records.
+    that application and their records. A branch without a staged schema change only gets the new records. A staged
+    schema change that has a running application of an apply gives no row, and then nothing is deleted or created.
     """
 
     name = "schema-change-stage"
     type = QueryType.WRITE
     insert_return = False
-    raise_error_if_empty = True
+    raise_error_if_empty = False
 
     def __init__(
         self,
@@ -804,6 +804,7 @@ class SchemaChangeStageQuery(Query):
         self.params["branch_name"] = branch_name
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         self.params["schema_change"] = schema_change_properties
         self.params["operations"] = list(operation_properties)
         self.params["impact"] = impact_properties
@@ -812,12 +813,26 @@ class SchemaChangeStageQuery(Query):
         # The schema change is matched again after its lock, because only a new match reads the status then committed.
         query = """
         CALL () {
-            MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+            OPTIONAL MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
             SET candidate._write_lock = true
             REMOVE candidate._write_lock
-            WITH candidate.uuid AS locked_id
-            MATCH (replaced:%(schema_change_label)s {uuid: locked_id})
-            WHERE replaced.status = $staged_status
+            WITH collect(candidate.uuid) AS locked_ids
+            OPTIONAL MATCH (replaced:%(schema_change_label)s)
+            WHERE replaced.uuid IN locked_ids AND replaced.status = $staged_status
+            RETURN collect(replaced) AS replaced_changes
+        }
+        CALL (replaced_changes) {
+            UNWIND replaced_changes AS replaced
+            MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+            RETURN count(running_apply) AS nbr_running_applies
+        }
+        WITH replaced_changes, nbr_running_applies
+        WHERE nbr_running_applies = 0
+        CALL (replaced_changes) {
+            UNWIND replaced_changes AS replaced
             %(delete_impact)s
             CALL (replaced) {
                 MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
@@ -855,16 +870,11 @@ class SchemaChangeStageQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["schema_change_id", "impact_id"]
 
-    def get_data(self) -> SchemaChangeStageQueryResult:
-        """Return the IDs of the records created.
-
-        Raises:
-            QueryError: When the query returned no row.
-
-        """
+    def get_data(self) -> SchemaChangeStageQueryResult | None:
+        """Return the IDs of the records created, or none when an apply of the replaced schema change is running."""
         result = self.get_result()
         if result is None:
-            raise QueryError(query=self.get_query(), params=self.params)
+            return None
         return SchemaChangeStageQueryResult(
             schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
             impact_id=result.get_as_type(label="impact_id", return_type=str),
@@ -1089,6 +1099,38 @@ def _locked_running_apply_params(application_id: str) -> dict[str, str]:
         "apply_type": SchemaChangeApplicationType.APPLY.value,
         "running_application_status": SchemaChangeApplicationStatus.RUNNING.value,
     }
+
+
+class SchemaChangeStagedApplyUpdateStartQuery(Query):
+    """Set the timestamp of the step of the running application of an apply of a staged schema change.
+
+    An application that is not stored, or that is not the running application of an apply of a staged schema change,
+    gives no row, and then nothing is written.
+    """
+
+    name = "schema-change-staged-apply-update-start"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, application_id: str, at: str, updated_at: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params.update(_locked_running_apply_params(application_id=application_id))
+        self.params["at"] = at
+        self.params["updated_at"] = updated_at
+        self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
+        self.add_to_query(
+            """
+        SET step.at = $at,
+            step.updated_at = $updated_at
+        RETURN application.uuid AS application_id
+            """
+        )
+        self.return_labels = ["application_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the timestamp of the step was set."""
+        return self.get_result() is not None
 
 
 class SchemaChangeStagedApplyMarkAppliedQuery(Query):
@@ -1327,7 +1369,7 @@ class RunningStagedApply:
     application_id: str
     step_id: str
     at: Timestamp
-    """The timestamp of the graph writes of the apply, which its step stores."""
+    """The timestamp of its step: that of the writes of the update once the update started, or else the start of the apply."""
 
     branch_schema_changed_at: Timestamp | None
     """The time the schema of the branch last changed before the apply; none when the branch had no such time."""
@@ -1479,11 +1521,15 @@ class SchemaChangeRepository:
 
     async def stage_schema_change(
         self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
-    ) -> StagedSchemaChange:
+    ) -> StagedSchemaChange | None:
         """Store a staged schema change with its operations and a running impact, in place of the one the branch holds.
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
+
+        Returns:
+            The IDs of the records; none when the staged schema change that the branch holds has a running application
+            of an apply, and then nothing is deleted or created.
 
         Raises:
             ValueError: When `operations` is empty.
@@ -1522,6 +1568,8 @@ class SchemaChangeRepository:
         )
         await self._write(query=query)
         created = query.get_data()
+        if created is None:
+            return None
         return StagedSchemaChange(schema_change_id=created.schema_change_id, impact_id=created.impact_id)
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
@@ -1578,7 +1626,7 @@ class SchemaChangeRepository:
         Args:
             schema_change_id: The staged schema change to apply.
             branch: The branch that the schema change is staged on.
-            at: The timestamp of the graph writes of the apply.
+            at: The time the apply starts, which the step holds until the update of the apply starts.
             branch_schema_changed_at: The time the schema of the branch last changed before the apply.
             user_id: The user who applies the schema change.
 
@@ -1624,6 +1672,22 @@ class SchemaChangeRepository:
         if not query.get_data():
             return None
         return StartedApply(schema_change_id=schema_change_id, application_id=application.uuid, step_id=step.uuid)
+
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
+        """Set the timestamp of the step of the running application of an apply to `at`, the timestamp of its update.
+
+        The application keeps the timestamp at which the apply started.
+
+        Returns:
+            Whether the timestamp was set; False when the application is not stored, or is not the running application
+            of an apply of a staged schema change.
+
+        """
+        query = SchemaChangeStagedApplyUpdateStartQuery(
+            application_id=application_id, at=at.to_string(), updated_at=Timestamp().to_string()
+        )
+        await self._write(query=query)
+        return query.get_data()
 
     async def mark_staged_applied(
         self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str

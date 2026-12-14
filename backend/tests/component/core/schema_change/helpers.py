@@ -663,6 +663,7 @@ async def stage_with_completed_impact(
     staged = await build_schema_change_repository(db=db).stage_schema_change(
         branch=branch, operations=operations, at=Timestamp(), user_id=SYSTEM_USER_ID
     )
+    assert staged is not None, f"The staging on the branch {branch} wrote nothing"
     assert await complete_staged_impact(db=db, staged=staged, operations=operations)
     return staged
 

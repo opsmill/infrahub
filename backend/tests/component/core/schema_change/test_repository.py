@@ -18,7 +18,11 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_change_history_reader,
+    build_schema_change_impact_repository,
+    build_schema_change_repository,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.repository import (
@@ -1338,6 +1342,7 @@ async def test_stage_schema_change_stores_a_staged_change_with_its_operations_an
     staged = await repository.stage_schema_change(
         branch=OTHER_BRANCH_NAME, operations=operations, at=at, user_id=STAGING_USER_ID
     )
+    assert staged is not None
 
     records = await read_schema_change_records(db=db)
     schema_change = records[staged.schema_change_id]
@@ -1406,6 +1411,7 @@ async def staged_twice(db: InfrahubDatabase, empty_database_scope_class: None) -
     first = await repository.stage_schema_change(
         branch=BRANCH_NAME, operations=_staged_operations(first_position=20), at=Timestamp(), user_id=SYSTEM_USER_ID
     )
+    assert first is not None
     records = await read_schema_change_records(db=db)
     first_record_ids = [
         first.schema_change_id,
@@ -1417,6 +1423,7 @@ async def staged_twice(db: InfrahubDatabase, empty_database_scope_class: None) -
     second = await repository.stage_schema_change(
         branch=BRANCH_NAME, operations=second_operations, at=second_at, user_id=STAGING_USER_ID
     )
+    assert second is not None
     return StagedTwice(
         first=first,
         first_record_ids=first_record_ids,
@@ -1522,6 +1529,7 @@ async def test_staging_again_deletes_the_step_and_the_records_of_a_completed_imp
     second = await build_schema_change_repository(db=db).stage_schema_change(
         branch=BRANCH_NAME, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
     )
+    assert second is not None
 
     records = await read_schema_change_records(db=db)
     nbr_records_with_a_running_impact = BUILT_IMPACT_NBR_OPERATIONS + len(["schema change", "impact"])
@@ -1654,6 +1662,7 @@ async def test_discard_that_waits_for_the_completion_of_the_impact_deletes_its_s
     staged = await build_schema_change_repository(db=db).stage_schema_change(
         branch=BRANCH_NAME, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
     )
+    assert staged is not None
 
     async with db.start_session() as holding_db, db.start_session() as waiting_db:
         async with holding_db.start_transaction() as completing_db:
@@ -1733,6 +1742,7 @@ async def test_staging_again_that_waits_for_the_staged_change_to_be_applied_keep
             )
             await wait_for_a_blocked_transaction(db=db)
         staged_again = await waiting
+    assert staged_again is not None
 
     records = await read_schema_change_records(db=db)
     assert applied is True
@@ -1919,6 +1929,30 @@ class TestStartStagedApply:
         assert discarded is None
         assert await read_schema_change_records(db=db) == started_applies.before
 
+    async def test_staging_while_the_apply_runs_returns_no_ids_and_writes_nothing(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        staged = await build_schema_change_repository(db=db).stage_schema_change(
+            branch=BRANCH_NAME, operations=started_applies.operations, at=Timestamp(), user_id=STAGING_USER_ID
+        )
+
+        assert staged is None
+        assert await read_schema_change_records(db=db) == started_applies.before
+
+    async def test_recalculation_while_the_apply_runs_returns_no_impact_and_writes_nothing(
+        self, db: InfrahubDatabase, started_applies: StartedApplies
+    ) -> None:
+        impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+            branch=BRANCH_NAME,
+            schema_change_id=started_applies.staged.schema_change_id,
+            at=Timestamp(),
+            user_id=STAGING_USER_ID,
+            allows_running_apply=False,
+        )
+
+        assert impact_id is None
+        assert await read_schema_change_records(db=db) == started_applies.before
+
     @pytest.mark.parametrize(
         "branch",
         [
@@ -1987,6 +2021,84 @@ class TestStartStagedApply:
                 has_unfinished_migration=False,
             ),
         ]
+
+
+async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    await start_apply_of_staged_schema_change(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+
+    impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+        branch=BRANCH_NAME,
+        schema_change_id=staged.schema_change_id,
+        at=Timestamp(),
+        user_id=STAGING_USER_ID,
+        allows_running_apply=True,
+    )
+
+    records = await read_schema_change_records(db=db)
+    assert impact_id is not None
+    assert staged.impact_id not in records
+    assert records[impact_id].properties["status"] == "running"
+
+
+async def test_start_of_the_update_sets_the_timestamp_of_the_step_and_keeps_the_start_of_the_application(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    started_at = Timestamp("2026-03-02T09:00:00.000000Z")
+    update_at = Timestamp("2026-03-02T09:05:00.000000Z")
+    started = await repository.start_staged_apply(
+        schema_change_id=staged.schema_change_id,
+        branch=BRANCH_NAME,
+        at=started_at,
+        branch_schema_changed_at=None,
+        user_id=STAGING_USER_ID,
+    )
+    assert started is not None
+
+    is_set = await repository.set_staged_apply_update_at(application_id=started.application_id, at=update_at)
+
+    records = await read_schema_change_records(db=db)
+    assert is_set is True
+    assert records[started.step_id].properties["at"] == update_at.to_string()
+    assert records[started.application_id].properties["at"] == started_at.to_string()
+    assert await repository.list_running_staged_applies(branch=BRANCH_NAME) == [
+        RunningStagedApply(
+            branch=BRANCH_NAME,
+            schema_change_id=staged.schema_change_id,
+            application_id=started.application_id,
+            step_id=started.step_id,
+            at=update_at,
+            branch_schema_changed_at=None,
+            has_unfinished_migration=False,
+        )
+    ]
+    staged_state = await repository.get_staged_schema_change(branch=BRANCH_NAME)
+    assert staged_state is not None
+    assert staged_state.running_apply_started_at == started_at
+
+
+async def test_start_of_the_update_of_an_apply_that_ended_writes_nothing(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    staged = await stage_with_completed_impact(
+        db=db, branch=BRANCH_NAME, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    refused = await store_refused_apply(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
+    before = await read_schema_change_records(db=db)
+
+    is_set = await repository.set_staged_apply_update_at(application_id=refused.application_id, at=Timestamp())
+
+    assert is_set is False
+    assert await read_schema_change_records(db=db) == before
 
 
 async def test_start_staged_apply_of_an_applied_schema_change_starts_nothing(

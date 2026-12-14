@@ -95,7 +95,7 @@ APPLY_STOPPED_ERROR = (
     "Run 'infrahub recover apply {branch}' to roll it back."
 )
 APPLY_STOPPED_WITHOUT_LOCK_ERROR = (
-    "An apply of the schema change staged on branch '{branch}' stopped before it ended, and its lock is absent. "
+    "An apply of the schema change staged on branch '{branch}' stopped before it ended, and no worker holds its lock. "
     "Run 'infrahub recover apply {branch} --force' to roll it back."
 )
 
@@ -153,12 +153,14 @@ class StagingEnvironment:
         return await self.stage(branch_name=name)
 
     async def stage(self, branch_name: str) -> StagedSchemaChange:
-        return await build_schema_change_repository(db=self.db).stage_schema_change(
+        staged = await build_schema_change_repository(db=self.db).stage_schema_change(
             branch=branch_name,
             operations=build_seeded_operations(nbr_operations=2),
             at=Timestamp(),
             user_id=STAGING_ACCOUNT_ID,
         )
+        assert staged is not None, f"The staging on the branch {branch_name} wrote nothing"
+        return staged
 
     async def start_apply(self, staged: StagedSchemaChange, branch_name: str, progress: ApplyProgress) -> None:
         """Leave the running records of an apply of the staged schema change, and its lock, as the progress describes."""
@@ -460,7 +462,7 @@ class TestSchemaChangeStagedApply:
 
         assert outcome.errors == []
         assert [(call["workflow"], call["parameters"]) for call in environment.workflow.submit_calls] == [
-            (SCHEMA_CHANGE_STAGED_APPLY, {"branch_name": branch_name})
+            (SCHEMA_CHANGE_STAGED_APPLY, {"branch_name": branch_name, "schema_change_id": staged.schema_change_id})
         ]
         context = environment.workflow.contexts[-1]
         assert isinstance(context, InfrahubContext)

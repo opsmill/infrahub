@@ -52,6 +52,16 @@ SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."
+SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR = (
+    "The schema change staged on branch '{branch}' was replaced after the apply was requested. "
+    "View the new staged change, then apply it again."
+)
+"""The refusal of an apply whose branch holds another staged schema change than the one the request named."""
+
+SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
+    "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
+    "changed."
+)
 
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
 SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (

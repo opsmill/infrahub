@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
 
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import (
         DataConflictPath,
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.data_change_counter import DataChangeCounts
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
     from infrahub.core.timestamp import Timestamp
     from infrahub.events import EventMeta
 
@@ -166,12 +168,13 @@ class StagedImpactStore(Protocol):
     """Writes and reads the impact of the schema change that is staged on a branch."""
 
     async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
     ) -> str | None:
         """Delete the staged impact of the branch and create a running one linked to the staged schema change.
 
         Returns:
-            The ID of the new impact; none when the branch does not hold that staged schema change.
+            The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
+            of it is running and `allows_running_apply` is not set.
 
         """
         ...
@@ -374,8 +377,21 @@ class StagedApplyRecorder(Protocol):
         """Set the application to refused with the text, and return whether it was written."""
         ...
 
-    async def complete(self, *, started: StartedApply, branch: Branch, applied_at: Timestamp, user_id: str) -> int:
-        """Set the schema change to applied with the next version of the branch, and return that version.
+    async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool:
+        """Set the timestamp of the step of the apply to `at`, the timestamp of the graph writes of its update.
+
+        Returns false, and writes nothing, when the application of the apply is no longer running.
+        """
+        ...
+
+    async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion:
+        """Return the next version of the branch and its parent, which the completion of the apply writes."""
+        ...
+
+    async def complete(
+        self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
+    ) -> None:
+        """Set the schema change to applied with the version.
 
         Raises:
             SchemaChangeRecordNotFoundError: When the records of the apply are no longer stored.
@@ -392,3 +408,36 @@ class SchemaUpdateAnnouncer(Protocol):
     """Tells this worker and the listeners of events that the schema of a branch was updated."""
 
     async def notify(self, *, branch: Branch, diff: SchemaDiff, meta: EventMeta) -> None: ...
+
+
+class StagedApplyAnnouncer(Protocol):
+    """Tells this worker and the listeners of events that the schema change staged on a branch was applied."""
+
+    async def announce_applied(
+        self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
+    ) -> None:
+        """Announce the apply of a staged schema change, after the update of the branch succeeded.
+
+        Args:
+            branch: The branch after the update, which holds its new schema hash.
+            schema_change_id: The applied schema change.
+            version: The version that the schema change got in the history of the branch.
+            diff: What the update changed in the schema.
+            context: The context of the request that applied the schema change.
+
+        """
+        ...
+
+
+class StagedSchemaChangeDiscardStore(Protocol):
+    """Deletes the schema change staged on a branch."""
+
+    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
+        """Delete the staged schema change of a branch, and return its ID.
+
+        Returns:
+            The ID of the deleted schema change; none when the branch holds none, or when an apply of it is running,
+            and then nothing is deleted.
+
+        """
+        ...

@@ -3237,12 +3237,15 @@ class TestStagedSchemaChangeQuery:
         impacts = build_schema_change_impact_repository(db=db)
         operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
         staged_at = Timestamp()
-        staged = {
-            name: await repository.stage_schema_change(
-                branch=name, operations=operations, at=staged_at, user_id=STAGING_USER_ID
+
+        async def stage(branch_name: str, operations: list[SchemaOperation], at: Timestamp) -> StagedSchemaChange:
+            staged_change = await repository.stage_schema_change(
+                branch=branch_name, operations=operations, at=at, user_id=STAGING_USER_ID
             )
-            for name in branches
-        }
+            assert staged_change is not None
+            return staged_change
+
+        staged = {name: await stage(branch_name=name, operations=operations, at=staged_at) for name in branches}
 
         def facts_of(branch: Branch) -> ImpactCalculationFacts:
             return ImpactCalculationFacts(
@@ -3360,8 +3363,8 @@ class TestStagedSchemaChangeQuery:
                 value={"name": "Label", "namespace": "Testing"},
             )
         ]
-        staged[RENAMED_KIND_BRANCH] = await repository.stage_schema_change(
-            branch=RENAMED_KIND_BRANCH, operations=rename_operations, at=Timestamp(), user_id=STAGING_USER_ID
+        staged[RENAMED_KIND_BRANCH] = await stage(
+            branch_name=RENAMED_KIND_BRANCH, operations=rename_operations, at=Timestamp()
         )
         renamed_kind_facts = facts_of(renamed_kind_branch)
         assert await impacts.complete_impact(

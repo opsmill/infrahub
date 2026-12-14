@@ -142,7 +142,13 @@ UNFINISHED_APPLY_TEXTS = [
     (
         StagedApplyState.STOPPED_WITHOUT_LOCK,
         f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
-        f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back.",
+        f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back.",
+    ),
+    (
+        StagedApplyState.LEFT_RUNNING,
+        f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
+        f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll "
+        "it back.",
     ),
 ]
 

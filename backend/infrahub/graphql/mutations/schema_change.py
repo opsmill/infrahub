@@ -9,9 +9,9 @@ from infrahub.core.constants import GlobalPermissions
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
-    build_schema_change_repository,
     build_staged_apply_gate,
     build_staged_impact_calculation_submitter,
+    build_staged_schema_change_discarder,
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
@@ -80,9 +80,8 @@ class SchemaChangeStagedImpactCalculate(Mutation):
             branch=branch
         )
 
-        staged = await _build_staged_apply_gate(graphql_context=graphql_context).refuse_unfinished_apply(
-            branch_name=branch.name
-        )
+        gate = _build_staged_apply_gate(graphql_context=graphql_context)
+        staged = await gate.refuse_unfinished_apply(branch_name=branch.name)
         if staged is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
         impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
@@ -90,8 +89,11 @@ class SchemaChangeStagedImpactCalculate(Mutation):
             schema_change_id=str(staged.schema_change.uuid),
             at=Timestamp(),
             user_id=graphql_context.active_account_session.account_id,
+            allows_running_apply=False,
         )
         if impact_id is None:
+            # The statement also writes nothing when an apply started after the first read.
+            await gate.refuse_unfinished_apply(branch_name=branch.name)
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
 
         submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
@@ -133,7 +135,7 @@ class SchemaChangeStagedApply(Mutation):
         workflow = await service.workflow.submit_workflow(
             workflow=SCHEMA_CHANGE_STAGED_APPLY,
             context=graphql_context.get_context(),
-            parameters={"branch_name": branch.name},
+            parameters={"branch_name": branch.name, "schema_change_id": staged.schema_change.uuid},
         )
         return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
 
@@ -157,14 +159,11 @@ class SchemaChangeStagedDiscard(Mutation):
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
-        gate = _build_staged_apply_gate(graphql_context=graphql_context)
-        await gate.refuse_unfinished_apply(branch_name=branch.name)
-        repository = build_schema_change_repository(db=graphql_context.db)
-        discarded_id = await repository.discard_staged_schema_change(branch=branch.name)
-        if discarded_id is None:
-            # The statement also deletes nothing when an apply started after the first read.
-            await gate.refuse_unfinished_apply(branch_name=branch.name)
-            raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
+        service = graphql_context.active_service
+        discarder = build_staged_schema_change_discarder(
+            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+        )
+        discarded_id = await discarder.discard(branch_name=branch.name)
 
         await graphql_context.active_service.event.send(
             event=SchemaChangeDiscardedEvent(

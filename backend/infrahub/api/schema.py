@@ -702,6 +702,8 @@ async def stage_schema(
             at=Timestamp(),
             user_id=account_session.account_id,
         )
+        if staged is None:
+            await apply_gate.refuse_apply_found_running(branch_name=stored_branch.name)
 
     # The event tells that the schema change is stored, so it is sent whether or not the calculation then starts.
     await service.event.send(

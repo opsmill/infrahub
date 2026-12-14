@@ -18,7 +18,10 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.update_coordinator import WorkflowMigrations
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+)
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
     SchemaChangeSource,
@@ -27,7 +30,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeValidationResult,
     SchemaOperationSection,
 )
-from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.models import SchemaChange, StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -35,19 +38,24 @@ from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
 from infrahub.core.schema_change.staging.applier import (
+    AppliedStagedChange,
     StagedApplyResult,
     StagedApplyStatus,
     StagedSchemaChangeApplier,
+    UnappliedStagedChange,
 )
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
+from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
-from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
+from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
+from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
 from infrahub.core.timestamp import Timestamp
-from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
 from infrahub.exceptions import BranchNeedsRebaseError, DatabaseError, MigrationError
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, InfrahubLockRegistry
 from tests.adapters.cache import MemoryCache
-from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.constants import TestKind
 from tests.helpers.log import find_logged_events
@@ -59,27 +67,36 @@ from tests.unit.core.schema_change.helpers import (
 )
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property
 from tests.unit.core.schema_change.staging.helpers import (
+    ANNOUNCE_APPLIED,
     APPLY_COMPLETE,
     APPLY_FAIL,
     APPLY_REFUSE,
+    APPLY_RESOLVE_VERSION,
     APPLY_START,
+    APPLY_START_UPDATE,
     CALCULATE_IMPACT,
     CHECK_BRANCH_STATUS,
-    NOTIFY_SCHEMA_UPDATE,
     READ_BRANCH,
     READ_SCHEMA,
     REPLACE_IMPACT,
+    AppliedAnnouncement,
     ApplyRecorderErrors,
+    ApplyRecorderProgress,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedBranchWriteChecker,
     FixedImpactCalculator,
-    FixedStagedSchemaChangeReader,
     ImpactCalculationCall,
+    ImpactReplacement,
     ImpactStoreErrors,
+    LockingBranchSchemaReader,
     RecordingImpactStore,
-    RecordingSchemaUpdateAnnouncer,
+    RecordingMigrationCounter,
+    RecordingStagedApplyAnnouncer,
     RecordingStagedApplyRecorder,
+    RecordingStepValidator,
+    SequencedStagedSchemaChangeReader,
+    SteppingClock,
 )
 
 if TYPE_CHECKING:
@@ -92,20 +109,30 @@ if TYPE_CHECKING:
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 BRANCH_NAME = "device-serials"
+DEFAULT_BRANCH_NAME = "main"
 BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
 BRANCHED_FROM = "2026-03-01T08:00:00.000000Z"
 SCHEMA_CHANGED_AT = "2026-03-01T12:00:00.000000Z"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
+NOW = Timestamp("2026-03-03T10:00:00.000000Z")
+STARTED_AT = Timestamp("2026-03-03T10:00:00.000000Z")
+UPDATE_AT = Timestamp("2026-03-03T10:01:00.000000Z")
+CLOCK_STEP_SECONDS = 60
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+REPLACING_SCHEMA_CHANGE_ID = "18a2cd60-6666-4a6b-9c3d-2e4f6a8b0c1d"
+PARENT_ID = "18a2cd60-0000-4a6b-9c3d-2e4f6a8b0c1d"
 APPLICATION_ID = "7d4e2a91-4444-4c1b-b5d6-9a8f7e6d5c4b"
 STEP_ID = "2c9b8e7f-5555-4d3a-a1b2-0f1e2d3c4b5a"
 TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
+BACKGROUND_TASK_ID = "0d9f6c1e-7777-4b7a-8e21-6f5a4c3b2a10"
 ACTIVE_WORKER_ID = "task-worker-1"
 BRANCH_SCHEMA_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
 UPDATED_HASH = "c41d7e90a2b3f568"
-VERSION = 4
+VERSION = SchemaChangeVersion(version=4, parent_id=PARENT_ID)
 GRACE_PERIOD_SECONDS = 60
+LOCK_TTL_SECONDS = 60
+DEADLOCK_TIMEOUT_SECONDS = 10
 NBR_EVENT_LOOP_TURNS = 10
 OPTIONAL_UPDATE = "attribute.optional.update"
 MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
@@ -113,12 +140,25 @@ DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 CALCULATION_ERROR = "The calculation failed while running the validations. The log of its task holds the details."
 REBASE_ERROR = f"Branch {BRANCH_NAME} must be rebased before any updates can be made"
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+REPLACED_CHANGE = (
+    f"The schema change staged on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
+    "View the new staged change, then apply it again."
+)
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
 APPLY_STOPPED_WITHOUT_LOCK = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
-    f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
+    f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
+)
+APPLY_LEFT_RUNNING = (
+    f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
+    f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 APPLY_CANCELLED = "The apply was cancelled before it changed the schema of the branch."
+APPLY_ENDED = (
+    "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
+    "changed."
+)
+NOT_CALCULATED = "The impact of the staged schema change could not be calculated."
 FAILING_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and apply again."
 STAGE_AGAIN_ADVICE = "Stage the schema change again."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
@@ -162,11 +202,13 @@ PART_NUMBER_PASSED = replace(
 
 
 def build_staged(
-    operations: Sequence[SchemaOperation], running_apply_started_at: Timestamp | None = None
+    operations: Sequence[SchemaOperation],
+    running_apply_started_at: Timestamp | None = None,
+    schema_change_id: str = SCHEMA_CHANGE_ID,
 ) -> StagedSchemaChangeState:
     return StagedSchemaChangeState(
         schema_change=SchemaChange(
-            uuid=SCHEMA_CHANGE_ID,
+            uuid=schema_change_id,
             branch=BRANCH_NAME,
             status=SchemaChangeStatus.STAGED,
             source=SchemaChangeSource.USER,
@@ -204,6 +246,28 @@ def plan_step(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> Pl
     return step
 
 
+def build_branch() -> Branch:
+    return Branch(
+        name=BRANCH_NAME,
+        uuid=BRANCH_UUID,
+        branched_from=BRANCHED_FROM,
+        schema_changed_at=SCHEMA_CHANGED_AT,
+        schema_hash=SchemaBranchHash(main=UPDATED_HASH),
+    )
+
+
+def build_gate(staged: Sequence[StagedSchemaChangeState | None]) -> StagedApplyGate:
+    return StagedApplyGate(
+        schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
+        apply_state_reader=StagedApplyStateReader(
+            cache=MemoryCache(),
+            worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
+            grace_period_seconds=GRACE_PERIOD_SECONDS,
+        ),
+        clock=SteppingClock(start=NOW, step_seconds=0),
+    )
+
+
 @dataclass(frozen=True)
 class ApplySetup:
     """What an apply finds stored, and what its collaborators return or raise."""
@@ -211,14 +275,20 @@ class ApplySetup:
     operations: Sequence[SchemaOperation] | None = (ADD_SERIAL, REQUIRE_PART_NUMBER)
     """The operations of the schema change staged on the branch; none when the branch has none staged."""
 
+    requested_schema_change_id: str = SCHEMA_CHANGE_ID
     running_apply_started_at: Timestamp | None = None
+    staged_under_lock: StagedSchemaChangeState | None = None
+    """What the read under the locks finds; none for what the read before the locks found."""
+
     outcome: StagedImpactOutcome | None = None
     """What the calculation returns; none for the planned step of the operations with validations that passed."""
 
     is_calculation_gated: bool = False
+    is_start_gated: bool = False
     calculation_error: Exception | None = None
     status_error: Exception | None = None
     is_apply_started: bool = True
+    is_update_started: bool = True
     is_impact_stored: bool = True
     impact_replacement_error: Exception | None = None
     update_error: Exception | None = None
@@ -234,18 +304,21 @@ class Apply:
     impact: SchemaChangeImpact
     step: PlannedStep | None
     journal: list[str]
+    impacts: RecordingImpactStore
     calculator: FixedImpactCalculator
     recorder: RecordingStagedApplyRecorder
     executor: GatedSchemaUpdateExecutor
     executor_calls: list[SchemaApplicationCall]
-    announcer: RecordingSchemaUpdateAnnouncer
-    events: MemoryInfrahubEvent
+    announcer: RecordingStagedApplyAnnouncer
     lock_registry: InfrahubLockRegistry
+    clock: SteppingClock
     context: InfrahubContext
+    requested_schema_change_id: str
 
     async def run(self) -> StagedApplyResult:
         return await self.applier.apply(
             branch_name=BRANCH_NAME,
+            schema_change_id=self.requested_schema_change_id,
             user_id=USER_ID,
             migrations_run=WorkflowMigrations(context=self.context),
             task_id=TASK_ID,
@@ -259,13 +332,7 @@ class Apply:
 
 def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
     journal: list[str] = []
-    branch = Branch(
-        name=BRANCH_NAME,
-        uuid=BRANCH_UUID,
-        branched_from=BRANCHED_FROM,
-        schema_changed_at=SCHEMA_CHANGED_AT,
-        schema_hash=SchemaBranchHash(main=UPDATED_HASH),
-    )
+    branch = build_branch()
     impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     step = None if setup.operations is None else plan_step(schema=schema, operations=setup.operations)
     outcome = setup.outcome
@@ -274,51 +341,44 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
     calculator = FixedImpactCalculator(
         outcome=outcome, journal=journal, error=setup.calculation_error, is_gated=setup.is_calculation_gated
     )
+    impacts = RecordingImpactStore(
+        impact=impact if setup.is_impact_stored else None,
+        journal=journal,
+        errors=ImpactStoreErrors(replacement=setup.impact_replacement_error),
+    )
     recorder = RecordingStagedApplyRecorder(
         started=STARTED if setup.is_apply_started else None,
         version=VERSION,
         journal=journal,
         errors=setup.recorder_errors,
+        progress=ApplyRecorderProgress(is_start_gated=setup.is_start_gated, is_update_started=setup.is_update_started),
     )
     executor_calls: list[SchemaApplicationCall] = []
     executor = GatedSchemaUpdateExecutor(calls=executor_calls, updated_hash=UPDATED_HASH, error=setup.update_error)
-    announcer = RecordingSchemaUpdateAnnouncer(journal=journal)
-    events = MemoryInfrahubEvent()
+    announcer = RecordingStagedApplyAnnouncer(journal=journal)
     lock_registry = InfrahubLockRegistry(local_only=True)
+    clock = SteppingClock(start=STARTED_AT, step_seconds=CLOCK_STEP_SECONDS)
     context = InfrahubContext.init(
         branch=branch, account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID)
     )
+    staged = (
+        None
+        if setup.operations is None
+        else build_staged(operations=setup.operations, running_apply_started_at=setup.running_apply_started_at)
+    )
     applier = StagedSchemaChangeApplier(
-        schema_changes=FixedStagedSchemaChangeReader(
-            staged={}
-            if setup.operations is None
-            else {
-                BRANCH_NAME: build_staged(
-                    operations=setup.operations, running_apply_started_at=setup.running_apply_started_at
-                )
-            }
-        ),
-        apply_state_reader=StagedApplyStateReader(
-            cache=MemoryCache(),
-            worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
-            grace_period_seconds=GRACE_PERIOD_SECONDS,
-        ),
+        gate=build_gate(staged=[staged] if setup.staged_under_lock is None else [staged, setup.staged_under_lock]),
+        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         branch_reader=FixedBranchReader(branches=[branch], journal=journal),
         status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
         schema_reader=FixedBranchSchemaReader(
             states={BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH)}, journal=journal
         ),
-        impacts=RecordingImpactStore(
-            impact=impact if setup.is_impact_stored else None,
-            journal=journal,
-            errors=ImpactStoreErrors(replacement=setup.impact_replacement_error),
-        ),
-        calculator=calculator,
+        planner=StagedApplyPlanner(impacts=impacts, calculator=calculator),
         recorder=recorder,
         update_executor=executor,
-        after_update=announcer,
-        event_service=events,
-        lock_registry=lock_registry,
+        announcer=announcer,
+        clock=clock,
     )
     return Apply(
         applier=applier,
@@ -326,21 +386,24 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         impact=impact,
         step=step,
         journal=journal,
+        impacts=impacts,
         calculator=calculator,
         recorder=recorder,
         executor=executor,
         executor_calls=executor_calls,
         announcer=announcer,
-        events=events,
         lock_registry=lock_registry,
+        clock=clock,
         context=context,
+        requested_schema_change_id=setup.requested_schema_change_id,
     )
 
 
-async def assert_both_locks_released(apply: Apply) -> None:
+async def assert_every_lock_released(apply: Apply) -> None:
+    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
     apply_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
     schema_lock = apply.lock_registry.get(name=GLOBAL_SCHEMA_LOCK)
-    assert (await apply_lock.locked(), await schema_lock.locked()) == (False, False)
+    assert (await impact_lock.locked(), await apply_lock.locked(), await schema_lock.locked()) == (False, False, False)
 
 
 async def test_valid_change_is_started_calculated_updated_and_completed_then_announced(
@@ -348,7 +411,6 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     apply.executor.released.set()
-    started_at = Timestamp()
 
     result = await apply.run()
 
@@ -361,51 +423,44 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
         APPLY_START,
         REPLACE_IMPACT,
         CALCULATE_IMPACT,
+        APPLY_START_UPDATE,
+        APPLY_RESOLVE_VERSION,
         APPLY_COMPLETE,
-        NOTIFY_SCHEMA_UPDATE,
+        ANNOUNCE_APPLIED,
     ]
-    start = apply.recorder.calls[0].arguments
-    apply_at = start["at"]
-    assert isinstance(apply_at, Timestamp)
-    assert started_at <= apply_at <= Timestamp()
-    assert start == {
+    assert apply.recorder.calls[0].arguments == {
         "schema_change_id": SCHEMA_CHANGE_ID,
         "branch": BRANCH_NAME,
-        "at": apply_at,
+        "at": STARTED_AT,
         "branch_schema_changed_at": Timestamp(SCHEMA_CHANGED_AT),
         "user_id": USER_ID,
     }
+    assert apply.impacts.replacements == [
+        ImpactReplacement(
+            branch=BRANCH_NAME,
+            schema_change_id=SCHEMA_CHANGE_ID,
+            at=STARTED_AT,
+            user_id=USER_ID,
+            allows_running_apply=True,
+        )
+    ]
     assert apply.calculator.calls == [
         ImpactCalculationCall(branch_name=BRANCH_NAME, impact_id=apply.impact.uuid, task_id=TASK_ID)
     ]
-    (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
-    assert execution == {
-        "branch": apply.branch,
-        "origin_schema": apply.step.origin_schema,
-        "rollback_schema": apply.step.origin_schema,
-        "candidate_schema": apply.step.candidate.schema,
-        "at": apply_at,
-        "context": apply.context,
-        "diff": apply.step.candidate.validation.diff,
-        "migrations": apply.step.candidate.validation.migrations,
-        "limit": [TestKind.DEVICE],
-        "user_id": USER_ID,
-        "step_id": STEP_ID,
-    }
-    assert apply.recorded() == [(APPLY_COMPLETE, apply_at)]
-    assert apply.recorder.calls[-1].arguments == {
-        "started": STARTED,
-        "branch": apply.branch,
-        "applied_at": apply_at,
-        "user_id": USER_ID,
-    }
-    assert result == StagedApplyResult(
-        status=StagedApplyStatus.APPLIED, schema_change_id=SCHEMA_CHANGE_ID, version=VERSION, schema_hash=UPDATED_HASH
-    )
-    await assert_both_locks_released(apply)
+    assert apply.announcer.announcements == [
+        AppliedAnnouncement(
+            branch=apply.branch,
+            schema_change_id=SCHEMA_CHANGE_ID,
+            version=VERSION.version,
+            diff=apply.step.candidate.validation.diff,
+            context=apply.context,
+        )
+    ]
+    assert result == AppliedStagedChange(version=VERSION.version, schema_hash=UPDATED_HASH)
+    await assert_every_lock_released(apply)
 
 
-async def test_applied_event_is_sent_as_the_parent_of_the_schema_update_that_the_notifier_receives(
+async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_the_calculation_which_the_step_stores(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
@@ -415,29 +470,49 @@ async def test_applied_event_is_sent_as_the_parent_of_the_schema_update_that_the
 
     assert apply.step is not None
     assert apply.step.candidate is not None
-    (event,) = apply.events.events
-    assert isinstance(event, SchemaChangeAppliedEvent)
-    assert event.get_payload() == {
-        "branch_name": BRANCH_NAME,
-        "schema_change_id": SCHEMA_CHANGE_ID,
-        "version": VERSION,
-        "schema_hash": UPDATED_HASH,
+    (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
+    assert execution == {
+        "branch": apply.branch,
+        "origin_schema": apply.step.origin_schema,
+        "rollback_schema": apply.step.origin_schema,
+        "candidate_schema": apply.step.candidate.schema,
+        "at": UPDATE_AT,
+        "context": apply.context,
+        "diff": apply.step.candidate.validation.diff,
+        "migrations": apply.step.candidate.validation.migrations,
+        "limit": [TestKind.DEVICE],
+        "user_id": USER_ID,
+        "step_id": STEP_ID,
     }
-    assert (event.meta.context.account_id, event.meta.context.branch.name, event.meta.has_children) == (
-        USER_ID,
-        BRANCH_NAME,
-        True,
-    )
-    (notification,) = apply.announcer.notifications
-    assert (notification.branch, notification.diff) == (apply.branch, apply.step.candidate.validation.diff)
-    assert (notification.meta.parent, notification.meta.level, notification.meta.context.account_id) == (
-        event.meta.id,
-        1,
-        USER_ID,
-    )
-    assert [(ancestor.id, ancestor.name) for ancestor in notification.meta.ancestors] == [
-        (event.get_id(), "infrahub.schema_change.applied")
+    update_calls = [
+        (call.method, call.arguments)
+        for call in apply.recorder.calls
+        if call.method in {APPLY_START_UPDATE, APPLY_COMPLETE}
     ]
+    assert update_calls == [
+        (APPLY_START_UPDATE, {"started": STARTED, "at": UPDATE_AT}),
+        (APPLY_COMPLETE, {"started": STARTED, "version": VERSION, "applied_at": UPDATE_AT, "user_id": USER_ID}),
+    ]
+    assert apply.clock.times == [STARTED_AT, UPDATE_AT]
+
+
+async def test_node_created_on_the_branch_during_the_calculation_is_older_than_the_update(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_calculation_gated=True))
+    apply.executor.released.set()
+    running = asyncio.create_task(apply.run())
+    await apply.calculator.started.wait()
+    node_created_at = apply.clock()
+    apply.calculator.released.set()
+
+    result = await running
+
+    (execution,) = [call.arguments for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]
+    update_at = execution["at"]
+    assert isinstance(update_at, Timestamp)
+    assert STARTED_AT < node_created_at < update_at
+    assert isinstance(result, AppliedStagedChange)
 
 
 @dataclass(frozen=True)
@@ -507,11 +582,9 @@ async def test_apply_is_refused_through_the_recorder_and_nothing_is_updated_for(
 
     assert apply.recorded() == [(APPLY_REFUSE, case.expected_text)]
     assert apply.recorder.calls[-1].arguments == {"started": STARTED, "text": case.expected_text, "user_id": USER_ID}
-    assert (apply.executor_calls, apply.announcer.notifications, apply.events.events) == ([], [], [])
-    assert result == StagedApplyResult(
-        status=StagedApplyStatus.REFUSED, schema_change_id=SCHEMA_CHANGE_ID, error=case.expected_text
-    )
-    await assert_both_locks_released(apply)
+    assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=case.expected_text)
+    await assert_every_lock_released(apply)
 
 
 async def test_step_that_the_planner_refuses_is_refused_with_its_refusal(equivalence_base_schema: SchemaBranch) -> None:
@@ -526,9 +599,26 @@ async def test_step_that_the_planner_refuses_is_refused_with_its_refusal(equival
 
     assert apply.recorded() == [(APPLY_REFUSE, expected_text)]
     assert apply.executor_calls == []
-    assert result == StagedApplyResult(
-        status=StagedApplyStatus.REFUSED, schema_change_id=SCHEMA_CHANGE_ID, error=expected_text
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=expected_text)
+
+
+async def test_refusal_that_cannot_be_recorded_raises_its_error_and_records_no_failure(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(
+        schema=equivalence_base_schema,
+        setup=ApplySetup(
+            outcome=StagedImpactOutcome(is_stored=True, validations=(PART_NUMBER_FAILED,)),
+            recorder_errors=ApplyRecorderErrors(refusal=DatabaseError(message=DATABASE_ERROR)),
+        ),
     )
+
+    with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
+        await apply.run()
+
+    assert [method for method, _ in apply.recorded()] == [APPLY_REFUSE]
+    assert apply.executor_calls == []
+    await assert_every_lock_released(apply)
 
 
 async def test_update_that_raises_is_recorded_as_failed_with_its_error_is_not_announced_and_raises_again(
@@ -548,27 +638,66 @@ async def test_update_that_raises_is_recorded_as_failed_with_its_error_is_not_an
     assert apply.recorded() == [(APPLY_FAIL, MIGRATION_FAILURE)]
     assert apply.recorder.calls[-1].arguments == {"started": STARTED, "error": MIGRATION_FAILURE, "user_id": USER_ID}
     assert len(apply.executor_calls) == 1
-    assert (apply.announcer.notifications, apply.events.events) == ([], [])
+    assert apply.announcer.announcements == []
     (failure,) = find_logged_events(
         caplog, event="The apply of a staged schema change failed", schema_change_id=SCHEMA_CHANGE_ID
     )
     assert failure["exc_info"]
-    await assert_both_locks_released(apply)
+    await assert_every_lock_released(apply)
 
 
-async def test_completion_that_raises_fails_the_apply_and_sends_no_event(equivalence_base_schema: SchemaBranch) -> None:
-    apply = build_apply(
-        schema=equivalence_base_schema,
-        setup=ApplySetup(recorder_errors=ApplyRecorderErrors(completion=DatabaseError(message=DATABASE_ERROR))),
-    )
+async def test_apply_whose_records_ended_before_the_update_fails_without_an_update_or_a_record(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_update_started=False))
+    apply.executor.released.set()
+
+    result = await apply.run()
+
+    assert apply.journal[-1] == APPLY_START_UPDATE
+    assert (apply.recorded(), apply.executor_calls, apply.announcer.announcements) == ([], [], [])
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=APPLY_ENDED)
+    await assert_every_lock_released(apply)
+
+
+@dataclass(frozen=True)
+class RecordWriteErrorCase:
+    name: str
+    errors: ApplyRecorderErrors
+    expected_recorded: list[str]
+    nbr_updates: int
+
+
+RECORD_WRITE_ERROR_CASES: list[RecordWriteErrorCase] = [
+    RecordWriteErrorCase(
+        name="a_start_of_the_update",
+        errors=ApplyRecorderErrors(update_start=DatabaseError(message=DATABASE_ERROR)),
+        expected_recorded=[APPLY_FAIL],
+        nbr_updates=0,
+    ),
+    RecordWriteErrorCase(
+        name="a_completion",
+        errors=ApplyRecorderErrors(completion=DatabaseError(message=DATABASE_ERROR)),
+        expected_recorded=[APPLY_COMPLETE, APPLY_FAIL],
+        nbr_updates=1,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RECORD_WRITE_ERROR_CASES, ids=lambda case: case.name)
+async def test_record_write_that_raises_fails_the_apply_and_announces_nothing_for(
+    equivalence_base_schema: SchemaBranch, case: RecordWriteErrorCase
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(recorder_errors=case.errors))
     apply.executor.released.set()
 
     with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
         await apply.run()
 
-    assert [method for method, _ in apply.recorded()] == [APPLY_COMPLETE, APPLY_FAIL]
+    assert [method for method, _ in apply.recorded()] == case.expected_recorded
     assert apply.recorded()[-1] == (APPLY_FAIL, DATABASE_ERROR)
-    assert (apply.announcer.notifications, apply.events.events) == ([], [])
+    assert len([call for call in apply.executor_calls if call.method == EXECUTOR_EXECUTE]) == case.nbr_updates
+    assert apply.announcer.announcements == []
 
 
 async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_update_is_raised(
@@ -599,7 +728,7 @@ async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_up
         )
         == 1
     )
-    await assert_both_locks_released(apply)
+    await assert_every_lock_released(apply)
 
 
 @dataclass(frozen=True)
@@ -618,12 +747,12 @@ FAILED_BEFORE_UPDATE_CASES: list[FailedBeforeUpdateCase] = [
     FailedBeforeUpdateCase(
         name="an_impact_that_the_calculation_could_not_store",
         setup=ApplySetup(outcome=StagedImpactOutcome(is_stored=False)),
-        expected_error="The impact of the staged schema change could not be calculated.",
+        expected_error=NOT_CALCULATED,
     ),
     FailedBeforeUpdateCase(
         name="a_staged_change_whose_impact_cannot_be_replaced",
         setup=ApplySetup(is_impact_stored=False),
-        expected_error="The impact of the staged schema change could not be calculated.",
+        expected_error=NOT_CALCULATED,
     ),
 ]
 
@@ -637,11 +766,9 @@ async def test_apply_is_recorded_as_failed_and_nothing_is_updated_for(
     result = await apply.run()
 
     assert apply.recorded() == [(APPLY_FAIL, case.expected_error)]
-    assert (apply.executor_calls, apply.announcer.notifications, apply.events.events) == ([], [], [])
-    assert result == StagedApplyResult(
-        status=StagedApplyStatus.FAILED, schema_change_id=SCHEMA_CHANGE_ID, error=case.expected_error
-    )
-    await assert_both_locks_released(apply)
+    assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=case.expected_error)
+    await assert_every_lock_released(apply)
 
 
 @dataclass(frozen=True)
@@ -672,8 +799,8 @@ async def test_apply_is_recorded_as_failed_nothing_is_updated_and_the_error_is_r
         await apply.run()
 
     assert apply.recorded() == [(APPLY_FAIL, DATABASE_ERROR)]
-    assert (apply.executor_calls, apply.announcer.notifications, apply.events.events) == ([], [], [])
-    await assert_both_locks_released(apply)
+    assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
+    await assert_every_lock_released(apply)
 
 
 @dataclass(frozen=True)
@@ -692,6 +819,20 @@ REFUSED_BEFORE_START_CASES: list[RefusedBeforeStartCase] = [
         expected_journal=[],
     ),
     RefusedBeforeStartCase(
+        name="a_staged_change_replaced_before_the_locks",
+        setup=ApplySetup(requested_schema_change_id=REPLACING_SCHEMA_CHANGE_ID),
+        expected_error=REPLACED_CHANGE,
+        expected_journal=[],
+    ),
+    RefusedBeforeStartCase(
+        name="a_staged_change_replaced_while_the_apply_waited_for_the_locks",
+        setup=ApplySetup(
+            staged_under_lock=build_staged(operations=(ADD_SERIAL,), schema_change_id=REPLACING_SCHEMA_CHANGE_ID)
+        ),
+        expected_error=REPLACED_CHANGE,
+        expected_journal=[READ_BRANCH, CHECK_BRANCH_STATUS, READ_SCHEMA],
+    ),
+    RefusedBeforeStartCase(
         name="a_branch_status_that_blocks",
         setup=ApplySetup(status_error=BranchNeedsRebaseError(identifier=BRANCH_NAME, message=REBASE_ERROR)),
         expected_error=REBASE_ERROR,
@@ -699,15 +840,23 @@ REFUSED_BEFORE_START_CASES: list[RefusedBeforeStartCase] = [
     ),
     RefusedBeforeStartCase(
         name="an_apply_that_runs",
-        setup=ApplySetup(running_apply_started_at=Timestamp()),
+        setup=ApplySetup(running_apply_started_at=NOW),
         expected_error=APPLY_RUNNING,
         expected_journal=[],
     ),
     RefusedBeforeStartCase(
-        name="an_apply_that_stopped_and_whose_lock_is_absent",
+        name="an_apply_that_stopped_and_whose_lock_no_worker_holds",
         setup=ApplySetup(running_apply_started_at=Timestamp(STAGED_AT)),
         expected_error=APPLY_STOPPED_WITHOUT_LOCK,
         expected_journal=[],
+    ),
+    RefusedBeforeStartCase(
+        name="an_apply_left_running_that_is_found_under_the_locks",
+        setup=ApplySetup(
+            staged_under_lock=build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER), running_apply_started_at=NOW)
+        ),
+        expected_error=APPLY_LEFT_RUNNING,
+        expected_journal=[READ_BRANCH, CHECK_BRANCH_STATUS, READ_SCHEMA],
     ),
     RefusedBeforeStartCase(
         name="a_staged_change_that_is_gone_when_the_apply_starts",
@@ -727,14 +876,9 @@ async def test_apply_is_refused_and_records_and_updates_nothing_for(
     result = await apply.run()
 
     assert apply.journal == case.expected_journal
-    assert (apply.recorded(), apply.executor_calls, apply.announcer.notifications, apply.events.events) == (
-        [],
-        [],
-        [],
-        [],
-    )
-    assert (result.status, result.error) == (StagedApplyStatus.REFUSED, case.expected_error)
-    await assert_both_locks_released(apply)
+    assert (apply.recorded(), apply.executor_calls, apply.announcer.announcements) == ([], [], [])
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=case.expected_error)
+    await assert_every_lock_released(apply)
 
 
 async def test_apply_waits_for_the_apply_lock_of_its_branch(equivalence_base_schema: SchemaBranch) -> None:
@@ -751,25 +895,131 @@ async def test_apply_waits_for_the_apply_lock_of_its_branch(equivalence_base_sch
     result = await running
 
     assert journal_while_locked == []
-    assert result.status is StagedApplyStatus.APPLIED
+    assert isinstance(result, AppliedStagedChange)
 
 
-async def test_apply_waits_for_the_schema_lock_while_it_holds_the_apply_lock(
+async def test_apply_waits_for_the_schema_lock_while_it_holds_the_impact_and_apply_locks(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     apply.executor.released.set()
+    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
     apply_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
 
     async with apply.lock_registry.global_schema_lock():
         running = asyncio.create_task(apply.run(), context=contextvars.Context())
         for _ in range(NBR_EVENT_LOOP_TURNS):
             await asyncio.sleep(0)
-        while_locked = (list(apply.journal), await apply_lock.locked())
+        while_locked = (list(apply.journal), await impact_lock.locked(), await apply_lock.locked())
     result = await running
 
-    assert while_locked == ([], True)
-    assert result.status is StagedApplyStatus.APPLIED
+    assert while_locked == ([], True, True)
+    assert isinstance(result, AppliedStagedChange)
+
+
+def build_calculator(
+    *, schema: SchemaBranch, impacts: RecordingImpactStore, lock_registry: InfrahubLockRegistry, is_gated: bool
+) -> tuple[StagedImpactCalculator, LockingBranchSchemaReader]:
+    """Return a calculator of the impact of the staged schema change, whose schema reader takes the schema lock."""
+    journal: list[str] = []
+    branch = build_branch()
+    schema_reader = LockingBranchSchemaReader(
+        states={
+            BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+            DEFAULT_BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+        },
+        lock_registry=lock_registry,
+        is_gated=is_gated,
+    )
+    calculator = StagedImpactCalculator(
+        impacts=impacts,
+        schema_changes=SequencedStagedSchemaChangeReader(
+            sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
+        ),
+        branch_reader=FixedBranchReader(
+            branches=[branch, Branch(name=DEFAULT_BRANCH_NAME, is_default=True)], journal=journal
+        ),
+        schema_reader=schema_reader,
+        operation_checker=build_staged_operation_checker(),
+        planner=build_schema_replay_planner(),
+        impact_builder=SchemaChangeImpactBuilder(
+            validation_runner=RecordingStepValidator(outcomes=(PART_NUMBER_PASSED,)),
+            migration_counter=RecordingMigrationCounter(),
+        ),
+        lock_registry=lock_registry,
+        lock_ttl_seconds=LOCK_TTL_SECONDS,
+        default_branch_name=DEFAULT_BRANCH_NAME,
+    )
+    return calculator, schema_reader
+
+
+async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_beside_it_both_finish(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    lock_registry = InfrahubLockRegistry(local_only=True)
+    background_impacts = RecordingImpactStore(
+        impact=build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
+    )
+    background, background_reader = build_calculator(
+        schema=equivalence_base_schema, impacts=background_impacts, lock_registry=lock_registry, is_gated=True
+    )
+    apply_impacts = RecordingImpactStore(
+        impact=build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), journal=[]
+    )
+    apply_calculator, _ = build_calculator(
+        schema=equivalence_base_schema, impacts=apply_impacts, lock_registry=lock_registry, is_gated=False
+    )
+    executor = GatedSchemaUpdateExecutor(calls=[], updated_hash=UPDATED_HASH)
+    executor.released.set()
+    branch = build_branch()
+    applier = StagedSchemaChangeApplier(
+        gate=build_gate(staged=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]),
+        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
+        branch_reader=FixedBranchReader(branches=[branch], journal=[]),
+        status_checker=FixedBranchWriteChecker(journal=[]),
+        schema_reader=FixedBranchSchemaReader(
+            states={BRANCH_NAME: BranchSchemaState(schema=equivalence_base_schema, schema_hash=BRANCH_SCHEMA_HASH)},
+            journal=[],
+        ),
+        planner=StagedApplyPlanner(impacts=apply_impacts, calculator=apply_calculator),
+        recorder=RecordingStagedApplyRecorder(started=STARTED, version=VERSION, journal=[]),
+        update_executor=executor,
+        announcer=RecordingStagedApplyAnnouncer(journal=[]),
+        clock=SteppingClock(start=STARTED_AT, step_seconds=CLOCK_STEP_SECONDS),
+    )
+    context = InfrahubContext.init(
+        branch=branch, account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID)
+    )
+    background_impact = background_impacts.impact
+    assert background_impact is not None
+
+    # Each task starts from an empty context, as a flow on another task does, so neither enters a lock of the other.
+    calculating = asyncio.create_task(
+        background.calculate(branch_name=BRANCH_NAME, impact_id=background_impact.uuid, task_id=BACKGROUND_TASK_ID),
+        context=contextvars.Context(),
+    )
+    await background_reader.started.wait()
+    applying = asyncio.create_task(
+        applier.apply(
+            branch_name=BRANCH_NAME,
+            schema_change_id=SCHEMA_CHANGE_ID,
+            user_id=USER_ID,
+            migrations_run=WorkflowMigrations(context=context),
+            task_id=TASK_ID,
+        ),
+        context=contextvars.Context(),
+    )
+    for _ in range(NBR_EVENT_LOOP_TURNS):
+        await asyncio.sleep(0)
+    background_reader.released.set()
+
+    async with asyncio.timeout(DEADLOCK_TIMEOUT_SECONDS):
+        outcome = await calculating
+        result = await applying
+
+    assert outcome.is_stored is True
+    assert result == AppliedStagedChange(version=VERSION.version, schema_hash=UPDATED_HASH)
+    assert (len(background_impacts.completions), len(apply_impacts.completions)) == (1, 1)
 
 
 async def test_apply_cancelled_during_the_update_is_completed_and_announced_then_raises_the_cancellation(
@@ -786,9 +1036,8 @@ async def test_apply_cancelled_during_the_update_is_completed_and_announced_then
         await running
 
     assert [method for method, _ in apply.recorded()] == [APPLY_COMPLETE]
-    assert len(apply.events.events) == 1
-    assert len(apply.announcer.notifications) == 1
-    await assert_both_locks_released(apply)
+    assert len(apply.announcer.announcements) == 1
+    await assert_every_lock_released(apply)
 
 
 async def test_apply_cancelled_during_an_update_that_fails_is_recorded_as_failed_and_logs_the_error(
@@ -808,10 +1057,10 @@ async def test_apply_cancelled_during_an_update_that_fails_is_recorded_as_failed
             await running
 
     assert apply.recorded() == [(APPLY_FAIL, MIGRATION_FAILURE)]
-    assert (apply.announcer.notifications, apply.events.events) == ([], [])
+    assert apply.announcer.announcements == []
     (failure,) = find_logged_events(caplog, event=CANCELLED_APPLY_FAILURE_EVENT, schema_change_id=SCHEMA_CHANGE_ID)
     assert failure["exc_info"]
-    await assert_both_locks_released(apply)
+    await assert_every_lock_released(apply)
 
 
 async def test_apply_cancelled_during_the_calculation_is_recorded_as_failed_and_updates_nothing(
@@ -826,5 +1075,24 @@ async def test_apply_cancelled_during_the_calculation_is_recorded_as_failed_and_
         await running
 
     assert apply.recorded() == [(APPLY_FAIL, APPLY_CANCELLED)]
-    assert (apply.executor_calls, apply.announcer.notifications, apply.events.events) == ([], [], [])
-    await assert_both_locks_released(apply)
+    assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
+    await assert_every_lock_released(apply)
+
+
+async def test_apply_cancelled_while_its_start_is_written_is_recorded_as_failed_and_calculates_nothing(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_start_gated=True))
+    running = asyncio.create_task(apply.run())
+    await apply.recorder.start_entered.wait()
+    running.cancel()
+    await asyncio.sleep(0)
+    apply.recorder.start_released.set()
+
+    with pytest.raises(asyncio.CancelledError, match=r"^$"):
+        await running
+
+    assert apply.recorded() == [(APPLY_FAIL, APPLY_CANCELLED)]
+    assert apply.recorder.calls[-1].arguments == {"started": STARTED, "error": APPLY_CANCELLED, "user_id": USER_ID}
+    assert (apply.calculator.calls, apply.executor_calls) == ([], [])
+    await assert_every_lock_released(apply)

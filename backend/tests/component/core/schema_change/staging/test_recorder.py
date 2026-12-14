@@ -12,6 +12,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_schema_change_recorder,
 )
+from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import SchemaChangeRecordNotFoundError
 from tests.component.core.schema_change.helpers import (
@@ -57,15 +58,11 @@ async def test_staged_change_applied_after_a_later_load_gets_the_next_version_an
         user_id=STAGING_USER_ID,
     )
     assert started is not None
-    version = await recorder.complete(
-        started=started,
-        branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM),
-        applied_at=apply_at,
-        user_id=STAGING_USER_ID,
-    )
+    version = await recorder.resolve_version(branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM))
+    await recorder.complete(started=started, version=version, applied_at=apply_at, user_id=STAGING_USER_ID)
 
     page = await build_schema_change_history_reader(db=db).list_schema_changes(branch=BRANCH_NAME, limit=10, offset=0)
-    assert version == 3
+    assert version == SchemaChangeVersion(version=3, parent_id=later_load.schema_change_id)
     assert [
         (
             entry.schema_change.uuid,
@@ -82,7 +79,7 @@ async def test_staged_change_applied_after_a_later_load_gets_the_next_version_an
     assert page.entries[0].schema_change.applied_at == apply_at.to_string()
 
 
-async def test_completion_of_an_apply_that_is_no_longer_running_raises_and_leaves_the_change_staged(
+async def test_update_of_an_apply_that_is_no_longer_running_writes_nothing_and_its_completion_raises(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     recorder = build_staged_schema_change_recorder(db=db, default_branch_name=DEFAULT_BRANCH_NAME)
@@ -100,6 +97,7 @@ async def test_completion_of_an_apply_that_is_no_longer_running_raises_and_leave
     assert started is not None
     assert await recorder.refuse(started=started, text=APPLY_REFUSAL_TEXT, user_id=SYSTEM_USER_ID)
 
+    assert await recorder.start_update(started=started, at=Timestamp()) is False
     with pytest.raises(
         SchemaChangeRecordNotFoundError,
         match=(
@@ -109,7 +107,7 @@ async def test_completion_of_an_apply_that_is_no_longer_running_raises_and_leave
     ):
         await recorder.complete(
             started=started,
-            branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM),
+            version=SchemaChangeVersion(version=1, parent_id=None),
             applied_at=apply_at,
             user_id=SYSTEM_USER_ID,
         )

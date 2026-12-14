@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from uuid import UUID
 
 import anyio
 import pytest
@@ -23,7 +24,7 @@ from infrahub.events.models import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
 from infrahub.exceptions import MigrationError
-from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
+from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaLoadApplier, SchemaUpdateNotifier
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.log import find_logged_events
 from tests.unit.core.schema_change.helpers import (
@@ -33,8 +34,10 @@ from tests.unit.core.schema_change.helpers import (
     RecordingApplicationRecorder,
     SchemaApplicationCall,
 )
+from tests.unit.schema.helpers import REFRESH_SCHEMA_HASH, JournalingEventService, JournalingSchemaHashRefresher
 
 BRANCH_NAME = "load-branch"
+BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
 ACCOUNT_ID = "6f2b8c1e-3d4a-4b5c-9e7f-0a1b2c3d4e5f"
 REQUEST_ID = "request-1"
 UPDATED_HASH = "c41d7e90a2b3f568"
@@ -245,3 +248,54 @@ async def test_notifier_given_the_meta_of_a_parent_event_sends_the_schema_update
         (parent.get_id(), "infrahub.schema_change.applied")
     ]
     assert parent.meta.has_children is True
+
+
+async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_event_then_the_schema_update_as_its_child() -> (
+    None
+):
+    branch = Branch(name=BRANCH_NAME, uuid=BRANCH_UUID, schema_hash=SchemaBranchHash(main=UPDATED_HASH))
+    branch_registry = Registry(branch={BRANCH_NAME: Branch(name=BRANCH_NAME)})
+    journal: list[str] = []
+    refresher = JournalingSchemaHashRefresher(journal=journal)
+    events = JournalingEventService(journal=journal)
+    notifier = SchemaChangeAppliedNotifier(
+        schema_update_notifier=SchemaUpdateNotifier(
+            branch_registry=branch_registry, schema_hash_refresher=refresher, event_service=events
+        ),
+        event_service=events,
+    )
+
+    await notifier.announce_applied(
+        branch=branch,
+        schema_change_id=SCHEMA_CHANGE_ID,
+        version=4,
+        diff=SchemaDiff(changed={CHANGED_KIND: HashableModelDiff(added={"color": None})}),
+        context=_context(),
+    )
+
+    assert journal == [REFRESH_SCHEMA_HASH, "infrahub.schema_change.applied", "infrahub.schema.updated"]
+    assert branch_registry.branch[BRANCH_NAME] is branch
+    assert refresher.refreshed == [[BRANCH_NAME]]
+    applied, updated = events.events
+    assert isinstance(applied, SchemaChangeAppliedEvent)
+    assert isinstance(updated, SchemaUpdatedEvent)
+    assert applied.get_payload() == {
+        "branch_name": BRANCH_NAME,
+        "schema_change_id": SCHEMA_CHANGE_ID,
+        "version": 4,
+        "schema_hash": UPDATED_HASH,
+    }
+    assert (applied.meta.context.account_id, applied.meta.context.branch.name, applied.meta.has_children) == (
+        ACCOUNT_ID,
+        BRANCH_NAME,
+        True,
+    )
+    assert (updated.branch_name, updated.schema_hash) == (BRANCH_NAME, UPDATED_HASH)
+    assert (updated.meta.parent, updated.meta.level, updated.meta.context.account_id) == (
+        applied.meta.id,
+        1,
+        ACCOUNT_ID,
+    )
+    assert [(ancestor.id, ancestor.name) for ancestor in updated.meta.ancestors] == [
+        (applied.get_id(), "infrahub.schema_change.applied")
+    ]

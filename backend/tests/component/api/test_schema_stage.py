@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastapi import FastAPI
 
+from infrahub.api.schema import get_staged_apply_gate
 from infrahub.core import registry
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
@@ -17,21 +18,28 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
+from infrahub.core.schema_change.models import SchemaChange
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.lock import get_lock_cache_key
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
+from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
 from tests.helpers.workflow_override import override_workflow
+from tests.unit.core.schema_change.staging.helpers import SequencedStagedSchemaChangeReader, SteppingClock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -320,7 +328,7 @@ UNFINISHED_APPLIES: list[UnfinishedApply] = [
         lock_holder=None,
         message=(
             f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
-            f"and its lock is absent. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
+            f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
         ),
     ),
 ]
@@ -363,6 +371,101 @@ async def test_stage_is_refused_for_an_apply_that_did_not_end_and_keeps_the_stag
 
     assert response.status_code == 422
     assert [error["message"] for error in response.json()["errors"]] == [case.message]
+    assert await read_schema_change_records(db=db) == before
+    assert len(application.workflow.submit_calls) == submitted_before
+    assert application.staged_events() == events_before
+
+
+NOW = Timestamp("2026-03-03T10:00:00.000000Z")
+GRACE_PERIOD_SECONDS = 60
+APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+
+
+def build_staged_with_a_running_apply(schema_change_id: str) -> StagedSchemaChangeState:
+    return StagedSchemaChangeState(
+        schema_change=SchemaChange(
+            uuid=schema_change_id,
+            branch=BRANCH_NAME,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary="Add the widget",
+            format_version=1,
+            created_at=NOW.to_string(),
+            created_by=STOPPED_WORKER_ID,
+            updated_at=NOW.to_string(),
+            updated_by=STOPPED_WORKER_ID,
+        ),
+        operations=(),
+        running_apply_started_at=NOW,
+    )
+
+
+def install_apply_gate(
+    application: StagingApplication, monkeypatch: pytest.MonkeyPatch, staged: list[StagedSchemaChangeState | None]
+) -> None:
+    """Make the staging read the state of the apply from the sequence, one item for each read."""
+    gate = StagedApplyGate(
+        schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
+        apply_state_reader=StagedApplyStateReader(
+            cache=MemoryCache(),
+            worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
+            grace_period_seconds=GRACE_PERIOD_SECONDS,
+        ),
+        clock=SteppingClock(start=NOW, step_seconds=0),
+    )
+    app = application.client.app
+    assert isinstance(app, FastAPI)
+    monkeypatch.setitem(app.dependency_overrides, get_staged_apply_gate, lambda: gate)
+
+
+async def test_stage_is_refused_for_an_apply_that_started_while_the_request_waited_for_the_schema_lock(
+    db: InfrahubDatabase,
+    staging_branch: Branch,
+    application: StagingApplication,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_apply_gate(
+        application=application,
+        monkeypatch=monkeypatch,
+        staged=[None, build_staged_with_a_running_apply(schema_change_id=str(staging_branch.uuid))],
+    )
+
+    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [APPLY_RUNNING]
+    assert await read_schema_change_records(db=db) == {}
+    assert application.workflow.submit_calls == []
+    assert application.staged_events() == []
+
+
+async def test_stage_whose_statement_finds_a_running_apply_is_refused_and_keeps_the_staged_change(
+    db: InfrahubDatabase,
+    staging_branch: Branch,
+    application: StagingApplication,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = admin_headers["X-INFRAHUB-KEY"]
+    staged = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[WIDGET])
+    assert staged.status_code == 202
+    assert await build_schema_change_repository(db=db).start_staged_apply(
+        schema_change_id=staged.json()["schema_change_id"],
+        branch=BRANCH_NAME,
+        at=Timestamp(),
+        branch_schema_changed_at=None,
+        user_id=str(staging_branch.uuid),
+    )
+    before = await read_schema_change_records(db=db)
+    submitted_before = len(application.workflow.submit_calls)
+    events_before = application.staged_events()
+    install_apply_gate(application=application, monkeypatch=monkeypatch, staged=[None])
+
+    response = application.stage(branch_name=BRANCH_NAME, token=token, nodes=[GADGET])
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [APPLY_RUNNING]
     assert await read_schema_change_records(db=db) == before
     assert len(application.workflow.submit_calls) == submitted_before
     assert application.staged_events() == events_before

@@ -21,6 +21,14 @@ class StagedApplyState(Enum):
     STOPPED_WITHOUT_LOCK = "stopped_without_lock"
     """No worker holds the lock of the apply, so its recovery must be forced."""
 
+    LEFT_RUNNING = "left_running"
+    """The application of an apply is running while the caller holds the lock of the apply, so no worker runs it."""
+
+
+def describe_running_apply(*, branch_name: str) -> str:
+    """Return the refusal of a request on the staged schema change of a branch while an apply of it runs."""
+    return f"An apply of the schema change staged on branch '{branch_name}' is running."
+
 
 def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> str | None:
     """Return why the state of an apply refuses a request on the staged schema change of a branch, or none when it refuses nothing."""
@@ -28,7 +36,7 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
         case StagedApplyState.NONE:
             return None
         case StagedApplyState.RUNNING:
-            return f"An apply of the schema change staged on branch '{branch_name}' is running."
+            return describe_running_apply(branch_name=branch_name)
         case StagedApplyState.STOPPED:
             return (
                 f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
@@ -37,7 +45,13 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
         case StagedApplyState.STOPPED_WITHOUT_LOCK:
             return (
                 f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended, "
-                f"and its lock is absent. Run 'infrahub recover apply {branch_name} --force' to roll it back."
+                f"and no worker holds its lock. Run 'infrahub recover apply {branch_name} --force' to roll it back."
+            )
+        case StagedApplyState.LEFT_RUNNING:
+            return (
+                f"An earlier apply of the schema change staged on branch '{branch_name}' is still recorded as "
+                f"running, but it no longer holds the lock of the apply. Run 'infrahub recover apply {branch_name} "
+                "--force' to roll it back."
             )
 
 

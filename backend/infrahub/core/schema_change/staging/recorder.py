@@ -8,7 +8,7 @@ from infrahub.exceptions import SchemaChangeRecordNotFoundError
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.repository import StartedApply
-    from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
+    from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
     from infrahub.core.timestamp import Timestamp
 
 
@@ -23,6 +23,8 @@ class StagedApplyStore(Protocol):
         user_id: str,
     ) -> StartedApply | None: ...
 
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool: ...
+
     async def mark_staged_applied(
         self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
     ) -> bool: ...
@@ -35,7 +37,7 @@ class StagedApplyStore(Protocol):
 class StagedSchemaChangeRecorder(StagedApplyRecorder):
     """Record an apply of a staged schema change as an application with one step, and move its records through their statuses.
 
-    The caller must hold the schema lock while it completes an apply, which writes the next version of the branch.
+    The caller must hold the schema lock from the resolution of the version until the completion writes it.
     """
 
     def __init__(self, repository: StagedApplyStore, version_resolver: SchemaChangeVersionResolver) -> None:
@@ -56,7 +58,7 @@ class StagedSchemaChangeRecorder(StagedApplyRecorder):
         Args:
             schema_change_id: The staged schema change to apply.
             branch: The branch that the schema change is staged on.
-            at: The timestamp of the graph writes of the apply.
+            at: The time the apply starts, which the step holds until the update of the apply starts.
             branch_schema_changed_at: The time the schema of the branch last changed before the apply.
             user_id: The user who applies the schema change.
 
@@ -84,20 +86,29 @@ class StagedSchemaChangeRecorder(StagedApplyRecorder):
             application_id=started.application_id, text=text, user_id=user_id
         )
 
-    async def complete(self, *, started: StartedApply, branch: Branch, applied_at: Timestamp, user_id: str) -> int:
-        """Set the schema change, the step and the application to applied, with the next version of the branch and its parent.
+    async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool:
+        """Set the timestamp of the step to `at`, the timestamp of the graph writes of the update, before the update starts.
+
+        Returns false, and writes nothing, when the application is no longer the running application of the apply.
+        """
+        return await self.repository.set_staged_apply_update_at(application_id=started.application_id, at=at)
+
+    async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion:
+        """Return the next version of the branch and its parent, which the completion of the apply writes."""
+        return await self.version_resolver.resolve_next(branch=branch)
+
+    async def complete(
+        self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
+    ) -> None:
+        """Set the schema change, the step and the application to applied, with the version and its parent.
 
         The impact of the schema change is deleted.
-
-        Returns:
-            The version of the schema change.
 
         Raises:
             SchemaChangeRecordNotFoundError: When the schema change, its step, its application or the parent is no
                 longer stored.
 
         """
-        version = await self.version_resolver.resolve_next(branch=branch)
         applied = await self.repository.mark_staged_applied(
             application_id=started.application_id,
             version=version.version,
@@ -107,7 +118,6 @@ class StagedSchemaChangeRecorder(StagedApplyRecorder):
         )
         if not applied:
             raise SchemaChangeRecordNotFoundError(schema_change_id=started.schema_change_id)
-        return version.version
 
     async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool:
         """Set the application and its step to failed with the error; the schema change stays staged.
