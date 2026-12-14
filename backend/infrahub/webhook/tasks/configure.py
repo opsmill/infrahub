@@ -179,7 +179,7 @@ async def _reconcile_all() -> None:
     database = await get_database()
     async with database.start_session(read_only=True) as db:
         trigger_setup_report = await setup_triggers_specific(
-            gatherer=gather_trigger_webhook,  # type: ignore[arg-type]
+            gatherer=gather_trigger_webhook,
             db=db,
             trigger_type=TriggerType.WEBHOOK,
         )

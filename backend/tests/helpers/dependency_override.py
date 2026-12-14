@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
     from typing import Any
 
     from fast_depends import Provider
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 @contextmanager
 def override_dependency(
     original: Callable[..., Any], override: Callable[..., Any], dependency_provider: Provider
-) -> Iterator[None]:
+) -> Generator[None]:
     """Resolve ``original`` through ``override`` for the duration of the block.
 
     The previous state comes back in a ``finally``, whether the block ends normally or through an

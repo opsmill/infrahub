@@ -44,4 +44,4 @@ async def dummy_flow(data: DummyInput) -> DummyOutput:
 @flow(name="dummy-flow-broken", persist_result=True)
 async def dummy_flow_broken(data: DummyInput) -> DummyOutput:
     response = await aggregate_name(firstname=data.firstname, lastname=data.lastname)
-    return DummyOutput(not_valid=response)  # type: ignore[call-arg]
+    return DummyOutput(not_valid=response)

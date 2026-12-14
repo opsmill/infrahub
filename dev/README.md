@@ -129,7 +129,7 @@ Agent commands live in [../.agents/commands/](../.agents/commands/); run one by 
 - `/bug-analyze <issue>` - Root cause analysis
 - `/bug-tdd <issue>` - Failing test from analysis
 - `/bug-fix <issue>` - Fix implementation
-- `/fix-mypy-module` - Mypy type fixes
+- `/fix-ty-override` - ty type fixes
 - `/fix-ruff-rule` - Ruff linting fixes
 
 The flows read their shared testing options and execution checklist from `_shared.md` in the same

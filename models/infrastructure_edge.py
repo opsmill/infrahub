@@ -1574,7 +1574,7 @@ async def generate_site(
         management_ip = cast("IpamIPAddress", management_ip)
 
         # set the IP address of the device to the management interface IP address
-        obj.primary_address = management_ip  # type: ignore[assignment]
+        obj.primary_address = management_ip
         await obj.save()
 
         # L3 Interfaces
@@ -1780,7 +1780,7 @@ async def generate_site(
 
         for lag_intf in LAG_INTERFACE_L2.get(device.type, []):
             try:
-                intf_role = LAG_INTERFACE_L2_ROLES_MAPPING[device.role][lag_intf["name"]]  # type: ignore[index]
+                intf_role = LAG_INTERFACE_L2_ROLES_MAPPING[device.role][lag_intf["name"]]
             except KeyError:
                 intf_role = "server"
 

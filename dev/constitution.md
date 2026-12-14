@@ -225,10 +225,10 @@ All code MUST pass these gates before merge:
 
 1. **Formatting:** `uv run invoke format` (Python), `npm run biome:fix`
    (frontend). No unformatted code in PRs.
-2. **Linting:** `uv run invoke lint` (ruff + mypy for Python),
+2. **Linting:** `uv run invoke lint` (ruff + ty for Python),
    Biome for TypeScript. Zero lint errors.
-3. **Type checking:** mypy for Python, TypeScript strict mode for
-   frontend. No `type: ignore` without justification.
+3. **Type checking:** ty for Python, TypeScript strict mode for
+   frontend. No `ty: ignore` without justification.
 4. **Tests:** All existing tests MUST pass. New features MUST include
    tests. Test level chosen per Test Discipline principle.
 5. **Changelog:** Every user-facing change MUST include a Towncrier

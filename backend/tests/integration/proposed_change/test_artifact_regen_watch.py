@@ -99,8 +99,8 @@ class TestWatchConfigImport(TestInfrahubApp):
         assert config_file
 
         # Queries must exist before the Jinja2 transforms that reference them are imported.
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transforms = {transform.name.value: transform for transform in await client.all(kind=CoreTransformJinja2)}
 
@@ -173,8 +173,8 @@ class TestWatchConfigRegen(ArtifactRegenGateHarness):
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
 
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transform = await client.get(kind=CoreTransformJinja2, name__value="watched_report")
 

@@ -13,7 +13,7 @@ Exact versions: `pyproject.toml` (Python) and `frontend/pnpm-workspace.yaml` / `
 - **Backend:** Python 3.14, FastAPI, Neo4j 2026.10 (driver 6), Pydantic 2
 - **Frontend:** TypeScript 6, React 19, Vite 8, Tailwind CSS 4
 - **Testing:** pytest 9, Vitest 5, Playwright
-- **Linting:** ruff, mypy 2, Biome 2
+- **Linting:** ruff, ty, Biome 2
 - **Package Managers:** uv (Python), pnpm (Frontend; corepack applies the pinned version only when pnpm runs inside `frontend/`, so never run it from the repo root or pass `--pm-on-fail=ignore`)
 - **Task Runner:** Invoke 2
 
@@ -100,7 +100,7 @@ See `tests/e2e/README.md` for the suite architecture and data fixtures.
 
 ```bash
 uv run invoke format                  # ruff format + fix on all Python code except python_sdk and .specify (same scope as CI)
-uv run invoke lint                    # yamllint; ruff and ty on all Python code except python_sdk and .specify (same scope as CI); mypy on backend
+uv run invoke lint                    # yamllint; ruff and ty on all Python code except python_sdk and .specify (same scope as CI)
 cd frontend && pnpm biome:fix         # Format/lint frontend (app + packages/*)
 uv run invoke docs.lint               # Lint documentation
 ```

@@ -36,7 +36,7 @@ never `cd frontend/app && ...`.
 
 **Options:**
 
-- `--fast` — Formatting and fast lint only (~20s). Skips mypy, Betterer, docs lint,
+- `--fast` — Formatting and fast lint only (~20s). Skips Betterer, docs lint,
   generated-file and doc validation, schema validation, and all unit tests.
 - `--all` — Skip detection and run every phase regardless of what changed.
 
@@ -206,10 +206,7 @@ pnpm --dir frontend/app run check:error-bindings
 
 **4B. Backend** — *if backend changed*
 
-1. `uv run invoke backend.lint` — call this task directly, not `uv run invoke lint`, which
-   bundles `main.lint`, `backend.lint` and `yamllint`. **mypy is what this phase adds** over
-   Phase 2.
-2. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
+1. `uv run invoke backend.validate-generated` — on failure run `uv run invoke backend.generate`
    and report the regenerated files.
 
 **4C. Docs** — *if docs changed; step 2 also if any Python changed*
@@ -277,7 +274,6 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
 | YAML lint (`invoke yamllint`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
-| Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
 | GraphQL schema validation | graphql-schema | ... |
 | JSON schema validation | json-schema | ... |
