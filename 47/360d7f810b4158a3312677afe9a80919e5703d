@@ -1,0 +1,19 @@
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_768c87ba8b21e9::t_c4554d3d0ca20b 71-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47360d7f810b4158a3312677afe9a80919e5703d",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
