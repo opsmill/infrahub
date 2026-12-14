@@ -129,3 +129,11 @@ valid:
 invalid:
   - 'assert (a or b)'
   - 'assert (a or b), "message"'
+---
+id: assert-message-fragment
+valid:
+  - 'assert (str(error.value) == "denied")'
+invalid:
+  - 'assert ("x" in str(error.value))'
+  - 'assert ("x" in result.errors[0].message), "msg"'
+  - 'assert ("x" in str(result.errors[0].message))'
