@@ -92,7 +92,9 @@ impacted, and delete its failed result.
 
 When no member runs, the flow deletes the validator and its results. Otherwise it starts the
 validator, writes the instances of the running members (no deletion), reconciles the results, runs
-the members and waits for them (`core/validators/checks_runner.py::run_checks_until_drained`).
+the members and waits for them (`core/validators/checks_runner.py::run_checks_until_drained`). When a
+step after the start raises (anything but a cancellation), the flow completes the validator with the
+conclusion `failure`, logs the error and raises it again, so the validator never stays queued.
 
 A member without an instance runs in a proposed change whatever the branch changes. The run creates
 the instance on the source branch and the check's query subscribes it, so the next run of the same

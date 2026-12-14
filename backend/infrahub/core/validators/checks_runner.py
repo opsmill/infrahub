@@ -82,6 +82,25 @@ async def run_checks_and_update_validator(
             )
 
 
+async def complete_validator_as_failed(
+    validator: CoreValidator,
+    context: InfrahubContext,
+    event_service: InfrahubEventService,
+    proposed_change_id: str,
+) -> None:
+    """Set the validator to completed with a failed conclusion and send the event of a failed validator."""
+    validator.state.value = ValidatorState.COMPLETED.value
+    validator.completed_at.value = Timestamp().to_string()
+    validator.conclusion.value = ValidatorConclusion.FAILURE.value
+    await validator.save()
+    await send_failed_validator(
+        event_service=event_service,
+        validator=validator,
+        proposed_change_id=proposed_change_id,
+        context=context.to_event_context(),
+    )
+
+
 async def run_checks_until_drained(
     checks: list[Coroutine[Any, None, ValidatorConclusion]],
     validator: CoreValidator,

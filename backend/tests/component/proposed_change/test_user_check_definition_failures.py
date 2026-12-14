@@ -12,9 +12,11 @@ from infrahub.auth.types import AuthType
 from infrahub.checks.models import CheckDefinitionModel
 from infrahub.checks.repository import RepositoryWithoutCommitError
 from infrahub.context import BranchContext, InfrahubContext
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants import InfrahubKind, ValidatorConclusion, ValidatorState
 from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.protocols import CoreUserValidator
 from infrahub.message_bus.types import ProposedChangeBranchDiff
 from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import RequestUserCheckDefinitionCheck
@@ -130,3 +132,31 @@ class TestUserCheckDefinitionFailures(CheckInstanceStoreTestBase):
             await validate_user_check_definition(model=model, context=context)
 
         assert workflow_recorder.get_execute_calls_for(GIT_REPOSITORY_USER_CHECK_RUN) == []
+
+    async def test_a_failure_after_the_validator_started_completes_it_as_failed(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        memory_cache: MemoryCache,
+        failure_dataset: dict[str, Any],
+        context: InfrahubContext,
+    ) -> None:
+        model = await self.build_request(
+            db=db,
+            default_branch=default_branch,
+            memory_cache=memory_cache,
+            failure_dataset=failure_dataset,
+            name="failed-after-start",
+            repository=failure_dataset["repository_without_commit"],
+        )
+
+        with pytest.raises(RepositoryWithoutCommitError):
+            await validate_user_check_definition(model=model, context=context)
+
+        validators = await NodeManager.query(
+            db=db, schema=CoreUserValidator, filters={"proposed_change__ids": [model.proposed_change]}
+        )
+        assert [
+            (validator.state.value.value, validator.conclusion.value.value, bool(validator.completed_at.value))
+            for validator in validators
+        ] == [(ValidatorState.COMPLETED.value, ValidatorConclusion.FAILURE.value, True)]

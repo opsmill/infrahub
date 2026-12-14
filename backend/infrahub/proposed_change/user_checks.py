@@ -33,7 +33,7 @@ from infrahub.core.regeneration.models import (
     RegenerationReason,
     RegenerationTrigger,
 )
-from infrahub.core.validators.checks_runner import run_checks_until_drained
+from infrahub.core.validators.checks_runner import complete_validator_as_failed, run_checks_until_drained
 from infrahub.git.models import UserCheckData
 from infrahub.proposed_change.models import (
     RequestProposedChangeUserChecks,
@@ -696,6 +696,38 @@ class UserCheckDefinitionValidation:
         validator = await self.validators.start(
             previous=previous, definition=definition, proposed_change_id=model.proposed_change
         )
+        try:
+            checks = await self._prepare_checks(
+                model=model,
+                validator_id=validator.id,
+                decisions=decisions,
+                members=members,
+                instances=instances,
+            )
+        # The steps read and write through the API and run the parameter extraction, so no narrower type covers them.
+        except Exception:
+            self.log.exception(f"The checks of {definition.definition_name} could not start")
+            await self._fail_validator(validator=validator, proposed_change_id=model.proposed_change)
+            raise
+        await run_checks_until_drained(
+            checks=self._executions(checks=checks),
+            validator=validator,
+            context=self.context,
+            event_service=self.event_service,
+            proposed_change_id=model.proposed_change,
+        )
+
+    async def _prepare_checks(
+        self,
+        *,
+        model: RequestUserCheckDefinitionCheck,
+        validator_id: str,
+        decisions: Sequence[MemberDecision],
+        members: Sequence[GroupMember],
+        instances: CheckInstanceSet | None,
+    ) -> list[UserCheckData]:
+        """Write the instances of the running members, reconcile the results, and build the member checks."""
+        definition = model.check_definition
         running = [member for member in members if member.member_id in {decision.member_id for decision in decisions}]
         instance_ids: dict[str | None, str | None] = {}
         if instances is not None:
@@ -710,27 +742,33 @@ class UserCheckDefinitionValidation:
             )
             instance_ids = {member_id: instance.instance_id for member_id, instance in written.kept.items()}
             await self._clean_up_results(
-                validator_id=validator.id,
+                validator_id=validator_id,
                 definition=definition,
                 running=running,
                 instance_ids=instance_ids,
                 current_member_ids={member.member_id for member in members},
             )
 
-        checks = await self._build_checks(
+        return await self._build_checks(
             model=model,
-            validator_id=validator.id,
+            validator_id=validator_id,
             decisions=decisions,
             running=running,
             instance_ids=instance_ids,
         )
-        await run_checks_until_drained(
-            checks=self._executions(checks=checks),
-            validator=validator,
-            context=self.context,
-            event_service=self.event_service,
-            proposed_change_id=model.proposed_change,
-        )
+
+    async def _fail_validator(self, *, validator: CoreUserValidator, proposed_change_id: str) -> None:
+        """Complete the validator as failed, logging a failure to do so so that it does not replace the error in flight."""
+        try:
+            await complete_validator_as_failed(
+                validator=validator,
+                context=self.context,
+                event_service=self.event_service,
+                proposed_change_id=proposed_change_id,
+            )
+        # The save goes through the API and the event through the configured event adapter, whose errors are not knowable.
+        except Exception:
+            self.log.exception(f"Failed to complete the validator {validator.id} as failed")
 
     async def _clean_up_results(
         self,
