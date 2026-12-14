@@ -67,12 +67,28 @@ SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
 
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
-    "A migration of the apply is waiting or running, so a worker can still write to the branch. "
+    "A migration of the apply is recorded as waiting or running. "
     "Recover the apply with --force once no worker runs the migration."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "
     "Recover the apply with --force once no worker runs it."
+)
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR = (
+    'The {step} failed with the error "{error}". Review the logs, then run the recovery again.'
+)
+"""The error of a recovery step that runs before the locks of the apply are cleared, so a run without --force finds the
+apply again."""
+
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_RECORDS_FAILED_ERROR = (
+    'The {step} failed with the error "{error}" after the locks of the apply were cleared. '
+    "Review the logs, then run the recovery again with --force."
+)
+"""The error of the last recovery step, after which a run without --force finds no lock of the apply and refuses."""
+
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR = (
+    "The apply had already ended when the recovery set it to failed, so its records were not changed. "
+    "The writes of the apply on the branch were rolled back."
 )
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."

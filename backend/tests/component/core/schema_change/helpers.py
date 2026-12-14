@@ -784,15 +784,18 @@ async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:
     raise AssertionError("No transaction waited for a lock")
 
 
+STOPPED_APPLY_AGE_HOURS = 1
+"""How long ago a stopped apply of a test started."""
+
 STOPPED_APPLY_GRACE_PERIOD_SECONDS = 60
 """Shorter than the hour since a stopped apply of a test started."""
 
 
 @contextmanager
-def pinned_apply_grace_period() -> Iterator[None]:
-    """Hold the grace period of an apply below the hour since a stopped apply started, whatever the environment sets."""
+def pinned_apply_grace_period(seconds: int = STOPPED_APPLY_GRACE_PERIOD_SECONDS) -> Iterator[None]:
+    """Hold the grace period of an apply at `seconds` whatever the environment sets, by default below the hour since a stopped apply started."""
     original = config.SETTINGS.main.merge_failure_grace_period_seconds
-    config.SETTINGS.main.merge_failure_grace_period_seconds = STOPPED_APPLY_GRACE_PERIOD_SECONDS
+    config.SETTINGS.main.merge_failure_grace_period_seconds = seconds
     try:
         yield
     finally:

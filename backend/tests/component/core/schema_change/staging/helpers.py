@@ -1,26 +1,25 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub import config
+from infrahub.core.branch import Branch
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.initialization import create_branch
 from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.factory import build_schema_change_repository
-from infrahub.core.schema_change.protocols import MigrationCounter, StagedApplyAnnouncer
+from infrahub.core.schema_change.protocols import BranchStateReader, MigrationCounter
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import get_lock_cache_key
-from tests.component.core.schema_change.helpers import stage_with_completed_impact
+from tests.component.core.merge.helpers import WorkerStoppedError
+from tests.component.core.schema_change.helpers import STOPPED_APPLY_AGE_HOURS, stage_with_completed_impact
 from tests.helpers.schema_change import build_seeded_operations
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.core.migrations.shared import MigrationKindCount
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -30,11 +29,6 @@ if TYPE_CHECKING:
 
 STOPPED_WORKER_ID = "task-worker-stopped"
 SEEDED_NBR_OPERATIONS = 2
-STOPPED_APPLY_AGE_HOURS = 1
-
-
-class WorkerStoppedError(BaseException):
-    """The worker that runs an apply stops: nothing that follows in the apply runs, and nothing rolls it back."""
 
 
 async def _stop_the_worker() -> None:
@@ -94,27 +88,20 @@ class MigrationCounterThatStops(MigrationCounter):
         raise WorkerStoppedError
 
 
-class RecordingStagedApplyAnnouncer(StagedApplyAnnouncer):
-    """Records the ID of each staged schema change whose apply it announces."""
+class BranchReaderThatEndsTheApply(BranchStateReader):
+    """Ends the running apply as failed with `error` before it reads the branch, as a recovery that runs at the same time does."""
 
-    def __init__(self) -> None:
-        self.announced: list[str] = []
+    def __init__(self, *, db: InfrahubDatabase, application_id: str, error: str) -> None:
+        self.db = db
+        self.application_id = application_id
+        self.error = error
 
-    async def announce_applied(
-        self, *, branch: Branch, schema_change_id: str, version: int, diff: SchemaDiff, context: InfrahubContext
-    ) -> None:
-        self.announced.append(schema_change_id)
-
-
-@contextmanager
-def apply_grace_period(seconds: int) -> Iterator[None]:
-    """Hold the grace period of an apply at `seconds` while the components that read it are built."""
-    original = config.SETTINGS.main.merge_failure_grace_period_seconds
-    config.SETTINGS.main.merge_failure_grace_period_seconds = seconds
-    try:
-        yield
-    finally:
-        config.SETTINGS.main.merge_failure_grace_period_seconds = original
+    async def get_branch(self, *, name: str) -> Branch:
+        ended = await build_schema_change_repository(db=self.db).mark_stopped_apply_failed(
+            application_id=self.application_id, error=self.error, user_id=SYSTEM_USER_ID
+        )
+        assert ended, f"The application {self.application_id} was not running"
+        return await Branch.get_by_name(db=self.db, name=name)
 
 
 def lock_token(worker_id: str) -> str:

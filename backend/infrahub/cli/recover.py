@@ -184,18 +184,20 @@ def _print_apply_report(console: Console, report: StagedApplyRecoveryReport) -> 
                 "The schema change stays staged.[/bold green]"
             )
         case StagedApplyRecoveryOutcome.REFUSED:
-            console.print(f"[red]The stopped apply on branch '{report.branch}' was not recovered: {report.error}[/red]")
+            console.print(f"[red]The stopped apply on branch '{report.branch}' was not recovered. {report.error}[/red]")
         case StagedApplyRecoveryOutcome.FAILED:
             console.print(
-                f"[red]Recovery of the stopped apply on branch '{report.branch}' failed: {report.error} "
-                "Review the logs and retry.[/red]"
+                f"[red]Recovery of the stopped apply on branch '{report.branch}' failed. {report.error}[/red]"
             )
 
 
 async def run_staged_apply_recovery(
     *, console: Console, recoverer: StagedApplyRecoverer, branch: str | None, yes: bool, force: bool
 ) -> None:
-    """Print the stopped applies, ask for confirmation unless `yes`, recover them, and print one line for each branch.
+    """Print the stopped applies to recover, ask for confirmation unless `yes`, recover them, and print one line for each.
+
+    The recovery is pinned to the applies that the preview listed as recoverable, which the operator confirmed. An apply
+    whose recovery the preview refuses is reported once, with its refusal.
 
     Raises:
         Exit: When the confirmation is declined, or a recovery is refused or fails, to give a non-zero exit status.
@@ -205,19 +207,24 @@ async def run_staged_apply_recovery(
     if not preview:
         console.print("[green]No stopped apply to recover.[/green]")
         return
+    recoverable_ids = frozenset(
+        report.application_id for report in preview if report.outcome is StagedApplyRecoveryOutcome.RECOVERABLE
+    )
     for report in preview:
-        _print_apply_report(console=console, report=report)
+        if report.application_id in recoverable_ids:
+            _print_apply_report(console=console, report=report)
 
-    is_recoverable = any(report.outcome is StagedApplyRecoveryOutcome.RECOVERABLE for report in preview)
-    if is_recoverable and not yes and not typer.confirm("Recover these stopped applies?"):
-        console.print("Aborted; no changes were made.")
-        raise typer.Exit(code=1)
-
-    reports = await recoverer.recover(branch_name=branch, force=force)
+    reports = [report for report in preview if report.application_id not in recoverable_ids]
+    if recoverable_ids:
+        if not yes and not typer.confirm("Recover these stopped applies?"):
+            console.print("Aborted; no changes were made.")
+            raise typer.Exit(code=1)
+        reports += await recoverer.recover(branch_name=branch, application_ids=recoverable_ids, force=force)
     if not reports:
         console.print("[green]No stopped apply to recover.[/green]")
         return
-    for report in reports:
+
+    for report in sorted(reports, key=lambda report: (report.branch, report.application_id)):
         _print_apply_report(console=console, report=report)
     if any(report.outcome is not StagedApplyRecoveryOutcome.RECOVERED for report in reports):
         raise typer.Exit(code=1)

@@ -11,13 +11,11 @@ from rich.console import Console
 from infrahub.cli.recover import run_staged_apply_recovery
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.factory import build_staged_apply_recoverer
+from infrahub.database.validation import verify_graph
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
-from tests.component.core.schema_change.staging.helpers import (
-    STOPPED_WORKER_ID,
-    apply_grace_period,
-    seed_stopped_apply,
-)
+from tests.component.core.schema_change.helpers import pinned_apply_grace_period
+from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, seed_stopped_apply
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import store_default_branch_schema
 
@@ -27,10 +25,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
     from infrahub.database import InfrahubDatabase
 
-GRACE_PERIOD_SECONDS = 60
-"""Shorter than the age of a seeded apply."""
-
 CONSOLE_WIDTH = 400
+REFUSAL_WITHOUT_A_LOCK = (
+    "The stopped apply on branch '{branch}' was not recovered. No worker holds the lock of the apply, so the apply may "
+    "still run. Recover the apply with --force once no worker runs it."
+)
 
 
 def _console() -> Console:
@@ -42,7 +41,7 @@ def _printed_lines(console: Console) -> list[str]:
 
 
 class TestRecoverApplyCommand:
-    """The cases run in order on the same database: nothing to recover, a refusal, then a recovery."""
+    """The cases run in order on the same database: nothing to recover, a refusal, a recovery, then both at once."""
 
     @pytest.fixture(scope="class")
     async def cache(self) -> MemoryCache:
@@ -57,9 +56,8 @@ class TestRecoverApplyCommand:
     ) -> None:
         await store_default_branch_schema(db=db, default_branch=default_branch_scope_class)
 
-    @staticmethod
-    def _recoverer(db: InfrahubDatabase, cache: MemoryCache) -> StagedApplyRecoverer:
-        with apply_grace_period(seconds=GRACE_PERIOD_SECONDS):
+    def _recoverer(self, db: InfrahubDatabase, cache: MemoryCache) -> StagedApplyRecoverer:
+        with pinned_apply_grace_period():
             return build_staged_apply_recoverer(
                 db=db,
                 schema_manager=registry.schema,
@@ -85,7 +83,8 @@ class TestRecoverApplyCommand:
         records = await read_schema_change_records(db=db)
         console = _console()
 
-        with pytest.raises(typer.Exit) as exit_info:
+        # The command asks for no confirmation, because nothing can be recovered, and typer.Exit carries no message.
+        with pytest.raises(typer.Exit, match=r"^$") as exit_info:
             await run_staged_apply_recovery(
                 console=console,
                 recoverer=self._recoverer(db=db, cache=cache),
@@ -94,12 +93,8 @@ class TestRecoverApplyCommand:
                 force=False,
             )
 
-        refusal = (
-            "The stopped apply on branch 'apply-without-a-lock' was not recovered: No worker holds the lock of the "
-            "apply, so the apply may still run. Recover the apply with --force once no worker runs it."
-        )
         assert exit_info.value.exit_code == 1
-        assert _printed_lines(console) == [refusal, refusal]
+        assert _printed_lines(console) == [REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock")]
         assert await read_schema_change_records(db=db) == records
 
     async def test_recovery_prints_one_line_for_each_branch(
@@ -124,4 +119,32 @@ class TestRecoverApplyCommand:
             f"{step_at} will be rolled back.",
             "Recovered the stopped apply on branch 'apply-of-a-stopped-worker'. The schema change stays staged.",
         ]
+        await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
+
+    async def test_recovery_of_every_branch_reports_a_refused_apply_once_and_recovers_the_other(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
+    ) -> None:
+        """The apply without a lock of the refusal case before this one is still stopped, and is refused again."""
+        recovered = await seed_stopped_apply(
+            db=db, cache=cache, branch_name="recovered-apply", lock_holder=STOPPED_WORKER_ID
+        )
+        records = await read_schema_change_records(db=db)
+        step_at = str(records[recovered.step_id].properties["at"])
+        console = _console()
+
+        # typer.Exit carries no message.
+        with pytest.raises(typer.Exit, match=r"^$") as exit_info:
+            await run_staged_apply_recovery(
+                console=console, recoverer=self._recoverer(db=db, cache=cache), branch=None, yes=True, force=False
+            )
+
+        assert exit_info.value.exit_code == 1
+        assert _printed_lines(console) == [
+            f"An apply of the schema change staged on branch 'recovered-apply' stopped; its writes at {step_at} will "
+            "be rolled back.",
+            REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock"),
+            "Recovered the stopped apply on branch 'recovered-apply'. The schema change stays staged.",
+        ]
+        await verify_graph(db=db)
+        assert (await read_schema_change_records(db=db))[recovered.application_id].properties["status"] == "failed"
