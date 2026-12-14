@@ -474,6 +474,7 @@ const sidebars: SidebarsConfig = {
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/community', label: 'Community' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/enterprise', label: 'Enterprise' },
                 { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/observability-stack', label: 'Observability stack' },
+                { type: 'doc', id: 'deploy-manage/maintain-upgrade/upgrade/message-bus-redis', label: 'Move the message bus to Redis' },
               ],
             },
           ],
