@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_175f2a944dde1b::t_a9f9e0eb54a1bd 1-99
+backend/infrahub/core/schema_change/repository.py
+  s_175f2a944dde1b::t_9e33a5eefd1d97 35,945-994,1457-1467,1669-1687
+  s_175f2a944dde1b::t_5259393a41dd99 11
+  s_175f2a944dde1b::t_5bb55768b5d446 9-10
+  s_175f2a944dde1b::t_e084162cebc077 1688
+backend/tests/component/core/schema_change/staging/test_staged_schema.py
+  s_175f2a944dde1b::t_fec58f744776b5 2-244
+  s_175f2a944dde1b::t_44cb701e09b6a8 1
+backend/infrahub/core/schema_change/protocols.py
+  s_175f2a944dde1b::t_926ee3d8ba466a 37,167-176
+  s_175f2a944dde1b::t_04f7241e16d4eb 177-179
+backend/infrahub/api/exception_handlers.py
+  s_175f2a944dde1b::t_ea382554b30197 15,36,70
+backend/infrahub/exceptions.py
+  s_175f2a944dde1b::t_0d2897c23c7fd2 11-12,16,44
+  s_175f2a944dde1b::t_f518ed0535f72a 610-651
+  s_175f2a944dde1b::t_ad0423824734d7 652-654
+backend/infrahub/core/schema_change/factory.py
+  s_175f2a944dde1b::t_45236151cec216 69,88,327-348
+  s_175f2a944dde1b::t_9f5511f5e7f357 349-350
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8155bdf0e13f6e7208e87455bbc8f6d1b42aa87d",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
