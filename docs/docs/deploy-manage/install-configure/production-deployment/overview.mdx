@@ -26,7 +26,7 @@ Before beginning your production deployment, ensure you have:
 - Access to your organization's identity provider (for SSO configuration)
 - A backup strategy and storage location
 - Redis 6.0 or later, or a Redis-compatible service that supports the `HELLO` command. Infrahub opens each Redis connection with `HELLO`, which Redis 5.0 and earlier reject.
-- Redis 7.2 or later for the message bus. The Docker Compose files and the Helm charts run the message bus on Redis with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), which does not work correctly on earlier Redis versions. With `INFRAHUB_BROKER_DRIVER=rabbitmq`, the message bus needs a RabbitMQ server instead. See [Move the message bus from RabbitMQ to Redis](../../maintain-upgrade/upgrade/message-bus-redis.mdx).
+- Redis 7.2 or later for the message bus. Infrahub runs the message bus on Redis by default, with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), which does not work correctly on earlier Redis versions. With `INFRAHUB_BROKER_DRIVER=rabbitmq`, the message bus needs a RabbitMQ server instead. See [Move the message bus from RabbitMQ to Redis](../../maintain-upgrade/upgrade/message-bus-redis.mdx).
 
 ## Step 1: Create a hardened configuration file
 
@@ -60,7 +60,7 @@ INFRAHUB_CACHE_TLS_ENABLED=true
 Never use default passwords or tokens in production. Generate strong unique values for each environment. You can generate UUIDs using the `uuidgen` command or an online UUID generator.
 :::
 
-`INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_TLS_ENABLED` apply to the connection of the message bus. With the Redis message bus driver, which the Docker Compose files and the Helm charts use, this connection goes to Redis: use the password and the TLS settings of your Redis, or set `INFRAHUB_BROKER_URL`. See [Settings that connect Infrahub to the Redis message bus](../../maintain-upgrade/upgrade/message-bus-redis.mdx#settings-that-connect-infrahub-to-the-redis-message-bus).
+`INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_TLS_ENABLED` apply to the connection of the message bus. With the Redis message bus driver, the default, this connection goes to Redis: use the password and the TLS settings of your Redis, or set `INFRAHUB_BROKER_URL`. See [Settings that connect Infrahub to the Redis message bus](../../maintain-upgrade/upgrade/message-bus-redis.mdx#settings-that-connect-infrahub-to-the-redis-message-bus).
 
 If your infrastructure uses a private certificate authority, mount its bundle into the containers, then set `INFRAHUB_TLS_CA_BUNDLE` to the mounted path. A component can override the bundle with its own `*_TLS_CA_FILE` or `*_TLS_CA_BUNDLE` setting. See [Trust a private CA](./private-ca.mdx) for the mount and verification steps.
 
@@ -169,7 +169,7 @@ Since Redis 7.0, a new ACL user has no access to Pub/Sub channels unless the ACL
 
 `TIME` belongs to no other category that the line grants, so keep `+time` in the line. Without it, the task manager logs errors such as `User infrahub has no permissions to run the 'time' command` and retries, and activities stop appearing in Infrahub.
 
-The same user can run the message bus when it runs on Redis, as in the Docker Compose files and the Helm charts. The Redis message bus driver uses stream, sorted set, list, hash and scripting commands, which the line above grants, and no command of the `@dangerous` category.
+The same user can run the message bus when it runs on Redis, the default. The Redis message bus driver uses stream, sorted set, list, hash and scripting commands, which the line above grants, and no command of the `@dangerous` category.
 
 ### RabbitMQ
 
@@ -205,14 +205,14 @@ INFRAHUB_DB_USERNAME=infrahub
 INFRAHUB_DB_PASSWORD=<strong-database-password>
 INFRAHUB_CACHE_USERNAME=infrahub
 INFRAHUB_CACHE_PASSWORD=<strong-cache-password>
-# Message bus on Redis, as in the Docker Compose files and the Helm charts
-INFRAHUB_BROKER_URL=redis://infrahub:<strong-cache-password>@cache:6379/0
-# Message bus on RabbitMQ (INFRAHUB_BROKER_DRIVER=rabbitmq) instead
+# Message bus on Redis, the default: the restricted Redis user
+INFRAHUB_BROKER_USERNAME=infrahub
+INFRAHUB_BROKER_PASSWORD=<strong-cache-password>
+# Message bus on RabbitMQ instead: the driver and the restricted RabbitMQ user
+# INFRAHUB_BROKER_DRIVER=rabbitmq
 # INFRAHUB_BROKER_USERNAME=infrahub
 # INFRAHUB_BROKER_PASSWORD=<strong-broker-password>
 ```
-
-The Redis message bus driver leaves out a username or a password that is still `infrahub`, the RabbitMQ default, so the restricted Redis user `infrahub` needs `INFRAHUB_BROKER_URL`. Replace `cache` with the address of your Redis.
 
 The task manager connects to Redis and PostgreSQL with its own settings, so set those as well:
 

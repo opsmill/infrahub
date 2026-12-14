@@ -6,22 +6,22 @@ title: Move the message bus from RabbitMQ to Redis
 
 The Infrahub server and the task workers exchange messages over a message bus. Events that every Infrahub process applies, such as a schema update, and work items that one task worker runs, such as a Git repository operation, go through it. See the [message bus events reference](../../../reference/message-bus-events.mdx) for the full list.
 
-Up to Infrahub 1.12, the Docker Compose files and the Helm charts ran the message bus on RabbitMQ. From this release, Redis is the default message bus of these deployments:
+Up to Infrahub 1.12, Infrahub, its Docker Compose files and its Helm charts ran the message bus on RabbitMQ. From this release, Redis is the default message bus:
 
-- The Docker Compose files run the message bus on their `cache` Redis service with the Redis message bus driver (`INFRAHUB_BROKER_DRIVER=redis`), and no longer start the RabbitMQ `message-queue` service.
+- Infrahub defaults to the Redis message bus driver: `INFRAHUB_BROKER_DRIVER` defaults to `redis` instead of `rabbitmq`. `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` default to an empty value instead of `infrahub`, like the username and password of the cache.
+- The Docker Compose files run the message bus on their `cache` Redis service, and no longer start the RabbitMQ `message-queue` service.
 - The `infrahub` and `infrahub-enterprise` Helm charts 5.0.0 run the message bus on the Redis that the chart installs, and no longer install RabbitMQ.
-- The `INFRAHUB_BROKER_DRIVER` setting itself still defaults to `rabbitmq`. A deployment that sets its own environment, without these Docker Compose files or Helm charts, keeps RabbitMQ until you set the driver to `redis`.
-- RabbitMQ stays supported. To keep it, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the RabbitMQ connection settings, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
+- RabbitMQ stays supported. To keep it, set `INFRAHUB_BROKER_DRIVER=rabbitmq` and the address, username and password of your RabbitMQ, as shown in [Keep RabbitMQ with Docker Compose](#keep-rabbitmq-with-docker-compose) and [Keep RabbitMQ with Helm](#keep-rabbitmq-with-helm).
 
 This page explains how to move a running deployment from RabbitMQ to Redis.
 
 :::danger Breaking change
-An upgrade with the new Docker Compose file or the Helm charts 5.0.0 removes RabbitMQ from a running deployment:
+An upgrade to this release moves the message bus of a running deployment from RabbitMQ to Redis, unless the deployment selects RabbitMQ:
 
 - Messages that are still queued in RabbitMQ when you stop it are lost.
 - When Redis requires a password or a user, the Infrahub server and the task workers cannot connect to the message bus until you set its connection.
 - With the Helm charts and your own Redis (`redis.enabled: false`), the charts do not set the address of the message bus, so Infrahub connects to its default address, `localhost`, until you set it.
-- A deployment that keeps RabbitMQ has to set `INFRAHUB_BROKER_DRIVER=rabbitmq` and run RabbitMQ itself.
+- Every deployment that keeps RabbitMQ has to set `INFRAHUB_BROKER_DRIVER=rabbitmq`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`, also when it does not use these Docker Compose files or Helm charts, because these settings no longer default to `rabbitmq`, `infrahub` and `infrahub`. The Docker Compose file and the Helm charts 5.0.0 also no longer run RabbitMQ.
 
 Follow the steps on this page before you upgrade.
 :::
@@ -44,7 +44,7 @@ The Redis driver connects to one Redis database and starts the name of each of i
 
   The URL takes precedence over the address, port, username and password settings below, and over `INFRAHUB_BROKER_TLS_ENABLED` and `INFRAHUB_BROKER_TLS_INSECURE`. With a `rediss://` or `rediss+sentinel://` URL, Infrahub verifies the certificate of Redis against `INFRAHUB_BROKER_TLS_CA_FILE` unless the URL names CA certificates itself. Infrahub does not start when the URL is set and `INFRAHUB_BROKER_DRIVER` is not `redis`. Encode special characters of a username or password in the URL, for example `/` as `%2F` and `@` as `%40`.
 - `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_PORT`: the Redis server, on database 0. With the Redis driver, the port defaults to 6379.
-- `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`: the Redis driver leaves out a username or a password that is still the RabbitMQ default, `infrahub`. A Redis user named `infrahub`, such as the [least-privilege Redis user](../../install-configure/production-deployment/overview.mdx#redis), therefore needs the URL, for example `INFRAHUB_BROKER_URL=redis://infrahub:<password>@cache:6379/0`. With `INFRAHUB_BROKER_USERNAME=infrahub` and a password, the driver sends only the password, which Redis checks against its `default` user.
+- `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`: empty by default. The driver sends them only when they are set. A password alone authenticates the Redis `default` user, and a username with its password authenticates that user, such as the [least-privilege Redis user](../../install-configure/production-deployment/overview.mdx#redis) `infrahub`.
 - `INFRAHUB_BROKER_TLS_ENABLED`, `INFRAHUB_BROKER_TLS_INSECURE` and `INFRAHUB_BROKER_TLS_CA_FILE`: TLS for the connection that the address and port settings describe.
 
 The Redis driver does not read `INFRAHUB_BROKER_VIRTUALHOST`, `INFRAHUB_BROKER_QUEUE_TYPE` and `INFRAHUB_BROKER_RABBITMQ_HTTP_PORT`, which only RabbitMQ uses. See the [configuration reference](../../../reference/configuration.mdx) for every setting.
@@ -82,7 +82,7 @@ These steps replace the steps of the [Community upgrade guide](./community.mdx) 
 
 5. If the Redis of the cache is not the `cache` service without a password, point the message bus at it in your `.env` file. The Docker Compose file sets the message bus address to `cache` and does not follow `INFRAHUB_CACHE_ADDRESS`.
    - Redis with a password for the `default` user: set `INFRAHUB_BROKER_PASSWORD` to the value of `INFRAHUB_CACHE_PASSWORD`.
-   - Redis with a named user: set `INFRAHUB_BROKER_URL=redis://<username>:<password>@cache:6379/0` with the values of `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`.
+   - Redis with a named user: set `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD` to the values of `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`.
    - Redis outside the Docker Compose project, set with `INFRAHUB_CACHE_ADDRESS` or `INFRAHUB_CACHE_URL`: set `INFRAHUB_BROKER_ADDRESS` to the same address, or `INFRAHUB_BROKER_URL` to a URL for the same Redis.
    - Redis over TLS: set `INFRAHUB_BROKER_TLS_ENABLED=true` and the CA settings that the cache uses, or use a `rediss://` URL.
 
@@ -134,11 +134,13 @@ services:
         condition: service_healthy
 ```
 
-Then select the RabbitMQ driver in your `.env` file:
+Then select the RabbitMQ driver and its user in your `.env` file. Infrahub no longer defaults to this driver and this user, and the override file creates the RabbitMQ user from the same two variables. Replace `infrahub` with the username and password of your choice:
 
 ```shell title=".env"
 INFRAHUB_BROKER_DRIVER=rabbitmq
 INFRAHUB_BROKER_ADDRESS=message-queue
+INFRAHUB_BROKER_USERNAME=infrahub
+INFRAHUB_BROKER_PASSWORD=infrahub
 ```
 
 ## Move a Helm deployment to the Redis message bus
@@ -206,7 +208,7 @@ infrahubTaskWorker:
 
 ### Move a high-availability deployment
 
-The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) installs a RabbitMQ cluster and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. To run the message bus on the same Redis, set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS` and `INFRAHUB_BROKER_QUEUE_TYPE`:
+The [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) installs a RabbitMQ cluster and connects the cache to Redis Sentinel with `INFRAHUB_CACHE_URL=redis+sentinel://cache-redis:26379/mymaster`. Its values select RabbitMQ with `INFRAHUB_BROKER_DRIVER`, `INFRAHUB_BROKER_USERNAME` and `INFRAHUB_BROKER_PASSWORD`. To run the message bus on the same Redis as the cache, set these variables on the API server and the task workers, and remove `INFRAHUB_BROKER_ADDRESS`, `INFRAHUB_BROKER_USERNAME`, `INFRAHUB_BROKER_PASSWORD` and `INFRAHUB_BROKER_QUEUE_TYPE`:
 
 ```yaml
 INFRAHUB_BROKER_DRIVER: redis
@@ -219,7 +221,7 @@ After the move, you can uninstall the RabbitMQ release, `helm uninstall messageq
 
 ### Keep RabbitMQ with Helm
 
-The charts 5.0.0 and later set `INFRAHUB_BROKER_DRIVER=redis` unless you set it yourself. To keep RabbitMQ, install it separately, for example as the [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) does, and set these variables in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`:
+Infrahub defaults to the Redis driver and to an empty broker username and password, and the charts 5.0.0 and later set `INFRAHUB_BROKER_DRIVER=redis` unless you set it yourself. To keep RabbitMQ, install it separately, for example as the [high-availability guide](../../install-configure/production-deployment/high-availability.mdx) does, and set these variables in `infrahubServer.infrahubServer.env` and `infrahubTaskWorker.infrahubTaskWorker.env`:
 
 - `INFRAHUB_BROKER_DRIVER: rabbitmq`
 - `INFRAHUB_BROKER_ADDRESS`: the service of your RabbitMQ
