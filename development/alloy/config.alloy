@@ -152,22 +152,6 @@ loki.process "pipeline" {
 		}
 	}
 
-	// --- Message queue container logs ---
-	stage.match {
-		selector = `{container=~".*message-queue.*"}`
-
-		stage.regex {
-			expression = `(?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+\+\d{2}:\d{2})\s+\[(?P<level>\w+)\]\s+(?P<process>[^>]+>)\s+(?P<message>.*)`
-		}
-		stage.labels {
-			values = {
-				level     = "",
-				timestamp = "",
-				component = "message-queue",
-			}
-		}
-	}
-
 	// Parse logfmt fields from the raw log line
 	stage.logfmt {
 		mapping = {
@@ -292,16 +276,6 @@ prometheus.scrape "infrahub_worker" {
 	targets         = discovery.dns.infrahub_worker.targets
 	forward_to      = [prometheus.remote_write.prometheus.receiver]
 	job_name        = "infrahub-worker"
-	scrape_interval = "15s"
-}
-
-// --- Message queue ---
-prometheus.scrape "message_queue" {
-	targets = [
-		{"__address__" = "message-queue:15692"},
-	]
-	forward_to      = [prometheus.remote_write.prometheus.receiver]
-	job_name        = "message-queue"
 	scrape_interval = "15s"
 }
 
