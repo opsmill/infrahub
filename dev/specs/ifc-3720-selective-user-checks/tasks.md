@@ -538,7 +538,7 @@ fingerprint.
 - [X] T054 [P] [US2] Unit tests for the closure: `git/closure_builder/python_closure.py::PythonClosure::supports`
   accepts a check definition config, and the closure of a check includes its Python file and its
   `watch` files. Put them next to the existing closure builder unit tests.
-- [ ] T055 [P] [US2] Import test in new module
+- [X] T055 [P] [US2] Import test in new module
   `backend/tests/integration/git/test_fingerprint_check_definition.py`, following
   `backend/tests/integration/git/fingerprint_base.py` and `test_fingerprint_generator_definition.py`
   (the existing import fingerprint tests live there):
@@ -566,19 +566,19 @@ fingerprint.
   `git/integrator.py::InfrahubRepository::_build_python_check_definitions`. Add the import's schema
   check for branches that are not rebased: read the imported branch's schema through the SDK client
   and look for `CoreCheckInstance` (owner decision 4).
-- [ ] T058 [US2] Compose the fingerprint in
+- [X] T058 [US2] Compose the fingerprint in
   `git/integrator.py::InfrahubRepository::_apply_python_check_definitions`, before `check.query` is
   replaced by the query node ID, as `_apply_generator_definitions` composes before it resolves
   references: add a `fingerprint_composer` parameter, passed from `apply_import_plan` (which builds it
   with `_build_fingerprint_composer`) and from `import_python_check_definitions`. Store the three
   attributes in `create_python_check_definition` and `update_python_check_definition`, and compare
   them in `compare_python_check_definition`. Skip all three on a branch that is not rebased.
-- [ ] T059 [US2] Make `_apply_python_check_definitions` return a `CheckDefinitionImportResult` with,
+- [X] T059 [US2] Make `_apply_python_check_definitions` return a `CheckDefinitionImportResult` with,
   for each created or changed definition, its ID and reasons (`CREATED`, `DEFINITION_CHANGED`,
   `DEPENDENCIES_CHANGED`, `FINGERPRINT_CHANGED`, `FIRST_FINGERPRINT`). `compare_python_check_definition`
   returns a `bool`, so compute the reasons in the loop over definitions present in both, where
   `FIRST_FINGERPRINT` is `existing_check.fingerprint.value is None`.
-- [ ] T060 [US2] In `git/integrator.py::InfrahubRepository::apply_import_plan`, after
+- [X] T060 [US2] In `git/integrator.py::InfrahubRepository::apply_import_plan`, after
   `_import_failure_boundary` and next to `announce_commit_update`, when the branch is
   `registry.default_branch`, submit `REQUEST_CHECK_DEFINITION_RUN` with `source=IMPORT` and no
   `target_members` through `get_workflow()` for each entry of the `CheckDefinitionImportResult` that

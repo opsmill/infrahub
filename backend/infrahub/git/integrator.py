@@ -5,7 +5,7 @@ import importlib
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +56,8 @@ from pydantic import ValidationError as PydanticValidationError
 from infrahub import config, lock
 from infrahub.artifacts.encryption import record_artifact_encryption
 from infrahub.auth.session import AnonymousSession
+from infrahub.checks.branch_schema import client_branch_has_check_instances
+from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
 from infrahub.core.registry import registry
@@ -80,6 +82,7 @@ from infrahub.git.closure_builder.canonicalizer import canonicalize_path
 from infrahub.git.closure_builder.dispatcher import build_default_closure_builder
 from infrahub.git.fingerprint.composer import (
     ArtifactDefinitionFingerprintInput,
+    CheckDefinitionFingerprintInput,
     FingerprintComposer,
     GeneratorDefinitionFingerprintInput,
     Jinja2TransformationFingerprintInput,
@@ -90,7 +93,8 @@ from infrahub.git.fingerprint.composer import (
 from infrahub.git.import_errors import import_entry, log_import_failure
 from infrahub.git.jinja2_entry_template import validate_jinja2_entry_template
 from infrahub.log import get_logger
-from infrahub.workers.dependencies import get_event_service
+from infrahub.workers.dependencies import get_event_service, get_workflow
+from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from infrahub.workflows.utils import add_tags
 
 if TYPE_CHECKING:
@@ -218,6 +222,47 @@ class CheckDefinitionWithClosure:
     information: CheckDefinitionInformation
     watch: InfrahubWatchConfig | None
     closure: ClosureResult
+
+
+@dataclass(frozen=True)
+class CheckDefinitionFingerprintState:
+    """The dependency files and the fingerprint of a check definition, stored only on a branch whose schema has them."""
+
+    dependencies: list[str]
+    dependencies_complete: bool
+    fingerprint: str
+
+
+class CheckDefinitionImportReason(StrEnum):
+    """Why an import runs every member of a check definition on the default branch."""
+
+    CREATED = "created"
+    DEFINITION_CHANGED = "definition changed"
+    DEPENDENCIES_CHANGED = "dependency files changed"
+    FINGERPRINT_CHANGED = "fingerprint changed"
+    FIRST_FINGERPRINT = "first fingerprint"
+
+
+@dataclass(frozen=True)
+class ImportedCheckDefinition:
+    """A check definition that an import created or changed, with the reasons."""
+
+    definition_id: str
+    name: str
+    query_id: str | None
+    reasons: tuple[CheckDefinitionImportReason, ...]
+
+    @property
+    def reasons_label(self) -> str:
+        return ", ".join(self.reasons)
+
+
+@dataclass(frozen=True)
+class CheckDefinitionImportResult:
+    """The check definitions an import created or changed, and those the repository no longer declares."""
+
+    changed: list[ImportedCheckDefinition]
+    stale: dict[str, CoreCheckDefinition]
 
 
 @dataclass
@@ -627,8 +672,10 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             # Checks, generators and artifact definitions are imported after objects because their
             # targets reference groups that are defined as objects in the repository.
             progress.step = ImportSummaryStep.CHECK_DEFINITIONS
-            stale_checks = await self._apply_python_check_definitions(
-                branch_name=plan.infrahub_branch_name, definitions=plan.check_definitions
+            check_import = await self._apply_python_check_definitions(
+                branch_name=plan.infrahub_branch_name,
+                definitions=plan.check_definitions,
+                fingerprint_composer=fingerprint_composer,
             )
             progress.step = ImportSummaryStep.GENERATOR_DEFINITIONS
             stale_generators = await self._apply_generator_definitions(
@@ -656,7 +703,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             progress.step = ImportSummaryStep.STALE_NODE_DELETION
             stale_nodes_in_delete_order: list[Mapping[str, CoreNode]] = [
                 stale_generators,
-                stale_checks,
+                check_import.stale,
                 stale_python_transforms,
                 stale_jinja2_transforms,
                 stale_queries,
@@ -666,6 +713,11 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
 
         # Outside the boundary: once every object is imported, a later failure must not mark the branch as failed.
         await self._update_sync_status(branch_name=plan.infrahub_branch_name, status=sync_status)
+
+        # A re-cloned copy can still change check definitions in the graph, and a skipped first fingerprint never recurs.
+        await self.run_imported_check_definitions(
+            infrahub_branch_name=plan.infrahub_branch_name, check_import=check_import
+        )
 
         if self.reinitialized:
             return
@@ -685,6 +737,40 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 meta=EventMeta(branch=infrahub_branch, context=event_context),
             )
         )
+
+    async def run_imported_check_definitions(
+        self, infrahub_branch_name: str, check_import: CheckDefinitionImportResult
+    ) -> None:
+        """Run every member of each check definition the import created or changed, on the default branch only."""
+        if infrahub_branch_name != registry.default_branch or not check_import.changed:
+            return
+
+        log = get_run_logger()
+        infrahub_branch = registry.get_branch_from_registry(branch=infrahub_branch_name)
+        context = InfrahubContext.init(branch=infrahub_branch, account=AnonymousSession())
+        workflow = get_workflow()
+        for definition in check_import.changed:
+            if definition.query_id is None:
+                log.info(
+                    f"Started no run of the check definition {definition.name!r} ({definition.reasons_label}), "
+                    "because it has no query"
+                )
+                continue
+            await workflow.submit_workflow(
+                workflow=REQUEST_CHECK_DEFINITION_RUN,
+                context=context,
+                parameters={
+                    "model": RequestCheckDefinitionRun(
+                        branch=infrahub_branch_name,
+                        check_definition_id=definition.definition_id,
+                        repository_id=str(self.id),
+                        source=CheckDefinitionRunSource.IMPORT,
+                    )
+                },
+            )
+            log.info(
+                f"Started a run of every member of the check definition {definition.name!r}: {definition.reasons_label}"
+            )
 
     @asynccontextmanager
     async def _import_failure_boundary(self, branch_name: str) -> AsyncIterator[ImportProgress]:
@@ -1401,8 +1487,12 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         definitions = await self._build_python_check_definitions(
             branch_name=branch_name, commit=commit, config_file=config_file
         )
-        stale_checks = await self._apply_python_check_definitions(branch_name=branch_name, definitions=definitions)
-        await self._delete_stale_nodes(branch_name=branch_name, nodes=stale_checks)
+        check_import = await self._apply_python_check_definitions(
+            branch_name=branch_name,
+            definitions=definitions,
+            fingerprint_composer=self._build_fingerprint_composer(commit=commit),
+        )
+        await self._delete_stale_nodes(branch_name=branch_name, nodes=check_import.stale)
 
     async def _build_python_check_definitions(
         self, branch_name: str, commit: str, config_file: InfrahubRepositoryConfig
@@ -1456,25 +1546,53 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         return checks
 
     async def _apply_python_check_definitions(
-        self, branch_name: str, definitions: list[CheckDefinitionWithClosure]
-    ) -> dict[str, CoreCheckDefinition]:
+        self,
+        branch_name: str,
+        definitions: list[CheckDefinitionWithClosure],
+        fingerprint_composer: FingerprintComposer,
+    ) -> CheckDefinitionImportResult:
         """Reconcile the desired check definitions against the graph by creating and updating.
 
-        Returns the check definitions the repository no longer declares, left for the caller to delete.
+        Returns the check definitions created or changed, with the reasons, and those the repository no longer
+        declares, left for the caller to delete.
 
         Mutates graph nodes whose names are globally unique, so it must run serialized against any
         concurrent import of the same repository.
         """
         log = get_run_logger()
 
-        local_check_definitions = {definition.information.name: definition.information for definition in definitions}
+        local_check_definitions = {definition.information.name: definition for definition in definitions}
+        # A branch that is not rebased has an older schema without the dependency and fingerprint attributes.
+        stores_fingerprints = await client_branch_has_check_instances(client=self.sdk, branch_name=branch_name)
+        fingerprint_states: dict[str, CheckDefinitionFingerprintState] = {}
 
-        # Resolve each query reference to its node id now that the queries have been applied.
-        for check in local_check_definitions.values():
+        for check_name, definition in local_check_definitions.items():
+            check = definition.information
             with import_entry(_check_definition_label(check.name, check.file_path)):
                 graphql_query = await self._get_graphql_query(branch_name=branch_name, query=str(check.query))
-            check.query = str(graphql_query.id)
             check.targets = await self._resolve_check_targets(branch_name=branch_name, check=check)
+            if stores_fingerprints:
+                # Composed while `check.query` still holds the query name that the fingerprint registry is keyed by.
+                fingerprint = fingerprint_composer.compose_check_definition(
+                    CheckDefinitionFingerprintInput(
+                        name=check_name,
+                        query_name=str(check.query),
+                        dependencies=tuple(definition.closure.dependencies),
+                        dependencies_complete=definition.closure.complete,
+                        watch=definition.watch,
+                        parameters=check.parameters,
+                        file_path=canonicalize_path(check.file_path),
+                        class_name=check.class_name,
+                        target_group_id=check.targets,
+                        timeout=check.timeout,
+                    )
+                )
+                fingerprint_states[check_name] = CheckDefinitionFingerprintState(
+                    dependencies=list(definition.closure.dependencies),
+                    dependencies_complete=definition.closure.complete,
+                    fingerprint=fingerprint,
+                )
+            check.query = str(graphql_query.id)
 
         check_definition_in_graph = {
             check.name.value: check
@@ -1487,26 +1605,51 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             list1=list(check_definition_in_graph.keys()), list2=list(local_check_definitions.keys())
         )
 
+        changed: list[ImportedCheckDefinition] = []
         for check_name in only_local:
             log.info(f"New CheckDefinition {check_name!r} found, creating")
-            local_check = local_check_definitions[check_name]
+            local_check = local_check_definitions[check_name].information
             with import_entry(_check_definition_label(check_name, local_check.file_path)):
-                await self.create_python_check_definition(branch_name=branch_name, check=local_check)
+                created = await self.create_python_check_definition(
+                    branch_name=branch_name, check=local_check, fingerprint_state=fingerprint_states.get(check_name)
+                )
+            changed.append(
+                ImportedCheckDefinition(
+                    definition_id=str(created.id),
+                    name=check_name,
+                    query_id=local_check.query,
+                    reasons=(CheckDefinitionImportReason.CREATED,),
+                )
+            )
 
         for check_name in present_in_both:
-            local_check = local_check_definitions[check_name]
-            if not await self.compare_python_check_definition(
-                check=local_check,
-                existing_check=check_definition_in_graph[check_name],
-            ):
-                log.info(f"New version of CheckDefinition {check_name!r} found, updating")
-                with import_entry(_check_definition_label(check_name, local_check.file_path)):
-                    await self.update_python_check_definition(
-                        check=local_check,
-                        existing_check=check_definition_in_graph[check_name],
-                    )
+            local_check = local_check_definitions[check_name].information
+            existing_check = check_definition_in_graph[check_name]
+            reasons = self.check_definition_changes(
+                check=local_check, existing_check=existing_check, fingerprint_state=fingerprint_states.get(check_name)
+            )
+            if not reasons:
+                continue
+            log.info(f"New version of CheckDefinition {check_name!r} found, updating")
+            with import_entry(_check_definition_label(check_name, local_check.file_path)):
+                await self.update_python_check_definition(
+                    check=local_check,
+                    existing_check=existing_check,
+                    fingerprint_state=fingerprint_states.get(check_name),
+                )
+            changed.append(
+                ImportedCheckDefinition(
+                    definition_id=str(existing_check.id),
+                    name=check_name,
+                    query_id=local_check.query,
+                    reasons=reasons,
+                )
+            )
 
-        return {check_name: check_definition_in_graph[check_name] for check_name in only_graph}
+        return CheckDefinitionImportResult(
+            changed=changed,
+            stale={check_name: check_definition_in_graph[check_name] for check_name in only_graph},
+        )
 
     async def _resolve_check_targets(self, branch_name: str, check: CheckDefinitionInformation) -> str | None:
         """Resolve the target group name of a check definition to its node id, or None for a global check.
@@ -2175,9 +2318,12 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         await existing_generator.save()
 
     async def create_python_check_definition(
-        self, branch_name: str, check: CheckDefinitionInformation
+        self,
+        branch_name: str,
+        check: CheckDefinitionInformation,
+        fingerprint_state: CheckDefinitionFingerprintState | None = None,
     ) -> CoreCheckDefinition:
-        data = {
+        data: dict[str, Any] = {
             "name": check.name,
             "repository": check.repository,
             "query": check.query,
@@ -2189,6 +2335,11 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
 
         if check.targets:
             data["targets"] = check.targets
+
+        if fingerprint_state:
+            data["dependencies"] = fingerprint_state.dependencies
+            data["dependencies_complete"] = fingerprint_state.dependencies_complete
+            data["fingerprint"] = fingerprint_state.fingerprint
 
         schema = await self.sdk.schema.get(kind=InfrahubKind.CHECKDEFINITION, branch=branch_name)
 
@@ -2207,7 +2358,16 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         self,
         check: CheckDefinitionInformation,
         existing_check: CoreCheckDefinition,
+        fingerprint_state: CheckDefinitionFingerprintState | None = None,
     ) -> None:
+        if fingerprint_state:
+            if existing_check.dependencies.value != fingerprint_state.dependencies:
+                existing_check.dependencies.value = fingerprint_state.dependencies
+            if existing_check.dependencies_complete.value != fingerprint_state.dependencies_complete:
+                existing_check.dependencies_complete.value = fingerprint_state.dependencies_complete
+            if existing_check.fingerprint.value != fingerprint_state.fingerprint:
+                existing_check.fingerprint.value = fingerprint_state.fingerprint
+
         if existing_check.query.id != check.query:
             existing_check.query = {"id": check.query, "source": str(self.id), "is_protected": True}
 
@@ -2232,13 +2392,27 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
 
     @classmethod
     async def compare_python_check_definition(
-        cls, check: CheckDefinitionInformation, existing_check: CoreCheckDefinition
+        cls,
+        check: CheckDefinitionInformation,
+        existing_check: CoreCheckDefinition,
+        fingerprint_state: CheckDefinitionFingerprintState | None = None,
     ) -> bool:
-        """Compare an existing Python Check Object with a Check Class.
+        """Return whether an existing check definition already matches the one read from the repository."""
+        return not cls.check_definition_changes(
+            check=check, existing_check=existing_check, fingerprint_state=fingerprint_state
+        )
 
-        and identify if we need to update the object in the database.
+    @staticmethod
+    def check_definition_changes(
+        check: CheckDefinitionInformation,
+        existing_check: CoreCheckDefinition,
+        fingerprint_state: CheckDefinitionFingerprintState | None,
+    ) -> tuple[CheckDefinitionImportReason, ...]:
+        """Return why an existing check definition differs from the one read from the repository, empty when it does not.
 
+        The dependency files and the fingerprint are compared only when `fingerprint_state` is given.
         """
+        reasons: list[CheckDefinitionImportReason] = []
         if (
             existing_check.query.id != check.query
             or existing_check.file_path.value != check.file_path
@@ -2247,8 +2421,19 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             or existing_check.parameters.value != check.parameters
             or existing_check.targets.id != check.targets
         ):
-            return False
-        return True
+            reasons.append(CheckDefinitionImportReason.DEFINITION_CHANGED)
+        if fingerprint_state is None:
+            return tuple(reasons)
+        if (
+            existing_check.dependencies.value != fingerprint_state.dependencies
+            or existing_check.dependencies_complete.value != fingerprint_state.dependencies_complete
+        ):
+            reasons.append(CheckDefinitionImportReason.DEPENDENCIES_CHANGED)
+        if existing_check.fingerprint.value is None:
+            reasons.append(CheckDefinitionImportReason.FIRST_FINGERPRINT)
+        elif existing_check.fingerprint.value != fingerprint_state.fingerprint:
+            reasons.append(CheckDefinitionImportReason.FINGERPRINT_CHANGED)
+        return tuple(reasons)
 
     async def create_python_transform(
         self, branch_name: str, transform: TransformPythonInformation, fingerprint: str | None = None
