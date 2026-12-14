@@ -574,6 +574,20 @@ REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS = WorkflowDefinition(
     function="repository_checks",
 )
 
+REQUEST_PROPOSED_CHANGE_USER_CHECKS = WorkflowDefinition(
+    name="proposed-changed-user-checks",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="request_proposed_change_user_checks",
+)
+
+REQUEST_USER_CHECK_DEFINITION_CHECK = WorkflowDefinition(
+    name="user-check-definition-validation",
+    type=WorkflowType.INTERNAL,
+    module="infrahub.proposed_change.tasks",
+    function="validate_user_check_definition",
+)
+
 REQUEST_ARTIFACT_DEFINITION_CHECK = WorkflowDefinition(
     name="artifacts-generation-validation",
     type=WorkflowType.INTERNAL,
@@ -830,7 +844,9 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS,
     REQUEST_PROPOSED_CHANGE_RUN_GENERATORS,
     REQUEST_PROPOSED_CHANGE_SCHEMA_INTEGRITY,
+    REQUEST_PROPOSED_CHANGE_USER_CHECKS,
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
+    REQUEST_USER_CHECK_DEFINITION_CHECK,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
     SCHEMA_UPDATED,

@@ -34,6 +34,9 @@ from pydantic import BaseModel
 from infrahub import config, lock
 from infrahub.artifacts.checks import artifact_check_name, artifact_target_name, save_artifact_check
 from infrahub.artifacts.models import CheckArtifactCreate
+from infrahub.checks.branch_schema import branch_has_check_instances
+from infrahub.checks.instances import CheckInstanceStore
+from infrahub.checks.members import CheckMemberLoader
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -131,8 +134,20 @@ from infrahub.proposed_change.models import (
     RequestProposedChangeRepositoryChecks,
     RequestProposedChangeRunGenerators,
     RequestProposedChangeSchemaIntegrity,
+    RequestProposedChangeUserChecks,
     RequestProposedChangeUserTests,
+    RequestUserCheckValidatorDeletion,
     RunGeneratorAsCheckModel,
+    UserCheckDefinitionRequest,
+)
+from infrahub.proposed_change.user_checks import (
+    USER_CHECK_VALIDATION_LOCK_NAMESPACE,
+    TargetGroupAdditionReader,
+    UserCheckDefinitionValidation,
+    UserCheckMemberPlanner,
+    UserCheckPipeline,
+    UserCheckPipelineSelector,
+    UserValidatorStore,
 )
 from infrahub.pytest_plugin import InfrahubBackendPlugin
 from infrahub.validators.tasks import start_validator
@@ -724,6 +739,105 @@ async def repository_checks(model: RequestProposedChangeRepositoryChecks, contex
                 context=context,
                 parameters={"model": trigger_user_checks_model},
             )
+
+
+@flow(name="proposed-changed-user-checks", flow_run_name="Select the user checks to run")
+async def request_proposed_change_user_checks(model: RequestProposedChangeUserChecks, context: InfrahubContext) -> None:
+    await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
+    log = get_run_logger()
+    client = get_client()
+    client.request_context = context.to_request_context()
+    diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
+
+    database = await get_database()
+    async with database.start_session(read_only=True) as db:
+        branch_rebased = await branch_has_check_instances(db=db, branch_name=model.source_branch)
+        pipeline = UserCheckPipeline(
+            client=client,
+            workflow=get_workflow(),
+            context=context,
+            member_loader=CheckMemberLoader(client=client, branch=model.source_branch),
+            instance_store=CheckInstanceStore(
+                client=client, branch=model.source_branch, lock_registry=lock.registry, log=log
+            ),
+            addition_reader=TargetGroupAdditionReader(
+                destination_member_loader=CheckMemberLoader(client=client, branch=model.destination_branch)
+            ),
+            selector=UserCheckPipelineSelector(
+                definition_selector=DefinitionChangeSelector(
+                    diff_summary=diff_summary,
+                    branch_diff=model.branch_diff,
+                    schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+                    branch=model.source_branch,
+                ),
+                query_analyzer=FieldLevelImpactResolver(db=db, client=client),
+                branch=model.source_branch,
+            ),
+            diff_summary=diff_summary,
+            log=log,
+        )
+        await pipeline.run(model=model, branch_rebased=branch_rebased)
+
+
+@flow(name="user-check-definition-validation", flow_run_name="Validate the user checks of a check definition")
+async def validate_user_check_definition(model: UserCheckDefinitionRequest, context: InfrahubContext) -> None:
+    check_definition_id = (
+        model.check_definition_id
+        if isinstance(model, RequestUserCheckValidatorDeletion)
+        else model.check_definition.definition_id
+    )
+    await add_tags(nodes=[model.proposed_change, check_definition_id], db_change=True)
+    log = get_run_logger()
+    client = get_client()
+    client.request_context = context.to_request_context()
+    validators = UserValidatorStore(client=client, context=context, log=log)
+
+    # The check instance lock is taken inside this one, never the other way round.
+    async with lock.registry.get(
+        name=f"{model.proposed_change}:{check_definition_id}", namespace=USER_CHECK_VALIDATION_LOCK_NAMESPACE
+    ):
+        if isinstance(model, RequestUserCheckValidatorDeletion):
+            await validators.delete(
+                validator_id=model.validator_id,
+                check_definition_id=check_definition_id,
+                reason="the proposed change no longer runs this check definition",
+            )
+            return
+
+        diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
+        database = await get_database()
+        async with database.start_session(read_only=True) as db:
+            impact_resolver = FieldLevelImpactResolver(db=db, client=client)
+            member_loader = CheckMemberLoader(client=client, branch=model.source_branch)
+            validation = UserCheckDefinitionValidation(
+                client=client,
+                workflow=get_workflow(),
+                context=context,
+                event_service=await get_event_service(),
+                validators=validators,
+                instance_store=CheckInstanceStore(
+                    client=client, branch=model.source_branch, lock_registry=lock.registry, log=log
+                ),
+                member_loader=member_loader,
+                addition_reader=TargetGroupAdditionReader(
+                    destination_member_loader=CheckMemberLoader(client=client, branch=model.destination_branch)
+                ),
+                member_planner=UserCheckMemberPlanner(
+                    definition_selector=DefinitionChangeSelector(
+                        diff_summary=diff_summary,
+                        branch_diff=model.branch_diff,
+                        schema_expander=SchemaProfileExpander(schema_manager=registry.schema),
+                        branch=model.source_branch,
+                    ),
+                    member_selector=MemberSelector(impact_resolver=impact_resolver),
+                    query_analyzer=impact_resolver,
+                    diff_summary=diff_summary,
+                    branch=model.source_branch,
+                ),
+                diff_summary=diff_summary,
+                log=log,
+            )
+            await validation.validate(model=model)
 
 
 @flow(name="proposed-changed-user-tests", flow_run_name="Run unit tests in repositories")
