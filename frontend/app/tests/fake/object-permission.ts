@@ -7,7 +7,7 @@ import type { Namespace } from "@/entities/schema/domain/model/schema";
 
 import { generateAttributeSchema, generateNodeSchema, generateRelationshipSchema } from "./schema";
 
-export const ALLOW_ALL_DECISION = 6;
+const ALLOW_ALL_DECISION = 6;
 
 export const generateObjectPermissionSchema = () =>
   generateNodeSchema({
@@ -50,7 +50,7 @@ export const generateAccountRole = (overrides?: Partial<NodeCore>): NodeCore => 
   ...overrides,
 });
 
-export const generateStoredAttribute = (
+const generateStoredAttribute = (
   value: string | number,
   overrides?: Partial<NodeAttributeWithMetadata>
 ) =>

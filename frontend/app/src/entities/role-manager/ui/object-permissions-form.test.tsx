@@ -14,12 +14,10 @@ import {
 
 import { render } from "../../../../tests/components/render";
 import {
-  ALLOW_ALL_DECISION,
   generateAccountRole,
   generateDeviceSchema,
   generateObjectPermissionObject,
   generateObjectPermissionSchema,
-  generateStoredAttribute,
   INFRA_NAMESPACE,
 } from "../../../../tests/fake/object-permission";
 import { ObjectPermissionForm } from "./object-permissions-form";
@@ -77,9 +75,7 @@ describe("ObjectPermissionForm", () => {
 
   test("an existing permission opens with its stored values", async () => {
     // GIVEN
-    const currentObject = generateObjectPermissionObject({
-      decision: generateStoredAttribute(ALLOW_ALL_DECISION, { is_default: true }),
-    });
+    const currentObject = generateObjectPermissionObject();
 
     // WHEN
     const component = await render(<ObjectPermissionForm currentObject={currentObject} />);
@@ -91,9 +87,7 @@ describe("ObjectPermissionForm", () => {
       .element(component.getByLabelText("Name", { exact: true }))
       .toHaveTextContent("DeviceInfra");
     await expect.element(component.getByLabelText("Action")).toHaveTextContent("Update");
-    await expect
-      .element(component.getByRole("radio", { name: "Allow in all branches" }))
-      .toBeChecked();
+    await expect.element(component.getByRole("radio", { name: "Deny everywhere" })).toBeChecked();
     await expect.element(component.getByText("Administrator")).toBeVisible();
   });
 
