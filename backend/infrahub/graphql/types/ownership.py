@@ -3,6 +3,7 @@ from __future__ import annotations
 from graphene import Boolean, Enum, Field, InputObjectType, List, NonNull, ObjectType, String
 
 from infrahub.core.ownership.models import OwnerOrigin, OwnerState
+from infrahub.graphql.constants import FIELD_OWNERS_DEPRECATION_REASON
 from infrahub.graphql.resolvers.ownership import metadata_node_resolver
 
 OwnerStateEnum = Enum.from_enum(OwnerState, name="OwnerState")
@@ -46,6 +47,7 @@ class InfrahubFieldOwnership(ObjectType):
 
 
 OWNERS_INPUT_DESCRIPTION = "Left out: no change. null: inherit. []: no owner. List: own owners"
+SOURCES_INPUT_DESCRIPTION = "Left out: no change. []: no source. List: own sources. null is refused"
 
 
 class MetadataNodeInput(InputObjectType):
@@ -63,7 +65,11 @@ class FieldOwnersInput(InputObjectType):
 
 class NodeMetadataInput(InputObjectType):
     owners = List(NonNull(MetadataNodeInput), description=OWNERS_INPUT_DESCRIPTION)
-    field_owners = List(NonNull(FieldOwnersInput), description="The owners of attributes and relationships, by name")
+    field_owners = List(
+        NonNull(FieldOwnersInput),
+        description="The owners of attributes and relationships, by name",
+        deprecation_reason=FIELD_OWNERS_DEPRECATION_REASON,
+    )
     target_owners = List(
         NonNull(MetadataNodeInput),
         description="Profiles and object templates only: the owners given to their nodes. null: gives nothing",

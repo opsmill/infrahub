@@ -8,7 +8,11 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.graph.m087_prepare_owners_and_sources import Migration087
 from infrahub.core.migrations.shared import MigrationInput
-from infrahub.graphql.constants import IS_PROTECTED_DEPRECATION_REASON, OWNER_DEPRECATION_REASON
+from infrahub.graphql.constants import (
+    IS_PROTECTED_DEPRECATION_REASON,
+    OWNER_DEPRECATION_REASON,
+    SOURCE_DEPRECATION_REASON,
+)
 from tests.helpers.ownership import ADD_ATTRIBUTE_OWNER, add_node, add_owner_edge, create_groups, own, run
 
 if TYPE_CHECKING:
@@ -42,6 +46,18 @@ query {
         fields(includeDeprecated: true) { name isDeprecated }
     }
     attribute_input: __type(name: "TextAttributeUpdate") {
+        inputFields(includeDeprecated: true) { name isDeprecated }
+    }
+    node_metadata_input: __type(name: "NodeMetadataInput") {
+        inputFields(includeDeprecated: true) { name isDeprecated }
+    }
+    peer_input: __type(name: "RelatedNodeInput") {
+        inputFields(includeDeprecated: true) { name isDeprecated }
+    }
+    ip_address_peer_input: __type(name: "RelatedIPAddressNodeInput") {
+        inputFields(includeDeprecated: true) { name isDeprecated }
+    }
+    ip_prefix_peer_input: __type(name: "RelatedIPPrefixNodeInput") {
         inputFields(includeDeprecated: true) { name isDeprecated }
     }
 }
@@ -147,7 +163,7 @@ async def test_is_protected_and_its_filter_give_the_same_cars_after_the_upgrade(
     assert [await _colors(db=db, branch=default_branch, protected=value) for value in filter_values] == before_upgrade
 
 
-async def test_schema_marks_is_protected_of_attributes_and_its_filters_as_deprecated(
+async def test_schema_marks_the_replaced_inputs_and_outputs_as_deprecated(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
@@ -167,7 +183,11 @@ async def test_schema_marks_is_protected_of_attributes_and_its_filters_as_deprec
         }
         assert (attribute_type["name"], deprecated) == (
             attribute_type["name"],
-            {"is_protected": IS_PROTECTED_DEPRECATION_REASON, "owner": OWNER_DEPRECATION_REASON},
+            {
+                "is_protected": IS_PROTECTED_DEPRECATION_REASON,
+                "owner": OWNER_DEPRECATION_REASON,
+                "source": SOURCE_DEPRECATION_REASON,
+            },
         )
 
     car_query = next(field for field in data["query"]["fields"] if field["name"] == "TestCar")
@@ -188,5 +208,20 @@ async def test_schema_marks_is_protected_of_attributes_and_its_filters_as_deprec
         ],
         IS_PROTECTED_DEPRECATION_REASON,
     )
-    assert [field["name"] for field in data["link_properties"]["fields"] if field["isDeprecated"]] == []
-    assert [field["name"] for field in data["attribute_input"]["inputFields"] if field["isDeprecated"]] == ["owner"]
+    assert {field["name"] for field in data["link_properties"]["fields"] if field["isDeprecated"]} == {"owner"}
+    assert {
+        type_name: {field["name"] for field in data[type_name]["inputFields"] if field["isDeprecated"]}
+        for type_name in (
+            "attribute_input",
+            "node_metadata_input",
+            "peer_input",
+            "ip_address_peer_input",
+            "ip_prefix_peer_input",
+        )
+    } == {
+        "attribute_input": {"owner", "source"},
+        "node_metadata_input": {"field_owners"},
+        "peer_input": {"_relation__owner"},
+        "ip_address_peer_input": {"_relation__owner"},
+        "ip_prefix_peer_input": {"_relation__owner"},
+    }

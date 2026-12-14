@@ -93,10 +93,15 @@ class OwnershipWriter:
         )
         await self.repository.record_node_update(node_id=node_id, write_branch=write_branch, at=at, user_id=user_id)
         await self._add_to_changelog(node=node, holder=holder, state=state, previous=previous)
-        if holder.is_attribute and holder.holds == HolderList.OWNERS:
-            # The deprecated `owner` of a mutation response reads the attribute in memory, not the database.
-            own_owner_ids = state.own_owner_ids or ()
-            node.get_attribute(name=str(holder.attribute)).owner = own_owner_ids[0] if len(own_owner_ids) == 1 else None
+        if holder.is_attribute:
+            # The deprecated `owner` and `source` of a mutation response read the attribute in memory, not the database.
+            attribute = node.get_attribute(name=str(holder.attribute))
+            own_ids = state.own_owner_ids or ()
+            single_id = own_ids[0] if len(own_ids) == 1 else None
+            if holder.holds == HolderList.SOURCES:
+                attribute.source = single_id
+            else:
+                attribute.owner = single_id
         return True
 
     async def copy_from_template(

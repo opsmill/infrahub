@@ -168,7 +168,11 @@ type AnyAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -682,7 +686,11 @@ type CheckboxAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -696,7 +704,9 @@ input CheckboxAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: Boolean
 }
 
@@ -706,7 +716,9 @@ input CheckboxAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: Boolean
 }
 
@@ -8613,7 +8625,11 @@ type Dropdown implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -9562,7 +9578,11 @@ type IPAddress implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -9618,7 +9638,11 @@ type IPHost implements AttributeInterface {
   ownership: InfrahubOwnership
   permissions: PermissionType
   prefixlen: Int
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -9645,7 +9669,11 @@ type IPNetwork implements AttributeInterface {
   ownership: InfrahubOwnership
   permissions: PermissionType
   prefixlen: Int
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -10676,7 +10704,11 @@ type JSONAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -10690,7 +10722,9 @@ input JSONAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: GenericScalar
 }
 
@@ -10700,7 +10734,9 @@ input JSONAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: GenericScalar
 }
 
@@ -10732,7 +10768,11 @@ type ListAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -10746,7 +10786,9 @@ input ListAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: GenericScalar
 }
 
@@ -10756,7 +10798,9 @@ input ListAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: GenericScalar
 }
 
@@ -10781,7 +10825,11 @@ type MacAddress implements AttributeInterface {
   permissions: PermissionType
   """Format used by UNIX based systems"""
   semicolon_notation: String
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """Format used by PostgreSQL"""
   split_notation: String
   """
@@ -11526,6 +11574,10 @@ type NestedEdgedBuiltinIPAddress {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A generic container for IP prefixes and IP addresses"""
@@ -11538,6 +11590,10 @@ type NestedEdgedBuiltinIPNamespace {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """IPv4 or IPv6 prefix also referred as network"""
@@ -11550,6 +11606,10 @@ type NestedEdgedBuiltinIPPrefix {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11564,6 +11624,10 @@ type NestedEdgedBuiltinTag {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """User Account for Infrahub"""
@@ -11576,6 +11640,10 @@ type NestedEdgedCoreAccount {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A group of users to manage common permissions"""
@@ -11588,6 +11656,10 @@ type NestedEdgedCoreAccountGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
@@ -11600,6 +11672,10 @@ type NestedEdgedCoreAccountRole {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An action that can be executed by a trigger"""
@@ -11612,6 +11688,10 @@ type NestedEdgedCoreAction {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11626,6 +11706,10 @@ type NestedEdgedCoreArtifact {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to an artifact"""
@@ -11638,6 +11722,10 @@ type NestedEdgedCoreArtifactCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11652,6 +11740,10 @@ type NestedEdgedCoreArtifactDefinition {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Extend a node to be associated with artifacts"""
@@ -11664,6 +11756,10 @@ type NestedEdgedCoreArtifactTarget {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to an artifact on a proposed change"""
@@ -11676,6 +11772,10 @@ type NestedEdgedCoreArtifactThread {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to the artifacts"""
@@ -11688,6 +11788,10 @@ type NestedEdgedCoreArtifactValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission grants right to an account"""
@@ -11700,6 +11804,10 @@ type NestedEdgedCoreBasePermission {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on proposed change"""
@@ -11712,6 +11820,10 @@ type NestedEdgedCoreChangeComment {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread on proposed change"""
@@ -11724,6 +11836,10 @@ type NestedEdgedCoreChangeThread {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11738,6 +11854,10 @@ type NestedEdgedCoreCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Defines a user-defined check that validates data in a proposed change"""
@@ -11750,6 +11870,10 @@ type NestedEdgedCoreCheckDefinition {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on a Proposed Change"""
@@ -11762,6 +11886,10 @@ type NestedEdgedCoreComment {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A credential that could be referenced to access external services."""
@@ -11774,6 +11902,10 @@ type NestedEdgedCoreCredential {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -11786,6 +11918,10 @@ type NestedEdgedCoreCustomWebhook {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to some Data"""
@@ -11798,6 +11934,10 @@ type NestedEdgedCoreDataCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check to validate the data integrity between two branches"""
@@ -11810,6 +11950,10 @@ type NestedEdgedCoreDataValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11824,6 +11968,10 @@ type NestedEdgedCoreEnvKeyValue {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to a file in a Git Repository"""
@@ -11836,6 +11984,10 @@ type NestedEdgedCoreFileCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A file object for storing and managing file attachments"""
@@ -11848,6 +12000,10 @@ type NestedEdgedCoreFileObject {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to a file on a proposed change"""
@@ -11860,6 +12016,10 @@ type NestedEdgedCoreFileThread {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An action that runs a generator definition once triggered"""
@@ -11872,6 +12032,10 @@ type NestedEdgedCoreGeneratorAction {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
@@ -11884,6 +12048,10 @@ type NestedEdgedCoreGeneratorAwareGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to a Generator instance"""
@@ -11896,6 +12064,10 @@ type NestedEdgedCoreGeneratorCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -11910,6 +12082,10 @@ type NestedEdgedCoreGeneratorDefinition {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes that are created by a generator. (local)"""
@@ -11922,6 +12098,10 @@ type NestedEdgedCoreGeneratorGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An instance of a generator execution for a specific object"""
@@ -11934,6 +12114,10 @@ type NestedEdgedCoreGeneratorInstance {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to generators"""
@@ -11946,6 +12130,10 @@ type NestedEdgedCoreGeneratorValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """User Account for Infrahub"""
@@ -11958,6 +12146,10 @@ type NestedEdgedCoreGenericAccount {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -11970,6 +12162,10 @@ type NestedEdgedCoreGenericRepository {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
@@ -11982,6 +12178,10 @@ type NestedEdgedCoreGlobalPermission {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pre-defined GraphQL Query"""
@@ -11994,6 +12194,10 @@ type NestedEdgedCoreGraphQLQuery {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes associated with a given GraphQLQuery."""
@@ -12006,6 +12210,10 @@ type NestedEdgedCoreGraphQLQueryGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Generic Group Object."""
@@ -12018,6 +12226,10 @@ type NestedEdgedCoreGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12032,6 +12244,10 @@ type NestedEdgedCoreGroupAction {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12046,6 +12262,10 @@ type NestedEdgedCoreGroupTriggerRule {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP address resources"""
@@ -12058,6 +12278,10 @@ type NestedEdgedCoreIPAddressPool {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP resources (prefixes or addresses)."""
@@ -12070,6 +12294,10 @@ type NestedEdgedCoreIPPool {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP prefix resources"""
@@ -12082,6 +12310,10 @@ type NestedEdgedCoreIPPrefixPool {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12096,6 +12328,10 @@ type NestedEdgedCoreKeyValue {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Element of the Menu"""
@@ -12108,6 +12344,10 @@ type NestedEdgedCoreMenu {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Menu Item"""
@@ -12120,6 +12360,10 @@ type NestedEdgedCoreMenuItem {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Base Node in Infrahub."""
@@ -12132,6 +12376,10 @@ type NestedEdgedCoreNode {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A trigger match that matches against attribute changes on a node"""
@@ -12144,6 +12392,10 @@ type NestedEdgedCoreNodeTriggerAttributeMatch {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12158,6 +12410,10 @@ type NestedEdgedCoreNodeTriggerMatch {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A trigger match that matches against relationship changes on a node"""
@@ -12170,6 +12426,10 @@ type NestedEdgedCoreNodeTriggerRelationshipMatch {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12184,6 +12444,10 @@ type NestedEdgedCoreNodeTriggerRule {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of number resources"""
@@ -12196,6 +12460,10 @@ type NestedEdgedCoreNumberPool {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A range of numbers a number pool allocates from"""
@@ -12208,6 +12476,10 @@ type NestedEdgedCoreNumberPoolRange {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Component template to create pre-shaped objects."""
@@ -12220,6 +12492,10 @@ type NestedEdgedCoreObjectComponentTemplate {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission that grants rights to perform actions on objects"""
@@ -12232,6 +12508,10 @@ type NestedEdgedCoreObjectPermission {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Template to create pre-shaped objects."""
@@ -12244,6 +12524,10 @@ type NestedEdgedCoreObjectTemplate {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to an object on a proposed change"""
@@ -12256,6 +12540,10 @@ type NestedEdgedCoreObjectThread {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Username/Password based credential"""
@@ -12268,6 +12556,10 @@ type NestedEdgedCorePasswordCredential {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Base Profile in Infrahub."""
@@ -12280,6 +12572,10 @@ type NestedEdgedCoreProfile {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Metadata related to a proposed change"""
@@ -12292,6 +12588,10 @@ type NestedEdgedCoreProposedChange {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12306,6 +12606,10 @@ type NestedEdgedCoreReadOnlyRepository {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -12318,6 +12622,10 @@ type NestedEdgedCoreRepository {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes associated with a given repository."""
@@ -12330,6 +12638,10 @@ type NestedEdgedCoreRepositoryGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Validator related to a specific repository"""
@@ -12342,6 +12654,10 @@ type NestedEdgedCoreRepositoryValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12356,6 +12672,10 @@ type NestedEdgedCoreResourcePool {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to the schema"""
@@ -12368,6 +12688,10 @@ type NestedEdgedCoreSchemaCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to the schema"""
@@ -12380,6 +12704,10 @@ type NestedEdgedCoreSchemaValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A standard check"""
@@ -12392,6 +12720,10 @@ type NestedEdgedCoreStandardCheck {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes of any kind."""
@@ -12404,6 +12736,10 @@ type NestedEdgedCoreStandardGroup {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -12416,6 +12752,10 @@ type NestedEdgedCoreStandardWebhook {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A key-value pair with a plain-text value"""
@@ -12428,6 +12768,10 @@ type NestedEdgedCoreStaticKeyValue {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Extend a node to be associated with tasks"""
@@ -12440,6 +12784,10 @@ type NestedEdgedCoreTaskTarget {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread on a Proposed Change"""
@@ -12452,6 +12800,10 @@ type NestedEdgedCoreThread {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on thread within a Proposed Change"""
@@ -12464,6 +12816,10 @@ type NestedEdgedCoreThreadComment {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A file rendered from a Jinja2 template"""
@@ -12476,6 +12832,10 @@ type NestedEdgedCoreTransformJinja2 {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A transform function written in Python"""
@@ -12488,6 +12848,10 @@ type NestedEdgedCoreTransformPython {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Generic Transformation Object."""
@@ -12500,6 +12864,10 @@ type NestedEdgedCoreTransformation {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12514,6 +12882,10 @@ type NestedEdgedCoreTriggerRule {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Validator related to a user defined checks in a repository"""
@@ -12526,6 +12898,10 @@ type NestedEdgedCoreUserValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator that runs checks against a proposed change"""
@@ -12538,6 +12914,10 @@ type NestedEdgedCoreValidator {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -12550,6 +12930,10 @@ type NestedEdgedCoreWebhook {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12564,6 +12948,10 @@ type NestedEdgedCoreWeightedPoolResource {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Token for User Account"""
@@ -12576,6 +12964,10 @@ type NestedEdgedInternalAccountToken {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """External authentication provider identity linked to an account"""
@@ -12588,6 +12980,10 @@ type NestedEdgedInternalExternalIdentity {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12602,6 +12998,10 @@ type NestedEdgedInternalIPPrefixAvailable {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Range of IPv4 or IPv6 addresses which has not been allocated yet"""
@@ -12614,6 +13014,10 @@ type NestedEdgedInternalIPRangeAvailable {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Refresh Token"""
@@ -12626,6 +13030,10 @@ type NestedEdgedInternalRefreshToken {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A namespace that segments IPAM"""
@@ -12638,6 +13046,10 @@ type NestedEdgedIpamNamespace {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Any Entities that is responsible for some data."""
@@ -12650,6 +13062,10 @@ type NestedEdgedLineageOwner {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Any Entities that stores or produces data."""
@@ -12662,6 +13078,10 @@ type NestedEdgedLineageSource {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinIPAddress"""
@@ -12674,6 +13094,10 @@ type NestedEdgedProfileBuiltinIPAddress {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinIPPrefix"""
@@ -12686,6 +13110,10 @@ type NestedEdgedProfileBuiltinIPPrefix {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinTag"""
@@ -12698,6 +13126,10 @@ type NestedEdgedProfileBuiltinTag {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for IpamNamespace"""
@@ -12710,6 +13142,10 @@ type NestedEdgedProfileIpamNamespace {
   ownership: InfrahubOwnership
   properties: RelationshipProperty
   relationship_metadata: InfrahubRelationshipMetadata
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """IPv4 or IPv6 address"""
@@ -12720,6 +13156,10 @@ type NestedPaginatedBuiltinIPAddress {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A generic container for IP prefixes and IP addresses"""
@@ -12730,6 +13170,10 @@ type NestedPaginatedBuiltinIPNamespace {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """IPv4 or IPv6 prefix also referred as network"""
@@ -12740,6 +13184,10 @@ type NestedPaginatedBuiltinIPPrefix {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12753,6 +13201,10 @@ type NestedPaginatedBuiltinTag {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """User Account for Infrahub"""
@@ -12764,6 +13216,10 @@ type NestedPaginatedCoreAccount {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A group of users to manage common permissions"""
@@ -12775,6 +13231,10 @@ type NestedPaginatedCoreAccountGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
@@ -12786,6 +13246,10 @@ type NestedPaginatedCoreAccountRole {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An action that can be executed by a trigger"""
@@ -12796,6 +13260,10 @@ type NestedPaginatedCoreAction {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12809,6 +13277,10 @@ type NestedPaginatedCoreArtifact {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to an artifact"""
@@ -12820,6 +13292,10 @@ type NestedPaginatedCoreArtifactCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12833,6 +13309,10 @@ type NestedPaginatedCoreArtifactDefinition {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Extend a node to be associated with artifacts"""
@@ -12843,6 +13323,10 @@ type NestedPaginatedCoreArtifactTarget {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to an artifact on a proposed change"""
@@ -12854,6 +13338,10 @@ type NestedPaginatedCoreArtifactThread {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to the artifacts"""
@@ -12865,6 +13353,10 @@ type NestedPaginatedCoreArtifactValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission grants right to an account"""
@@ -12875,6 +13367,10 @@ type NestedPaginatedCoreBasePermission {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on proposed change"""
@@ -12886,6 +13382,10 @@ type NestedPaginatedCoreChangeComment {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread on proposed change"""
@@ -12897,6 +13397,10 @@ type NestedPaginatedCoreChangeThread {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12909,6 +13413,10 @@ type NestedPaginatedCoreCheck {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Defines a user-defined check that validates data in a proposed change"""
@@ -12920,6 +13428,10 @@ type NestedPaginatedCoreCheckDefinition {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on a Proposed Change"""
@@ -12930,6 +13442,10 @@ type NestedPaginatedCoreComment {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A credential that could be referenced to access external services."""
@@ -12940,6 +13456,10 @@ type NestedPaginatedCoreCredential {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -12951,6 +13471,10 @@ type NestedPaginatedCoreCustomWebhook {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to some Data"""
@@ -12962,6 +13486,10 @@ type NestedPaginatedCoreDataCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check to validate the data integrity between two branches"""
@@ -12973,6 +13501,10 @@ type NestedPaginatedCoreDataValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -12986,6 +13518,10 @@ type NestedPaginatedCoreEnvKeyValue {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to a file in a Git Repository"""
@@ -12997,6 +13533,10 @@ type NestedPaginatedCoreFileCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A file object for storing and managing file attachments"""
@@ -13007,6 +13547,10 @@ type NestedPaginatedCoreFileObject {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to a file on a proposed change"""
@@ -13018,6 +13562,10 @@ type NestedPaginatedCoreFileThread {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An action that runs a generator definition once triggered"""
@@ -13029,6 +13577,10 @@ type NestedPaginatedCoreGeneratorAction {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
@@ -13040,6 +13592,10 @@ type NestedPaginatedCoreGeneratorAwareGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to a Generator instance"""
@@ -13051,6 +13607,10 @@ type NestedPaginatedCoreGeneratorCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13064,6 +13624,10 @@ type NestedPaginatedCoreGeneratorDefinition {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes that are created by a generator. (local)"""
@@ -13075,6 +13639,10 @@ type NestedPaginatedCoreGeneratorGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """An instance of a generator execution for a specific object"""
@@ -13086,6 +13654,10 @@ type NestedPaginatedCoreGeneratorInstance {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to generators"""
@@ -13097,6 +13669,10 @@ type NestedPaginatedCoreGeneratorValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """User Account for Infrahub"""
@@ -13107,6 +13683,10 @@ type NestedPaginatedCoreGenericAccount {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -13117,6 +13697,10 @@ type NestedPaginatedCoreGenericRepository {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
@@ -13128,6 +13712,10 @@ type NestedPaginatedCoreGlobalPermission {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pre-defined GraphQL Query"""
@@ -13139,6 +13727,10 @@ type NestedPaginatedCoreGraphQLQuery {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes associated with a given GraphQLQuery."""
@@ -13150,6 +13742,10 @@ type NestedPaginatedCoreGraphQLQueryGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Generic Group Object."""
@@ -13160,6 +13756,10 @@ type NestedPaginatedCoreGroup {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13173,6 +13773,10 @@ type NestedPaginatedCoreGroupAction {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13186,6 +13790,10 @@ type NestedPaginatedCoreGroupTriggerRule {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP address resources"""
@@ -13197,6 +13805,10 @@ type NestedPaginatedCoreIPAddressPool {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP resources (prefixes or addresses)."""
@@ -13207,6 +13819,10 @@ type NestedPaginatedCoreIPPool {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of IP prefix resources"""
@@ -13218,6 +13834,10 @@ type NestedPaginatedCoreIPPrefixPool {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13230,6 +13850,10 @@ type NestedPaginatedCoreKeyValue {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Element of the Menu"""
@@ -13240,6 +13864,10 @@ type NestedPaginatedCoreMenu {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Menu Item"""
@@ -13251,6 +13879,10 @@ type NestedPaginatedCoreMenuItem {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Base Node in Infrahub."""
@@ -13261,6 +13893,10 @@ type NestedPaginatedCoreNode {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A trigger match that matches against attribute changes on a node"""
@@ -13272,6 +13908,10 @@ type NestedPaginatedCoreNodeTriggerAttributeMatch {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13284,6 +13924,10 @@ type NestedPaginatedCoreNodeTriggerMatch {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A trigger match that matches against relationship changes on a node"""
@@ -13295,6 +13939,10 @@ type NestedPaginatedCoreNodeTriggerRelationshipMatch {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13308,6 +13956,10 @@ type NestedPaginatedCoreNodeTriggerRule {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A pool of number resources"""
@@ -13319,6 +13971,10 @@ type NestedPaginatedCoreNumberPool {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A range of numbers a number pool allocates from"""
@@ -13330,6 +13986,10 @@ type NestedPaginatedCoreNumberPoolRange {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Component template to create pre-shaped objects."""
@@ -13340,6 +14000,10 @@ type NestedPaginatedCoreObjectComponentTemplate {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A permission that grants rights to perform actions on objects"""
@@ -13351,6 +14015,10 @@ type NestedPaginatedCoreObjectPermission {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Template to create pre-shaped objects."""
@@ -13361,6 +14029,10 @@ type NestedPaginatedCoreObjectTemplate {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread related to an object on a proposed change"""
@@ -13372,6 +14044,10 @@ type NestedPaginatedCoreObjectThread {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Username/Password based credential"""
@@ -13383,6 +14059,10 @@ type NestedPaginatedCorePasswordCredential {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Base Profile in Infrahub."""
@@ -13393,6 +14073,10 @@ type NestedPaginatedCoreProfile {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Metadata related to a proposed change"""
@@ -13404,6 +14088,10 @@ type NestedPaginatedCoreProposedChange {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13417,6 +14105,10 @@ type NestedPaginatedCoreReadOnlyRepository {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Git Repository integrated with Infrahub"""
@@ -13428,6 +14120,10 @@ type NestedPaginatedCoreRepository {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes associated with a given repository."""
@@ -13439,6 +14135,10 @@ type NestedPaginatedCoreRepositoryGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Validator related to a specific repository"""
@@ -13450,6 +14150,10 @@ type NestedPaginatedCoreRepositoryValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13462,6 +14166,10 @@ type NestedPaginatedCoreResourcePool {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A check related to the schema"""
@@ -13473,6 +14181,10 @@ type NestedPaginatedCoreSchemaCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator related to the schema"""
@@ -13484,6 +14196,10 @@ type NestedPaginatedCoreSchemaValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A standard check"""
@@ -13495,6 +14211,10 @@ type NestedPaginatedCoreStandardCheck {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Group of nodes of any kind."""
@@ -13506,6 +14226,10 @@ type NestedPaginatedCoreStandardGroup {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -13517,6 +14241,10 @@ type NestedPaginatedCoreStandardWebhook {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A key-value pair with a plain-text value"""
@@ -13528,6 +14256,10 @@ type NestedPaginatedCoreStaticKeyValue {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Extend a node to be associated with tasks"""
@@ -13538,6 +14270,10 @@ type NestedPaginatedCoreTaskTarget {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A thread on a Proposed Change"""
@@ -13548,6 +14284,10 @@ type NestedPaginatedCoreThread {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A comment on thread within a Proposed Change"""
@@ -13559,6 +14299,10 @@ type NestedPaginatedCoreThreadComment {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A file rendered from a Jinja2 template"""
@@ -13570,6 +14314,10 @@ type NestedPaginatedCoreTransformJinja2 {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A transform function written in Python"""
@@ -13581,6 +14329,10 @@ type NestedPaginatedCoreTransformPython {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Generic Transformation Object."""
@@ -13591,6 +14343,10 @@ type NestedPaginatedCoreTransformation {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13603,6 +14359,10 @@ type NestedPaginatedCoreTriggerRule {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A Validator related to a user defined checks in a repository"""
@@ -13614,6 +14374,10 @@ type NestedPaginatedCoreUserValidator {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A validator that runs checks against a proposed change"""
@@ -13624,6 +14388,10 @@ type NestedPaginatedCoreValidator {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A webhook that connects to an external integration"""
@@ -13634,6 +14402,10 @@ type NestedPaginatedCoreWebhook {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13646,6 +14418,10 @@ type NestedPaginatedCoreWeightedPoolResource {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Token for User Account"""
@@ -13657,6 +14433,10 @@ type NestedPaginatedInternalAccountToken {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """External authentication provider identity linked to an account"""
@@ -13668,6 +14448,10 @@ type NestedPaginatedInternalExternalIdentity {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """
@@ -13681,6 +14465,10 @@ type NestedPaginatedInternalIPPrefixAvailable {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Range of IPv4 or IPv6 addresses which has not been allocated yet"""
@@ -13692,6 +14480,10 @@ type NestedPaginatedInternalIPRangeAvailable {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Refresh Token"""
@@ -13703,6 +14495,10 @@ type NestedPaginatedInternalRefreshToken {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """A namespace that segments IPAM"""
@@ -13714,6 +14510,10 @@ type NestedPaginatedIpamNamespace {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Any Entities that is responsible for some data."""
@@ -13724,6 +14524,10 @@ type NestedPaginatedLineageOwner {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Any Entities that stores or produces data."""
@@ -13734,6 +14538,10 @@ type NestedPaginatedLineageSource {
   Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners
   """
   ownership: InfrahubOwnership
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinIPAddress"""
@@ -13745,6 +14553,10 @@ type NestedPaginatedProfileBuiltinIPAddress {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinIPPrefix"""
@@ -13756,6 +14568,10 @@ type NestedPaginatedProfileBuiltinIPPrefix {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for BuiltinTag"""
@@ -13767,6 +14583,10 @@ type NestedPaginatedProfileBuiltinTag {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 """Profile for IpamNamespace"""
@@ -13778,6 +14598,10 @@ type NestedPaginatedProfileIpamNamespace {
   """
   ownership: InfrahubOwnership
   permissions: PaginatedObjectPermission!
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
 }
 
 type Node {
@@ -13798,7 +14622,7 @@ type NodeEdges {
 
 input NodeMetadataInput {
   """The owners of attributes and relationships, by name"""
-  field_owners: [FieldOwnersInput!]
+  field_owners: [FieldOwnersInput!] @deprecated(reason: "Use `owners` next to the value of an attribute. Relationships get `owners` on their input in a later release, which removes `field_owners`.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
   """Left out: no change. null or []: no sources"""
@@ -13863,7 +14687,11 @@ type NumberAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -13878,7 +14706,9 @@ input NumberAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: BigInt
 }
 
@@ -13889,7 +14719,9 @@ input NumberAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: BigInt
 }
 
@@ -30776,7 +31608,7 @@ type RecomputeComputedAttribute {
 
 input RelatedIPAddressNodeInput {
   _relation__is_protected: Boolean
-  _relation__owner: String
+  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
   _relation__source: String
   from_pool: IPAddressPoolInput = null
   hfid: [String] = null
@@ -30785,7 +31617,7 @@ input RelatedIPAddressNodeInput {
 
 input RelatedIPPrefixNodeInput {
   _relation__is_protected: Boolean
-  _relation__owner: String
+  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
   _relation__source: String
   from_pool: IPPrefixPoolInput = null
   hfid: [String] = null
@@ -30801,7 +31633,7 @@ type RelatedNode {
 
 input RelatedNodeInput {
   _relation__is_protected: Boolean
-  _relation__owner: String
+  _relation__owner: String @deprecated(reason: "Links have no owners, so this value is not stored. Set the owners of the relationship.")
   _relation__source: String
   from_pool: GenericPoolInput = null
   hfid: [String] = null
@@ -30852,7 +31684,7 @@ type RelationshipPeer {
 """Defines properties for relationships"""
 type RelationshipProperty {
   is_protected: Boolean
-  owner: LineageOwner
+  owner: LineageOwner @deprecated(reason: "Links have no owners, so `owner` is always null. Use `ownership` on the relationship to read its owners.")
   source: LineageSource
   updated_at: DateTime
 }
@@ -31688,7 +32520,11 @@ type TextAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """
+  Sources of this field of the node. A deleted source has is_deleted: true
+  """
+  sources: [InfrahubMetadataNode!]!
   """
   Date/Time when the attribute was last modified by a user or a system task
   """
@@ -31702,7 +32538,9 @@ input TextAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: String
 }
 
@@ -31712,7 +32550,9 @@ input TextAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  """Left out: no change. []: no source. List: own sources. null is refused"""
+  sources: [MetadataNodeInput!]
   value: String
 }
 

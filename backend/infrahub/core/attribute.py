@@ -31,7 +31,7 @@ from infrahub.core.graph.schema import get_attribute_value_key
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.ownership.fields import attribute_owners_change
-from infrahub.core.ownership.input import OWNER_RULE, OWNERS_KEY, SOURCE_RULE, check_owner_kinds
+from infrahub.core.ownership.input import OWNER_RULE, OWNERS_KEY, SOURCE_RULE, SOURCES_KEY, check_owner_kinds
 from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
@@ -59,6 +59,8 @@ log = get_logger()
 
 # Use a more user-friendly threshold than Neo4j one (8167 bytes).
 MAX_STRING_LENGTH = 4096
+LIST_INPUT_KEYS = {NodeProperty.OWNER.value: OWNERS_KEY, NodeProperty.SOURCE.value: SOURCES_KEY}
+"""The key of the list that an attribute input gives in place of each deprecated single property."""
 
 
 def validate_string_length(value: str | None) -> None:
@@ -186,8 +188,9 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
             fields_to_extract_from_data = ["id"] + self._flag_properties + self._node_properties
             for field_name in fields_to_extract_from_data:
-                if field_name == NodeProperty.OWNER.value and OWNERS_KEY in data:
-                    # The owner list of the input replaces the deprecated single owner, so the owners are written once.
+                list_key = LIST_INPUT_KEYS.get(field_name)
+                if list_key is not None and list_key in data:
+                    # The list of the input replaces the deprecated single property, so the list is written once.
                     continue
                 setattr(self, field_name, data.get(field_name, None))
 
@@ -661,10 +664,11 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 response[field_name] = self._owner_reference_for_graphql()
                 continue
 
-            if field_name == "ownership":
+            if field_name in {"ownership", "sources"}:
+                holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=self.name)
                 response[field_name] = {
                     "node_id": self.node.get_id(),
-                    "holder": HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=self.name),
+                    "holder": holder.sources() if field_name == "sources" else holder,
                 }
                 continue
 
@@ -824,7 +828,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             self.is_protected = data["is_protected"]
             changed = True
 
-        if "source" in data and data["source"] != self.source_id:
+        if "source" in data and SOURCES_KEY not in data and data["source"] != self.source_id:
             self.source = data["source"]
             changed = True
         if "owner" in data and OWNERS_KEY not in data and data["owner"] != self.owner_id:

@@ -61,7 +61,8 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
   (`OwnershipRepository.read`).
 - A link has no owner. The save of a link writes no `HAS_OWNER` edge from its `Relationship` vertex, and an
-  `owner` given to a link (`_relation__owner`) has no effect. The queries that read, diff, merge or delete a link do
+  `owner` given to a link (`_relation__owner`) has no effect. The GraphQL schema marks `_relation__owner` and
+  `properties { owner }` of a link as deprecated. The queries that read, diff, merge or delete a link do
   not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m087`).
 - The `HAS_SOURCE` edge of a `Relationship` vertex (the source of one link) keeps one target and is not part of this
   model. The upgrade keeps it.
@@ -203,7 +204,13 @@ owners of the attribute. A cleared `owner` property gives the inherit state. Whe
 `owners` and `owner` together, the attribute ignores `owner` (`Attribute.__init__` and `Attribute.from_graphql`), so
 the mutation writes the owners once. The save of a new `source` property calls `NodeSourcesWriteQuery` with one
 source in the same way, so it replaces all sources of the attribute, and a cleared `source` property closes all of
-them. These saves call `OwnershipRepository.write`, not `OwnershipWriter`.
+them. These saves call `OwnershipRepository.write`, not `OwnershipWriter`. When the input of an attribute gives
+`sources` and `source` together, the attribute ignores `source` in the same way.
+
+The `owners` and the `sources` that the input of a mutation gives next to the value of an attribute go through
+`OwnerInputParser` (`core/ownership/input.py`) and `OwnershipWriter`. The parser reads `sources: []` as no source and
+refuses `sources: null`. After the write of the owners or the sources of an attribute, `OwnershipWriter` sets the
+`owner` or the `source` property of the attribute in memory, because the response of the mutation reads them there.
 
 - A profile that sets the value of an attribute sets its `source` property to the profile
   (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
@@ -236,7 +243,9 @@ branches and at all times, so a closed edge also makes the query read the holder
 ## Owner Kinds
 
 - An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
-- A source can be a node of any kind, but it must be active (`SOURCE_RULE`).
+- A source in a `sources` input, of a node or of an attribute, is an account, an account group, a repository, a
+  resource pool, a profile or an object template (`NODE_SOURCE_RULE`). The deprecated `source` property of an
+  attribute can be a node of any kind, but it must be active (`SOURCE_RULE`).
 - The create and the update of a node check the `owner` property of each attribute before the first write
   (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
   also checks the `source` property of each attribute before the first write. The update checks only an owner or a
@@ -289,8 +298,14 @@ once for the field. With `include_descendants`, the owners are read for each nod
 resolver starts the read of the owners of the field before it awaits a count or a read of the peers, so the fields of
 all the parent nodes share one batch. With `include_descendants`, it starts this read early only when the query selects
 `ownership` on the field, because the edges of the descendants hold other keys. A relationship of cardinality one that
-asks only for `ownership` reads no peer. The `ancestors` and `descendants` fields of a hierarchical node share their
-GraphQL types with `children`, but they are not relationships and have no owners, so their `ownership` is always null.
+asks only for `ownership` and `sources` reads no peer. The `ancestors` and `descendants` fields of a hierarchical
+node share their GraphQL types with `children`, but they are not relationships and have no owners, so their
+`ownership` is always null.
+
+The GraphQL `sources` field of a node, of an attribute and of a relationship reads the stored sources with one data
+loader for the request (`StoredOwnershipLoader`). The loader reads the attributes only for the `sources` of an
+attribute. A field without sources, and `ancestors` and `descendants`, give an empty list. The relationship
+resolvers start the read of the sources of the field early with the same rules as for `ownership`.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.

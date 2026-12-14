@@ -9,6 +9,8 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
+    HolderList,
+    HolderVertex,
     StoredOwnerState,
 )
 from infrahub.core.schema import AttributeSchema, GenericSchema, MainSchemaTypes, NodeSchema, SchemaRoot, TemplateSchema
@@ -41,6 +43,8 @@ SCHEMA = SchemaRoot(
 
 
 OBJECT_TEMPLATE = TemplateSchema(name="TestDevice", namespace="Template")
+NAME_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
+NAME_OWNERS_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
 
 
 def _schema(parser: OwnerInputParser, kind: str) -> MainSchemaTypes:
@@ -197,6 +201,38 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         node_metadata={},
         data={"name": {"owner": GROUP_ID}},
         expected={},
+    ),
+    AcceptedInputTestCase(
+        name="source_of_an_attribute_gives_no_state",
+        node_metadata={},
+        data={"name": {"source": TAG_ID}},
+        expected={},
+    ),
+    AcceptedInputTestCase(
+        name="sources_of_an_attribute_give_each_source_one_time",
+        node_metadata={},
+        data={
+            "name": {
+                "value": "blue",
+                "sources": [{"id": ACCOUNT_ID}, {"kind": "CoreAccountGroup", "hfid": ["emea"]}, {"id": ACCOUNT_ID}],
+            }
+        },
+        expected={NAME_SOURCES_HOLDER: StoredOwnerState(owner_ids=(ACCOUNT_ID, GROUP_ID))},
+    ),
+    AcceptedInputTestCase(
+        name="empty_sources_of_an_attribute_give_no_source",
+        node_metadata={},
+        data={"name": {"sources": []}},
+        expected={NAME_SOURCES_HOLDER: StoredOwnerState(owner_ids=None)},
+    ),
+    AcceptedInputTestCase(
+        name="owners_and_sources_of_an_attribute_give_two_states",
+        node_metadata={},
+        data={"name": {"owners": [{"id": GROUP_ID}], "sources": [{"id": ACCOUNT_ID}]}},
+        expected={
+            NAME_OWNERS_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID,)),
+            NAME_SOURCES_HOLDER: StoredOwnerState(owner_ids=(ACCOUNT_ID,)),
+        },
     ),
 ]
 
@@ -355,5 +391,41 @@ async def test_parse_refuses_the_whole_input(parser: OwnerInputParser, test_case
 
     with pytest.raises(ValidationError) as exc:
         await parser.parse(node_metadata={test_case.key: test_case.owners}, schema=schema)
+
+    assert exc.value.message == test_case.expected_message
+
+
+@dataclass
+class RefusedAttributeInputTestCase:
+    name: str
+    data: dict[str, Any]
+    expected_message: str
+
+
+REFUSED_ATTRIBUTE_INPUT_TEST_CASES: list[RefusedAttributeInputTestCase] = [
+    RefusedAttributeInputTestCase(
+        name="null_sources",
+        data={"name": {"value": "blue", "sources": None}},
+        expected_message="Sources must be a list at name.sources",
+    ),
+    RefusedAttributeInputTestCase(
+        name="source_of_a_kind_that_is_not_a_source_kind",
+        data={"name": {"sources": [{"id": TAG_ID}]}},
+        expected_message=(
+            "Only an account, an account group, a repository, a resource pool, a profile or an object template can be"
+            f" a source, not: {TAG_ID} at name.sources"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_ATTRIBUTE_INPUT_TEST_CASES])
+async def test_parse_refuses_the_sources_of_an_attribute(
+    parser: OwnerInputParser, test_case: RefusedAttributeInputTestCase
+) -> None:
+    schema = _schema(parser=parser, kind="BuiltinTag")
+
+    with pytest.raises(ValidationError) as exc:
+        await parser.parse(node_metadata={}, schema=schema, data=test_case.data)
 
     assert exc.value.message == test_case.expected_message

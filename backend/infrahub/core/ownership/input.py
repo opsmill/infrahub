@@ -14,6 +14,8 @@ from .models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
+    HolderList,
+    HolderVertex,
     StoredOwnerState,
 )
 
@@ -155,14 +157,15 @@ class OwnerInputParser:
         Args:
             node_metadata: The `node_metadata` input of the mutation.
             schema: The schema of the node that the mutation writes.
-            data: The input of the mutation, for the `owners` that it gives next to the value of an attribute.
+            data: The input of the mutation, for the `owners` and the `sources` that it gives next to the value of an
+                attribute.
 
         Raises:
             ValidationError: When an owner is not found, is not an account or an account group, has an unknown
                 kind, has neither an ID nor a kind with an HFID, or has an HFID of the wrong length. The same
                 checks apply to a source, with the kinds that can be a source. Also when the input gives owners to
                 the nodes of a kind that is not a profile or an object template, or names a field that the kind
-                does not have.
+                does not have. Also when an attribute gives `sources: null`.
 
         """
         given: list[tuple[HolderKey, GivenOwners | None]] = []
@@ -191,12 +194,19 @@ class OwnerInputParser:
                     self._given_owners(value=node_metadata[TARGET_OWNERS_KEY], path=TARGET_OWNERS_PATH),
                 )
             )
-        given.extend(
-            entry
-            for name, value in (data or {}).items()
-            if name in schema.attribute_names and isinstance(value, Mapping)
-            if (entry := self._given_field(schema=schema, field=name, value=value, path=name)) is not None
-        )
+        for name, value in (data or {}).items():
+            if name not in schema.attribute_names or not isinstance(value, Mapping):
+                continue
+            if (entry := self._given_field(schema=schema, field=name, value=value, path=name)) is not None:
+                given.append(entry)
+            if SOURCES_KEY in value:
+                given.append(
+                    self._given_sources(
+                        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=name),
+                        value=value[SOURCES_KEY],
+                        path=f"{name}.{SOURCES_KEY}",
+                    )
+                )
         given.extend(
             entry
             for item in node_metadata.get(FIELD_OWNERS_KEY) or []
@@ -226,7 +236,7 @@ class OwnerInputParser:
         states: dict[HolderKey, StoredOwnerState] = {}
         for holder, owners in given:
             owner_ids = next(resolved) if owners is not None else None
-            if holder == NODE_SOURCES_HOLDER:
+            if holder.holds == HolderList.SOURCES:
                 owner_ids = owner_ids or None
             states[holder] = StoredOwnerState(owner_ids=owner_ids)
         return states
@@ -240,6 +250,12 @@ class OwnerInputParser:
         if OWNERS_KEY not in value:
             return None
         return holder, self._given_owners(value=value.get(OWNERS_KEY), path=f"{path}.{OWNERS_KEY}")
+
+    def _given_sources(self, holder: HolderKey, value: Any, path: str) -> tuple[HolderKey, GivenOwners | None]:
+        # Null is kept for the sources that a field will inherit from its node, so it gives nothing yet.
+        if value is None:
+            raise ValidationError({path: "Sources must be a list"})
+        return holder.sources(), self._given_owners(value=value, path=path, rule=NODE_SOURCE_RULE)
 
     def _given_owners(self, value: Any, path: str, rule: ReferenceRule = OWNER_RULE) -> GivenOwners | None:
         if value is None:

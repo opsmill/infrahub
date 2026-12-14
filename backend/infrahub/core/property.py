@@ -73,7 +73,7 @@ class NodePropertyMixin:
         return self._get_node_property_from_cache(name="source")
 
     @source.setter
-    def source(self, value: str | Node | UUID) -> None:
+    def source(self, value: str | Node | UUID | None) -> None:
         self._set_node_property(name="source", value=value)
 
     @property

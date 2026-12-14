@@ -27,12 +27,33 @@ if TYPE_CHECKING:
     from ..initialization import GraphqlContext
 
 
-OWNERSHIP_ONLY_FIELDS = frozenset({"ownership", "__typename"})
+OWNERSHIP_ONLY_FIELDS = frozenset({"ownership", "sources", "__typename"})
 
 
 class SingleRelationshipResolver:
     def __init__(self) -> None:
         self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
+
+    @staticmethod
+    def _field_references(
+        graphql_context: "GraphqlContext",
+        node_schema: "NodeSchema",
+        node_id: str,
+        field_name: str,
+        fields: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Return the references that the asked `ownership` and `sources` of the relationship resolve from."""
+        resolver = graphql_context.ownership_resolver
+        references: dict[str, Any] = {}
+        if "ownership" in fields:
+            references["ownership"] = resolver.field_reference(
+                context=graphql_context, schema=node_schema, node_id=node_id, field_name=field_name, load=True
+            )
+        if "sources" in fields:
+            references["sources"] = resolver.field_sources_reference(
+                context=graphql_context, schema=node_schema, node_id=node_id, field_name=field_name, load=True
+            )
+        return references
 
     def _build_id_only_node(
         self,
@@ -124,18 +145,21 @@ class SingleRelationshipResolver:
         # Extract the schema of the node on the other end of the relationship from the GQL Schema
         node_rel = node_schema.get_relationship(info.field_name)
 
-        response: dict[str, Any] = {"node": None, "properties": {}}
-        if "ownership" in fields:
-            response["ownership"] = graphql_context.ownership_resolver.field_reference(
-                context=graphql_context,
-                schema=node_schema,
+        response: dict[str, Any] = {
+            "node": None,
+            "properties": {},
+            **self._field_references(
+                graphql_context=graphql_context,
+                node_schema=node_schema,
                 node_id=parent["id"],
                 field_name=info.field_name,
-                load=True,
-            )
-            # The owners of the field belong to the parent node, so a query that reads nothing else needs no peer.
-            if set(fields) <= OWNERSHIP_ONLY_FIELDS:
-                return response
+                fields=fields,
+            ),
+        }
+        # The owners and the sources of the field belong to the parent node, so a query that reads nothing else
+        # needs no peer.
+        if set(fields) & {"ownership", "sources"} and set(fields) <= OWNERSHIP_ONLY_FIELDS:
+            return response
 
         schema_branch = graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name)
         id_only_node = self._build_id_only_node(

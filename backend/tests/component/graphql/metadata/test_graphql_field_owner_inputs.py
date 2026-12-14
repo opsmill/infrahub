@@ -397,7 +397,7 @@ class TestFieldOwnerInputs:
             "unknown is not an attribute or a relationship of TestTenant at target_field_ownership.fields"
         ]
 
-    async def test_attribute_owner_and_is_protected_fields_are_deprecated(
+    async def test_attribute_owner_source_and_is_protected_fields_are_deprecated(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
     ) -> None:
         data = await run(db=db, branch=default_branch_scope_class, query=READ_OWNER_DEPRECATION)
@@ -405,4 +405,5 @@ class TestFieldOwnerInputs:
         assert {field["name"] for field in data["__type"]["fields"] if field["isDeprecated"]} == {
             "is_protected",
             "owner",
+            "source",
         }

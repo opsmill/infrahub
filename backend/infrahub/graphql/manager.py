@@ -25,7 +25,13 @@ from infrahub.graphql.mutations.profile import InfrahubProfileMutation
 from infrahub.graphql.types.metadata import OrderInput
 from infrahub.types import ATTRIBUTE_TYPES, InfrahubDataType, get_attribute_type
 
-from .constants import NODE_METADATA_TYPE, OWNER_DEPRECATION_REASON, RELATIONSHIP_METADATA_TYPE
+from .constants import (
+    LINK_OWNER_DEPRECATION_REASON,
+    NODE_METADATA_TYPE,
+    OWNER_DEPRECATION_REASON,
+    RELATIONSHIP_METADATA_TYPE,
+    SOURCE_DEPRECATION_REASON,
+)
 from .directives import DIRECTIVES
 from .enums import generate_graphql_enum, get_enum_attribute_type_name
 from .metrics import SCHEMA_GENERATE_GRAPHQL_METRICS
@@ -102,6 +108,7 @@ RELATIONSHIP_OWNERSHIP_DESCRIPTION = (
     "Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners"
 )
 """Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
+FIELD_SOURCES_DESCRIPTION = "Sources of this field of the node. A deleted source has is_deleted: true"
 
 
 class DeleteInput(graphene.InputObjectType):
@@ -148,6 +155,15 @@ def field_ownership_field(description: str = RELATIONSHIP_OWNERSHIP_DESCRIPTION)
     return graphene.Field(InfrahubOwnership, required=False, resolver=ownership_resolver, description=description)
 
 
+def sources_field(description: str = FIELD_SOURCES_DESCRIPTION) -> graphene.Field:
+    return graphene.Field(
+        graphene.List(graphene.NonNull(InfrahubMetadataNode)),
+        required=True,
+        resolver=sources_resolver,
+        description=description,
+    )
+
+
 def build_edge_fields(
     node: type[graphene.Interface | InfrahubObject],
     node_metadata: type[InfrahubObject],
@@ -162,6 +178,7 @@ def build_edge_fields(
     if relation_property:
         fields["properties"] = graphene.Field(relation_property, required=False)
         fields["ownership"] = field_ownership_field()
+        fields["sources"] = sources_field()
     if relationship_metadata:
         fields["relationship_metadata"] = graphene.Field(relationship_metadata, required=False)
     return fields
@@ -430,7 +447,10 @@ class GraphQLSchemaManager:
         relationship_property = self.get_type(name="RelationshipProperty")
         for data_type in ATTRIBUTE_TYPES.values():
             gql_type = self.get_type(name=data_type.get_graphql_type_name())
-            gql_type._meta.fields["source"] = graphene.Field(data_source, resolver=object_by_id_resolver)
+            gql_type._meta.fields["source"] = graphene.Field(
+                data_source, resolver=object_by_id_resolver, deprecation_reason=SOURCE_DEPRECATION_REASON
+            )
+            gql_type._meta.fields["sources"] = sources_field()
             gql_type._meta.fields["owner"] = graphene.Field(
                 data_owner, resolver=object_by_id_resolver, deprecation_reason=OWNER_DEPRECATION_REASON
             )
@@ -793,7 +813,7 @@ class GraphQLSchemaManager:
             "is_protected": graphene.Boolean(required=False),
             "updated_at": graphene.DateTime(required=False),
             "source": graphene.Field(data_source),
-            "owner": graphene.Field(data_owner),
+            "owner": graphene.Field(data_owner, deprecation_reason=LINK_OWNER_DEPRECATION_REASON),
             "Meta": type("Meta", (object,), meta_attrs),
         }
 
@@ -835,12 +855,7 @@ class GraphQLSchemaManager:
                     "A name in `fields` that is not an attribute or a relationship of the nodes is refused"
                 ),
             ),
-            "sources": graphene.Field(
-                graphene.List(graphene.NonNull(InfrahubMetadataNode)),
-                required=True,
-                resolver=sources_resolver,
-                description="Sources of the node. A deleted source has is_deleted: true",
-            ),
+            "sources": sources_field(description="Sources of the node. A deleted source has is_deleted: true"),
             "Meta": type("Meta", (object,), meta_attrs),
         }
 
@@ -1374,6 +1389,7 @@ class GraphQLSchemaManager:
         }
         if nested:
             main_attrs["ownership"] = field_ownership_field()
+            main_attrs["sources"] = sources_field()
 
         graphql_paginated_object = registry.get_paginated_type(
             reference_hash=paginated_hash, schema_hash=self.schema_hash
@@ -1455,6 +1471,7 @@ class GraphQLSchemaManager:
                 "count": graphene.Int(required=True),
                 "edges": graphene.List(of_type=graphene.NonNull(base_interface)),
                 "ownership": field_ownership_field(),
+                "sources": sources_field(),
                 "Meta": type("Meta", (object,), meta_attrs),
             }
 

@@ -163,6 +163,13 @@ class ManyRelationshipResolver:
                 field_name=info.field_name,
                 load="ownership" in fields or ("ownership" in edges and not include_descendants),
             ),
+            "sources": graphql_context.ownership_resolver.field_sources_reference(
+                context=graphql_context,
+                schema=node_schema,
+                node_id=parent["id"],
+                field_name=info.field_name,
+                load="sources" in fields or ("sources" in edges and not include_descendants),
+            ),
         }
 
         # Extract the schema of the node on the other end of the relationship from the GQL Schema
@@ -255,6 +262,7 @@ class ManyRelationshipResolver:
                     "node": {},
                     "properties": {},
                     "ownership": response["ownership"] and {**response["ownership"], "node_id": rel.node_id},
+                    "sources": response["sources"] and {**response["sources"], "node_id": rel.node_id},
                 }
                 for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
                     value = node.pop(key, None)

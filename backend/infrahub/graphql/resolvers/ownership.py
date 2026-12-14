@@ -71,15 +71,21 @@ class FieldOwnershipLoader(DataLoader[tuple[str, HolderKey], ResolvedOwnership |
 class StoredOwnershipLoader(DataLoader[str, StoredNodeOwnership | None]):
     """Load the owner states that the nodes of one request store, with one batch."""
 
-    def __init__(self, db: InfrahubDatabase, branch: Branch, at: Timestamp | None, **kwargs: Any) -> None:
+    def __init__(
+        self, db: InfrahubDatabase, branch: Branch, at: Timestamp | None, attributes: bool, **kwargs: Any
+    ) -> None:
+        """Give `attributes` True to load the owner states and the sources of the attributes of each node also."""
         super().__init__(**kwargs)
         self.db = db
         self.branch = branch
         self.at = at
+        self.attributes = attributes
 
     async def batch_load_fn(self, keys: list[str]) -> list[StoredNodeOwnership | None]:
         async with self.db.start_session(read_only=True) as db:
-            stored = await OwnershipRepository(db=db, branch=self.branch, at=self.at).read(node_ids=keys)
+            stored = await OwnershipRepository(db=db, branch=self.branch, at=self.at).read(
+                node_ids=keys, attributes=self.attributes
+            )
         return [stored.get(key) for key in keys]
 
 
@@ -129,7 +135,7 @@ class OwnershipGraphqlResolver:
     def __init__(self) -> None:
         self._node_loaders: dict[tuple[str, str], NodeOwnershipLoader] = {}
         self._field_loaders: dict[tuple[str, str], FieldOwnershipLoader] = {}
-        self._stored_loaders: dict[tuple[str, str], StoredOwnershipLoader] = {}
+        self._stored_loaders: dict[tuple[str, str, bool], StoredOwnershipLoader] = {}
         self._metadata_node_loaders: dict[tuple[str, str], MetadataNodeLoader] = {}
 
     @staticmethod
@@ -148,10 +154,12 @@ class OwnershipGraphqlResolver:
             self._field_loaders[key] = FieldOwnershipLoader(db=context.db, branch=context.branch, at=context.at)
         return self._field_loaders[key]
 
-    def _stored_loader(self, context: GraphqlContext) -> StoredOwnershipLoader:
-        key = self._loader_key(context=context)
+    def _stored_loader(self, context: GraphqlContext, attributes: bool = False) -> StoredOwnershipLoader:
+        key = (*self._loader_key(context=context), attributes)
         if key not in self._stored_loaders:
-            self._stored_loaders[key] = StoredOwnershipLoader(db=context.db, branch=context.branch, at=context.at)
+            self._stored_loaders[key] = StoredOwnershipLoader(
+                db=context.db, branch=context.branch, at=context.at, attributes=attributes
+            )
         return self._stored_loaders[key]
 
     def _metadata_node_loader(self, context: GraphqlContext, branch: Branch | None = None) -> MetadataNodeLoader:
@@ -176,6 +184,20 @@ class OwnershipGraphqlResolver:
             self._field_loader(context=context).load((node_id, holder))
         return {"node_id": node_id, "holder": holder}
 
+    def field_sources_reference(
+        self, context: GraphqlContext, schema: MainSchemaTypes, node_id: str, field_name: str, load: bool
+    ) -> dict[str, Any] | None:
+        """Return the reference that the `sources` of one relationship of a node resolves from, and None for another field.
+
+        With `load`, the read of the sources starts now, for the same reason as the read of the owners of a field.
+        """
+        holder = HolderKey.for_field(schema=schema, field_name=field_name)
+        if holder is None:
+            return None
+        if load:
+            self._stored_loader(context=context).load(node_id)
+        return {"node_id": node_id, "holder": holder.sources()}
+
     async def resolve_ownership(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Resolve the owners of a node or of one of its fields from the reference that the parent holds.
 
@@ -192,12 +214,18 @@ class OwnershipGraphqlResolver:
         return _to_graphql(resolved=resolved) if resolved else None
 
     async def resolve_sources(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> list[dict[str, Any]]:
-        """Resolve the sources of a node from the `{"node_id": ...}` reference that the parent holds."""
+        """Resolve the sources of a node or of one of its fields from the reference that the parent holds.
+
+        The reference is `{"node_id": ...}` for a node, with `"holder"` for one field of the node.
+        """
         reference = parent.get(info.field_name)
         if not reference:
             return []
-        stored = await self._stored_loader(context=info.context).load(reference["node_id"])
-        source_ids = stored.get(NODE_SOURCES_HOLDER).owner_ids if stored else None
+        holder: HolderKey = reference.get("holder", NODE_SOURCES_HOLDER)
+        stored = await self._stored_loader(context=info.context, attributes=holder.is_attribute).load(
+            reference["node_id"]
+        )
+        source_ids = stored.get(holder).owner_ids if stored else None
         return [{"id": source_id} for source_id in source_ids or ()]
 
     async def resolve_target_ownership(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:

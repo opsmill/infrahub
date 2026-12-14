@@ -7,6 +7,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
@@ -62,6 +63,18 @@ mutation($owner: String!, $owners: [MetadataNodeInput!]) {
 SET_NAME_OWNER_AND_OWNERS = """
 mutation($id: String!, $owner: String!, $owners: [MetadataNodeInput!]) {
     TestTenantUpdate(data: {id: $id, name: {owner: $owner, owners: $owners}}) { ok }
+}
+"""
+
+CREATE_WITH_NAME_SOURCE_AND_SOURCES = """
+mutation($source: String!, $sources: [MetadataNodeInput!]) {
+    TestTenantCreate(data: {name: {value: "tenant-log", source: $source, sources: $sources}}) { ok }
+}
+"""
+
+SET_NAME_SOURCE_AND_SOURCES = """
+mutation($id: String!, $source: String!, $sources: [MetadataNodeInput!]) {
+    TestTenantUpdate(data: {id: $id, name: {source: $source, sources: $sources}}) { ok }
 }
 """
 
@@ -320,6 +333,46 @@ async def test_owners_of_an_attribute_win_over_the_deprecated_owner_and_are_writ
     assert changes[str(updated[0].meta.id)]["attributes"][1:] == [
         {"action": "UPDATED", "kind": "List", "name": "name__owners", "value": "dc-apac", "value_previous": "dc-emea"}
     ]
+
+
+async def test_sources_of_an_attribute_win_over_the_deprecated_source_and_are_written_once(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+) -> None:
+    registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=default_branch.name)
+    default_branch.update_schema_hash()
+    first, ignored, given = [
+        await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name=name) for name in ("dc-emea", "security", "dc-apac")
+    ]
+    created = await set_owners(
+        db=db,
+        branch=default_branch,
+        session=session_admin,
+        node_id="",
+        owner_ids=[],
+        mutation=CREATE_WITH_NAME_SOURCE_AND_SOURCES,
+        variables={"source": ignored.id, "sources": [{"id": first.id}]},
+    )
+    updated = await set_owners(
+        db=db,
+        branch=default_branch,
+        session=session_admin,
+        node_id=created[0].node_id,
+        owner_ids=[],
+        mutation=SET_NAME_SOURCE_AND_SOURCES,
+        variables={"source": ignored.id, "sources": [{"id": given.id}]},
+    )
+
+    assert [
+        {
+            name: (change.value, change.value_previous)
+            for name, change in event.changelog.attributes["name"].properties.items()
+        }
+        for event in created + updated
+        if isinstance(event, NodeMutatedEvent)
+    ] == [{"is_protected": (False, None), "source": (first.id, None)}, {"source": (given.id, first.id)}]
 
 
 async def test_activity_log_reads_the_label_of_a_source_on_the_branch_of_the_event(
