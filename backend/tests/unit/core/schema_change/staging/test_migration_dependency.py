@@ -1,13 +1,35 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations import MIGRATION_MAP
+from infrahub.core.migrations.schema.attribute_kind_update import AttributeKindUpdateMigration
+from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
+from infrahub.core.migrations.schema.attribute_supports_generated_schema import (
+    AttributeSupportsGeneratedSchemaMigration,
+)
+from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
+from infrahub.core.migrations.schema.node_attribute_remove import NodeAttributeRemoveMigration
+from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
+from infrahub.core.migrations.schema.node_relationship_remove import NodeRelationshipRemoveMigration
+from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
+from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
+    NodeUniquenessConstraintsUpdateMigration,
+)
+from infrahub.core.models import SchemaUpdateMigrationInfo
+from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason, SchemaOperationSection
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.staging.migration_dependency import (
+    MigrationCountDependencyDetector,
+    _AttributeRename,
+    _KindWrite,
+)
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import DEVICE_SPARE_SFPS_RELATIONSHIP
 from tests.unit.core.schema_change.replay.helpers import (
@@ -21,6 +43,7 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 if TYPE_CHECKING:
+    from infrahub.core.migrations.shared import SchemaMigration
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
 
@@ -237,3 +260,60 @@ def test_no_migration_gives_no_reason(equivalence_base_schema: SchemaBranch) -> 
         )
         == []
     )
+
+
+class SelectedWrite(StrEnum):
+    """What a migration writes that a later migration of the same schema update may select nodes by."""
+
+    KIND = "kind"
+    ATTRIBUTE_NAME = "attribute_name"
+    NOTHING = "nothing"
+
+
+MIGRATION_CLASS_WRITES: dict[type[SchemaMigration], SelectedWrite] = {
+    NodeRemoveMigration: SelectedWrite.KIND,
+    NodeKindUpdateMigration: SelectedWrite.KIND,
+    AttributeNameUpdateMigration: SelectedWrite.ATTRIBUTE_NAME,
+    NodeAttributeAddMigration: SelectedWrite.NOTHING,
+    NodeAttributeRemoveMigration: SelectedWrite.NOTHING,
+    NodeRelationshipRemoveMigration: SelectedWrite.NOTHING,
+    NodeUniquenessConstraintsUpdateMigration: SelectedWrite.NOTHING,
+    AttributeKindUpdateMigration: SelectedWrite.NOTHING,
+    AttributeSupportsGeneratedSchemaMigration: SelectedWrite.NOTHING,
+}
+"""Each class that a migration name maps to. A class added to the map needs a line here, and a dependency rule when
+it writes a kind or an attribute name that a later migration selects nodes by."""
+
+
+def test_every_migration_class_is_listed_with_what_it_writes_that_a_later_migration_selects_by() -> None:
+    migration_classes = {migration_class for migration_class in MIGRATION_MAP.values() if migration_class is not None}
+
+    assert migration_classes == set(MIGRATION_CLASS_WRITES)
+
+
+@pytest.mark.parametrize(
+    "migration_name",
+    [name for name, migration_class in MIGRATION_MAP.items() if migration_class is not None],
+)
+def test_dependency_detector_takes_the_write_listed_for_the_class_of_each_migration(
+    equivalence_base_schema: SchemaBranch, migration_name: str
+) -> None:
+    migration_class = MIGRATION_MAP[migration_name]
+    assert migration_class is not None
+    migration = SchemaUpdateMigrationInfo(
+        path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.SFP, field_name="part_number"),
+        migration_name=migration_name,
+    )
+
+    write = MigrationCountDependencyDetector()._earlier_write(
+        migration=migration, previous_schema=equivalence_base_schema, new_schema=equivalence_base_schema
+    )
+
+    match write:
+        case _KindWrite():
+            taken = SelectedWrite.KIND
+        case _AttributeRename():
+            taken = SelectedWrite.ATTRIBUTE_NAME
+        case None:
+            taken = SelectedWrite.NOTHING
+    assert taken == MIGRATION_CLASS_WRITES[migration_class]
