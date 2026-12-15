@@ -33,6 +33,18 @@ async def _count_vertices(db: InfrahubDatabase) -> int:
     return results[0]["total"]
 
 
+async def _wait_for_blocked_transactions(db: InfrahubDatabase, count: int, unless_done: asyncio.Task[Any]) -> None:
+    """Return once `count` transactions wait on a lock, or once `unless_done` has finished."""
+    async with asyncio.timeout(BLOCKED_WAIT_TIMEOUT_SECONDS):
+        while not unless_done.done():
+            results = await db.execute_query(
+                query="SHOW TRANSACTIONS YIELD status WHERE status STARTS WITH 'Blocked' RETURN count(*) AS blocked"
+            )
+            if results[0]["blocked"] >= count:
+                return
+            await asyncio.sleep(BLOCKED_POLL_INTERVAL_SECONDS)
+
+
 async def test_get_by_family_returns_only_that_family(db: InfrahubDatabase, default_branch: Branch) -> None:
     repository = TemplateFingerprintRepository(db=db)
     await repository.upsert(
@@ -135,11 +147,12 @@ async def test_write_waits_for_a_branch_deletion_that_has_started(db: InfrahubDa
                 params={"name": "branch1", "status": BranchStatus.DELETING.value},
             )
             write = asyncio.create_task(repository.upsert([_record(LABEL, "branch1", "TestCar", "h1")]))
-            await asyncio.sleep(1)
-            # The write holds no record yet: it waits on the branch lock until the new status commits.
-            assert not write.done()
+            await _wait_for_blocked_transactions(db, count=1, unless_done=write)
+            write_blocked = not write.done()
         skipped = await write
 
+    # The write holds no record yet: it waits on the branch lock until the new status commits.
+    assert write_blocked
     assert skipped == ("branch1",)
     assert await _count_vertices(db) == 0
 
@@ -154,11 +167,12 @@ async def test_write_skips_a_branch_deleted_while_it_waited(db: InfrahubDatabase
                 query="MATCH (b:Branch { name: $name }) DETACH DELETE b", params={"name": "branch1"}
             )
             write = asyncio.create_task(repository.upsert([_record(LABEL, "branch1", "TestCar", "h1")]))
-            await asyncio.sleep(1)
-            # The write holds no record yet: it waits on the branch lock until the deletion commits.
-            assert not write.done()
+            await _wait_for_blocked_transactions(db, count=1, unless_done=write)
+            write_blocked = not write.done()
         skipped = await write
 
+    # The write holds no record yet: it waits on the branch lock until the deletion commits.
+    assert write_blocked
     assert skipped == ("branch1",)
     assert await _count_vertices(db) == 0
 
@@ -197,18 +211,6 @@ async def test_concurrent_writes_lock_branches_in_one_order(db: InfrahubDatabase
         _record(HFID, "branch2", "TestCar", "h2"),
         _record(HFID, "main", "TestCar", "h2"),
     ]
-
-
-async def _wait_for_blocked_transactions(db: InfrahubDatabase, count: int, unless_done: asyncio.Task[Any]) -> None:
-    """Return once `count` transactions wait on a lock, or once `unless_done` has finished."""
-    async with asyncio.timeout(BLOCKED_WAIT_TIMEOUT_SECONDS):
-        while not unless_done.done():
-            results = await db.execute_query(
-                query="SHOW TRANSACTIONS YIELD status WHERE status STARTS WITH 'Blocked' RETURN count(*) AS blocked"
-            )
-            if results[0]["blocked"] >= count:
-                return
-            await asyncio.sleep(BLOCKED_POLL_INTERVAL_SECONDS)
 
 
 async def test_write_locks_branches_in_name_order_whatever_the_input_order(
