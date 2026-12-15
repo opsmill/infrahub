@@ -82,7 +82,8 @@ def parser() -> OwnerInputParser:
     schema_branch = SchemaBranch(cache={}, name="main")
     schema_branch.load_schema(schema=SCHEMA)
     schema_branch.process()
-    return OwnerInputParser(schema_branch=schema_branch, lookup=InMemoryOwnerLookup())
+    lookup = InMemoryOwnerLookup()
+    return OwnerInputParser(schema_branch=schema_branch, lookup=lookup, default_branch_lookup=lookup)
 
 
 @dataclass

@@ -253,6 +253,12 @@ branches and at all times, so a closed edge also makes the query read the holder
   another kind, or an owner or a source that is not an active node, raises `ValidationError` with the path of the
   attribute, for example `color.owner` or `name.source`. The save of one attribute checks its own new owner or
   source too. The create of a node does not check a source.
+- An owner or a source of a holder that writes on the global branch (`HolderKey.is_branch_agnostic`) must be a node
+  that the branch of the request and the default branch both hold. The write query finds the node on the branch of
+  the request, and the global edge is visible on all branches. On another branch, the input parser, the update check
+  and the save of one attribute read the node on the default branch too. A node that only the branch holds raises
+  `ValidationError` with "not found on the default branch". The create of a node with the deprecated `source` does
+  not check this either.
 - A link has no owner, so no write checks an `owner` given to a link.
 
 ## Resolution

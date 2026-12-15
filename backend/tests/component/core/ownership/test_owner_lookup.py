@@ -12,7 +12,8 @@ from tests.helpers.ownership import add_node
 
 
 def _parser(db: InfrahubDatabase, branch: Branch, schema_branch: SchemaBranch) -> OwnerInputParser:
-    return OwnerInputParser(schema_branch=schema_branch, lookup=OwnershipRepository(db=db, branch=branch, at=None))
+    lookup = OwnershipRepository(db=db, branch=branch, at=None)
+    return OwnerInputParser(schema_branch=schema_branch, lookup=lookup, default_branch_lookup=lookup)
 
 
 async def test_parse_finds_accounts_and_account_groups_in_the_database(

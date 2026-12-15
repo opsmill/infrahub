@@ -4,6 +4,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from infrahub.core.constants import BranchSupportType
 from infrahub.core.constants.database import DatabaseEdgeType
 
 if TYPE_CHECKING:
@@ -116,6 +117,16 @@ class HolderKey:
     def is_attribute(self) -> bool:
         """Tell if the holder is the vertex of an attribute, for its owners or for its sources."""
         return self.vertex == HolderVertex.ATTRIBUTE
+
+    def is_branch_agnostic(self, schema: MainSchemaTypes) -> bool:
+        """Tell if the holder writes on the global branch, on a node of the kind of the schema.
+
+        The holder of an attribute follows the branch support of the attribute, and any other holder follows the
+        branch support of the node.
+        """
+        if self.is_attribute:
+            return schema.get_attribute(name=str(self.attribute)).branch == BranchSupportType.AGNOSTIC
+        return schema.branch == BranchSupportType.AGNOSTIC
 
     @property
     def edge_type(self) -> DatabaseEdgeType:

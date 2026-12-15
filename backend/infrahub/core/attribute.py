@@ -718,7 +718,16 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         repository = OwnershipRepository(db=db, branch=self.branch, at=None)
         if peer_id is not None:
             rule = OWNER_RULE if prop_name == NodeProperty.OWNER.value else SOURCE_RULE
-            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=f"{self.name}.{prop_name}", rule=rule)
+            path = f"{self.name}.{prop_name}"
+            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=path, rule=rule)
+            if write_branch.is_global and not self.branch.is_default:
+                # An edge on the global branch is visible on all branches, so the default branch must hold the node.
+                await check_owner_kinds(
+                    lookup=OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None),
+                    owner_ids=[peer_id],
+                    path=path,
+                    rule=rule.on_default_branch(),
+                )
         await repository.write(
             node_id=self.node.get_id(),
             holder=self._list_holder(prop_name=prop_name),

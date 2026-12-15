@@ -9,6 +9,7 @@ from infrahub_sdk.utils import extract_fields_first_node
 from opentelemetry import trace
 
 from infrahub import lock
+from infrahub.core import registry
 from infrahub.core.constants import (
     NODE_METADATA_PREFIX,
     PROFILES_RELATIONSHIP_NAME,
@@ -110,9 +111,13 @@ async def parse_owner_input(
         ValidationError: When an owner of the input is not valid.
 
     """
+    lookup = OwnershipRepository(db=db, branch=branch, at=None)
     parser = OwnerInputParser(
         schema_branch=db.schema.get_schema_branch(name=branch.name),
-        lookup=OwnershipRepository(db=db, branch=branch, at=None),
+        lookup=lookup,
+        default_branch_lookup=lookup
+        if branch.is_default
+        else OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None),
     )
     return await parser.parse(node_metadata=data.get(NODE_METADATA_PREFIX) or {}, schema=schema, data=data)
 

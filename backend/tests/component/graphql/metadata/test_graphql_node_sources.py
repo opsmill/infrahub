@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -17,7 +18,9 @@ from infrahub.core.constants import (
     PermissionAction,
     PermissionDecision,
 )
+from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.node import Node
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -30,7 +33,6 @@ from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
-    from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
@@ -341,3 +343,101 @@ class TestNodeSourcesPermissions:
             ujson.dumps(new_ids),
             ujson.dumps([sources["cmdb-sync"].id]),
         )
+
+
+UPDATE_GROUP = """
+mutation($id: String!, $name: String!, $source: String!) {
+    CoreAccountGroupUpdate(data: {id: $id, %(sources)s}) { ok }
+}
+"""
+
+GROUP_SOURCES = """
+query($id: ID!) {
+    CoreAccountGroup(ids: [$id]) { edges { node { name { sources { id } } } node_metadata { sources { id } } } }
+}
+"""
+
+GROUPS_OF_A_SOURCE = """
+query($source: ID!) {
+    CoreAccountGroup(node_metadata__sources__ids: [$source]) { count }
+}
+"""
+
+
+@dataclass
+class BranchOnlySourceCase:
+    name: str
+    sources: str
+    path: str
+
+
+BRANCH_ONLY_SOURCE_CASES = [
+    BranchOnlySourceCase(
+        name="node_sources",
+        sources="name: {value: $name}, node_metadata: {sources: [{id: $source}]}",
+        path="node_metadata.sources",
+    ),
+    BranchOnlySourceCase(
+        name="attribute_sources", sources="name: {value: $name, sources: [{id: $source}]}", path="name.sources"
+    ),
+    BranchOnlySourceCase(name="attribute_source", sources="name: {value: $name, source: $source}", path="name.source"),
+]
+
+
+class TestSourcesOfABranchAgnosticNode:
+    @pytest.mark.parametrize("case", BRANCH_ONLY_SOURCE_CASES, ids=lambda case: case.name)
+    async def test_source_that_only_a_branch_holds_is_refused_and_changes_nothing(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        case: BranchOnlySourceCase,
+    ) -> None:
+        group_name = f"team-{case.name}"
+        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name=group_name)
+        branch = await create_branch(db=db, branch_name=f"feat-{case.name.replace('_', '-')}")
+        profile = await Node.init(db=db, schema="ProfileBuiltinTag", branch=branch)
+        await profile.new(db=db, profile_name=f"profile-{case.name}", description="given")
+        await profile.save(db=db)
+
+        result = await graphql_query(
+            query=UPDATE_GROUP % {"sources": case.sources},
+            db=db,
+            branch=branch,
+            variables={"id": group.id, "name": group_name, "source": profile.id},
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            f"Source not found on the default branch: {profile.id} at {case.path}"
+        ]
+        no_source = {"node": {"name": {"sources": []}}, "node_metadata": {"sources": []}}
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
+            assert data["CoreAccountGroup"]["edges"] == [no_source]
+        data = await run(
+            db=db, branch=default_branch_scope_class, query=GROUPS_OF_A_SOURCE, variables={"source": profile.id}
+        )
+        assert data["CoreAccountGroup"]["count"] == 0
+
+    async def test_source_that_the_default_branch_holds_is_accepted_on_a_branch(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-default-branch-source")
+        profile = await add_node(db=db, kind="ProfileBuiltinTag", profile_name="profile-of-main", description="given")
+        branch = await create_branch(db=db, branch_name="feat-default-branch-source")
+
+        await run(
+            db=db,
+            branch=branch,
+            query=UPDATE_GROUP
+            % {"sources": "name: {value: $name, sources: [{id: $source}]}, node_metadata: {sources: [{id: $source}]}"},
+            variables={"id": group.id, "name": group.name.value, "source": profile.id},
+        )
+
+        with_source = {
+            "node": {"name": {"sources": [{"id": profile.id}]}},
+            "node_metadata": {"sources": [{"id": profile.id}]},
+        }
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
+            assert data["CoreAccountGroup"]["edges"] == [with_source]

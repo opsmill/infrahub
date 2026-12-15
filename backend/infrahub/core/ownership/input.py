@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.constants import InfrahubKind
@@ -48,10 +48,16 @@ class ReferenceRule:
     name: str
     a_name: str
     allowed: str
+    where: str = ""
+    """Where the lookup reads the nodes, for the error of a node that it does not find."""
 
     @property
     def refusal(self) -> str:
         return f"Only {self.allowed} can be {self.a_name}"
+
+    def on_default_branch(self) -> ReferenceRule:
+        """Return the rule for the check on the default branch of a holder that writes on the global branch."""
+        return replace(self, where=" on the default branch")
 
 
 OWNER_RULE = ReferenceRule(kinds=OWNER_KINDS, name="owner", a_name="an owner", allowed="an account or an account group")
@@ -93,6 +99,8 @@ class GivenOwners:
     path: str
     rule: ReferenceRule
     references: list[str | HfidReference]
+    global_write: bool = False
+    """True when the holder writes on the global branch, so the default branch must also hold the nodes."""
 
 
 async def check_owner_kinds(
@@ -134,7 +142,7 @@ async def _read_labels(lookup: OwnerLookup, owner_ids: list[str]) -> dict[str, s
 def _refuse_kinds(labels: Mapping[str, set[str]], owner_ids: list[str], path: str, rule: ReferenceRule) -> None:
     for owner_id in owner_ids:
         if owner_id not in labels:
-            raise ValidationError({path: f"{rule.name.capitalize()} not found: {owner_id}"})
+            raise ValidationError({path: f"{rule.name.capitalize()} not found{rule.where}: {owner_id}"})
         if not rule.kinds & labels[owner_id]:
             raise ValidationError({path: f"{rule.refusal}, not: {owner_id}"})
 
@@ -142,9 +150,15 @@ def _refuse_kinds(labels: Mapping[str, set[str]], owner_ids: list[str], path: st
 class OwnerInputParser:
     """Read the owners and the sources that a mutation gives, and refuse the whole input when one is not valid."""
 
-    def __init__(self, schema_branch: SchemaBranch, lookup: OwnerLookup) -> None:
+    def __init__(self, schema_branch: SchemaBranch, lookup: OwnerLookup, default_branch_lookup: OwnerLookup) -> None:
+        """Take a lookup on the branch of the request, and one on the default branch.
+
+        A holder that writes on the global branch is visible on all branches, so the default branch must also hold
+        its owners and its sources. The same lookup twice means that the request is on the default branch.
+        """
         self.schema_branch = schema_branch
         self.lookup = lookup
+        self.default_branch_lookup = default_branch_lookup
 
     async def parse(
         self, node_metadata: Mapping[str, Any], schema: MainSchemaTypes, data: Mapping[str, Any] | None = None
@@ -232,6 +246,13 @@ class OwnerInputParser:
             )
             is not None
         )
+        given = [
+            (
+                holder,
+                replace(owners, global_write=True) if owners and holder.is_branch_agnostic(schema=schema) else owners,
+            )
+            for holder, owners in given
+        ]
         resolved = iter(await self._resolve(given_lists=[owners for _, owners in given if owners is not None]))
         states: dict[HolderKey, StoredOwnerState] = {}
         for holder, owners in given:
@@ -292,6 +313,8 @@ class OwnerInputParser:
     async def _resolve(self, given_lists: list[GivenOwners]) -> list[tuple[str, ...]]:
         """Return the owner IDs of each list, with one read of the given IDs and one HFID read for each kind.
 
+        The IDs of the lists of the holders that write on the global branch are then read on the default branch.
+
         Raises:
             ValidationError: When a node is not found, or has a kind that the rule of its list refuses.
 
@@ -329,4 +352,20 @@ class OwnerInputParser:
                 rule=given.rule,
             )
             resolved.append(tuple(dict.fromkeys(owner_ids)))
+        await self._check_on_default_branch(
+            global_lists=[
+                (given, owner_ids) for given, owner_ids in zip(given_lists, resolved, strict=True) if given.global_write
+            ]
+        )
         return resolved
+
+    async def _check_on_default_branch(self, global_lists: list[tuple[GivenOwners, tuple[str, ...]]]) -> None:
+        if not global_lists or self.default_branch_lookup is self.lookup:
+            return
+        labels = await _read_labels(
+            lookup=self.default_branch_lookup, owner_ids=[owner_id for _, ids in global_lists for owner_id in ids]
+        )
+        for given, owner_ids in global_lists:
+            _refuse_kinds(
+                labels=labels, owner_ids=list(owner_ids), path=given.path, rule=given.rule.on_default_branch()
+            )

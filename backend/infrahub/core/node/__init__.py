@@ -1340,6 +1340,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         """
         owner_ids: dict[str, list[str]] = {}
         source_ids: dict[str, list[str]] = {}
+        global_source_ids: dict[str, list[str]] = {}
         attributes = [
             attr
             for name in self._attributes
@@ -1364,10 +1365,19 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
                     owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
                 stored_source = stored_attr.node_properties.get(NodeProperty.SOURCE.value)
                 if attr.source_id and (stored_source is None or stored_source.uuid != str(attr.source_id)):
-                    source_ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+                    path = f"{attr.name}.{NodeProperty.SOURCE.value}"
+                    source_ids[path] = [str(attr.source_id)]
+                    if attr.get_branch_based_on_support_type().is_global and not self._branch.is_default:
+                        global_source_ids[path] = [str(attr.source_id)]
         lookup = OwnershipRepository(db=db, branch=self._branch, at=None)
         await check_field_owner_kinds(lookup=lookup, owner_ids=owner_ids)
         await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE)
+        # A source on the global branch is visible on all branches, so the default branch must hold it.
+        await check_field_owner_kinds(
+            lookup=OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None),
+            owner_ids=global_source_ids,
+            rule=SOURCE_RULE.on_default_branch(),
+        )
 
     async def _set_changelog_labels(self, db: InfrahubDatabase, node_changelog: NodeChangelog) -> None:
         """Fill the changelog with this node's display label and the HFID it holds.
