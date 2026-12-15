@@ -85,6 +85,36 @@ mutate_upsert()
             -> handle file idempotency (checksum comparison)
 ```
 
+## What a mutation reports
+
+A mutation payload sets `action` and `affected_nodes` only when the request selects them
+(`graphql/mutations/report.py::selected_report_fields`). `action` says what happened to the node the
+request names:
+
+| Mutation | `action` |
+|----------|----------|
+| Create | CREATED |
+| Update | UPDATED when the node's changelog has changes, else UNCHANGED |
+| Upsert | CREATED when the upsert created the node, else as Update |
+| `RelationshipAdd`, `RelationshipRemove` | UPDATED when the source changelog has changes, else UNCHANGED |
+| `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID`, `InfrahubUpdateComputedAttribute` | UPDATED when the new value differs from the stored one, else UNCHANGED |
+| Delete | no field |
+
+An upsert that finds an existing node and changes nothing reports UNCHANGED, although the dispatcher
+still passes the action UPDATED to the event builder. Decide `action` from the changelog, not from
+the dispatch action. `affected_nodes` is built from the events the mutation sends; see
+[Events](events.md#the-list-of-affected-nodes).
+
+IP prefix and IP address mutations build their events from the copy of the node that the IPAM
+reconciler saves, so their list is only as complete as those events:
+
+- creating an IP address that no prefix contains sends no event, so it reports CREATED and `[]`;
+- template components, pool allocations and group memberships set at creation get no events;
+- the prefixes and addresses the reconciler moves under a new parent get no events, nor do their
+  old and new parents.
+
+A fix belongs in the IPAM events; the list then follows with no change to the report.
+
 ## Nodes a mutation writes besides its main node
 
 Record each node the mutation writes outside the main node's save on the node the mutation returns,
@@ -239,6 +269,14 @@ These mutations change one relationship of an existing node, so they refuse a ch
 
 A peer that must keep its relationship, such as a component under a mandatory parent or a number pool range under its pool, therefore changes through a mutation on the peer itself: update its relationship to another node, or delete it.
 
+Both mutations build their events in a function that returns them (`None` when the request cannot
+send events, `[]` when the source changelog has no changes), send them, and pass them to
+`MutationReporter`. On `members` or `member_of_groups` the events are group member events, which
+hold only IDs and kinds, so the mutation passes the source changelog as a known changelog to label
+the source node in `affected_nodes`. The changelog holds the display label read during the request,
+and, when `affected_nodes` is selected, the HFID the loaded source node holds
+(`get_materialized_hfid()`). The groups or members on the other side are listed without labels.
+
 ## Locking Strategy
 
 1. A preview node is created with `process_pools=False` (no side effects); a create gives it the id of
@@ -379,6 +417,7 @@ nested component, a payload that sets the `id`, and a division that holds the ob
 | File | What |
 |------|------|
 | `graphql/mutations/main.py` | Mutation dispatcher, create/update/upsert/delete |
+| `graphql/mutations/report.py` | `MutationReporter`, the `action` and `affected_nodes` of a payload |
 | `core/node/__init__.py` | `Node.new()`, `load()`, `from_graphql()`, `_create()`, `_update()`, `save()` |
 | `core/node/create.py` | `create_node()`, `_do_create_node()`, `read_template_components()`, `get_template_pool_lock_names()`, `create_components()` |
 | `core/node/lock_utils.py` | `get_lock_names_on_object_mutation()`, `get_pool_lock_names()`, `ip_pool_lock_name()` |

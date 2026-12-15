@@ -117,8 +117,11 @@ For example, `BranchDeletedEvent` drives the `branch-deleted-purge-tasks-trigger
 
 ## Events a mutation sends
 
-Once a GraphQL mutation returns, `emit_node_mutation_events` (`graphql/mutations/main.py`) sends the
-node events that `generate_node_mutation_events` (`events/generator.py`) builds:
+A node mutation builds its events with `build_node_mutation_events` (`graphql/mutations/main.py`),
+which calls `generate_node_mutation_events` (`events/generator.py`), then sends them in background
+tasks of the request and passes the same list to `MutationReporter`. `RelationshipAdd` and
+`RelationshipRemove` build their own events and follow the same steps (see
+[Mutations](mutations.md#relationshipadd-and-relationshipremove)). The node events are:
 
 | Event | For | Parent |
 |-------|-----|--------|
@@ -134,6 +137,32 @@ node events that `generate_node_mutation_events` (`events/generator.py`) builds:
   same relationship, same peer, added or removed. A node handed out by a resource pool is saved
   before the main node links to it, so its created event does not carry that link.
 - The mutation sends nothing when neither the main node nor any recorded node changed.
+- Group member events are derived from the node events of the groups whose `members` changed
+  (`groups/parsers.py::GroupNodeMutationParser`), so node create, update, upsert and delete send
+  them too. `RelationshipAdd` and `RelationshipRemove` on `members` or `member_of_groups` send group
+  member events instead of node events.
+- Building the events returns `None` when the request has no account session, no background tasks
+  or no service, and `[]` when nothing changed. Keep that difference: the payload's
+  `affected_nodes` is null for the first and an empty list for the second.
+
+### The list of affected nodes
+
+`MutationReporter` (`graphql/mutations/report.py`) calls `AffectedNodesBuilder`
+(`events/affected_nodes.py`) only when the request selects `affected_nodes`, because a request
+that does not select it must run no extra work. The builder
+lists each node that the events name once:
+
+- A node created, updated or deleted event gives the node its action and the display label and
+  HFID of its changelog. A changelog display label of `n/a`, the placeholder for unresolved
+  labels, becomes null.
+- A group member event lists the group and each member as updated, with no labels, since the
+  event holds only their ID and kind. Its `ancestors` are not listed. A relationship mutation
+  passes the source changelog as a known changelog, so the source node keeps its labels.
+- When several events name one node, the action kept is deleted, then created, then updated.
+- Other events add nothing. The order is the order in which each node first appears.
+
+A node mutation's list is therefore only as complete as its events: a node written without an
+event is missing from both.
 
 ## Trigger action parameters
 
@@ -230,6 +259,8 @@ Events can be queried through:
 | Base models | `backend/infrahub/events/models.py` |
 | Event definitions | `backend/infrahub/events/*.py` |
 | Mutation event generator | `backend/infrahub/events/generator.py` |
+| Affected nodes of a mutation | `backend/infrahub/events/affected_nodes.py` |
+| Report fields of a mutation payload | `backend/infrahub/graphql/mutations/report.py` |
 | Service adapter | `backend/infrahub/services/adapters/event/__init__.py` |
 | Trigger models | `backend/infrahub/trigger/models.py` |
 | GraphQL queries | `backend/infrahub/graphql/queries/event.py` |
