@@ -1,0 +1,20 @@
+docs/docs/schema/stage-a-schema-change.mdx
+  s_175f2a944dde1b::t_43ddce548fd5ea 347
+  s_175f2a944dde1b::t_c8e0f252faf48a 338,340-346,348-350,359,361,363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2732d980f782d3c118145dc8c504f375d59aac2b",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
