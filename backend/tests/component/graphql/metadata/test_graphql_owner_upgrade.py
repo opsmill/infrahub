@@ -10,7 +10,6 @@ from infrahub.core.migrations.graph.m087_prepare_owners_and_sources import Migra
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.graphql.constants import (
     IS_PROTECTED_DEPRECATION_REASON,
-    IS_PROTECTED_FILTER_DEPRECATION_REASON,
     OWNER_DEPRECATION_REASON,
     SOURCE_DEPRECATION_REASON,
 )
@@ -207,7 +206,7 @@ async def test_schema_marks_the_replaced_inputs_and_outputs_as_deprecated(
             "profiles__profile_priority__is_protected",
             "transmission__is_protected",
         ],
-        IS_PROTECTED_FILTER_DEPRECATION_REASON,
+        "Owners replace `is_protected`.",
     )
     assert {field["name"] for field in data["link_properties"]["fields"] if field["isDeprecated"]} == {
         "is_protected",
