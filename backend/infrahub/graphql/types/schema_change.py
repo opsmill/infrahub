@@ -784,7 +784,7 @@ class InfrahubSchemaChangeImpact(ObjectType):
     )
     error = String(
         required=False,
-        description="The stage at which the calculation failed. The log of the task task_id holds the details.",
+        description="Why the calculation failed. When it names a stage, the log of the task task_id holds the details.",
     )
     out_of_date = Boolean(
         required=False,
@@ -900,10 +900,7 @@ class InfrahubSchemaChangeNode(ObjectType):
     )
     expected_version = Int(
         required=False,
-        description=(
-            "The version an apply would assign when this field is read: the branch's highest applied version plus "
-            "one. Null when the schema change is not staged."
-        ),
+        description="The version an apply would assign when this field is read. Null when the schema change is not staged.",
         resolver=schema_change_expected_version_resolver,
     )
 

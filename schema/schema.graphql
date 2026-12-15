@@ -9795,7 +9795,7 @@ type InfrahubSchemaChangeImpact {
   """
   data_changed: Boolean
   """
-  The stage at which the calculation failed. The log of the task task_id holds the details.
+  Why the calculation failed. When it names a stage, the log of the task task_id holds the details.
   """
   error: String
   id: String!
@@ -9919,7 +9919,7 @@ type InfrahubSchemaChangeNode {
   branch: String!
   created_at: DateTime!
   """
-  The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged.
+  The version an apply would assign when this field is read. Null when the schema change is not staged.
   """
   expected_version: Int
   id: ID!

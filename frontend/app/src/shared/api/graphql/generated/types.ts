@@ -18799,7 +18799,7 @@ export type InfrahubSchemaChangeImpact = {
   calculated_by: Scalars['String']['output'];
   /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
-  /** The stage at which the calculation failed. The log of the task task_id holds the details. */
+  /** Why the calculation failed. When it names a stage, the log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   impact_type: SchemaChangeImpactType;
@@ -18903,7 +18903,7 @@ export type InfrahubSchemaChangeNode = {
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
   created_at: Scalars['DateTime']['output'];
-  /** The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged. */
+  /** The version an apply would assign when this field is read. Null when the schema change is not staged. */
   expected_version: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
   /** The impact of this schema change, or null when it has none. Only a staged schema change has an impact. */
