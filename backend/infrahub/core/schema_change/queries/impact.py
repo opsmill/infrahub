@@ -115,8 +115,8 @@ class SchemaChangeImpactOfSchemaChangeQueryResult:
 class SchemaChangeImpactOfSchemaChangeQuery(Query):
     """Return the impact linked to each of the schema changes given; a schema change without an impact gives no row.
 
-    A schema change has at most one impact, because a staging and a replacement of an impact lock the schema change
-    and delete its impact before they create one.
+    A schema change has at most one impact: a staging creates its impact on a new schema change, and a replacement
+    locks the schema change and deletes every staged impact of the branch before it creates one.
     """
 
     name = "schema-change-impact-of-schema-change"
@@ -154,6 +154,10 @@ class SchemaChangeImpactCompleteQuery(Query):
     operation of each of its causes, among the operations of that schema change; a cause whose operation position is
     not stored creates no edge. An impact that is not stored, that is not running or that is linked to no schema
     change gives no row, and then nothing is written.
+
+    The status is read after a write took the lock of the impact, so the second of two statements on one impact reads
+    the status that the first one committed. The operations are collected once because `position` has no index, and a
+    subquery that returns nothing keeps the outer row when a cause matches no operation.
     """
 
     name = "schema-change-impact-complete"
@@ -182,10 +186,6 @@ class SchemaChangeImpactCompleteQuery(Query):
         self.params["impact"] = impact_properties
         self.params["steps"] = [dict(step) for step in steps]
         # The schema change is locked before its impact, the order of every statement that writes to both.
-        # The status is read after a write took the lock of the impact, so the second of two statements on one impact
-        # reads the status that the first one committed.
-        # The operations are collected once because `position` has no index, and a subquery that returns nothing
-        # keeps the outer row when a cause matches no operation.
         query = (
             """
         MATCH (impact:%(impact_label)s {uuid: $impact_id})

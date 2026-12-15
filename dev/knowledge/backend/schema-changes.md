@@ -69,10 +69,10 @@ change, its application, its step or its impact.
   migrations, because two migrations of one load can have the same name and schema path. The schema
   path is stored as its parts, without the schema ID. `kind_counts` is JSON text: for a `planned`
   record of an impact, one entry for each kind with the number of nodes the migration would change
-  (`node_count`) and the number of values it would delete (`deleted_count`), ordered by kind; `[]`
-  for every other record. `SchemaMigration.count_changes` calculates the entries: a kind that
-  several queries of the migration select gets the highest node count of them and the sum of their
-  deleted counts. It counts each migration on the graph as it is before any write. A migration that
+  (`node_count`) and the number of items it would delete (`deleted_count`): the nodes for a node
+  removal, else their values or peers. The entries are ordered by kind; `[]` for every other record.
+  `SchemaMigration.count_changes` calculates the entries: a kind that several queries of the
+  migration select gets the highest node count of them and the sum of their deleted counts. It counts each migration on the graph as it is before any write. A migration that
   selects nodes by a kind or a name that an earlier migration of the same schema change writes is
   therefore counted before that write: when a schema change renames a kind and removes an attribute
   of it, the removal is counted on the new kind, which no node has yet, and has no entry. Each
@@ -260,10 +260,10 @@ does not commit.
 
 1. The applications whose `branch` is the branch and that hold a step of one of its schema changes,
    which are its loads and the `apply` applications of its staged schema change: the migration and
-   validation records of their steps, then each application with its steps;
+   validation records of their steps, then each application with its steps.
 2. The merges whose `source_branch` is the branch and whose status is not `applied`: the records of
-   their steps, their validation records, their steps, then the applications;
-3. The impacts of the branch: the records of their steps, their steps, then the impacts;
+   their steps, their validation records, their steps, then the applications.
+3. The impacts of the branch: the records of their steps, their steps, then the impacts.
 4. The operations of the branch's schema changes, then the schema changes, the staged one included.
 
 An `applied` merge of the branch is kept with its steps, and the
