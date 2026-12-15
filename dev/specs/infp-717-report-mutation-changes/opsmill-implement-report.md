@@ -1,0 +1,131 @@
+# Implementation report: Report what a mutation changed
+
+## Header
+
+| Item | Value |
+|------|-------|
+| Feature | Report what a mutation changed (`action`, `affected_nodes`, SDK `report_changes`) |
+| Spec directory | `dev/specs/infp-717-report-mutation-changes` |
+| Infrahub branch | `pog-report-mutation-changes-ifc-3763`, base commit `037f83630c`, head commit before this report `19ad7edf3e` |
+| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, base `origin/infrahub-develop` (`6aa0b962`), head `05d1a044` |
+| Wall-clock time | About 2 hours 55 minutes (12:08 to 15:04 UTC, 2026-12-15) |
+| Status | DONE for every task this run was allowed to do. Neither branch is pushed and no pull request is open. |
+
+## Chunk ledger
+
+| Chunk | Tasks | Done / partial / blocked | Commits | Points raised |
+|-------|-------|--------------------------|---------|---------------|
+| Setup (run by the orchestrator) | T001, T002, T003 | 3 / 0 / 0 | Infrahub `0f48fa0dfc` | The SDK branch was created from `origin/infrahub-develop` with the name the user gave. T002 is the reading list that was passed to every chunk. Upstream tracking was removed from both new branches so that a push cannot reach `origin/feat-mutation-idempotency-markers-ifc-3721` or `origin/infrahub-develop`. |
+| A: Part 1 backend tests | T004 to T008 | 5 / 0 / 0 | Infrahub `9389056e99` | The newer SDK needs `whenever>=0.10.5`, but `uv.lock` pins 0.9.3 (see the decisions section). `RelationshipAdd` and `RelationshipRemove` tests need object permissions. |
+| B1: builder and reporter | T009, T010 | 2 / 0 / 0 | Infrahub `af0be3c2f2` | The graphene enum is built from a Python enum so that mypy accepts `.value`. |
+| B2: `action` on the payloads | T011 to T017 | 7 / 0 / 0 | Infrahub `316ef70017` | The `from_pool` upsert test passed, so the T006 stop rule did not apply. `invoke schema.generate-graphqlschema` resyncs `whenever`, so the export command was run directly. |
+| C: SDK tests for Part 1 | T018 to T020 | 3 / 0 / 0 | SDK `18b292b7`, Infrahub `6bf7a504e8` | An older server's rejection reaches the SDK as `UndefinedError`, a subclass of `GraphQLError`. |
+| D: SDK implementation for Part 1 | T021 to T024 | 4 / 0 / 0 | SDK `99fdaf6e`, Infrahub `6f6a06a1b8` | `save` now calls the private `_create` and `_update` instead of the public `create` and `update`. A null `affected_nodes` raises `InvalidResponseError` after the response is applied. |
+| E: Part 2, delete | T025 to T028 | 4 / 0 / 0 | Infrahub `3fe411d387` | A delete on a user branch of data inherited from the default branch builds no `NodeUpdatedEvent` for the peer that declares the relationship back, so that peer is missing from the list. The test creates its data on the user branch instead. |
+| F: Part 3, save and relationships | T029 to T035 | 6 / 1 / 0 | Infrahub `d447d00200` | T035 was partial because a broad run stopped when memory ran low. The orchestrator ran T035 again (see below) and ticked it in `753a464771`. |
+| H: SDK documentation | T038 to T041 | 4 / 0 / 0 | SDK `05d1a044`, Infrahub `9c5ca5c8c6` | `lint-docs` in the SDK still reports 19 spelling errors that were already in generated reference pages on the base commit. |
+| G: SDK scenarios against this branch's server | T036, T037 | 2 / 0 / 0 | Infrahub `3c7ceb455d` | The sync client cases run the SDK through `asyncio.to_thread` because the sync requester uses the test server's event loop. |
+| I: Infrahub documentation | T042 to T045 | 4 / 0 / 0 | Infrahub `ebd1f9aaa1` | The customer docs use "node"; `docs/AGENTS.md` asks for "object" (see the decisions section). |
+| J: checks and query count measurement | T046, T047, T048, T051 | 4 / 0 / 0 | Infrahub `aa0d3ecbee`, `19ad7edf3e` | Two documentation statements were corrected. The query counts are equal for every mutation. |
+
+Chunk H ran while the orchestrator's T035 rerun was in progress; it changed only SDK documentation and started no containers. No two implementation chunks ran at the same time.
+
+T035 rerun by the orchestrator:
+
+- First run: 3531 passed, 19 skipped, 13 xfailed, 0 failed, stopped by the 30-minute `session_timeout` (13:57 to 14:28 UTC).
+- The 100 test files that the first run did not reach then ran with `-o session_timeout=3600`: 124 passed, 2 skipped, 0 failed (14:28 to 14:34 UTC).
+
+## Tasks not completed
+
+| Task | Reason |
+|------|--------|
+| T049 | The user's rules for this run allow only a draft of the SDK pull request description, given in the conversation. Pushing and approval are skipped. |
+| T050 | Skipped by the user's rules: do not push the SDK branch or open its pull request. |
+| T052 | The user's rules for this run allow only a draft of the Infrahub pull request description, given in the conversation. Pushing and approval are skipped. |
+| T053 | Skipped by the user's rules: the `python_sdk` pointer is updated only after the SDK pull request merges. |
+
+## Local-pass evidence
+
+All Infrahub component and functional runs used testcontainers Neo4j (`INFRAHUB_USE_TEST_CONTAINERS=true`), `whenever` 0.10.5 installed into the virtual environment, and `uv run --no-sync`. The final run of every test is listed. Times are UTC on 2026-12-15.
+
+| Test id | Type | Run command | Passed at | Environment | Pass line |
+|---------|------|-------------|-----------|-------------|-----------|
+| `backend/tests/unit/events/test_affected_nodes.py::test_build[...]` (15 cases) | unit | `uv run --no-sync pytest -n 0 backend/tests/unit/events/test_affected_nodes.py backend/tests/unit/graphql/test_mutation_report.py` | 2026-12-15T12:33:22Z | n/a | `28 passed, 17 warnings in 0.05s` |
+| `backend/tests/unit/graphql/test_mutation_report.py::test_selected_report_fields[...]` (7) and `::test_report[...]` (6) | unit | same command | 2026-12-15T12:33:22Z | n/a | `28 passed, 17 warnings in 0.05s` |
+| `backend/tests/unit/events/` and `backend/tests/unit/graphql/` | unit | `uv run --no-sync pytest backend/tests/unit/events/ backend/tests/unit/graphql/` | 2026-12-15T13:40:49Z | n/a | `352 passed, 17 warnings in 1.20s` |
+| `backend/tests/component/graphql/mutations/report_changes/test_action.py` (13 tests) | integration (component) | `INFRAHUB_USE_TEST_CONTAINERS=true uv run --no-sync pytest -n 0 backend/tests/component/graphql/mutations/report_changes/test_action.py` | 2026-12-15T14:51:15Z | testcontainers Neo4j | `13 passed` |
+| `report_changes/test_from_pool_upsert.py::test_from_pool_upsert_sent_twice_reports_unchanged_and_draws_no_new_number[kind_with_hfid]` and `[kind_with_default_filter_and_no_hfid]` | integration (component) | same pattern, that file | 2026-12-15T14:52:18Z | testcontainers Neo4j | `2 passed` |
+| `report_changes/test_type_names.py`, `report_changes/test_query_counts.py` (7 cases), `backend/tests/component/graphql/test_manager.py` (updated `test_generate_graphql_mutation_create`, `test_generate_graphql_mutation_update`) | integration (component) | same pattern, those files | 2026-12-15T14:52:53Z | testcontainers Neo4j | `22 passed` |
+| `report_changes/test_affected_nodes_delete.py` (6 tests, one on a user branch) | integration (component) | same pattern, that file | between 2026-12-15T14:53:46Z and 14:56:11Z | testcontainers Neo4j | `6 passed` |
+| `report_changes/test_affected_nodes_save.py` (10 tests) and `report_changes/test_affected_nodes_relationship.py` (10 tests) | integration (component) | same pattern, those files | between 2026-12-15T14:53:46Z and 14:56:11Z | testcontainers Neo4j | `20 passed` |
+| `backend/tests/component/graphql/mutations/report_changes/` (whole directory) | integration (component) | `INFRAHUB_USE_TEST_CONTAINERS=true uv run --no-sync pytest -n 0 backend/tests/component/graphql/mutations/report_changes/ -rA` | 2026-12-15T13:40:35Z | testcontainers Neo4j | `49 passed, 17 warnings in 143.64s (0:02:23)` |
+| `backend/tests/functional/graphql/test_sdk_report_changes.py::TestSdkReportChanges::*` (6 tests) | integration (functional, in-process SDK client) | `INFRAHUB_USE_TEST_CONTAINERS=true uv run --no-sync pytest -n 0 backend/tests/functional/graphql/test_sdk_report_changes.py` | 2026-12-15T14:56:11Z | testcontainers Neo4j, SDK from `python_sdk/` on `pog-report-changes-ihs-328` | `6 passed` |
+| `python_sdk/tests/unit/sdk/test_node_report_changes.py` (30 tests) | unit (SDK) | `( cd python_sdk && uv run pytest tests/unit/sdk/test_node_report_changes.py )` | 2026-12-15T14:54:17Z | n/a | `30 passed` |
+| `python_sdk/tests/unit/sdk/test_node_report_changes_typing.py` | type check (SDK) | `( cd python_sdk && uv run ty check tests/unit/sdk/test_node_report_changes_typing.py && uv run mypy tests/unit/sdk/test_node_report_changes_typing.py )` | 2026-12-15T14:54:17Z | n/a | `All checks passed!` and `Success: no issues found in 1 source file` |
+| `python_sdk/tests/unit/` (whole suite) | unit (SDK) | `( cd python_sdk && uv run pytest tests/unit/ -q )` | 2026-12-15T12:59:20Z | n/a | `3520 passed, 2 skipped, 1 xfailed, 17 warnings in 27.31s` |
+| `python_sdk/tests/integration/test_node_report_changes_older_server.py::TestReportChangesOnOlderServer::test_save_new_node_with_report_changes_raises_and_writes_nothing` and `::test_delete_with_report_changes_raises_and_keeps_node` | integration (SDK) | `( cd python_sdk && uv run pytest -rA tests/integration/test_node_report_changes_older_server.py )` | about 2026-12-15T14:42Z | Docker, released Infrahub 1.12.6 image | `2 passed in 67.29s (0:01:07)` |
+| Regression: `backend/tests/component/graphql/mutations/`, `backend/tests/component/graphql/test_manager.py`, `backend/tests/component/core/` | integration (component) | `env -u INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES INFRAHUB_USE_TEST_CONTAINERS=true uv run --no-sync pytest -n 2 --dist loadscope -p no:randomly ...`, then the 100 files not reached with `-n 3 -o session_timeout=3600` | 2026-12-15T14:28:10Z and 2026-12-15T14:34:29Z | testcontainers Neo4j | `3531 passed, 19 skipped, 13 xfailed` (timeout before the end, no failure) and `124 passed, 2 skipped` |
+
+No E2E test was added. The web interface does not change; the component tests, the functional tests through the in-process SDK client and the SDK tests cover the API and the SDK.
+
+### Query counts with and without the new fields (T051)
+
+The same test body, without the new fields, ran on the parent commit `037f83630c` in a temporary detached worktree and on this branch. The counts are equal, also query by query.
+
+| Mutation | Parent commit | This branch |
+|----------|---------------|-------------|
+| create | 4 | 4 |
+| update | 10 | 10 |
+| upsert as create | 4 | 4 |
+| upsert as update | 14 | 14 |
+| `RelationshipAdd` | 10 | 10 |
+| `RelationshipRemove` | 9 | 9 |
+| delete with cascade delete | 24 | 24 |
+
+## Review findings
+
+Review mode: plugin (pr-review-toolkit)
+
+Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-hunter, type-design-analyzer, comment-analyzer), then code-simplifier on its own. None reported a high-severity finding, so no fix was made during the review. Every finding below is deferred.
+
+| Severity | Repository | File | Finding |
+|----------|------------|------|---------|
+| medium | SDK | `infrahub_sdk/node/node.py`, `infrahub_sdk/node/mutation_result.py` | When `action` is null but `affected_nodes` is not, or a value does not validate, `save` raises a Pydantic `ValidationError` before it updates the client store and the group context, and the message does not say the mutation was applied. Two reviewers reported it. The current server always sets `action` when it is selected. |
+| medium | Infrahub | `report_changes/test_query_counts.py` | The test compares with and without the new fields on the same branch, so it does not detect a query that the refactor adds to both. It also has no case for an unchanged upsert, `RelationshipAdd` on `member_of_groups`, or a peer that declares the relationship back. |
+| medium | Infrahub | `report_changes/test_affected_nodes_relationship.py` | No test covers `RelationshipAdd` with one peer already attached and one new peer. |
+| medium | Infrahub | `report_changes/test_affected_nodes_relationship.py` | The new-profile case checks one entry with `in`, not the whole set. |
+| medium | SDK | `tests/unit/sdk/test_node_report_changes.py` | Null `affected_nodes` is tested only for `save`, not `delete`, `create` or `update`, and the group context update is not asserted. The test matches `Error` and part of the message, not `InvalidResponseError` and the whole message. |
+| medium | SDK | `tests/unit/sdk/test_node_report_changes.py` | No case pins the unchanged request document for `save(allow_upsert=True)` without `report_changes`. |
+| medium | Infrahub | `backend/infrahub/events/affected_nodes.py` | Nothing prevents an `AffectedNode` with `MutationAction.UNDEFINED`. That would raise a `KeyError` after the transaction commits. It cannot happen with today's events. |
+| medium | Infrahub | `backend/infrahub/graphql/mutations/relationship.py` | The source changelog's HFID is written onto the shared changelog after the events are queued. This is safe today only because no queued event of the group cases holds that changelog. |
+| low | SDK | `infrahub_sdk/node/node.py` | `save` calls the private `_create` and `_update`, so a user subclass that overrides `create` or `update` is no longer called by `save`. No class in the SDK or the backend overrides them. Reviewers suggest a note in the SDK changelog or pull request description. |
+| low | Infrahub | `relationship.py` | `RelationshipRemove` on `member_of_groups` calls `collect_ancestors` and discards the result. The old code did the same. Its events carry no `ancestors`, while the add path's events do. This is outside the feature. |
+| low | Infrahub | `relationship.py` | The docstrings of the two event-building functions name event classes, which `.agents/rules/code-doc-style.md` forbids. |
+| low | Infrahub | `main.py`, `report.py` | The `build_node_mutation_events` docstring states only the `None` case, not `[]`. The `MutationReporter.report` docstring leaves out that a `None` events argument gives null. |
+| low | Infrahub | `main.py` | The `created` parameter of `_requested_node_outcome` repeats information already in `action`. |
+| low | Infrahub | `affected_nodes.py`, `report.py`, `types/mutation_report.py` | The `labelled_by_node_event` flag is named after its source, not its meaning. `MutationReport` holds a mutable list. No test checks that the hand-written enum mappings cover every value. |
+| low | Infrahub | `display_label.py`, `hfid.py`, `computed_attribute.py` | Each builds an `AffectedNodesBuilder` that is never called. This follows data-model.md. |
+| low | Infrahub | `report_changes/test_affected_nodes_delete.py`, `report_changes/test_action.py` | No test for the members of a group removed by cascade delete. The second `RelationshipAdd` in `test_action.py` does not check that no group event is sent. `run_mutation` duplicates the shared helper. |
+| low | SDK | `infrahub_sdk/node/node.py`, `infrahub_sdk/node/mutation_result.py` | The `update` docstrings do not say what state is left when it raises. The `AffectedNode` docstring does not give every reason `hfid` and `display_label` can be `None`. |
+| low | SDK | `tests/integration/test_node_report_changes_older_server.py` | The comment "The latest release whose ..." becomes wrong when another 1.12 patch ships. One assertion depends on test order. |
+| low | SDK | `docs/docs/python-sdk/guides/batch.mdx` | With `return_exceptions=True`, an `InvalidResponseError` entry is a mutation that was applied; the guide does not say so. |
+| low | Infrahub | `queries-and-mutations.mdx`, `changelog/+infp-717-report-mutation-changes.added.md` | `hfid` is also null when Infrahub could not load it. The changelog fragment is one long sentence. |
+| low | Infrahub | `affected_nodes.py` (code-simplifier) | Use `dataclasses.replace` to copy an entry with new labels instead of copying each field. The edit was discarded. |
+| low | Infrahub | `types/mutation_report.py` (code-simplifier) | Replace the multi-line conditional in `report_to_payload` with two `if` blocks. The edit was discarded. |
+
+## Decisions to revisit
+
+- **`whenever` version.** The SDK branch, based on `origin/infrahub-develop`, needs `whenever>=0.10.5,<0.11.0`. Infrahub's `uv.lock` on this branch pins 0.9.3, and with it every component test fails (`'ZonedDateTime' object has no attribute 'to_stdlib'`). The run installed 0.10.5 into the local virtual environment and used `uv run --no-sync`. `pyproject.toml` and `uv.lock` are not changed, because AGENTS.md asks before dependency changes. CI on the Infrahub pull request runs with the pinned `python_sdk` pointer, so it does not use this SDK code until T053.
+- **"node" or "object" in customer docs.** `docs/AGENTS.md` and the changelog skill ask customer docs to call a populated instance an "object". The organization writing rules say "node". Chunk I used "node" in `queries-and-mutations.mdx` and the changelog fragment.
+- **Inherited data on a user branch.** Chunk E found that a delete on a user branch of data that exists on the default branch builds no `NodeUpdatedEvent` for the peer that declares the relationship back. The list matches the events, so the gap is in event building. Whether it exists before this branch is not known. The user-branch test creates its data on the user branch.
+- **T035 by the orchestrator.** Chunk F stopped its broad component run when memory ran low. The orchestrator ran it again with 2 workers, then the files that the run did not reach before its time limit, and ticked T035.
+- **Review finding triage.** No finding was rated high, so nothing was fixed in the review phase. The medium SDK finding on validation errors before the store update is the closest to a spec requirement (the response is applied before an error is raised); it needs a malformed server response to happen.
+- **Upstream tracking removed.** `git switch -c` set the new branches to track `origin/feat-mutation-idempotency-markers-ifc-3721` and `origin/infrahub-develop`. The tracking was removed so that a bare `git push` cannot publish to those branches.
+
+## Next steps
+
+1. Review both branches.
+2. Decide the questions in "Decisions to revisit", in particular the `whenever` version and "node" or "object".
+3. Decide which deferred review findings to fix before the pull requests; the medium SDK validation finding and the test gaps are the main candidates.
+4. Approve the pull request descriptions, then push the SDK branch and open its pull request against `infrahub-develop` (T049, T050).
+5. Push the Infrahub branch and open its pull request against `develop` (T052), run `/pre-ci`, and update the `python_sdk` pointer after the SDK pull request merges (T053).
