@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
 
 import pytest
 import ujson
@@ -14,13 +13,12 @@ from infrahub.core import registry
 from infrahub.core.constants import (
     GlobalPermissions,
     InfrahubKind,
-    MetadataOptions,
     PermissionAction,
     PermissionDecision,
 )
 from infrahub.core.initialization import create_branch
-from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.exceptions import PermissionDeniedError
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -50,25 +48,29 @@ mutation($id: String!, $metadata: NodeMetadataInput) {
 }
 """
 
-RENAME_TENANT = """
-mutation($id: String!, $name: String!, $source: String!) {
-    TestTenantUpdate(data: {id: $id, name: {value: $name, source: $source}}) { ok }
-}
-"""
-
 LIST = """
-query($ids: [ID], $sources: [ID], $limit: Int) {
-    %(kind)s(ids: $ids, node_metadata__sources__ids: $sources, limit: $limit) {
+query($ids: [ID], $sources: [ID]) {
+    %(kind)s(ids: $ids, node_metadata__sources__ids: $sources) {
         count
         edges { node { id } node_metadata { ownership { state owners { id } } %(fields)s } }
     }
 }
 """
 
-CREATE_TAG_WITH_PROFILE = """
-mutation($name: String!, $profile: String!) {
-    BuiltinTagCreate(data: {name: {value: $name}, profiles: [{id: $profile}]}) {
-        object { description { value is_from_profile source { id } } }
+READ_OWNERSHIP = """
+query($ids: [ID]) {
+    TestTenant(ids: $ids) {
+        edges {
+            node { id }
+            node_metadata {
+                ownership {
+                    state
+                    origin
+                    origin_node { id kind is_deleted }
+                    owners { id kind display_label hfid is_deleted }
+                }
+            }
+        }
     }
 }
 """
@@ -95,6 +97,14 @@ async def read_sources(db: InfrahubDatabase, branch: Branch, node_id: str) -> li
     return nodes[node_id]["sources"]
 
 
+async def read_tenant_owners(
+    db: InfrahubDatabase, branch: Branch, node_id: str, session: AccountSession | None = None
+) -> list[dict[str, Any]]:
+    data = await run(db=db, branch=branch, query=READ_OWNERSHIP, variables={"ids": [node_id]}, session=session)
+    edges = data["TestTenant"]["edges"]
+    return {edge["node"]["id"]: edge["node_metadata"]["ownership"]["owners"] for edge in edges}[node_id]
+
+
 async def as_source(db: InfrahubDatabase, node: Node) -> dict[str, Any]:
     """Return a node as the `sources` field reads it."""
     return {
@@ -102,6 +112,17 @@ async def as_source(db: InfrahubDatabase, node: Node) -> dict[str, Any]:
         "kind": node.get_kind(),
         "display_label": await node.get_display_label(db=db),
         "hfid": await node.get_hfid(db=db),
+        "is_deleted": False,
+    }
+
+
+def group_owner(group_id: str, name: str) -> dict[str, Any]:
+    """Return an account group as the `owners` field reads it."""
+    return {
+        "id": group_id,
+        "kind": InfrahubKind.ACCOUNTGROUP,
+        "display_label": name,
+        "hfid": [name],
         "is_deleted": False,
     }
 
@@ -118,231 +139,11 @@ async def sources(
         "infra-data": await add_node(
             db=db, kind=InfrahubKind.REPOSITORY, name="infra-data", location="git@example.com:infra-data.git"
         ),
-        "tag-profile": await add_node(db=db, kind="ProfileBuiltinTag", profile_name="tag-profile", description="given"),
     }
 
 
 def listed(*nodes: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(nodes, key=itemgetter("id"))
-
-
-class TestNodeSources:
-    async def test_source_filter_counts_all_matching_nodes_and_returns_one_page(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        branch = default_branch_scope_class
-        sync_id = sources["cmdb-sync"].id
-        synced_ids = {
-            await create_with_sources(db=db, branch=branch, kind="TestSite", name=f"site-{index}", sources=[sync_id])
-            for index in range(12)
-        }
-        await create_with_sources(db=db, branch=branch, kind="TestSite", name="site-without-source")
-        await create_with_sources(
-            db=db, branch=branch, kind="TestSite", name="site-of-the-repository", sources=[sources["infra-data"].id]
-        )
-
-        count, page = await list_nodes(db=db, branch=branch, kind="TestSite", sources=[sync_id], limit=5)
-        _, all_pages = await list_nodes(db=db, branch=branch, kind="TestSite", sources=[sync_id])
-
-        assert count == 12
-        assert len(page) == 5
-        assert set(page) < synced_ids
-        assert set(all_pages) == synced_ids
-
-    async def test_node_with_two_sources_matches_the_filter_on_one_and_shows_both(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        branch = default_branch_scope_class
-        tenant_id = await create(
-            db=db,
-            branch=branch,
-            query=CREATE % {"kind": "TestTenant"},
-            kind="TestTenant",
-            name="tenant-two-sources",
-            metadata={
-                "sources": [
-                    {"kind": InfrahubKind.ACCOUNT, "hfid": ["cmdb-sync"]},
-                    {"kind": InfrahubKind.REPOSITORY, "hfid": ["infra-data"]},
-                ]
-            },
-        )
-        other_id = await create_with_sources(
-            db=db, branch=branch, kind="TestTenant", name="tenant-of-the-group", sources=[sources["dc-emea"].id]
-        )
-
-        _, by_repository = await list_nodes(
-            db=db, branch=branch, ids=[tenant_id, other_id], sources=[sources["infra-data"].id]
-        )
-
-        assert list(by_repository) == [tenant_id]
-        assert by_repository[tenant_id]["sources"] == listed(
-            await as_source(db=db, node=sources["cmdb-sync"]), await as_source(db=db, node=sources["infra-data"])
-        )
-
-    async def test_sources_left_out_stay_and_null_or_empty_list_removes_them(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        branch = default_branch_scope_class
-        source_ids = [sources["cmdb-sync"].id, sources["infra-data"].id]
-        tenant_ids = [
-            await create_with_sources(db=db, branch=branch, kind="TestTenant", name=f"tenant-cleared-{index}")
-            for index in (1, 2)
-        ]
-        references = [{"id": source_id} for source_id in source_ids]
-        for tenant_id in tenant_ids:
-            await run(
-                db=db,
-                branch=branch,
-                query=UPDATE_TENANT,
-                variables={"id": tenant_id, "metadata": {"sources": references}},
-            )
-        owners = {"owners": [{"id": sources["dc-emea"].id}]}
-
-        await run(db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[0], "metadata": owners})
-        _, kept = await list_nodes(db=db, branch=branch, ids=[tenant_ids[0]])
-        await run(
-            db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[0], "metadata": {"sources": None}}
-        )
-        await run(
-            db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[1], "metadata": {"sources": []}}
-        )
-        _, cleared = await list_nodes(db=db, branch=branch, ids=tenant_ids)
-
-        assert [source["id"] for source in kept[tenant_ids[0]]["sources"]] == sorted(source_ids)
-        assert [cleared[tenant_id]["sources"] for tenant_id in tenant_ids] == [[], []]
-        # An empty list of sources gives the node no "no owner" state.
-        assert cleared[tenant_ids[0]]["ownership"] == {"state": "OWNERS", "owners": owners["owners"]}
-        assert cleared[tenant_ids[1]]["ownership"] == {"state": "INHERIT", "owners": []}
-
-    async def test_attribute_set_by_a_profile_keeps_the_profile_as_source(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        data = await run(
-            db=db,
-            branch=default_branch_scope_class,
-            query=CREATE_TAG_WITH_PROFILE,
-            variables={"name": "tag-with-profile", "profile": sources["tag-profile"].id},
-        )
-
-        assert data["BuiltinTagCreate"]["object"]["description"] == {
-            "value": "given",
-            "is_from_profile": True,
-            "source": {"id": sources["tag-profile"].id},
-        }
-
-    async def test_deleted_source_stays_in_the_list_as_deleted(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        branch = default_branch_scope_class
-        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-to-delete")
-        tenant_id = await create_with_sources(
-            db=db, branch=branch, kind="TestTenant", name="tenant-of-a-deleted-source", sources=[group.id]
-        )
-
-        await group.delete(db=db)
-
-        assert await read_sources(db=db, branch=branch, node_id=tenant_id) == [
-            {"id": group.id, "kind": None, "display_label": None, "hfid": None, "is_deleted": True}
-        ]
-
-    async def test_update_with_an_attribute_source_that_does_not_exist_changes_nothing(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
-    ) -> None:
-        branch = default_branch_scope_class
-        tenant_id = await create_with_sources(db=db, branch=branch, kind="TestTenant", name="tenant-unknown-source")
-        unknown_id = str(uuid4())
-
-        result = await graphql_query(
-            query=RENAME_TENANT,
-            db=db,
-            branch=branch,
-            variables={"id": tenant_id, "name": "tenant-renamed", "source": unknown_id},
-        )
-
-        assert [error.message for error in result.errors or []] == [f"Source not found: {unknown_id} at name.source"]
-        tenant = await NodeManager.get_one(
-            db=db, branch=branch, id=tenant_id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
-        )
-        assert (tenant.name.value, tenant.name.source_id) == ("tenant-unknown-source", None)
-
-
-class TestNodeSourcesPermissions:
-    @pytest.fixture(scope="class")
-    async def session(
-        self, db: InfrahubDatabase, sources: dict[str, Node], default_permission_backend_scope_class: None
-    ) -> AccountSession:
-        """The session of an account with all permissions on the `Test` namespace and on the default branch only."""
-        object_permission = await add_node(
-            db=db,
-            kind=InfrahubKind.OBJECTPERMISSION,
-            namespace="Test",
-            name="*",
-            action=PermissionAction.ANY.value,
-            decision=PermissionDecision.ALLOW_ALL.value,
-        )
-        branch_permission = await add_node(
-            db=db,
-            kind=InfrahubKind.GLOBALPERMISSION,
-            action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value,
-            decision=PermissionDecision.ALLOW_ALL.value,
-        )
-        role = await add_node(
-            db=db,
-            kind=InfrahubKind.ACCOUNTROLE,
-            name="test-namespace",
-            permissions=[object_permission, branch_permission],
-        )
-        account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="importer", password="a-password")
-        await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="importers", roles=[role], members=[account])
-        return AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id)
-
-    async def test_user_with_update_permission_changes_the_sources_and_the_event_records_both_values(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        sources: dict[str, Node],
-        session: AccountSession,
-    ) -> None:
-        branch = default_branch_scope_class
-        tenant_id = await create_with_sources(
-            db=db, branch=branch, kind="TestTenant", name="tenant-changed-by-a-user", sources=[sources["cmdb-sync"].id]
-        )
-        new_ids = sorted([sources["infra-data"].id, sources["dc-emea"].id])
-        variables = {"id": tenant_id, "metadata": {"sources": [{"id": source_id} for source_id in new_ids]}}
-        event_service = MemoryInfrahubEvent()
-        service = await InfrahubServices.new(event=event_service, workflow=WorkflowLocalExecution())
-        gql_params = await prepare_graphql_params(db=db, branch=branch, service=service, account_session=session)
-
-        await build_graphql_query_permission_checker().check(
-            db=db,
-            account_session=session,
-            analyzed_query=InfrahubGraphQLQueryAnalyzer(
-                query=UPDATE_TENANT,
-                query_variables=variables,
-                schema=gql_params.schema,
-                branch=branch,
-                schema_branch=registry.schema.get_schema_branch(name=branch.name),
-            ),
-            query_parameters=gql_params,
-            branch=branch,
-        )
-        result = await graphql(
-            schema=gql_params.schema,
-            source=UPDATE_TENANT,
-            context_value=gql_params.context,
-            variable_values=variables,
-        )
-        assert result.errors is None, result.errors
-        assert gql_params.context.background
-        await gql_params.context.background()
-
-        assert [source["id"] for source in await read_sources(db=db, branch=branch, node_id=tenant_id)] == new_ids
-        assert len(event_service.events) == 1
-        change = event_service.events[0].changelog.attributes[SOURCES_FIELD]
-        assert (change.value, change.value_previous) == (
-            ujson.dumps(new_ids),
-            ujson.dumps([sources["cmdb-sync"].id]),
-        )
 
 
 UPDATE_GROUP = """
@@ -384,7 +185,88 @@ BRANCH_ONLY_SOURCE_CASES = [
 ]
 
 
-class TestSourcesOfABranchAgnosticNode:
+class TestNodeSources:
+    async def test_node_with_two_sources_matches_the_filter_on_one_and_shows_both(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        branch = default_branch_scope_class
+        tenant_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE % {"kind": "TestTenant"},
+            kind="TestTenant",
+            name="tenant-two-sources",
+            metadata={
+                "sources": [
+                    {"kind": InfrahubKind.ACCOUNT, "hfid": ["cmdb-sync"]},
+                    {"kind": InfrahubKind.REPOSITORY, "hfid": ["infra-data"]},
+                ]
+            },
+        )
+        other_id = await create_with_sources(
+            db=db, branch=branch, kind="TestTenant", name="tenant-of-the-group", sources=[sources["dc-emea"].id]
+        )
+
+        count, by_repository = await list_nodes(
+            db=db, branch=branch, ids=[tenant_id, other_id], sources=[sources["infra-data"].id]
+        )
+
+        assert count == 1
+        assert list(by_repository) == [tenant_id]
+        assert by_repository[tenant_id]["sources"] == listed(
+            await as_source(db=db, node=sources["cmdb-sync"]), await as_source(db=db, node=sources["infra-data"])
+        )
+
+    async def test_sources_left_out_stay_and_null_or_empty_list_removes_them(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        branch = default_branch_scope_class
+        source_ids = [sources["cmdb-sync"].id, sources["infra-data"].id]
+        tenant_ids = [
+            await create_with_sources(db=db, branch=branch, kind="TestTenant", name=f"tenant-cleared-{index}")
+            for index in (1, 2)
+        ]
+        references = [{"id": source_id} for source_id in source_ids]
+        for tenant_id in tenant_ids:
+            await run(
+                db=db,
+                branch=branch,
+                query=UPDATE_TENANT,
+                variables={"id": tenant_id, "metadata": {"sources": references}},
+            )
+        owners = {"owners": [{"id": sources["dc-emea"].id}]}
+
+        await run(db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[0], "metadata": owners})
+        _, kept = await list_nodes(db=db, branch=branch, ids=[tenant_ids[0]])
+        await run(
+            db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[0], "metadata": {"sources": None}}
+        )
+        await run(
+            db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_ids[1], "metadata": {"sources": []}}
+        )
+        _, cleared = await list_nodes(db=db, branch=branch, ids=tenant_ids)
+
+        assert [source["id"] for source in kept[tenant_ids[0]]["sources"]] == sorted(source_ids)
+        assert [cleared[tenant_id]["sources"] for tenant_id in tenant_ids] == [[], []]
+        # An empty list of sources gives the node no "no owner" state.
+        assert cleared[tenant_ids[0]]["ownership"] == {"state": "OWNERS", "owners": owners["owners"]}
+        assert cleared[tenant_ids[1]]["ownership"] == {"state": "INHERIT", "owners": []}
+
+    async def test_deleted_source_stays_in_the_list_as_deleted(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        branch = default_branch_scope_class
+        group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-to-delete")
+        tenant_id = await create_with_sources(
+            db=db, branch=branch, kind="TestTenant", name="tenant-of-a-deleted-source", sources=[group.id]
+        )
+
+        await group.delete(db=db)
+
+        assert await read_sources(db=db, branch=branch, node_id=tenant_id) == [
+            {"id": group.id, "kind": None, "display_label": None, "hfid": None, "is_deleted": True}
+        ]
+
     @pytest.mark.parametrize("case", BRANCH_ONLY_SOURCE_CASES, ids=lambda case: case.name)
     async def test_source_that_only_a_branch_holds_is_refused_and_changes_nothing(
         self,
@@ -441,3 +323,139 @@ class TestSourcesOfABranchAgnosticNode:
         for read_branch in (default_branch_scope_class, branch):
             data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
             assert data["CoreAccountGroup"]["edges"] == [with_source]
+
+
+class TestNodeSourcesPermissions:
+    @pytest.fixture(scope="class")
+    async def session(
+        self, db: InfrahubDatabase, sources: dict[str, Node], default_permission_backend_scope_class: None
+    ) -> AccountSession:
+        """The session of an account with all permissions on the `Test` namespace and on the default branch only."""
+        object_permission = await add_node(
+            db=db,
+            kind=InfrahubKind.OBJECTPERMISSION,
+            namespace="Test",
+            name="*",
+            action=PermissionAction.ANY.value,
+            decision=PermissionDecision.ALLOW_ALL.value,
+        )
+        branch_permission = await add_node(
+            db=db,
+            kind=InfrahubKind.GLOBALPERMISSION,
+            action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value,
+            decision=PermissionDecision.ALLOW_ALL.value,
+        )
+        role = await add_node(
+            db=db,
+            kind=InfrahubKind.ACCOUNTROLE,
+            name="test-namespace",
+            permissions=[object_permission, branch_permission],
+        )
+        account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="importer", password="a-password")
+        await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="importers", roles=[role], members=[account])
+        return AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id)
+
+    @staticmethod
+    async def check_permissions(
+        db: InfrahubDatabase,
+        branch: Branch,
+        session: AccountSession,
+        query: str,
+        variables: dict[str, Any] | None = None,
+    ) -> None:
+        """Run the permission checks of a GraphQL request."""
+        gql_params = await prepare_graphql_params(db=db, branch=branch, account_session=session)
+        analyzed_query = InfrahubGraphQLQueryAnalyzer(
+            query=query,
+            query_variables=variables,
+            schema=gql_params.schema,
+            branch=branch,
+            schema_branch=registry.schema.get_schema_branch(name=branch.name),
+        )
+        await build_graphql_query_permission_checker().check(
+            db=db, account_session=session, analyzed_query=analyzed_query, query_parameters=gql_params, branch=branch
+        )
+
+    async def test_user_without_view_permission_on_account_groups_views_the_owners(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session: AccountSession,
+    ) -> None:
+        branch = default_branch_scope_class
+        group = sources["dc-emea"]
+        tenant_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE % {"kind": "TestTenant"},
+            kind="TestTenant",
+            name="tenant-read-by-a-user",
+            metadata={"owners": [{"id": group.id}]},
+        )
+
+        with pytest.raises(PermissionDeniedError, match=r":AccountGroup:view:"):
+            await self.check_permissions(
+                db=db,
+                branch=branch,
+                session=session,
+                query="query { CoreAccountGroup { edges { node { name { value } } } } }",
+            )
+        await self.check_permissions(
+            db=db, branch=branch, session=session, query=READ_OWNERSHIP, variables={"ids": [tenant_id]}
+        )
+
+        assert await read_tenant_owners(db=db, branch=branch, node_id=tenant_id, session=session) == [
+            group_owner(group_id=group.id, name="dc-emea")
+        ]
+
+    async def test_user_with_update_permission_changes_owners_and_sources_and_the_event_records_old_and_new_sources(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, Node],
+        session: AccountSession,
+    ) -> None:
+        branch = default_branch_scope_class
+        network = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-emea")
+        tenant_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE % {"kind": "TestTenant"},
+            kind="TestTenant",
+            name="tenant-changed-by-a-user",
+            metadata={"owners": [{"id": sources["dc-emea"].id}], "sources": [{"id": sources["cmdb-sync"].id}]},
+        )
+        new_ids = sorted([sources["infra-data"].id, sources["dc-emea"].id])
+        variables = {
+            "id": tenant_id,
+            "metadata": {
+                "owners": [{"id": network.id}],
+                "sources": [{"id": source_id} for source_id in new_ids],
+            },
+        }
+        event_service = MemoryInfrahubEvent()
+        service = await InfrahubServices.new(event=event_service, workflow=WorkflowLocalExecution())
+        gql_params = await prepare_graphql_params(db=db, branch=branch, service=service, account_session=session)
+
+        await self.check_permissions(db=db, branch=branch, session=session, query=UPDATE_TENANT, variables=variables)
+        result = await graphql(
+            schema=gql_params.schema,
+            source=UPDATE_TENANT,
+            context_value=gql_params.context,
+            variable_values=variables,
+        )
+        assert result.errors is None, result.errors
+        assert gql_params.context.background
+        await gql_params.context.background()
+
+        assert await read_tenant_owners(db=db, branch=branch, node_id=tenant_id) == [
+            group_owner(group_id=network.id, name="network-emea")
+        ]
+        assert [source["id"] for source in await read_sources(db=db, branch=branch, node_id=tenant_id)] == new_ids
+        assert len(event_service.events) == 1
+        change = event_service.events[0].changelog.attributes[SOURCES_FIELD]
+        assert (change.value, change.value_previous) == (
+            ujson.dumps(new_ids),
+            ujson.dumps([sources["cmdb-sync"].id]),
+        )

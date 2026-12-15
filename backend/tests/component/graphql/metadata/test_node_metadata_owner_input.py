@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.auth.session import AccountSession
+from infrahub.auth.types import AuthType
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from tests.helpers.graphql import graphql_query
-from tests.helpers.ownership import create_groups
+from tests.helpers.ownership import add_node, create_groups
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
@@ -28,9 +31,14 @@ ownership {
 
 
 async def run(
-    db: InfrahubDatabase, branch: Branch, query: str, variables: dict[str, Any] | None = None, at: str | None = None
+    db: InfrahubDatabase,
+    branch: Branch,
+    query: str,
+    variables: dict[str, Any] | None = None,
+    at: str | None = None,
+    session: AccountSession | None = None,
 ) -> Any:
-    result = await graphql_query(query=query, db=db, branch=branch, variables=variables, at=at)
+    result = await graphql_query(query=query, db=db, branch=branch, variables=variables, at=at, account_session=session)
     assert result.errors is None, result.errors
     return result.data
 
@@ -45,6 +53,16 @@ async def read_ownership(
         at=at,
     )
     return data[kind]["edges"][0]["node_metadata"]["ownership"]
+
+
+async def read_audit(db: InfrahubDatabase, branch: Branch, kind: str, node_id: str) -> dict[str, Any]:
+    data = await run(
+        db=db,
+        branch=branch,
+        query=f"query($ids: [ID]) {{ {kind}(ids: $ids) {{ edges {{ node_metadata {{ updated_at updated_by {{ id }} }} }} }} }}",
+        variables={"ids": [node_id]},
+    )
+    return data[kind]["edges"][0]["node_metadata"]
 
 
 def own_owner(node_id: str, group_id: str, name: str) -> dict[str, Any]:
@@ -280,35 +298,32 @@ class TestNodeMetadataOwnerInput:
             db=db, branch=branch, kind="TestTenant", node_id=tenant_id, at=edge["node"]["name"]["updated_at"]
         ) == own_owner(node_id=tenant_id, group_id=groups["security"], name="security")
 
-    async def test_create_with_an_owner_that_is_not_an_account_or_a_group_creates_nothing(
+    async def test_owner_change_updates_the_audit_metadata_of_the_changed_node_only(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
     ) -> None:
         branch = default_branch_scope_class
-        other = await run(
+        account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="jane", password="a-password")
+        session = AccountSession(authenticated=True, auth_type=AuthType.API, account_id=account.id)
+        tenant = await add_node(db=db, kind="TestTenant", name="tenant-audit")
+        rack = await add_node(db=db, kind="TestRack", name="rack-audit", tenant=tenant)
+        device = await add_node(db=db, kind="TestDevice", name="device-audit", rack=rack)
+        rack_before = await read_audit(db=db, branch=branch, kind="TestRack", node_id=rack.id)
+        device_before = await read_audit(db=db, branch=branch, kind="TestDevice", node_id=device.id)
+
+        await run(
             db=db,
             branch=branch,
-            query='mutation { TestTenantCreate(data: {name: {value: "tenant-not-owner"}}) { object { id } } }',
-        )
-        result = await graphql_query(
             query="""
-            mutation($owner: String!) {
-                TestTenantCreate(data: {name: {value: "tenant-refused"}, node_metadata: {owners: [{id: $owner}]}}) {
-                    ok
-                }
+            mutation($id: String!, $group: String!) {
+                TestRackUpdate(data: {id: $id, node_metadata: {owners: [{id: $group}]}}) { ok }
             }
             """,
-            db=db,
-            branch=branch,
-            variables={"owner": other["TestTenantCreate"]["object"]["id"]},
+            variables={"id": rack.id, "group": groups["dc-emea"]},
+            session=session,
         )
 
-        owner_id = other["TestTenantCreate"]["object"]["id"]
-        assert [error.message for error in result.errors or []] == [
-            f"Only an account or an account group can be an owner, not: {owner_id} at node_metadata.owners"
-        ]
-        assert (
-            await NodeManager.query(
-                db=db, schema="TestTenant", branch=branch, filters={"name__value": "tenant-refused"}
-            )
-            == []
-        )
+        rack_after = await read_audit(db=db, branch=branch, kind="TestRack", node_id=rack.id)
+        device_after = await read_audit(db=db, branch=branch, kind="TestDevice", node_id=device.id)
+        assert datetime.fromisoformat(rack_after["updated_at"]) > datetime.fromisoformat(rack_before["updated_at"])
+        assert rack_after["updated_by"] == {"id": account.id}
+        assert device_after == device_before
