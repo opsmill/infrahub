@@ -238,6 +238,32 @@ describe("Schema changes tab", () => {
       .toBeVisible();
   });
 
+  test("opens a parent revision of the same branch in the branch tab", async () => {
+    // GIVEN
+    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
+      generateSchemaChangeApiResult(
+        schemaChangeId === "change-2"
+          ? generateDetailWire({
+              ...NEWEST,
+              branch: SOURCE_BRANCH,
+              parent: { id: "change-1", name: OLDEST.name, branch: SOURCE_BRANCH, version: 1 },
+            })
+          : generateDetailWire({ ...OLDEST, branch: SOURCE_BRANCH })
+      )
+    );
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+
+    // WHEN
+    await component.getByRole("link", { name: "00001" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "Add the kind InfraDevice" }))
+      .toBeVisible();
+    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+  });
+
   test("links to the Schema tab to compare the schema with the default branch", async () => {
     // GIVEN
     const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
