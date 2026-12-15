@@ -1,21 +1,23 @@
+import { PERMISSION_DECISION } from "@/entities/permission/domain/model/permission";
+
 export const objectDecisionOptions = [
   {
-    value: 1,
+    value: PERMISSION_DECISION.DENY,
     label: "Deny everywhere",
     description: "Unless a narrower permission allows it",
   },
   {
-    value: 2,
+    value: PERMISSION_DECISION.ALLOW_DEFAULT,
     label: "Allow on default branch",
     description: "Other branches need another permission",
   },
   {
-    value: 4,
+    value: PERMISSION_DECISION.ALLOW_OTHER,
     label: "Allow on other branches",
     description: "Every branch except the default branch",
   },
   {
-    value: 6,
+    value: PERMISSION_DECISION.ALLOW_ALL,
     label: "Allow in all branches",
     description: "The default branch and every other branch",
   },
@@ -23,11 +25,13 @@ export const objectDecisionOptions = [
 
 export const globalDecisionOptions = [
   {
-    value: 1,
+    value: PERMISSION_DECISION.DENY,
     label: "Deny",
+    description: "Even if another permission allows it",
   },
   {
-    value: 6,
+    value: PERMISSION_DECISION.ALLOW_ALL,
     label: "Allow",
+    description: "Unless another permission denies it",
   },
 ];

@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
+import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
@@ -119,7 +120,7 @@ export const GlobalPermissionForm = ({
         rules={{ required: true, validate: { required: isRequired } }}
       />
 
-      <DropdownField
+      <RadioCardField
         name="decision"
         label="Decision"
         defaultValue={defaultValues.decision}
