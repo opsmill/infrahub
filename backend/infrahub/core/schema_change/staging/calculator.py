@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+    SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR,
+)
+from infrahub.core.schema_change.enums import SchemaChangeStepDirection
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+from infrahub.core.schema_change.staging.impact_builder import (
+    ImpactCalculationFacts,
+    ImpactValidationError,
+)
+from infrahub.core.timestamp import Timestamp
+from infrahub.log import get_run_logger
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.models import StagedOperationProblem
+    from infrahub.core.schema_change.protocols import (
+        BranchSchemaStateReader,
+        BranchStateReader,
+        SchemaChangeStepPlanner,
+        StagedImpactStore,
+        StagedOperationFitChecker,
+        StagedSchemaChangeReader,
+    )
+    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, SchemaChangeImpactBuilder
+    from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.lock import InfrahubLockRegistry
+
+STAGED_SCHEMA_CHANGE_PLANNING_VERSION = 0
+"""The version under which a staged schema change is planned; it gets its own version when it is applied."""
+
+
+@dataclass(frozen=True)
+class StagedImpactOutcome:
+    """What a calculation found and whether the impact holds it, so that a caller need not read the impact back."""
+
+    is_stored: bool
+    """Whether the calculation wrote the impact; False when the impact or its staged schema change was no longer stored."""
+
+    invalid_operations: tuple[StagedOperationProblem, ...] = ()
+    """One entry for each operation that no longer fits the schema of the branch."""
+
+    schema_error: str | None = None
+    """Why the schema that the operations produce is not valid; set only when every operation fits."""
+
+    validations: tuple[ValidationOutcome, ...] = ()
+    """The outcome of each constraint of the planned step; empty when the step was not validated."""
+
+    step: PlannedStep | None = None
+    """The planned step of the staged schema change; none when no step was planned."""
+
+    error: str | None = None
+    """Why the calculation failed; the impact holds the same text."""
+
+
+class ImpactStageError(Exception):
+    """One stage of a calculation raised; the error it raised is the cause."""
+
+    def __init__(self, error: str) -> None:
+        super().__init__(error)
+        self.error = error
+
+
+@contextmanager
+def _stage(error: str) -> Generator[None]:
+    """Name the stage that the block runs, for the error that an impact stores.
+
+    Raises:
+        ImpactStageError: When the block raises an exception, which is its cause; it holds `error`.
+
+    """
+    try:
+        yield
+    # A stage reads the database or runs schema code that raises many types, so no narrower type covers what it raises.
+    except Exception as exc:
+        raise ImpactStageError(error) from exc
+
+
+@dataclass(frozen=True)
+class _BranchReading:
+    branch: Branch
+    schema: SchemaBranch
+    default_branch_schema: SchemaBranch
+    facts: ImpactCalculationFacts
+
+
+class StagedImpactCalculator:
+    """Calculates the impact of the schema change staged on a branch and stores it; one calculation runs on a branch at a time."""
+
+    def __init__(
+        self,
+        *,
+        impacts: StagedImpactStore,
+        schema_changes: StagedSchemaChangeReader,
+        branch_reader: BranchStateReader,
+        schema_reader: BranchSchemaStateReader,
+        operation_checker: StagedOperationFitChecker,
+        planner: SchemaChangeStepPlanner,
+        impact_builder: SchemaChangeImpactBuilder,
+        lock_registry: InfrahubLockRegistry,
+        lock_ttl_seconds: int,
+        default_branch_name: str,
+    ) -> None:
+        self.impacts = impacts
+        self.schema_changes = schema_changes
+        self.branch_reader = branch_reader
+        self.schema_reader = schema_reader
+        self.operation_checker = operation_checker
+        self.planner = planner
+        self.impact_builder = impact_builder
+        self.lock_registry = lock_registry
+        self.lock_ttl_seconds = lock_ttl_seconds
+        self.default_branch_name = default_branch_name
+
+    async def calculate(self, *, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
+        """Calculate the running impact `impact_id` of the schema change staged on a branch, and store the result.
+
+        Nothing is stored when the impact is no longer running, or it or its staged schema change is no longer stored.
+        A stage that raises sets the impact to failed with a fixed text that names the stage, and the exception is
+        logged. The schema and the data of the branch are not changed.
+
+        Args:
+            task_id: The ID of the task that runs the calculation, which the impact stores before the branch is read.
+
+        Raises:
+            Exception: When the impact cannot be set to failed after a stage raised; the impact then stays running.
+
+        """
+        lock = self.lock_registry.get(
+            name=branch_name,
+            namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+            ttl=self.lock_ttl_seconds,
+            renew=True,
+        )
+        async with lock:
+            try:
+                return await self._calculate(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
+            except ImpactStageError as exc:
+                get_run_logger().exception(
+                    "The calculation of the impact %s of the schema change staged on the branch %s failed",
+                    impact_id,
+                    branch_name,
+                )
+                is_stored = await self.impacts.fail_impact(impact_id=impact_id, error=exc.error)
+                return StagedImpactOutcome(is_stored=is_stored, error=exc.error)
+
+    async def _calculate(self, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR):
+            staged = await self._read_staged(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
+            if staged is None:
+                return StagedImpactOutcome(is_stored=False)
+            reading = await self._read_branch(branch_name=branch_name)
+
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR):
+            check = self.operation_checker.check(
+                branch_schema=reading.schema,
+                default_branch_schema=reading.default_branch_schema,
+                operations=staged.operations,
+            )
+        if check.problems or check.schema_error is not None:
+            is_stored = await self._complete(impact_id=impact_id, built=None, facts=reading.facts, check=check)
+            return StagedImpactOutcome(
+                is_stored=is_stored, invalid_operations=check.problems, schema_error=check.schema_error
+            )
+
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR):
+            step = self._plan(schema=reading.schema, staged=staged)
+        if step.refusal is not None:
+            with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR):
+                is_stored = await self.impacts.fail_impact(impact_id=impact_id, error=step.refusal)
+            return StagedImpactOutcome(is_stored=is_stored, step=step, error=step.refusal)
+
+        try:
+            built = await self.impact_builder.build(
+                steps=[step], branch=reading.branch, is_isolated=True, at=reading.facts.calculated_at
+            )
+        except ImpactValidationError as exc:
+            raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR) from exc
+        # Outside its validations, a build counts the migrations on the database and raises many types.
+        except Exception as exc:
+            raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR) from exc
+
+        is_stored = await self._complete(impact_id=impact_id, built=built, facts=reading.facts, check=check)
+        return StagedImpactOutcome(
+            is_stored=is_stored,
+            validations=tuple(outcome for built_step in built.steps for outcome in built_step.validations),
+            step=step,
+        )
+
+    async def _read_staged(self, branch_name: str, impact_id: str, task_id: str) -> StagedSchemaChangeState | None:
+        """Return the staged schema change of a running impact that now holds the task, or none when either is gone."""
+        staged = await self.schema_changes.get_staged_schema_change(branch=branch_name)
+        if staged is None:
+            return None
+        if not await self.impacts.set_impact_task_id(impact_id=impact_id, task_id=task_id):
+            return None
+        return staged
+
+    async def _read_branch(self, branch_name: str) -> _BranchReading:
+        calculated_at = Timestamp()
+        branch = await self.branch_reader.get_branch(name=branch_name)
+        state = await self.schema_reader.read(branch=branch)
+        default_branch_state = state
+        if branch_name != self.default_branch_name:
+            default_branch = await self.branch_reader.get_branch(name=self.default_branch_name)
+            default_branch_state = await self.schema_reader.read(branch=default_branch)
+        return _BranchReading(
+            branch=branch,
+            schema=state.schema,
+            default_branch_schema=default_branch_state.schema,
+            facts=ImpactCalculationFacts(
+                calculated_at=calculated_at,
+                branched_from=Timestamp(branch.get_branched_from()),
+                schema_hash=state.schema_hash,
+            ),
+        )
+
+    def _plan(self, schema: SchemaBranch, staged: StagedSchemaChangeState) -> PlannedStep:
+        (step,) = self.planner.plan_direction(
+            direction=SchemaChangeStepDirection.DIRECT,
+            saves_schema=True,
+            base_schema=schema,
+            target_schema=schema,
+            target_changes=[],
+            changes=[
+                StoredSchemaChange(
+                    schema_change_id=staged.schema_change.uuid,
+                    version=STAGED_SCHEMA_CHANGE_PLANNING_VERSION,
+                    summary=staged.schema_change.summary,
+                    source=staged.schema_change.source,
+                    operations=staged.operations,
+                )
+            ],
+            resolutions=SchemaConflictResolutions(),
+        )
+        if step.refusal is None and step.candidate is None:
+            raise ValueError(f"The step planned for the schema change {staged.schema_change.uuid} has no candidate")
+        return step
+
+    async def _complete(
+        self, impact_id: str, built: BuiltImpact | None, facts: ImpactCalculationFacts, check: StagedOperationCheck
+    ) -> bool:
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR):
+            return await self.impacts.complete_impact(
+                impact_id=impact_id,
+                built=built,
+                facts=facts,
+                invalid_operations=check.problems,
+                schema_error=check.schema_error,
+            )

@@ -9,7 +9,10 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
+)
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
@@ -41,15 +44,28 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
+from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
+from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
+from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
-    from infrahub.core.schema_change.protocols import BranchDiffReader, StoredSchemaReader
+    from infrahub.core.schema_change.protocols import (
+        BranchDiffReader,
+        MigrationCounter,
+        StepValidator,
+        StoredSchemaReader,
+    )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
+    from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
+    from infrahub.lock import InfrahubLockRegistry
 
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
@@ -178,3 +194,60 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
     if step_id is None:
         return NoRecordMigrationRecorder()
     return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)
+
+
+def build_branch_schema_reader(
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
+) -> BranchSchemaReader:
+    return BranchSchemaReader(
+        db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+    )
+
+
+def build_stored_branch_reader(db: InfrahubDatabase) -> StoredBranchReader:
+    return StoredBranchReader(db=db)
+
+
+def build_staged_operation_checker() -> StagedOperationChecker:
+    return StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
+
+
+def build_schema_change_impact_builder(
+    validation_runner: StepValidator, migration_counter: MigrationCounter
+) -> SchemaChangeImpactBuilder:
+    return SchemaChangeImpactBuilder(
+        validation_runner=validation_runner,
+        migration_counter=migration_counter,
+        dependency_detector=MigrationCountDependencyDetector(),
+    )
+
+
+def build_staged_impact_calculator(
+    *,
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
+    default_branch_name: str,
+    validation_runner: StepValidator,
+    migration_counter: MigrationCounter,
+) -> StagedImpactCalculator:
+    return StagedImpactCalculator(
+        impacts=build_schema_change_impact_repository(db=db),
+        schema_changes=build_schema_change_repository(db=db),
+        branch_reader=build_stored_branch_reader(db=db),
+        schema_reader=build_branch_schema_reader(
+            db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+        ),
+        operation_checker=build_staged_operation_checker(),
+        planner=build_schema_replay_planner(),
+        impact_builder=build_schema_change_impact_builder(
+            validation_runner=validation_runner, migration_counter=migration_counter
+        ),
+        lock_registry=lock_registry,
+        lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
+        default_branch_name=default_branch_name,
+    )

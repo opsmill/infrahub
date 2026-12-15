@@ -100,6 +100,15 @@ class SchemaChangeInvalidOperationReason(InfrahubStringEnum):
     ELEMENT_EXISTS = "element_exists"
 
 
+class SchemaChangeMigrationCountUnknownReason(InfrahubStringEnum):
+    """Why the impact does not count what a planned migration would change."""
+
+    KIND_RENAMED = "kind_renamed"
+    ATTRIBUTE_RENAMED = "attribute_renamed"
+    INHERITANCE_CHANGED = "inheritance_changed"
+    KIND_REMOVED = "kind_removed"
+
+
 class SchemaChangeMigrationStatus(InfrahubStringEnum):
     PLANNED = "planned"
     WAITING = "waiting"

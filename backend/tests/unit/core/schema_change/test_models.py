@@ -10,6 +10,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
 )
 from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration, StagedOperationProblem
@@ -258,3 +259,136 @@ UNORDERED_KIND_COUNTS_CASES: list[UnorderedKindCountsCase] = [
 def test_migration_with_counts_not_in_increasing_order_of_kind_is_refused(test_case: UnorderedKindCountsCase) -> None:
     with pytest.raises(ValueError, match=r"^The counts by kind of a SchemaChangeMigration are not ordered by kind$"):
         _build_planned_migration(kind_counts=test_case.kind_counts)
+
+
+PROFILE_KIND_COUNTS = (MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),)
+NOT_PLANNED_MIGRATION_STATUSES = [
+    status for status in SchemaChangeMigrationStatus if status is not SchemaChangeMigrationStatus.PLANNED
+]
+
+
+def _build_migration(
+    status: SchemaChangeMigrationStatus,
+    kind_counts: tuple[MigrationKindCount, ...],
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None,
+) -> SchemaChangeMigration:
+    return SchemaChangeMigration(
+        uuid="2c4e6a8b-4444-4c1d-9e2f-3a5b7c9d1e0f",
+        position=0,
+        migration_name="attribute.unique.update",
+        path_type=SchemaPathType.ATTRIBUTE,
+        schema_kind="DcimDevice",
+        field_name="serial",
+        property_name="unique",
+        status=status,
+        created_at="2026-12-07T10:00:00.000000Z",
+        updated_at="2026-12-07T10:00:00.000000Z",
+        kind_counts=kind_counts,
+        kind_counts_unknown_reason=kind_counts_unknown_reason,
+    )
+
+
+@dataclass(frozen=True)
+class MigrationCountFieldsCase:
+    name: str
+    status: SchemaChangeMigrationStatus
+    kind_counts: tuple[MigrationKindCount, ...]
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None
+
+
+POSSIBLE_MIGRATION_COUNT_FIELDS_CASES: list[MigrationCountFieldsCase] = [
+    MigrationCountFieldsCase(
+        name="planned_and_counted",
+        status=SchemaChangeMigrationStatus.PLANNED,
+        kind_counts=PROFILE_KIND_COUNTS,
+        kind_counts_unknown_reason=None,
+    ),
+    MigrationCountFieldsCase(
+        name="planned_and_counted_with_no_node_to_change",
+        status=SchemaChangeMigrationStatus.PLANNED,
+        kind_counts=(),
+        kind_counts_unknown_reason=None,
+    ),
+    MigrationCountFieldsCase(
+        name="planned_and_not_counted_with_its_reason",
+        status=SchemaChangeMigrationStatus.PLANNED,
+        kind_counts=(),
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
+    ),
+    *[
+        MigrationCountFieldsCase(
+            name=f"{status.value}_with_no_count_and_no_reason",
+            status=status,
+            kind_counts=(),
+            kind_counts_unknown_reason=None,
+        )
+        for status in NOT_PLANNED_MIGRATION_STATUSES
+    ],
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in POSSIBLE_MIGRATION_COUNT_FIELDS_CASES])
+def test_migration_record_with_the_count_fields_of_its_status_is_built(test_case: MigrationCountFieldsCase) -> None:
+    record = _build_migration(
+        status=test_case.status,
+        kind_counts=test_case.kind_counts,
+        kind_counts_unknown_reason=test_case.kind_counts_unknown_reason,
+    )
+
+    assert (record.status, record.kind_counts, record.kind_counts_unknown_reason) == (
+        test_case.status,
+        test_case.kind_counts,
+        test_case.kind_counts_unknown_reason,
+    )
+
+
+@dataclass(frozen=True)
+class ImpossibleMigrationCountFieldsCase:
+    name: str
+    status: SchemaChangeMigrationStatus
+    kind_counts: tuple[MigrationKindCount, ...]
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None
+    message: str
+
+
+IMPOSSIBLE_MIGRATION_COUNT_FIELDS_CASES: list[ImpossibleMigrationCountFieldsCase] = [
+    ImpossibleMigrationCountFieldsCase(
+        name="planned_with_counts_and_a_reason",
+        status=SchemaChangeMigrationStatus.PLANNED,
+        kind_counts=PROFILE_KIND_COUNTS,
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
+        message="A migration that was not counted holds no count",
+    ),
+    *[
+        ImpossibleMigrationCountFieldsCase(
+            name=f"{status.value}_with_a_reason",
+            status=status,
+            kind_counts=(),
+            kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
+            message=f"A {status.value} migration holds no reason why it was not counted",
+        )
+        for status in NOT_PLANNED_MIGRATION_STATUSES
+    ],
+    *[
+        ImpossibleMigrationCountFieldsCase(
+            name=f"{status.value}_with_counts",
+            status=status,
+            kind_counts=PROFILE_KIND_COUNTS,
+            kind_counts_unknown_reason=None,
+            message=f"A {status.value} migration holds no count",
+        )
+        for status in NOT_PLANNED_MIGRATION_STATUSES
+    ],
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in IMPOSSIBLE_MIGRATION_COUNT_FIELDS_CASES])
+def test_migration_record_with_count_fields_that_its_status_does_not_hold_is_refused(
+    test_case: ImpossibleMigrationCountFieldsCase,
+) -> None:
+    with pytest.raises(ValueError, match=f"^{test_case.message}$"):
+        _build_migration(
+            status=test_case.status,
+            kind_counts=test_case.kind_counts,
+            kind_counts_unknown_reason=test_case.kind_counts_unknown_reason,
+        )
