@@ -29,11 +29,29 @@ class PlannedMigration:
     migration: SchemaUpdateMigrationInfo
     """The migration of the candidate of the step, whose causes name stored positions."""
 
-    kind_counts: tuple[MigrationKindCount, ...]
-    """One entry for each kind that has a node the migration would change; empty when the migration is not counted."""
+    kind_counts: tuple[MigrationKindCount, ...] | None
+    """One entry for each kind that has a node the migration would change; none when the migration is not counted."""
 
     kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
     """Why the migration is not counted: it selects nodes by what a migration that runs before it writes."""
+
+    def __post_init__(self) -> None:
+        """Refuse counts together with a reason why the migration is not counted, and neither of them.
+
+        Raises:
+            ValueError: When the migration holds both counts and a reason, or neither.
+
+        """
+        if self.kind_counts is not None and self.kind_counts_unknown_reason is not None:
+            raise ValueError(
+                f"The planned migration {self.migration.migration_name} holds both counts by kind and a reason why it "
+                "was not counted"
+            )
+        if self.kind_counts is None and self.kind_counts_unknown_reason is None:
+            raise ValueError(
+                f"The planned migration {self.migration.migration_name} holds neither counts by kind nor a reason why "
+                "it was not counted"
+            )
 
 
 @dataclass(frozen=True)
@@ -151,7 +169,7 @@ class SchemaChangeImpactBuilder:
         planned = tuple(
             PlannedMigration(
                 migration=migration,
-                kind_counts=counts_by_position.get(position, ()),
+                kind_counts=counts_by_position.get(position),
                 kind_counts_unknown_reason=unknown_reasons[position],
             )
             for position, migration in enumerate(migrations)

@@ -97,8 +97,9 @@ Builds an impact from planned steps. Reads no diff and no default branch data (s
 @dataclass(frozen=True)
 class PlannedMigration:
     migration: SchemaUpdateMigrationInfo              # holds the causes, which name stored positions
-    kind_counts: tuple[MigrationKindCount, ...]       # empty when the migration is not counted
+    kind_counts: tuple[MigrationKindCount, ...] | None  # None when the migration is not counted
     kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    # __post_init__ raises ValueError for counts with a reason, and for neither
 
 
 @dataclass(frozen=True)
@@ -182,7 +183,10 @@ class StagedImpactCalculator:
 
 `StagedImpactOutcome` holds whether the impact was stored, its invalid operations, its schema error,
 its validation outcomes, the planned step and the error of a failed calculation, so the apply can
-decide without reading the impact back.
+decide without reading the impact back. Its `__post_init__` raises `ValueError` for invalid
+operations with a schema error, for either of them with validations, a step or an error, and for an
+error with validations. `StagedOperationCheck` raises `ValueError` for problems with a schema
+error.
 
 - `task_id` is the ID of the task that runs the calculation: the flow passes the ID of its flow run,
   and an apply passes its own. `StagedImpactStore.set_impact_task_id(*, impact_id, task_id) -> bool`

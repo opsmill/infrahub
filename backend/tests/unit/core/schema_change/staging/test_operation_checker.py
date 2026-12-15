@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -639,6 +640,13 @@ def test_removal_of_a_generic_that_a_node_still_inherits_from_returns_the_error_
             f"'{TestKind.DEVICE}.inherit_from'; keep it or remove the inherit_from reference"
         ),
     )
+
+
+def test_check_that_holds_both_an_operation_that_no_longer_fits_and_a_schema_error_is_refused() -> None:
+    message = "The check of a staged schema change holds both operations that no longer fit and a schema error"
+
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        StagedOperationCheck(problems=(removed(position=1),), schema_error="Unable to find the schema 'TestingRack'")
 
 
 def test_check_leaves_the_schema_of_the_branch_unchanged(

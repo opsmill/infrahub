@@ -109,9 +109,10 @@ that selects nodes by what a migration that runs before it (in an earlier phase 
 counted before that write, and its count would not be what applying the schema change changes.
 `staging/migration_dependency.py::MigrationCountDependencyDetector` finds these migrations from the
 migrations of the candidate and the schemas before and after it. `SchemaChangeImpactBuilder` does
-not count them: their record has no `kind_counts` entry and a `kind_counts_unknown_reason`.
-`SchemaChangeMigration` raises `ValueError` for a record that holds both an entry and a reason. The other migrations keep their counts. A
-migration is not counted when a migration that runs before it:
+not count them: their `PlannedMigration` holds `None` for `kind_counts` and a
+`kind_counts_unknown_reason`, and their record has no `kind_counts` entry. `PlannedMigration` and
+`SchemaChangeMigration` raise `ValueError` for counts together with a reason. The other migrations
+keep their counts. A migration is not counted when a migration that runs before it:
 
 | Earlier migration | Later migration not counted | Reason |
 | --- | --- | --- |

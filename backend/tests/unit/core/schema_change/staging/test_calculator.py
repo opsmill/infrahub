@@ -667,3 +667,62 @@ async def test_failure_that_cannot_be_stored_raises_and_releases_the_lock(
         name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
     )
     assert await lock.locked() is False
+
+
+@dataclass(frozen=True)
+class ImpossibleOutcomeCase:
+    name: str
+    invalid_operations: tuple[StagedOperationProblem, ...] = ()
+    schema_error: str | None = None
+    validations: tuple[ValidationOutcome, ...] = ()
+    error: str | None = None
+    message: str = ""
+
+
+ELEMENT_REMOVED = StagedOperationProblem(
+    position=1, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+)
+MISSING_RACK_ERROR = "Unable to find the schema 'TestingRack' in the registry"
+INVALID_AND_MORE_MESSAGE = (
+    "The outcome of a calculation holds invalid operations or a schema error together with validations, a step or "
+    "an error"
+)
+
+IMPOSSIBLE_OUTCOME_CASES: list[ImpossibleOutcomeCase] = [
+    ImpossibleOutcomeCase(
+        name="invalid_operations_and_a_schema_error",
+        invalid_operations=(ELEMENT_REMOVED,),
+        schema_error=MISSING_RACK_ERROR,
+        message="The outcome of a calculation holds both invalid operations and a schema error",
+    ),
+    ImpossibleOutcomeCase(
+        name="invalid_operations_and_validations",
+        invalid_operations=(ELEMENT_REMOVED,),
+        validations=(PART_NUMBER_FAILED,),
+        message=INVALID_AND_MORE_MESSAGE,
+    ),
+    ImpossibleOutcomeCase(
+        name="a_schema_error_and_an_error",
+        schema_error=MISSING_RACK_ERROR,
+        error=STORE_ERROR,
+        message=INVALID_AND_MORE_MESSAGE,
+    ),
+    ImpossibleOutcomeCase(
+        name="an_error_and_validations",
+        validations=(PART_NUMBER_FAILED,),
+        error=STORE_ERROR,
+        message="The outcome of a calculation holds both an error and validations",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", IMPOSSIBLE_OUTCOME_CASES, ids=lambda case: case.name)
+def test_outcome_with_the_fields_of_two_kinds_of_outcome_is_refused(case: ImpossibleOutcomeCase) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(case.message)}$"):
+        StagedImpactOutcome(
+            is_stored=True,
+            invalid_operations=case.invalid_operations,
+            schema_error=case.schema_error,
+            validations=case.validations,
+            error=case.error,
+        )

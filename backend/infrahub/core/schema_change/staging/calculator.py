@@ -70,6 +70,25 @@ class StagedImpactOutcome:
     error: str | None = None
     """Why the calculation failed; the impact holds the same text."""
 
+    def __post_init__(self) -> None:
+        """Refuse the fields of an invalid schema change, of a failed calculation and of a calculated impact together.
+
+        Raises:
+            ValueError: When the outcome holds both invalid operations and a schema error, holds either of them with
+                validations, a step or an error, or holds both validations and an error.
+
+        """
+        if self.invalid_operations and self.schema_error is not None:
+            raise ValueError("The outcome of a calculation holds both invalid operations and a schema error")
+        is_invalid = bool(self.invalid_operations) or self.schema_error is not None
+        if is_invalid and (self.validations or self.step is not None or self.error is not None):
+            raise ValueError(
+                "The outcome of a calculation holds invalid operations or a schema error together with validations, "
+                "a step or an error"
+            )
+        if self.error is not None and self.validations:
+            raise ValueError("The outcome of a calculation holds both an error and validations")
+
 
 class ImpactStageError(Exception):
     """One stage of a calculation raised; the error it raised is the cause."""
