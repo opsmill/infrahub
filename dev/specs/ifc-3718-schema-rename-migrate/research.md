@@ -238,8 +238,9 @@ function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refu
   lists it in `migrate`;
 - a `migrate` key with any value, `null` and `[]` included, on a node's attribute or relationship
   whose name one of the node's `inherit_from` generics defines; the message names the generic,
-  where the entries are set or cleared. The generics are read from the files first, then from the
-  branch schema in memory;
+  where the entries are set or cleared. A generic's fields are the fields its files list, plus the
+  fields the branch schema in memory holds for it, minus the fields its files mark `state: absent`,
+  because a load keeps a stored field that the files leave out;
 - `migrate` set to a list or `[]` on an element with `state: absent`, read from the `SchemaRoot`.
   A `migrate: null` there is accepted: the payload walk skips an absent element, and a `null`
   removes nothing from an element that the load removes;
@@ -252,8 +253,8 @@ function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refu
   refused there by `SchemaRoot.validate_reserved_names`, so only a stated `namespace` can hit this;
 - `migrate` on an attribute or relationship of `extensions.nodes`.
 
-It reads no database and makes no lookup beyond the in-memory branch schema for generics that the
-files do not define.
+It reads no database and makes no lookup beyond the in-memory branch schema for the fields of the
+generics that the nodes of the files inherit from.
 
 ## Decision 8: Messages and warning types
 

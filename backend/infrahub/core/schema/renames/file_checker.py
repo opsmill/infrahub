@@ -103,7 +103,7 @@ class SchemaRenameFileChecker:
     ) -> list[str]:
         """Return the errors of the files, given with what each file states, in load order.
 
-        The branch schema is read only for the generics that the files do not define.
+        The branch schema is read only for the fields of the generics that the nodes of the files inherit from.
         """
         states = [_FileMigrateState.from_clears(file_clears=clears) for clears in file_clears]
         elements = self._collect_elements(schemas=schemas, states=states)
@@ -189,19 +189,22 @@ class SchemaRenameFileChecker:
     def _inherited_field_errors(
         self, branch_schema: SchemaBranch, schemas: Sequence[SchemaRoot], states: Sequence[_FileMigrateState]
     ) -> list[str]:
-        generic_fields: dict[str, set[str]] = {}
+        file_fields: dict[str, set[str]] = {}
+        absent_fields: dict[str, set[str]] = {}
         for schema in schemas:
             for generic in schema.generics:
-                generic_fields.setdefault(generic.kind, set()).update(_field_names(generic))
+                for _, definition in _fields(generic):
+                    fields = absent_fields if definition.state == HashableModelState.ABSENT else file_fields
+                    fields.setdefault(generic.kind, set()).add(definition.name)
 
         def fields_of(generic_kind: str) -> set[str]:
-            if generic_kind in generic_fields:
-                return generic_fields[generic_kind]
+            # A load keeps a stored field that the generic's files leave out, unless they mark it absent.
+            names = set(file_fields.get(generic_kind, set()))
             if branch_schema.has(name=generic_kind):
                 generic = branch_schema.get(name=generic_kind, duplicate=False)
                 if isinstance(generic, GenericSchema):
-                    return set(_field_names(generic))
-            return set()
+                    names.update(_field_names(generic))
+            return names - absent_fields.get(generic_kind, set())
 
         errors: dict[_ElementName, str] = {}
         for schema, state in zip(schemas, states, strict=True):

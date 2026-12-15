@@ -426,6 +426,62 @@ def test_migrate_on_an_extension_field_is_checked_apart_from_the_node_defined_in
     assert _check(_file(nodes=[test_case.node], extensions=[test_case.extension])) == test_case.expected
 
 
+@dataclass(frozen=True)
+class StoredGenericFieldCase:
+    name: str
+    node_field: dict[str, Any]
+    generic: dict[str, Any]
+    expected: list[str]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StoredGenericFieldCase(
+            name="relationship_left_out_of_the_generic_file",
+            node_field=_relationship(name="site", migrate=[{"name": "location"}]),
+            generic=_generic(attributes=[_attribute(name="hostname")]),
+            expected=[
+                "DcimDevice.site: 'site' is inherited from 'InfraEndpoint', set or clear 'migrate' on the generic"
+            ],
+        ),
+        StoredGenericFieldCase(
+            name="attribute_left_out_of_the_generic_file",
+            node_field=_attribute(name="hostname", migrate=None),
+            generic=_generic(attributes=[], relationships=[_relationship(name="site")]),
+            expected=[
+                "DcimDevice.hostname: 'hostname' is inherited from 'InfraEndpoint', "
+                "set or clear 'migrate' on the generic"
+            ],
+        ),
+        StoredGenericFieldCase(
+            name="attribute_the_generic_file_marks_absent",
+            node_field=_attribute(name="hostname", migrate=[{"name": "name"}]),
+            generic=_generic(
+                attributes=[_attribute(name="hostname", state="absent")], relationships=[_relationship(name="site")]
+            ),
+            expected=[],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_inherited_field_check_reads_the_stored_generic_when_the_files_define_it(
+    test_case: StoredGenericFieldCase,
+) -> None:
+    is_attribute = "kind" in test_case.node_field
+    node = _node(
+        inherit_from=["InfraEndpoint"],
+        attributes=[test_case.node_field] if is_attribute else [],
+        relationships=[] if is_attribute else [test_case.node_field],
+    )
+
+    errors = _check(
+        _file(nodes=[node], generics=[test_case.generic]), branch_schema=_branch_schema_with_endpoint_generic()
+    )
+
+    assert errors == test_case.expected
+
+
 def test_field_name_listed_on_one_node_and_used_on_another_node_is_accepted() -> None:
     errors = _check(
         _file(

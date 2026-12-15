@@ -236,8 +236,9 @@ operations and the save see a rename by `id`:
    lookup can make valid, such as `id` and `migrate` on one element, two elements that list the
    same previous name, `migrate` on a node's inherited field or on an extension field, and two
    files that give different lists. It reads each file with that file's `SchemaFieldClears`,
-   because the parsed file drops a `null`, and it reads the branch schema only for the generics
-   that the files do not define. It runs first because the ID resolver removes an `id` copied
+   because the parsed file drops a `null`, and it reads the branch schema only for the fields of
+   the inherited generics: a load keeps a stored generic field that the files leave out, unless
+   they mark it `state: absent`. It runs first because the ID resolver removes an `id` copied
    from another instance, which would hide the `id` and `migrate` refusal.
 2. `core/schema/renames/resolver.py::SchemaRenameResolver` looks up each previous name in
    `SchemaBranch.get_schema_element_ids`: a node or generic by kind, a field on the kind its owner
