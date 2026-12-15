@@ -264,10 +264,17 @@ not read again: a staging that waited behind a statement that set the schema cha
 then deletes nothing.
 
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
-produces:
+produces, with one rule for each status and one for every impact:
 
-- A `running` impact with `branched_from` or `schema_hash`;
-- `schema_error` together with `invalid_operations`.
+- A `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
+  or `error`;
+- A `done` impact holds `branched_from` and `schema_hash`, and no `error`;
+- A `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
+  `schema_error`;
+- No impact holds `schema_error` together with `invalid_operations`.
+
+The serializer builds the impact that it reads through these rules, so a stored impact that breaks
+one cannot be read.
 
 `complete_impact` raises `ValueError` before any write when it is given a built impact together with
 invalid operations or a schema error, none of the three, a schema error together with invalid

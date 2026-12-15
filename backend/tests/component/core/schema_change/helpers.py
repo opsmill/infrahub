@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
+SEEDED_SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 NO_RESOLUTION_HASH = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 """The hash that the impact of a staged schema change stores, which has no conflict resolution."""
 
@@ -281,6 +282,7 @@ async def seed_impact_with_steps(
                 "calculated_at": calculated_at.to_string(),
                 "calculated_by": SYSTEM_USER_ID,
                 "branched_from": branched_from.to_string(),
+                "schema_hash": SEEDED_SCHEMA_HASH,
                 "resolutions_hash": SEEDED_RESOLUTIONS_HASH,
                 "refusals": list(refusals),
                 "invalid_operations": "[]",

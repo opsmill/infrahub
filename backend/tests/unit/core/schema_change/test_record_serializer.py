@@ -841,6 +841,7 @@ class ImpactCase:
     properties: dict[str, CypherValue]
 
 
+SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "uuid": UUID,
     "impact_type": "before_merge",
@@ -849,6 +850,7 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "calculated_at": CREATED_AT,
     "calculated_by": USER_ID,
     "branched_from": BRANCHED_FROM,
+    "schema_hash": SCHEMA_HASH,
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "invalid_operations": "[]",
 }
@@ -861,7 +863,6 @@ STAGED_IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "refusals": [],
 }
-SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 TASK_ID = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
@@ -892,6 +893,7 @@ IMPACT_CASES: list[ImpactCase] = [
             branch_version=4,
             default_branch_version=3,
             branched_from=BRANCHED_FROM,
+            schema_hash=SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=(),
         ),
@@ -907,6 +909,7 @@ IMPACT_CASES: list[ImpactCase] = [
             calculated_at=CREATED_AT,
             calculated_by=USER_ID,
             branched_from=BRANCHED_FROM,
+            schema_hash=SCHEMA_HASH,
             resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
             refusals=("The branch changed a value of the renamed attribute color", "NULL"),
         ),
@@ -1080,7 +1083,7 @@ INVALID_IMPACT_CASES = [
             "invalid_operations": "[]",
             "schema_hash": SCHEMA_HASH,
         },
-        error=r"^A running impact holds no branched_from and no schema hash$",
+        error=r"^A running impact holds no branched_from, schema hash, invalid operations, schema error or error$",
     ),
 ]
 

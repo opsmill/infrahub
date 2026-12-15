@@ -228,7 +228,7 @@ class SchemaChangeImpact:
     """The refusals that belong to no step; the impact is refused when it holds one."""
 
     branched_from: str | None = None
-    """The `branched_from` of the branch at the calculation; not set while the calculation runs."""
+    """The `branched_from` of the branch at the calculation; set only when the calculation is done."""
 
     branch_version: int | None = None
     """The highest applied version of the branch at the calculation."""
@@ -237,13 +237,13 @@ class SchemaChangeImpact:
     """The highest applied version of the default branch at the calculation."""
 
     error: str | None = None
-    """Set when the calculation failed."""
+    """Set only when the calculation failed."""
 
     task_id: str | None = None
     """The ID of the task that calculates the impact."""
 
     schema_hash: str | None = None
-    """The hash of the schema of the branch at the calculation; not set while the calculation runs."""
+    """The hash of the schema of the branch at the calculation; set only when the calculation is done."""
 
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     """One entry for each operation that no longer fits the schema of the branch."""
@@ -252,10 +252,30 @@ class SchemaChangeImpact:
     """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
 
     def __post_init__(self) -> None:
-        if self.status is SchemaChangeImpactStatus.RUNNING and (
-            self.branched_from is not None or self.schema_hash is not None
-        ):
-            raise ValueError("A running impact holds no branched_from and no schema hash")
+        holds_calculation = (
+            self.branched_from is not None
+            or self.schema_hash is not None
+            or bool(self.invalid_operations)
+            or self.schema_error is not None
+        )
+        match self.status:
+            case SchemaChangeImpactStatus.RUNNING:
+                if holds_calculation or self.error is not None:
+                    raise ValueError(
+                        "A running impact holds no branched_from, schema hash, invalid operations, schema error or error"
+                    )
+            case SchemaChangeImpactStatus.DONE:
+                if self.branched_from is None or self.schema_hash is None:
+                    raise ValueError("A done impact holds a branched_from and a schema hash")
+                if self.error is not None:
+                    raise ValueError("A done impact holds no error")
+            case SchemaChangeImpactStatus.FAILED:
+                if self.error is None:
+                    raise ValueError("A failed impact holds an error")
+                if holds_calculation:
+                    raise ValueError(
+                        "A failed impact holds no branched_from, schema hash, invalid operations or schema error"
+                    )
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 
