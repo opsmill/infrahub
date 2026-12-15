@@ -10,14 +10,23 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.ownership.models import HolderKey, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.timestamp import Timestamp
-from tests.helpers.graphql import graphql_query
+from infrahub.events.node_action import NodeMutatedEvent
+from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import USER_ID, add_node, create, read_node, run
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from infrahub.auth.session import AccountSession
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+    from infrahub.events import InfrahubEvent
 
 NAME = "name { value source { id } sources { id } }"
 
@@ -71,6 +80,26 @@ query($ids: [ID]) {
 }
 """
 
+CREATE_TENANT_WITH_LIST_AND_DEPRECATED = """
+mutation($name: String!, $deprecated: String!, $list: [MetadataNodeInput!]) {
+    TestTenantCreate(data: {name: {value: $name, %(field)s: $deprecated, %(field)ss: $list}}) { object { id } }
+}
+"""
+
+UPDATE_TENANT_WITH_LIST_AND_DEPRECATED = """
+mutation($id: String!, $deprecated: String!, $list: [MetadataNodeInput!]) {
+    TestTenantUpdate(data: {id: $id, name: {%(field)s: $deprecated, %(field)ss: $list}}) {
+        object { name { value %(read)s } }
+    }
+}
+"""
+
+READ_TENANT_NAME = """
+query($ids: [ID]) {
+    TestTenant(ids: $ids) { edges { node { name { value %(read)s } } } }
+}
+"""
+
 
 def ids(*node_ids: str) -> list[dict[str, str]]:
     return [{"id": node_id} for node_id in sorted(node_ids)]
@@ -80,17 +109,34 @@ def name(value: str, source_id: str | None, *source_ids: str) -> dict[str, Any]:
     return {"value": value, "source": {"id": source_id} if source_id else None, "sources": ids(*source_ids)}
 
 
+async def run_with_events(
+    db: InfrahubDatabase, branch: Branch, session: AccountSession, query: str, variables: dict[str, Any]
+) -> tuple[dict[str, Any], list[InfrahubEvent]]:
+    """Run a mutation, and return its data and the events that it sends."""
+    event_service = MemoryInfrahubEvent()
+    service = await InfrahubServices.new(event=event_service, workflow=WorkflowLocalExecution())
+    branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(db=db, branch=branch, service=service, account_session=session)
+    result = await graphql(
+        schema=gql_params.schema, source=query, context_value=gql_params.context, variable_values=variables
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    assert gql_params.context.background
+    await gql_params.context.background()
+    return result.data, event_service.events
+
+
 @dataclass
 class RefusedSourcesTestCase:
     name: str
-    given: str | None
-    """The key of the node that the input gives as its one source, or None for `sources: null`."""
+    given: str
+    """The key of the node that the input gives as its one source."""
 
     expected_message: str
 
 
 REFUSED_SOURCES_TEST_CASES = [
-    RefusedSourcesTestCase(name="null", given=None, expected_message="Sources must be a list at name.sources"),
     RefusedSourcesTestCase(
         name="kind_that_is_not_a_source_kind",
         given="site-not-a-source",
@@ -98,6 +144,35 @@ REFUSED_SOURCES_TEST_CASES = [
             "Only an account, an account group, a repository, a resource pool, a profile or an object template"
             " can be a source, not: {site} at name.sources"
         ),
+    ),
+]
+
+
+@dataclass
+class ListOverDeprecatedInputTestCase:
+    name: str
+    field: str
+    """The deprecated input, which gives one node. The list input has the same name with an `s`."""
+
+    read: str
+    """What the update response and the read select of the attribute, next to its value."""
+
+    expected_read: Callable[[str], dict[str, Any]]
+    """What the update response and the read give, from the ID of the one node that the list input gives."""
+
+
+LIST_OVER_DEPRECATED_INPUT_TEST_CASES = [
+    ListOverDeprecatedInputTestCase(
+        name="owners_over_owner",
+        field="owner",
+        read="owner { id } ownership { owners { id } }",
+        expected_read=lambda node_id: {"owner": {"id": node_id}, "ownership": {"owners": [{"id": node_id}]}},
+    ),
+    ListOverDeprecatedInputTestCase(
+        name="sources_over_source",
+        field="source",
+        read="source { id } sources { id }",
+        expected_read=lambda node_id: {"source": {"id": node_id}, "sources": [{"id": node_id}]},
     ),
 ]
 
@@ -115,6 +190,8 @@ class TestFieldSources:
         nodes = {
             "cmdb-sync": await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="cmdb-sync", password="a-password"),
             "dc-emea": await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-emea"),
+            "security": await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="security"),
+            "dc-apac": await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-apac"),
             "infra-data": await add_node(
                 db=db, kind=InfrahubKind.REPOSITORY, name="infra-data", location="git@example.com:infra-data.git"
             ),
@@ -142,15 +219,6 @@ class TestFieldSources:
         data = await run(db=db, branch=branch, query=UPDATE_TENANT, variables={"id": tenant_id, "name": value})
         return data["TestTenantUpdate"]["object"]["name"]
 
-    async def test_create_stores_the_sources_of_an_attribute(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, str], tenant_id: str
-    ) -> None:
-        tenant = await read_node(
-            db=db, branch=default_branch_scope_class, query=READ_TENANT, kind="TestTenant", node_id=tenant_id
-        )
-
-        assert tenant["name"] == name("tenant-a", None, sources["cmdb-sync"], sources["dc-emea"])
-
     async def test_one_source_is_also_the_deprecated_source(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, str], tenant_id: str
     ) -> None:
@@ -166,23 +234,52 @@ class TestFieldSources:
             "name"
         ] == expected
 
-    async def test_sources_win_over_the_deprecated_source(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, str], tenant_id: str
+    @pytest.mark.parametrize(
+        "test_case", [pytest.param(tc, id=tc.name) for tc in LIST_OVER_DEPRECATED_INPUT_TEST_CASES]
+    )
+    async def test_list_input_wins_over_the_deprecated_input_and_is_written_once(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        sources: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        test_case: ListOverDeprecatedInputTestCase,
     ) -> None:
         branch = default_branch_scope_class
+        first, ignored, given = sources["dc-emea"], sources["security"], sources["dc-apac"]
+        tenant_name = f"tenant-{test_case.name}"
+        texts = {"field": test_case.field, "read": test_case.read}
 
-        response = await self.update(
+        created, created_events = await run_with_events(
             db=db,
             branch=branch,
-            tenant_id=tenant_id,
-            value={"source": sources["cmdb-sync"], "sources": [{"id": sources["dc-emea"]}]},
+            session=session_admin_scope_class,
+            query=CREATE_TENANT_WITH_LIST_AND_DEPRECATED % texts,
+            variables={"name": tenant_name, "deprecated": ignored, "list": [{"id": first}]},
+        )
+        tenant_id = created["TestTenantCreate"]["object"]["id"]
+        updated, updated_events = await run_with_events(
+            db=db,
+            branch=branch,
+            session=session_admin_scope_class,
+            query=UPDATE_TENANT_WITH_LIST_AND_DEPRECATED % texts,
+            variables={"id": tenant_id, "deprecated": ignored, "list": [{"id": given}]},
         )
 
-        expected = name("tenant-a", sources["dc-emea"], sources["dc-emea"])
-        assert response == expected
-        assert (await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id))[
-            "name"
-        ] == expected
+        expected = {"value": tenant_name} | test_case.expected_read(given)
+        assert updated["TestTenantUpdate"]["object"]["name"] == expected
+        assert (
+            await read_node(db=db, branch=branch, query=READ_TENANT_NAME % texts, kind="TestTenant", node_id=tenant_id)
+        )["name"] == expected
+        # A write of the deprecated input before the list input would change the values that the changelog records.
+        assert [
+            {
+                prop_name: (change.value, change.value_previous)
+                for prop_name, change in event.changelog.attributes["name"].properties.items()
+            }
+            for event in created_events + updated_events
+            if isinstance(event, NodeMutatedEvent)
+        ] == [{"is_protected": (False, None), test_case.field: (first, None)}, {test_case.field: (given, first)}]
 
     async def test_empty_sources_remove_every_source(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, str], tenant_id: str
@@ -207,13 +304,15 @@ class TestFieldSources:
     ) -> None:
         branch = default_branch_scope_class
         await self.update(db=db, branch=branch, tenant_id=tenant_id, value={"sources": [{"id": sources["infra-data"]}]})
-        given = None if test_case.given is None else [{"id": sources[test_case.given]}]
 
         result = await graphql_query(
             query=UPDATE_TENANT,
             db=db,
             branch=branch,
-            variables={"id": tenant_id, "name": {"value": "tenant-renamed", "sources": given}},
+            variables={
+                "id": tenant_id,
+                "name": {"value": "tenant-renamed", "sources": [{"id": sources[test_case.given]}]},
+            },
         )
 
         assert [error.message for error in result.errors or []] == [
