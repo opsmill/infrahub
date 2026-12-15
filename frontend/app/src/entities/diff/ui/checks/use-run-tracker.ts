@@ -1,9 +1,11 @@
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 
 import type { CheckType } from "@/shared/api/graphql/generated/types";
 
 import { checkTypeOf, isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
+import { requestedRunsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
 import { RUN_START_WINDOW_MS } from "@/entities/diff/ui/queries/get-validators.query";
 
 export type RunState = "queued" | "running";
@@ -40,14 +42,40 @@ const covers = (scope: RunScope, v: ValidatorItem) =>
 const watchedBy = (run: RunScope & { busyIds: string[] }, validators: ValidatorItem[]) =>
   validators.filter((v) => !run.busyIds.includes(v.id) && covers(run, v));
 
-/** The mutation returns only `ok`, so the page keeps its own record of each run requested, from the press on. */
-export function useRunTracker(validators: ValidatorItem[]) {
-  const [runs, setRuns] = React.useState<TrackedRun[]>([]);
-  const lastId = React.useRef(0);
+const NO_RUNS: TrackedRun[] = [];
 
-  // Whether a run has started is known only by comparing polls, so it is kept in state.
+/** The ids only tell apart the runs of one session, which a reload clears with the query cache. */
+let lastRunId = 0;
+
+const updateRuns = (
+  queryClient: QueryClient,
+  proposedChangeId: string,
+  update: (current: TrackedRun[]) => TrackedRun[]
+) =>
+  queryClient.setQueryData<TrackedRun[]>(
+    requestedRunsKeys.ofProposedChange(proposedChangeId),
+    (current = NO_RUNS) => update(current)
+  );
+
+/**
+ * The mutation returns only `ok`, so the page keeps its own record of each run requested, from the press on. The
+ * record is in the query cache, so a run requested before the engineer leaves the tab still counts when they return.
+ */
+export function useRunTracker(proposedChangeId: string, validators: ValidatorItem[]) {
+  const queryClient = useQueryClient();
+  const queryKey = requestedRunsKeys.ofProposedChange(proposedChangeId);
+  // Nothing is fetched: the query only reads the record, and returning it keeps an invalidation from clearing it.
+  const { data: runs } = useQuery({
+    queryKey,
+    queryFn: () => queryClient.getQueryData<TrackedRun[]>(queryKey) ?? NO_RUNS,
+    initialData: NO_RUNS,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+
+  // Whether a run has started is known only by comparing polls, so it is kept in the record.
   React.useEffect(() => {
-    setRuns((current) =>
+    updateRuns(queryClient, proposedChangeId, (current) =>
       current.flatMap((run) => {
         const watched = watchedBy(run, validators);
         if (run.validatorId && watched.length === 0) return [];
@@ -56,7 +84,7 @@ export function useRunTracker(validators: ValidatorItem[]) {
         return ended ? [] : [run];
       })
     );
-  }, [validators]);
+  }, [queryClient, proposedChangeId, validators]);
 
   // The backend can skip a requested run, so a run it never starts is forgotten when the wait for it ends.
   const nextExpiry = Math.min(
@@ -66,13 +94,13 @@ export function useRunTracker(validators: ValidatorItem[]) {
     if (!Number.isFinite(nextExpiry)) return;
     const timer = window.setTimeout(
       () =>
-        setRuns((current) =>
+        updateRuns(queryClient, proposedChangeId, (current) =>
           current.filter((r) => r.seenRunning || r.requestedAt + RUN_START_WINDOW_MS > nextExpiry)
         ),
       Math.max(0, nextExpiry - Date.now())
     );
     return () => window.clearTimeout(timer);
-  }, [nextExpiry]);
+  }, [queryClient, proposedChangeId, nextExpiry]);
 
   const unstarted = runs.filter((run) => !run.seenRunning);
 
@@ -103,7 +131,7 @@ export function useRunTracker(validators: ValidatorItem[]) {
     track: (scopes: RunScope[]) => {
       const requestedAt = Date.now();
       const added = scopes.map((scope) => {
-        lastId.current += 1;
+        lastRunId += 1;
         const covered = validators.filter((v) => covers(scope, v));
         const busy = covered.filter(isValidatorRunning);
         // When every covered validator runs, the run is followed through their current runs.
@@ -111,13 +139,13 @@ export function useRunTracker(validators: ValidatorItem[]) {
         const run = { ...scope, busyIds };
         return {
           ...run,
-          id: lastId.current,
+          id: lastRunId,
           requestedAt,
           completedAt: latestCompletionOf(watchedBy(run, validators)),
           seenRunning: false,
         };
       });
-      setRuns((current) => [
+      updateRuns(queryClient, proposedChangeId, (current) => [
         ...current.filter(
           (run) => !run.validatorId || !added.some((a) => a.validatorId === run.validatorId)
         ),
@@ -125,6 +153,9 @@ export function useRunTracker(validators: ValidatorItem[]) {
       ]);
       return added.map((run) => run.id);
     },
-    forget: (ids: number[]) => setRuns((current) => current.filter((run) => !ids.includes(run.id))),
+    forget: (ids: number[]) =>
+      updateRuns(queryClient, proposedChangeId, (current) =>
+        current.filter((run) => !ids.includes(run.id))
+      ),
   };
 }

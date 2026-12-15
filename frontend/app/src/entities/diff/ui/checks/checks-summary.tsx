@@ -53,8 +53,13 @@ const renderTooltip = ({ payload }: TooltipContentProps<ValueType, NameType>) =>
   );
 };
 
+interface ChecksPieProps {
+  data: Slice[];
+  label: string;
+}
+
 /** One image per check type with a text equivalent, and no keyboard stop, because the chart has no action. */
-function ChecksPie({ data, label }: { data: Slice[]; label: string }) {
+function ChecksPie({ data, label }: ChecksPieProps) {
   return (
     <div role="img" aria-label={label} className="relative">
       <PieChart width={100} height={60} accessibilityLayer={false}>
@@ -84,7 +89,11 @@ function ChecksPie({ data, label }: { data: Slice[]; label: string }) {
   );
 }
 
-export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
+interface ChecksPiesProps {
+  validators: ValidatorItem[];
+}
+
+export function ChecksPies({ validators }: ChecksPiesProps) {
   return (
     <Row className="m-4 flex-wrap justify-center gap-0">
       {VALIDATOR_KINDS.map((kind) => {
@@ -102,13 +111,11 @@ export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
   );
 }
 
-export function ChecksSummary({
-  validators,
-  actions,
-}: {
-  validators: ValidatorItem[];
+interface ChecksSummaryProps extends ChecksPiesProps {
   actions: ReturnType<typeof useCheckActions>;
-}) {
+}
+
+export function ChecksSummary({ validators, actions }: ChecksSummaryProps) {
   const { summary, tracker, blocked } = actions;
   const retryingCount = sumBy(tracker.started, (run) => run.checkCount);
   const failedByCategory = CATEGORIES.map((category) => ({

@@ -8,9 +8,7 @@ import {
   Spinner,
   Tooltip,
 } from "@infrahub/ui";
-import type React from "react";
 
-import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
@@ -35,41 +33,6 @@ export const TEXT_LINK = classNames(
   FOCUS_RING
 );
 
-/** Tailwind reads class names from the source, so each group's reveal classes are written out in full. */
-const REVEAL_BY_GROUP = {
-  item: "group-hover/item:opacity-100 group-focus-within/item:opacity-100 group-focus-within/item:duration-0",
-  card: "group-hover/card:opacity-100 group-focus-within/card:opacity-100 group-focus-within/card:duration-0",
-};
-
-/** The fade is short because the pointer crosses rows tens of times a day, and it stays while a menu is open. */
-export function HoverReveal({
-  group,
-  showOnTouch,
-  isShown = false,
-  children,
-}: {
-  group: keyof typeof REVEAL_BY_GROUP;
-  showOnTouch: boolean;
-  isShown?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={classNames(
-        "shrink-0 transition-opacity duration-100 ease-out motion-reduce:transition-none",
-        isShown ? "opacity-100" : "opacity-0",
-        "has-[[aria-expanded=true]]:opacity-100",
-        REVEAL_BY_GROUP[group],
-        showOnTouch
-          ? "[@media(hover:none)]:opacity-100"
-          : "[@media(hover:none)]:pointer-events-none"
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 /** The spinner's own text says "Loading...", so it is hidden and the caller names the state. */
 export function RunningIcon() {
   return (
@@ -79,7 +42,11 @@ export function RunningIcon() {
   );
 }
 
-export function StateIcon({ tone }: { tone: StateTone }) {
+interface StateIconProps {
+  tone: StateTone;
+}
+
+export function StateIcon({ tone }: StateIconProps) {
   if (tone === "running") return <RunningIcon />;
   if (tone === "failed") {
     return <Icon icon="mdi:warning" className="shrink-0 text-base text-danger-strong" />;
@@ -94,13 +61,13 @@ export function StateIcon({ tone }: { tone: StateTone }) {
   );
 }
 
+interface GuardedButtonProps extends ButtonProps {
+  reason?: string;
+  tooltip?: string;
+}
+
 /** The tooltip is always mounted, so a button that becomes disabled keeps focus. */
-export function GuardedButton({
-  reason,
-  tooltip,
-  onPress,
-  ...props
-}: ButtonProps & { reason?: string; tooltip?: string }) {
+export function GuardedButton({ reason, tooltip, onPress, ...props }: GuardedButtonProps) {
   return (
     <Tooltip message={reason ?? tooltip}>
       <Button {...props} isDisabledAndFocusable={!!reason} onPress={reason ? undefined : onPress} />
@@ -108,7 +75,12 @@ export function GuardedButton({
   );
 }
 
-export function ActionsMenu({ actions, label }: { actions: ScopeAction[]; label: string }) {
+interface ActionsMenuProps {
+  actions: ScopeAction[];
+  label: string;
+}
+
+export function ActionsMenu({ actions, label }: ActionsMenuProps) {
   return (
     <MenuTrigger>
       <Button size="xs" shape="square" variant="ghost" className={HIT_AREA} aria-label={label}>
@@ -134,28 +106,5 @@ export function ActionsMenu({ actions, label }: { actions: ScopeAction[]; label:
         </Menu>
       </Popover>
     </MenuTrigger>
-  );
-}
-
-/** A failed refresh keeps the last results on screen, so the page says they can be out of date. */
-export function RefreshFailedNotice({
-  message,
-  isRefreshing,
-  onRefresh,
-}: {
-  message: string;
-  isRefreshing: boolean;
-  onRefresh: () => void;
-}) {
-  return (
-    <Row
-      role="alert"
-      className="items-center justify-between gap-3 rounded-md bg-content px-3 py-2"
-    >
-      <p className="text-foreground-muted">{message}</p>
-      <Button variant="outline" size="sm" isPending={isRefreshing} onPress={onRefresh}>
-        Refresh
-      </Button>
-    </Row>
   );
 }

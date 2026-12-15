@@ -28,10 +28,12 @@ vi.mock("@/entities/authentication/ui/auth-provider", () => ({
 
 const PROPOSED_CHANGE_ID = "proposed-change-1";
 
+const validatorsResponse = (validators: ValidatorItem[]) => ({
+  data: { CoreValidator: { edges: validators.map((node) => ({ node })) } },
+});
+
 const givenValidators = (validators: ValidatorItem[]) => {
-  vi.mocked(getValidatorsFromApi).mockResolvedValue({
-    data: { CoreValidator: { edges: validators.map((node) => ({ node })) } },
-  });
+  vi.mocked(getValidatorsFromApi).mockResolvedValue(validatorsResponse(validators));
 };
 
 const givenChecks = (checks: CheckItem[]) => {
@@ -685,6 +687,34 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
   });
 
+  test("disables Run all of a validator while another validator of its check type runs, which the run would reset", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreGeneratorValidator", {
+        id: "generator-a",
+        display_label: "Generator: dc_fabric",
+      }),
+      generateOtherValidator("CoreGeneratorValidator", {
+        id: "generator-b",
+        display_label: "Generator: pop",
+        state: { value: "in_progress" },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for dc_fabric" }).first().click();
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run all/ })
+          .getByText("Wait for the current run to finish")
+      )
+      .toBeVisible();
+  });
+
   test("lists a validator of a type this page does not know under System checks, without actions", async () => {
     // GIVEN
     const future = {
@@ -790,8 +820,17 @@ describe("CI Pipeline tab", () => {
       .toHaveAttribute("aria-disabled", "true");
 
     // WHEN
-    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
-    await component.getByRole("button", { name: "Refresh", exact: true }).click();
+    const refresh = component.getByRole("button", { name: "Refresh", exact: true });
+    // The tab keeps polling, so the checks load again only after the press, not from a poll that comes first.
+    let isRefreshPressed = false;
+    refresh.element().addEventListener("pointerdown", () => {
+      isRefreshPressed = true;
+    });
+    vi.mocked(getValidatorsFromApi).mockImplementation(async () => {
+      if (!isRefreshPressed) throw new Error("network");
+      return validatorsResponse([generateArtifactValidator({ id: "artifact-1" })]);
+    });
+    await refresh.click();
 
     // THEN
     await expect
@@ -848,6 +887,58 @@ describe("CI Pipeline tab", () => {
     await expect
       .poll(() => vi.mocked(getValidatorsFromApi).mock.calls.length, { timeout: 5000 })
       .toBeGreaterThan(1);
+  });
+
+  test("keeps Run all of a definition unavailable when the engineer leaves the tab and comes back before the run starts", async () => {
+    // GIVEN
+    givenValidators([
+      generateArtifactValidator({
+        id: "artifact-1",
+        definition: definition("definition-1", "startup_config"),
+      }),
+    ]);
+    const component = await renderChecks();
+    const openMenu = () =>
+      component
+        .getByRole("region", { name: "startup_config" })
+        .getByRole("button", { name: "Actions for startup_config" })
+        .click();
+    await openMenu();
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("button", { name: "Render artifacts" }).click();
+    await expect.poll(() => sentRequests().length).toBe(1);
+
+    // WHEN
+    await component.rerender(<div />);
+    await component.rerender(
+      <Checks proposedChangeId={PROPOSED_CHANGE_ID} isProposedChangeOpen={true} />
+    );
+    await openMenu();
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run all/ })
+          .getByText("Wait for the current run to finish")
+      )
+      .toBeVisible();
+  });
+
+  test("loads the checks again from Try again when they could not be loaded", async () => {
+    // GIVEN
+    vi.mocked(getValidatorsFromApi).mockRejectedValue(new Error("network"));
+    const component = await renderChecks();
+    await expect
+      .element(component.getByText("The checks of this proposed change could not be loaded."))
+      .toBeVisible();
+
+    // WHEN
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    await component.getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect.element(component.getByText("2 checks failed")).toBeVisible();
   });
 
   test("names to a screen reader the status that only the icon of a validator shows", async () => {

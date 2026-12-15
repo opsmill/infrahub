@@ -5,6 +5,7 @@ import React from "react";
 import { InfoButton } from "@/shared/components/buttons/info-button";
 import { Col, Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
+import { HOVER_REVEAL_AREA, HoverReveal } from "@/shared/components/display/hover-reveal";
 import { Icon } from "@/shared/components/display/icon";
 import { CodeViewer } from "@/shared/components/editor/code/code-viewer";
 import { List } from "@/shared/components/table/list";
@@ -17,14 +18,7 @@ import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity
 import { SchemaIntegrityConflicts } from "@/entities/diff/ui/checks/schema-integrity-conflicts";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
-import {
-  GuardedButton,
-  HIT_AREA,
-  HoverReveal,
-  type ScopeAction,
-  StateIcon,
-  TEXT_LINK,
-} from "./checks-actions";
+import { GuardedButton, HIT_AREA, type ScopeAction, StateIcon, TEXT_LINK } from "./checks-actions";
 import { checkNameOf, targetOf } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 
@@ -56,13 +50,7 @@ const conflictsOf = (check: CheckItem) =>
     ? check.conflicts.value
     : [];
 
-export function CheckCard({
-  check,
-  isRunning,
-  runState,
-  action,
-  artifactName,
-}: {
+interface CheckCardProps {
   check: CheckItem;
   /** Removed from the name of an artifact check, which the card shows under its artifact already. */
   artifactName?: string;
@@ -70,7 +58,9 @@ export function CheckCard({
   /** The state of a run requested for this check, which the check's own result does not show yet. */
   runState?: RunState;
   action?: ScopeAction;
-}) {
+}
+
+export function CheckCard({ check, isRunning, runState, action, artifactName }: CheckCardProps) {
   const [showMessage, setShowMessage] = React.useState(false);
   const schemaKindLabel = useAtomValue(schemaKindLabelState);
   const state = stateOf(check, isRunning, runState);
@@ -83,7 +73,8 @@ export function CheckCard({
   return (
     <Col
       className={classNames(
-        "group/card min-w-0 gap-1 rounded-md border border-l-4 bg-content-muted p-2",
+        HOVER_REVEAL_AREA,
+        "min-w-0 gap-1 rounded-md border border-l-4 bg-content-muted p-2",
         BORDER_BY_STATE[state]
       )}
     >
@@ -121,7 +112,7 @@ export function CheckCard({
         </PopoverTrigger>
         {action && (
           // One button for both actions keeps keyboard focus on it when a retried check passes.
-          <HoverReveal group="card" showOnTouch isShown={action.key === "retry"}>
+          <HoverReveal showOnTouch isShown={action.key === "retry"}>
             <GuardedButton
               size="xs"
               shape={action.key === "retry" ? undefined : "square"}

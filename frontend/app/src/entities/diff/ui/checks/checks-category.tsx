@@ -15,6 +15,14 @@ import { plural } from "./checks-text";
 /** Rows a category shows before "Show all"; failed and running rows come first, so they stay in view. */
 const CATEGORY_ROWS = 5;
 
+interface ChecksCategoryProps {
+  category: Category;
+  validators: ValidatorItem[];
+  selectedId?: string;
+  actions: ScopeAction[];
+  renderItem: (validator: ValidatorItem) => React.ReactNode;
+}
+
 /** `validators` comes sorted with the failed and running validators first. */
 export function ChecksCategory({
   category,
@@ -22,13 +30,7 @@ export function ChecksCategory({
   selectedId,
   actions,
   renderItem,
-}: {
-  category: Category;
-  validators: ValidatorItem[];
-  selectedId?: string;
-  actions: ScopeAction[];
-  renderItem: (validator: ValidatorItem) => React.ReactNode;
-}) {
+}: ChecksCategoryProps) {
   const [showAll, setShowAll] = React.useState(false);
   const headingId = `checks-category-${category.id}`;
   const listId = `checks-category-${category.id}-list`;

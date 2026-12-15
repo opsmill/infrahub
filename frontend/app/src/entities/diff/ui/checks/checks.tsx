@@ -2,8 +2,9 @@ import { useQueryState } from "nuqs";
 import React from "react";
 
 import { Col } from "@/shared/components/container";
-import ErrorScreen from "@/shared/components/errors/error-screen";
+import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { QSP } from "@/shared/config/qsp";
@@ -15,7 +16,6 @@ import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validat
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 import { useLastRunAcceptedAt } from "@/entities/diff/ui/queries/run-check.mutation";
 
-import { RefreshFailedNotice } from "./checks-actions";
 import { ChecksCategory } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
 import { nameOf } from "./checks-text";
@@ -25,13 +25,12 @@ import { ValidatorDetails } from "./validator-details";
 
 const NO_VALIDATORS: ValidatorItem[] = [];
 
-export const Checks = ({
-  proposedChangeId,
-  isProposedChangeOpen,
-}: {
+interface ChecksProps {
   proposedChangeId: string;
   isProposedChangeOpen: boolean;
-}) => {
+}
+
+export const Checks = ({ proposedChangeId, isProposedChangeOpen }: ChecksProps) => {
   const { isAuthenticated } = useAuth();
   const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
   const lastRequestAt = useLastRunAcceptedAt(proposedChangeId);
@@ -70,7 +69,10 @@ export const Checks = ({
   if (query.isPending) return <LoadingIndicator />;
   if (!query.data) {
     return (
-      <ErrorScreen message="The checks of this proposed change could not be loaded. Reload the page to try again." />
+      <LoadFailedScreen
+        message="The checks of this proposed change could not be loaded."
+        action={{ label: "Try again", onPress: () => query.refetch(), isPending: query.isFetching }}
+      />
     );
   }
 
@@ -80,10 +82,12 @@ export const Checks = ({
     <div className="grow bg-background text-sm">
       {query.isRefetchError && (
         <div className="p-4 pb-0">
-          <RefreshFailedNotice
+          <RetryNotice
+            className="rounded-md border-t-0 bg-content"
             message="The checks could not be refreshed, so the results shown can be out of date."
-            isRefreshing={query.isRefetching}
-            onRefresh={() => query.refetch()}
+            label="Refresh"
+            isRetrying={query.isRefetching}
+            onRetry={() => query.refetch()}
           />
         </div>
       )}

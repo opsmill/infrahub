@@ -1,3 +1,4 @@
+import { HOVER_REVEAL_AREA, HoverReveal } from "@/shared/components/display/hover-reveal";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -5,37 +6,27 @@ import { formatNumberDisplay } from "@/shared/utils/number";
 import { failedCountOf, hasPassed, isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-import {
-  ActionsMenu,
-  FOCUS_RING,
-  HoverReveal,
-  type ScopeAction,
-  StateIcon,
-} from "./checks-actions";
+import { ActionsMenu, FOCUS_RING, type ScopeAction, StateIcon } from "./checks-actions";
 import { nameOf } from "./checks-text";
 
-export function ValidatorStateIcon({
-  validator,
-  isStarting,
-}: {
+interface ValidatorStateIconProps {
   validator: ValidatorItem;
   isStarting: boolean;
-}) {
+}
+
+export function ValidatorStateIcon({ validator, isStarting }: ValidatorStateIconProps) {
   if (isStarting || isValidatorRunning(validator)) return <StateIcon tone="running" />;
   return <StateIcon tone={hasPassed(validator) ? "passed" : "failed"} />;
 }
 
-function RowStatus({
-  running,
-  isStarting,
-  failed,
-  passed,
-}: {
+interface RowStatusProps {
   running: boolean;
   isStarting: boolean;
   failed: number;
   passed: boolean;
-}) {
+}
+
+function RowStatus({ running, isStarting, failed, passed }: RowStatusProps) {
   if (running) return <span className="shrink-0 text-foreground-muted text-xs">Running</span>;
   if (isStarting) return <span className="shrink-0 text-foreground-muted text-xs">Starting…</span>;
   // Only the icon shows these states, so a screen reader announces them in text.
@@ -48,27 +39,30 @@ function RowStatus({
   );
 }
 
-export function ValidatorListItem({
-  validator,
-  isStarting,
-  selected,
-  onSelect,
-  actions,
-}: {
+interface ValidatorListItemProps {
   validator: ValidatorItem;
   /** A run was requested and the backend has not queued it yet. */
   isStarting: boolean;
   selected: boolean;
   onSelect: () => void;
   actions: ScopeAction[];
-}) {
+}
+
+export function ValidatorListItem({
+  validator,
+  isStarting,
+  selected,
+  onSelect,
+  actions,
+}: ValidatorListItemProps) {
   const failed = failedCountOf(validator);
   const running = isValidatorRunning(validator);
   const name = nameOf(validator);
   return (
     <li
       className={classNames(
-        "group/item flex min-w-0 items-center rounded-md pr-1",
+        HOVER_REVEAL_AREA,
+        "flex min-w-0 items-center rounded-md pr-1",
         selected
           ? "bg-active-surface text-active"
           : "focus-within:bg-content-strong hover:bg-content-strong"
@@ -94,7 +88,7 @@ export function ValidatorListItem({
           passed={hasPassed(validator)}
         />
       </button>
-      <HoverReveal group="item" showOnTouch={selected}>
+      <HoverReveal showOnTouch={selected}>
         <ActionsMenu actions={actions} label={`Actions for ${name}`} />
       </HoverReveal>
     </li>

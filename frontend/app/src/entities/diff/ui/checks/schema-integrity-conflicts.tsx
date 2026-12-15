@@ -1,6 +1,10 @@
 import { isSchemaConflict, SchemaConflict } from "./schema-conflict";
 
-export const SchemaIntegrityConflicts = ({ conflicts }: { conflicts: unknown[] }) => {
+interface SchemaIntegrityConflictsProps {
+  conflicts: unknown[];
+}
+
+export const SchemaIntegrityConflicts = ({ conflicts }: SchemaIntegrityConflictsProps) => {
   return (
     <div className="rounded-md border bg-content p-2">
       {conflicts.filter(isSchemaConflict).map((conflict) => (

@@ -19,12 +19,12 @@ type Change = {
   new?: unknown;
 };
 
-type DataConflictProps = {
+interface DataConflictProps {
   id: string;
   kind: string;
   name: string;
   changes: Array<Change>;
-};
+}
 
 /** The conflicts are stored as JSON, so each one is checked before it is rendered. */
 export const isDataConflict = (value: unknown): value is DataConflictProps =>

@@ -5,7 +5,11 @@ import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-prop
 
 import { DataConflict, isDataConflict } from "./data-conflict";
 
-export const DataIntegrityConflicts = ({ conflicts }: { conflicts: unknown[] }) => {
+interface DataIntegrityConflictsProps {
+  conflicts: unknown[];
+}
+
+export const DataIntegrityConflicts = ({ conflicts }: DataIntegrityConflictsProps) => {
   const proposedChange = useProposedChange();
 
   return (

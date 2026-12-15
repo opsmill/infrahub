@@ -6,8 +6,9 @@ import { Col, Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { DurationDisplay } from "@/shared/components/display/duration-display";
 import { Icon } from "@/shared/components/display/icon";
-import ErrorScreen from "@/shared/components/errors/error-screen";
+import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { List } from "@/shared/components/table/list";
 import { Badge } from "@/shared/components/ui/badge";
@@ -31,7 +32,7 @@ import { useGetValidatorDetails } from "@/entities/diff/ui/queries/get-validator
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 import { CheckCard } from "./check";
-import { ActionsMenu, RefreshFailedNotice, type ScopeAction } from "./checks-actions";
+import { ActionsMenu, type ScopeAction } from "./checks-actions";
 import { artifactNameOf, NOT_REFRESHED, nameOf, plural } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 import { ValidatorStateIcon } from "./validator";
@@ -46,7 +47,11 @@ const INFO_COLUMNS = [
   { name: "state", label: "State" },
 ];
 
-function ValidatorInfo({ validator }: { validator: ValidatorItem }) {
+interface ValidatorInfoProps {
+  validator: ValidatorItem;
+}
+
+function ValidatorInfo({ validator }: ValidatorInfoProps) {
   const startedAt = validator.started_at?.value;
   const completedAt = validator.completed_at?.value;
   return (
@@ -74,15 +79,13 @@ function ValidatorInfo({ validator }: { validator: ValidatorItem }) {
   );
 }
 
-function ValidatorHeader({
-  validator,
-  isStarting,
-  actions,
-}: {
+interface ValidatorHeaderProps {
   validator: ValidatorItem;
   isStarting: boolean;
   actions: ScopeAction[];
-}) {
+}
+
+function ValidatorHeader({ validator, isStarting, actions }: ValidatorHeaderProps) {
   const name = nameOf(validator);
   const failed = failedCountOf(validator);
   const running = isValidatorRunning(validator);
@@ -132,7 +135,12 @@ function ValidatorHeader({
 
 const LOADING = "Loading the latest results…";
 
-function EmptyChecks({ validator, isStarting }: { validator: ValidatorItem; isStarting: boolean }) {
+interface EmptyChecksProps {
+  validator: ValidatorItem;
+  isStarting: boolean;
+}
+
+function EmptyChecks({ validator, isStarting }: EmptyChecksProps) {
   if (isStarting || isValidatorRunning(validator)) {
     return <NoDataFound title="No results yet" message="The results show here as the run goes." />;
   }
@@ -147,19 +155,21 @@ function EmptyChecks({ validator, isStarting }: { validator: ValidatorItem; isSt
   return <NoDataFound message="No checks found." />;
 }
 
+interface ValidatorChecksProps {
+  validator: ValidatorItem;
+  isStarting: boolean;
+  runCount: number;
+  checkAction: (check: CheckItem) => ScopeAction | undefined;
+  runStateOf: (check: CheckItem) => RunState | undefined;
+}
+
 function ValidatorChecks({
   validator,
   isStarting,
   runCount,
   checkAction,
   runStateOf,
-}: {
-  validator: ValidatorItem;
-  isStarting: boolean;
-  runCount: number;
-  checkAction: (check: CheckItem) => ScopeAction | undefined;
-  runStateOf: (check: CheckItem) => RunState | undefined;
-}) {
+}: ValidatorChecksProps) {
   const paginationKey = `validator-checks-${validator.id}`;
   const [pagination] = usePagination({ urlKey: paginationKey });
   const running = isValidatorRunning(validator);
@@ -169,7 +179,7 @@ function ValidatorChecks({
   const [pinned, setPinned] = React.useState<{ pageKey: string; ids: string[] }>();
   const pinnedIds = pinned?.pageKey === pageKey ? pinned.ids : undefined;
 
-  const { isPending, isPlaceholderData, isRefetchError, isRefetching, refetch, data } =
+  const { isPending, isPlaceholderData, isRefetchError, isRefetching, isFetching, refetch, data } =
     useGetValidatorDetails(
       pinnedIds
         ? { ids: [validator.id], checkIds: pinnedIds }
@@ -179,7 +189,12 @@ function ValidatorChecks({
 
   if (isPending) return <LoadingIndicator className="p-4" />;
   if (!data) {
-    return <ErrorScreen message="The checks could not be loaded. Reload the page to try again." />;
+    return (
+      <LoadFailedScreen
+        message="The checks could not be loaded."
+        action={{ label: "Try again", onPress: () => refetch(), isPending: isFetching }}
+      />
+    );
   }
 
   const checks = (data.checks.edges ?? []).map((edge) => edge?.node).filter(hasId);
@@ -215,13 +230,13 @@ function ValidatorChecks({
   return (
     <Col className="gap-0">
       {isRefetchError && (
-        <div className="p-2 pb-0">
-          <RefreshFailedNotice
-            message="The checks of this validator could not be refreshed, so they can be out of date."
-            isRefreshing={isRefetching}
-            onRefresh={() => refetch()}
-          />
-        </div>
+        <RetryNotice
+          className="border-t-0 border-b"
+          message="The checks of this validator could not be refreshed, so they can be out of date."
+          label="Refresh"
+          isRetrying={isRefetching}
+          onRetry={() => refetch()}
+        />
       )}
       <div className="grid min-w-0 grid-cols-1 gap-2 p-2 2xl:grid-cols-2">
         {[...checks]
@@ -242,6 +257,10 @@ function ValidatorChecks({
   );
 }
 
+interface ValidatorDetailsProps extends ValidatorChecksProps {
+  actions: ScopeAction[];
+}
+
 /** `runCount` grows with each run started outside a card, so a page kept after a card action is released. */
 export function ValidatorDetails({
   validator,
@@ -250,14 +269,7 @@ export function ValidatorDetails({
   actions,
   checkAction,
   runStateOf,
-}: {
-  validator: ValidatorItem;
-  runCount: number;
-  isStarting: boolean;
-  actions: ScopeAction[];
-  checkAction: (check: CheckItem) => ScopeAction | undefined;
-  runStateOf: (check: CheckItem) => RunState | undefined;
-}) {
+}: ValidatorDetailsProps) {
   return (
     <section
       className="min-w-0 flex-1 rounded-md bg-content lg:self-start"

@@ -95,7 +95,7 @@ export function useCheckActions({
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
-  const tracker = useRunTracker(validators);
+  const tracker = useRunTracker(proposedChangeId, validators);
   const { mutateAsync } = useRunCheckMutation();
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();
@@ -195,9 +195,13 @@ export function useCheckActions({
       }),
   };
 
+  /** A definition runs on its own, while another validator runs with every validator of its check type. */
   const unavailableReasonOf = (v: ValidatorItem) => {
     if (!isKnownKind(v.__typename)) return UNSUPPORTED;
-    return isBusy(v) ? WAIT_FOR_RUN : undefined;
+    const isWaiting = isArtifactValidator(v)
+      ? isBusy(v)
+      : validators.some(isRunBy([checkTypeOf(v)]));
+    return isWaiting ? WAIT_FOR_RUN : undefined;
   };
 
   const validatorActions = (v: ValidatorItem): ScopeAction[] => {

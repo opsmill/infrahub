@@ -32,6 +32,13 @@ export const proposedChangeValidatorsKeys = {
     [...proposedChangeValidatorsKeys.all, proposedChangeId] as const,
 };
 
+/** Outside the validators keys, so refreshing the validators keeps the runs requested from the page. */
+export const requestedRunsKeys = {
+  all: ["proposed-change-requested-runs"] as const,
+  ofProposedChange: (proposedChangeId: string) =>
+    [...requestedRunsKeys.all, proposedChangeId] as const,
+};
+
 export const artifactsDiffKeys = {
   all: ["artifacts-diff"] as const,
   list: (branch: string) => [...artifactsDiffKeys.all, branch] as const,

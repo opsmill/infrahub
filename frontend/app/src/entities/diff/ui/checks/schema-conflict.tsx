@@ -5,12 +5,12 @@ import { Id } from "@/shared/components/ui/id";
 
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
-type SchemaConflictProps = {
+interface SchemaConflictProps {
   id: string;
   kind: string;
   name: string;
   type: string;
-};
+}
 
 /** The conflicts are stored as JSON, so each one is checked before it is rendered. */
 export const isSchemaConflict = (value: unknown): value is SchemaConflictProps =>
