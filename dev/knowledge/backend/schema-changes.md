@@ -50,8 +50,7 @@ change, its application, its step or its impact.
   The name, `<version in five digits>_<summary>`, is calculated when the GraphQL resolver reads it,
   and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
-  JSON text, so the JSON value `null` stays apart from a field that is not set. No field holds a
-  vertex ID.
+  JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
 - `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
   `application_type` (`load` or `merge`; `rebase` and `apply` exist and no code writes them), `at`,
   the error, and for a merge `source_branch`. A load's `at` is the timestamp of its writes; a merge's
@@ -72,9 +71,8 @@ change, its application, its step or its impact.
   record of an impact, one entry for each kind with the number of nodes the migration would change
   (`node_count`) and the number of items it would delete (`deleted_count`): the nodes for a node
   removal, else their values or peers. The entries are ordered by kind; `[]` for every other record.
-  A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`; no other
-  record holds a reason, and `SchemaChangeMigration` raises `ValueError` for a record that is not
-  `planned` and holds counts or a reason, and for a record that holds both. [Staged Schema
+  A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`. The model
+  raises `ValueError` when a record holds both, or is not `planned` and holds either. [Staged Schema
   Changes](schema-change-staging.md#the-counts-of-a-planned-migration) describes how the entries are
   counted and ordered, and which migrations are not counted.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
@@ -218,9 +216,9 @@ record has no kind. The pages of migration and validation records (`list_migrati
 (`CausedMigration`, `CausedValidation`), and `list_operation_migrations` returns them on each link:
 the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
 the record and the `cause` of the edge, in the order of the position. A record with no edge has no
-cause. The query of the page reads the causes after its `LIMIT`, so it reads those of the records of
-the page only, and orders them by `position` in Cypher; the serializer raises `ValueError` when the
-positions it reads are not in ascending order. `core/schema_change/factory.py` builds the repositories and the reader.
+cause. The query of the page reads the causes of the records of the page only, after its `LIMIT`,
+ordered by `position`, and the serializer raises `ValueError` for positions out of that order.
+`core/schema_change/factory.py` builds the repositories and the reader.
 
 ## What a rebase writes
 
@@ -242,28 +240,27 @@ does not commit.
   an element of a kind that the branch renamed is still moved, and a name that the branch gave to
   another element keeps that element.
 - A branch with a lower graph version, or none, which was open at the upgrade: its schema changes
-  that are not `staged` are deleted with their loads
-  (`SchemaChangeDeleteLoadsOfBranchQuery`); the staged schema change of the branch is kept with its
-  operations and its impact. Then `replace_with_upgrade_schema_change` stores one or two applied schema
-  changes with the source `upgrade`, with no step and no application, built from the difference
-  between the schema of the default branch and the rebased schema of the branch
-  (`SchemaDifferenceOperationBuilder`). Both schemas are read from the database in the transaction of
-  the rebase, the default branch's at the rebase time: the worker's memory can hold a load of the
-  default branch that committed after the rebase time, or miss one that committed before it. Of the
-  stored schema changes, the first holds the renames, with the removal of each attribute
-  or relationship whose name another attribute or relationship of its kind holds in the rebased schema,
-  through a rename or through an addition after the removal, the second every other operation. Two
-  kinds, attributes or relationships are the same when their IDs match, and are compared by name only
-  when one of them has no ID.
-  The first takes `resolve_first` as its version and parent, the second the next version with the
-  first as its parent; both are created and applied at the rebase time by the system user. An
-  attribute that takes the name that another attribute of its kind had, as in a swap or a chain, or a
-  kind that takes the name of another kind, by a rename or by an addition after the other kind's
-  removal, refuses the rebase before any write of the records, with a
-  text that advises making the branch's changes again on a new branch and making each change that
-  reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`): the difference cannot state
-  such changes as operations, while a branch that makes each one in a load of its own stores them as
-  separate schema changes, which a merge applies in order. The deletion runs without batches, because `IN TRANSACTIONS` needs an
+  that are not `staged` are deleted with their loads (`SchemaChangeDeleteLoadsOfBranchQuery`); the
+  staged schema change of the branch is kept with its operations and its impact. Then
+  `replace_with_upgrade_schema_change` stores one or two applied schema changes with the source
+  `upgrade`, with no step and no application, built from the difference between the schema of the
+  default branch and the rebased schema of the branch (`SchemaDifferenceOperationBuilder`). Both
+  schemas are read from the database in the transaction of the rebase, the default branch's at the
+  rebase time: the worker's memory can hold a load of the default branch that committed after the
+  rebase time, or miss one that committed before it. Of the stored schema changes, the first holds
+  the renames, with the removal of each attribute or relationship whose name another attribute or
+  relationship of its kind holds in the rebased schema, through a rename or through an addition
+  after the removal, the second every other operation. Two kinds, attributes or relationships are
+  the same when their IDs match, and are compared by name only when one of them has no ID. The first
+  takes `resolve_first` as its version and parent, the second the next version with the first as its
+  parent; both are created and applied at the rebase time by the system user. An attribute that
+  takes the name that another attribute of its kind had, as in a swap or a chain, or a kind that
+  takes the name of another kind, by a rename or by an addition after the other kind's removal,
+  refuses the rebase before any write of the records, with a text that advises making the branch's
+  changes again on a new branch and making each change that reuses a name in a separate schema load
+  (`REUSED_NAME_REBASE_ADVICE`): the difference cannot state such changes as operations, while a
+  branch that makes each one in a load of its own stores them as separate schema changes, which a
+  merge applies in order. The deletion runs without batches, because `IN TRANSACTIONS` needs an
   auto-commit transaction.
 
 ## Deleting a branch
