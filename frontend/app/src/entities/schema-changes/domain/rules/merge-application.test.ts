@@ -17,6 +17,7 @@ import {
   getFailedStep,
   getMergeAttemptPlace,
   getNotAppliedMigrations,
+  isCheckedAfterAttempt,
   isMergeAttemptShown,
 } from "./merge-application";
 
@@ -117,5 +118,22 @@ describe("findRevisionMergeStep", () => {
     );
 
     expect(findRevisionMergeStep(application, { id: "change-1", version: 1 }, "main")).toBeNull();
+  });
+});
+
+describe("isCheckedAfterAttempt", () => {
+  test("is true only for a check that ran after the last merge that did not change main ended", () => {
+    const attempt = map(ROLLED_BACK_IN_FINAL_CHECK);
+
+    expect(isCheckedAfterAttempt("2026-12-15T13:00:00Z", attempt)).toBe(true);
+    expect(isCheckedAfterAttempt("2026-12-15T12:31:30Z", attempt)).toBe(false);
+    expect(isCheckedAfterAttempt(null, attempt)).toBe(false);
+    expect(isCheckedAfterAttempt("2026-12-15T13:00:00Z", null)).toBe(false);
+    expect(
+      isCheckedAfterAttempt(
+        "2026-12-15T13:00:00Z",
+        map(generateMergeApplicationWire({ status: "APPLIED" }))
+      )
+    ).toBe(false);
   });
 });

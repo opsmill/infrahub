@@ -9,12 +9,15 @@ import {
 } from "@/entities/schema-changes/domain/rules/merge-application";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 
+/** How a merge that did not change the default branch ended: "was refused", "was rolled back" or "failed". */
+export function getMergeAttemptEnding(status: string): string {
+  if (status === SchemaChangeApplicationStatus.FAILED) return "failed";
+  return status === SchemaChangeApplicationStatus.REFUSED ? "was refused" : "was rolled back";
+}
+
 /** "The last merge into main was rolled back in the final check: 3 objects failed", in one sentence. */
 export function getMergeAttemptSentence(application: MergeApplication, main: string): string {
-  const head =
-    application.status === SchemaChangeApplicationStatus.FAILED
-      ? `The last merge into ${main} failed`
-      : `The last merge into ${main} was ${application.status === SchemaChangeApplicationStatus.REFUSED ? "refused" : "rolled back"}`;
+  const head = `The last merge into ${main} ${getMergeAttemptEnding(application.status)}`;
 
   switch (getMergeAttemptPlace(application)) {
     case "BEFORE_FIRST_WRITE":

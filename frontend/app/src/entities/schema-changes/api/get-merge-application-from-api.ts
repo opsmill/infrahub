@@ -20,6 +20,7 @@ const MERGE_APPLICATION = graphql(
       branch
       source_branch
       at
+      updated_at
       error
       steps(limit: $stepsLimit) {
         count

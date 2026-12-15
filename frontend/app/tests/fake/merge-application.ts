@@ -42,6 +42,7 @@ export const generateMergeApplicationWire = (
   branch: "main",
   source_branch: "asset-tag-unique",
   at: "2026-12-15T12:31:11Z",
+  updated_at: "2026-12-15T12:31:45Z",
   error: null,
   steps: { count: steps.length, edges: steps.map((node) => ({ node })) },
   final_validations: {

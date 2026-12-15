@@ -36,6 +36,18 @@ export function isMergeAttemptShown(
   );
 }
 
+/** Whether a check of the merge ran after the last merge that did not change the default branch ended. */
+export function isCheckedAfterAttempt(
+  checkedAt: string | null | undefined,
+  application: MergeApplication | null | undefined
+): boolean {
+  return (
+    !!checkedAt &&
+    isMergeAttemptShown(application) &&
+    Date.parse(checkedAt) > Date.parse(application.updated_at)
+  );
+}
+
 /** The step of the merge that failed, which stopped it. */
 export function getFailedStep(application: MergeApplication): MergeApplicationStep | null {
   return (

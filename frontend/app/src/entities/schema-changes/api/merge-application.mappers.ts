@@ -17,6 +17,7 @@ export function mapToMergeApplication(wire: ApplicationWire): MergeApplication {
     branch: wire.branch,
     source_branch: wire.source_branch ?? null,
     at: toDateTime(wire.at),
+    updated_at: toDateTime(wire.updated_at),
     error: wire.error ?? null,
     steps: {
       count: wire.steps.count,

@@ -32,6 +32,8 @@ export interface MergeApplication {
   /** The branch that the merge merges. */
   source_branch: string | null;
   at: string;
+  /** The last time the merge changed: when it ended, once it has. */
+  updated_at: string;
   error: string | null;
   steps: Page<MergeApplicationStep>;
   /** The validations that the merge runs once after its last step; empty when it did not reach it. */

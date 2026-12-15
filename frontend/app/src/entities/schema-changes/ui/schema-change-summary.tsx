@@ -461,8 +461,8 @@ export function SchemaChangeSummary({
         ) : (
           <>
             <StatusRow change={change} />
-            <OnMainSummaryRow change={change} />
             <MergeAttemptSummaryRow change={change} />
+            <OnMainSummaryRow change={change} />
             <DataRow change={change} />
             <CountsRow
               change={change}

@@ -329,7 +329,7 @@ export function BandMergeAttempt({
           {getMergeAttemptSentence(application, mainBranchName)}
         </AttemptStatusText>
         <span className="ml-auto inline-flex items-center gap-3">
-          <EndedAt date={application.at} />
+          <EndedAt date={application.updated_at} />
           <Button
             variant="ghost"
             size="xs"
@@ -403,7 +403,7 @@ export function MergeAttemptSummaryRow({ change }: { change: SchemaChangeDetail 
           </span>
         ))}
         <FailedMigrationLines migrations={failedMigrations} />
-        <EndedAt date={application.at} />
+        <EndedAt date={application.updated_at} />
       </div>
     </SummaryRow>
   );

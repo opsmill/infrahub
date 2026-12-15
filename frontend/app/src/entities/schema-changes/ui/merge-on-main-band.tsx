@@ -17,7 +17,9 @@ import {
   type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
 import {
   CheckMergeButton,
   CheckMergeStartError,
@@ -31,6 +33,7 @@ import {
 import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
+import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import {
@@ -140,6 +143,10 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
     refetch,
   } = useGetBeforeMergeResult({ branchName }, { enabled: isMergeable });
   const calculate = useCalculateBeforeMergeResult();
+  const { data: lastMerge } = useGetMergeApplication(
+    { branchName },
+    { enabled: isMergeable && !isMerged }
+  );
 
   if (!isMergeable) return null;
   const main = defaultBranch.name;
@@ -195,6 +202,10 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
               <Icon icon={icon} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             )}
             {getMergeCheckTitle(state, result, main)}
+            {state === "PASSES" &&
+              lastMerge &&
+              isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
+              ` · checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}`}
           </span>
           {result?.refusals.map((refusal) => (
             <span key={refusal} className="break-words pl-5.5">

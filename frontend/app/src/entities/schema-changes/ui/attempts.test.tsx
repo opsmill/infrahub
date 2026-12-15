@@ -12,7 +12,10 @@ import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schem
 import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
-import { generateBeforeMergeResultApiResult } from "../../../../tests/fake/before-merge-result";
+import {
+  generateBeforeMergeResultApiResult,
+  generateBeforeMergeResultWire,
+} from "../../../../tests/fake/before-merge-result";
 import { generateBranch } from "../../../../tests/fake/branch";
 import {
   generateMergeApplicationApiResult,
@@ -194,6 +197,46 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
     await expect.element(band.getByText("asset_tag.value='unassigned'").first()).toBeVisible();
     await expect.element(band.getByText("3 failing objects")).toBeVisible();
+  });
+
+  test("says that a check after a rolled back merge passes again, and leads each card with the last merge", async () => {
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(
+        generateBeforeMergeResultWire({ calculated_at: "2026-12-15T13:00:00Z" })
+      )
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(
+        band.getByText(
+          "Merging into main passes · checked again after the last merge was rolled back"
+        )
+      )
+      .toBeVisible();
+    const summary = screen.getByRole("list", { name: "Result of the schema change" });
+    const lastMerge = summary.getByText("Rolled back in the last merge into main");
+    const onMain = summary.getByText("Passes on main");
+    await expect.element(onMain).toBeVisible();
+    expect(
+      lastMerge.element().compareDocumentPosition(onMain.element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test("does not say that the check ran again when it is older than the last merge", async () => {
+    mockBranch({ branchName: "asset-tag-unique" });
+    mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
+    vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(
+      generateBeforeMergeResultApiResult(generateBeforeMergeResultWire())
+    );
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    await expect.element(band.getByText("Merging into main passes", { exact: true })).toBeVisible();
   });
 
   test("names the migration that failed in a rolled back merge, with its error", async () => {
