@@ -31,12 +31,12 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### Infrahub repository
 
-- [ ] T001 Check the environment of the worktree: `git submodule update --init --recursive`, `uv sync --all-groups`, then check that `uv run python -c "import infrahub_sdk"` succeeds (a fresh worktree needs the editable reinstall of the submodule packages when it fails). Do not create or switch branches in the Infrahub repository.
-- [ ] T002 Read `dev/knowledge/backend/events.md`, `dev/knowledge/backend/mutations.md`, `dev/knowledge/backend/changelog-enrichment.md` and `dev/knowledge/backend/testing.md`, and the guidelines `dev/guidelines/backend/python.md`, `dev/guidelines/backend/component-design.md`, `dev/guidelines/backend/testing.md` and `dev/guidelines/code-doc-style.md` before changing backend code.
+- [X] T001 Check the environment of the worktree: `git submodule update --init --recursive`, `uv sync --all-groups`, then check that `uv run python -c "import infrahub_sdk"` succeeds (a fresh worktree needs the editable reinstall of the submodule packages when it fails). Do not create or switch branches in the Infrahub repository.
+- [X] T002 Read `dev/knowledge/backend/events.md`, `dev/knowledge/backend/mutations.md`, `dev/knowledge/backend/changelog-enrichment.md` and `dev/knowledge/backend/testing.md`, and the guidelines `dev/guidelines/backend/python.md`, `dev/guidelines/backend/component-design.md`, `dev/guidelines/backend/testing.md` and `dev/guidelines/code-doc-style.md` before changing backend code.
 
 ### SDK repository
 
-- [ ] T003 The `python_sdk` submodule is on a detached HEAD at a commit of `origin/infrahub-develop`. Ask the user for the name of the SDK branch to hold the SDK work, then create it in `python_sdk/` from `origin/infrahub-develop` (`git -C python_sdk fetch origin`, then `git -C python_sdk switch -c <name> origin/infrahub-develop`). Do not create the branch without the user's answer. Run `uv sync --all-groups --all-extras` in `python_sdk/`.
+- [X] T003 The `python_sdk` submodule is on a detached HEAD at a commit of `origin/infrahub-develop`. Ask the user for the name of the SDK branch to hold the SDK work, then create it in `python_sdk/` from `origin/infrahub-develop` (`git -C python_sdk fetch origin`, then `git -C python_sdk switch -c <name> origin/infrahub-develop`). Do not create the branch without the user's answer. Run `uv sync --all-groups --all-extras` in `python_sdk/`.
 
 **Checkpoint**: both repositories are ready; the SDK work has its own branch.
 
