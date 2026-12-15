@@ -1,7 +1,10 @@
 import { Button } from "@infrahub/ui";
 import { useState } from "react";
 
-import { SchemaChangeMigrationCause } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaChangeMigrationCause,
+  type SchemaChangeStatus,
+} from "@/shared/api/graphql/generated/types";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { TablePagination } from "@/shared/components/table/table-pagination";
@@ -16,6 +19,7 @@ import {
   EFFECT_DOT,
   EFFECT_TITLE,
   getEffectGroupTitleId,
+  getEffectTense,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { CauseTag } from "@/entities/schema-changes/ui/schema-change-migration-list";
@@ -26,12 +30,15 @@ const NO_MIGRATION_SHOWN_MAX = 3;
 
 interface SchemaChangeOperationsProps {
   schemaChangeId: string;
+  /** The status of the schema change, which says whether its effects on the data happened yet. */
+  status: SchemaChangeStatus;
   /** The schema paths of the validations that failed, which mark the operations on them as failed. */
   failedValidationPaths: string[];
 }
 
 export function SchemaChangeOperations({
   schemaChangeId,
+  status,
   failedValidationPaths,
 }: SchemaChangeOperationsProps) {
   const [page, setPage] = useState(1);
@@ -89,7 +96,7 @@ export function SchemaChangeOperations({
                     aria-hidden="true"
                     className={classNames("size-2 rounded-full", EFFECT_DOT[effect])}
                   />
-                  {EFFECT_TITLE[effect]}
+                  {EFFECT_TITLE[getEffectTense(status)][effect]}
                   <CountBadge count={operations.length} variant="pill" />
                 </h3>
                 {isCollapsed ? (

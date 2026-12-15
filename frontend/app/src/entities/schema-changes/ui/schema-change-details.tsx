@@ -69,6 +69,7 @@ export function SchemaChangeDetails({
       />
       <SchemaChangeOperations
         schemaChangeId={change.id}
+        status={change.status}
         failedValidationPaths={failedValidationPaths}
       />
       <SchemaChangeSteps schemaChangeId={change.id} steps={change.steps} />

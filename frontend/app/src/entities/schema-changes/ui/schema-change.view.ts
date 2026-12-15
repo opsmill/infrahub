@@ -1,6 +1,7 @@
 import {
   SchemaChangeApplicationType,
   SchemaChangeSource,
+  SchemaChangeStatus,
   SchemaChangeStepDirection,
 } from "@/shared/api/graphql/generated/types";
 
@@ -111,11 +112,26 @@ export function getMigrationLabel(migrationName: string): string {
   return MIGRATION_LABEL[migrationName] ?? migrationName;
 }
 
-export const EFFECT_TITLE: Record<OperationEffect, string> = {
-  FAILED: "Failed",
-  DELETED_DATA: "Deleted data",
-  CHANGED_DATA: "Changed data",
-  NO_MIGRATION: "No migration",
+/** Whether the effects of a schema change on the data happened, or would happen when a staged one is applied. */
+export type EffectTense = "PAST" | "PLANNED";
+
+export function getEffectTense(status: SchemaChangeStatus): EffectTense {
+  return status === SchemaChangeStatus.STAGED ? "PLANNED" : "PAST";
+}
+
+export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> = {
+  PAST: {
+    FAILED: "Failed",
+    DELETED_DATA: "Deleted data",
+    CHANGED_DATA: "Changed data",
+    NO_MIGRATION: "No migration",
+  },
+  PLANNED: {
+    FAILED: "Failed",
+    DELETED_DATA: "Would delete data",
+    CHANGED_DATA: "Would change data",
+    NO_MIGRATION: "No migration",
+  },
 };
 
 export const EFFECT_DOT: Record<OperationEffect, string> = {

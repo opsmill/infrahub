@@ -800,6 +800,73 @@ describe("SchemaChangesPage", () => {
       .toBeVisible();
   });
 
+  test("says what a staged schema change would do to the data, which it has not changed yet", async () => {
+    // GIVEN
+    mockHistory();
+    detailApiMock.mockResolvedValue(
+      generateSchemaChangeApiResult(
+        generateDetailWire({
+          ...NEWEST,
+          status: "STAGED",
+          version: null,
+          applied_at: null,
+          steps: { count: 0, edges: [] },
+        })
+      )
+    );
+    operationsApiMock.mockResolvedValue(
+      generateOperationsApiResult("change-2", [
+        generateOperationWire({ position: 0 }, 1, ["PLANNED"]),
+        generateOperationWire(
+          { position: 1, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
+          2,
+          ["PLANNED", "PLANNED"]
+        ),
+      ])
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toHaveTextContent("1 would delete data1 would change data");
+    const sections = component
+      .getByRole("region", { name: "2 operations" })
+      .getByRole("heading", { level: 3 });
+    await expect.element(sections.nth(0)).toHaveTextContent("Would delete data1");
+    await expect.element(sections.nth(1)).toHaveTextContent("Would change data1");
+  });
+
+  test("says what an applied schema change did to the data", async () => {
+    // GIVEN
+    mockHistory();
+    operationsApiMock.mockResolvedValue(
+      generateOperationsApiResult("change-2", [
+        generateOperationWire({ position: 0 }, 1, ["APPLIED"]),
+        generateOperationWire(
+          { position: 1, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
+          2,
+          ["APPLIED", "APPLIED"]
+        ),
+      ])
+    );
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toHaveTextContent("1 deleted data1 changed data");
+    const sections = component
+      .getByRole("region", { name: "2 operations" })
+      .getByRole("heading", { level: 3 });
+    await expect.element(sections.nth(0)).toHaveTextContent("Deleted data1");
+    await expect.element(sections.nth(1)).toHaveTextContent("Changed data1");
+  });
+
   test("reads the operations again when the reader tries again after a failure", async () => {
     // GIVEN
     mockHistory();

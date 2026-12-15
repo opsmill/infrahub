@@ -14,6 +14,7 @@ import type {
   SchemaChangeDetail,
   SchemaChangeParent,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
 import {
   formatSchemaChangeVersion,
   getSchemaChangeTitle,
@@ -32,9 +33,11 @@ import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queri
 import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
 import {
   EFFECT_DOT,
+  type EffectTense,
   formatEnumValue,
   getApplicationTitle,
   getEffectGroupTitleId,
+  getEffectTense,
   getSourceLabel,
   getStatusLook,
   getStepCardId,
@@ -52,12 +55,20 @@ const STATUS_BADGE: Record<StatusTone, BadgeProps["variant"]> = {
   muted: "gray",
 };
 
-const EFFECT_WORDS = {
-  FAILED: "failed",
-  DELETED_DATA: "deleted data",
-  CHANGED_DATA: "changed data",
-  NO_MIGRATION: "with no migration",
-} as const;
+const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
+  PAST: {
+    FAILED: "failed",
+    DELETED_DATA: "deleted data",
+    CHANGED_DATA: "changed data",
+    NO_MIGRATION: "with no migration",
+  },
+  PLANNED: {
+    FAILED: "failed",
+    DELETED_DATA: "would delete data",
+    CHANGED_DATA: "would change data",
+    NO_MIGRATION: "with no migration",
+  },
+};
 
 function plural(count: number, word: string): string {
   return count === 1 ? word : `${word}s`;
@@ -286,7 +297,7 @@ function CountsRow({
                   <span className="font-semibold tabular-nums">
                     {formatNumberDisplay(operations.length)}
                   </span>{" "}
-                  {EFFECT_WORDS[effect]}
+                  {EFFECT_WORDS[getEffectTense(change.status)][effect]}
                 </span>
               </JumpLink>
             </li>
