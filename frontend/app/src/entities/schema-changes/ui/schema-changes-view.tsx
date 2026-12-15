@@ -85,9 +85,13 @@ function SchemaChangesHistory({
       <NoDataFound
         title="No schema changes"
         message={
-          includeStaged
-            ? `Branch ${branchName} has no schema change yet.`
-            : `Branch ${branchName} has no schema change yet. This list leaves out a staged schema, which applies to the branch only.`
+          <span className="flex max-w-prose flex-col items-center gap-1 text-pretty text-center">
+            <span>Branch {branchName} has no schema change yet.</span>
+            <span>Each change to the schema of the branch adds one here.</span>
+            {!includeStaged && (
+              <span>This list leaves out a staged schema, which applies to the branch only.</span>
+            )}
+          </span>
         }
       />
     );
@@ -103,7 +107,7 @@ function SchemaChangesHistory({
     <div className="flex min-h-0 grow flex-col lg:flex-row">
       <aside
         aria-label={`Schema changes of ${branchName}`}
-        className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-80 lg:border-r lg:border-b-0"
+        className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
       >
         <InfiniteScroll
           hasNextPage={hasNextPage}
