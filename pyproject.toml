@@ -89,7 +89,6 @@ infrahub-testcontainers = { path = "python_testcontainers", editable = true }
 [dependency-groups]
 dev = [
     "yamllint",
-    "mypy>=2.3,<2.4",
     "ipython>=8,<9",
     "pytest-asyncio>=1.3,<1.4",
     "pytest-clarity>=1.0,<1.1",
@@ -118,7 +117,7 @@ dev = [
     "jsonschema>=4.26",
     "docker==7.1.0",
     "jwcrypto==1.5.7",
-    "ty==0.0.69",
+    "ty==1.3.0",
     "prek>=0.4.1",
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
@@ -168,213 +167,6 @@ junit_duration_report = "call"
 PREFECT_LOGGING_LEVEL = "CRITICAL"
 INFRAHUB_LOG_LEVEL = "CRITICAL"
 INFRAHUB_PRODUCTION = false
-
-[tool.mypy]
-plugins = ["pydantic.mypy"]
-pretty = true
-ignore_missing_imports = true
-disallow_untyped_defs = true
-warn_unused_ignores = true
-exclude = [
-    "^backend/tests/fixtures/repos/*", # To avoid 'Duplicate module named "transforms"'
-    "^backend/tests/scale",
-    "^backend/tests/component",
-    "^backend/tests/test_data/dataset03.py",
-    "^backend/tests/query_benchmark"
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.*"
-disallow_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = "infrahub_sdk.*"
-follow_imports = "skip" # Added to ignore typing issues from the SDK when introducing a py.typed file
-
-[[tool.mypy.overrides]]
-module = "tests.integration.*"
-disallow_untyped_defs = false
-
-[[tool.mypy.overrides]]
-module = "tests.functional.*"
-disallow_untyped_defs = false
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-]
-
-[[tool.mypy.overrides]]
-module = "tests.integration.*"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.attribute"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "misc",
-    "operator",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.manager"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.node"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "override",
-    "union-attr",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.query.node"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.query.relationship"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "union-attr",
-    "valid-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.basenode_schema"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "attr-defined",
-    "no-redef",
-    "return-value",
-    "union-attr",
-    "valid-type",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.schema_branch"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "index",
-    "operator",
-    "union-attr",
-    "valid-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.core.schema.manager"
-disable_error_code = [
-    "arg-type",
-    "attr-defined",
-    "assignment",
-    "func-returns-value",
-    "var-annotated",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.database"
-disable_error_code = [
-    # Only remaining violation: AsyncGraphDatabase.driver() rejects `resolver=None` in the neo4j
-    # stubs even though None is the driver's own runtime default. To remove this we would have to
-    # always pass a resolver, including for a single member and for an empty address_members list.
-    "arg-type",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git.base"
-disable_error_code = [
-    "arg-type",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git.repository"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "call-overload",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.git_credential.askpass"
-disable_error_code = [
-    "arg-type",
-    "assignment",
-    "call-overload",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.ipam"
-disable_error_code = [
-    "attr-defined",
-    "union-attr",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.main"
-disable_error_code = [
-    "assignment",
-    "call-arg",
-    "return-value",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.proposed_change"
-disable_error_code = [
-    "attr-defined",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.repository"
-disable_error_code = [
-    "assignment",
-    "attr-defined",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.mutations.schema"
-disable_error_code = [
-    "arg-type",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.resolvers.ipam"
-disable_error_code = [
-    "attr-defined",
-    "operator",
-    "union-attr",
-]
-
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.resolvers.resolver"
-disable_error_code = [
-    "arg-type",
-    "attr-defined",
-    "union-attr",
-]
 
 [tool.ruff]
 line-length = 120
@@ -1214,7 +1006,8 @@ invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1229,7 +1022,8 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["utilities/**"]
@@ -1239,7 +1033,7 @@ include = ["utilities/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-import = "ignore"
+import-not-found = "ignore"
 
 [[tool.ty.overrides]]
 include = ["models/**"]
@@ -1251,8 +1045,9 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 
 [[tool.ty.overrides]]
 include = ["python_testcontainers/**"]
@@ -1263,7 +1058,8 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 ##################################################################################################
 # backend/infrahub/core/** type-check debt, scoped per file/module instead of core-wide.         #
@@ -1272,8 +1068,9 @@ unresolved-attribute = "ignore"
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of core/ (every path not listed below) is fully enforced for these rules.             #
 #                                                                                                #
-# The two high-volume rules (unresolved-attribute, invalid-argument-type) are scoped by          #
-# submodule so each module can be cleared independently; the rest are scoped to exact files.     #
+# The high-volume rules (missing-attribute, missing-union-attribute, invalid-argument-type) are  #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to       #
+# exact files.                                                                                   #
 ##################################################################################################
 
 
@@ -1293,7 +1090,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1347,7 +1145,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1357,7 +1155,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1366,7 +1164,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-call-non-callable = "ignore"
+not-callable = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1384,8 +1182,9 @@ not-iterable = "ignore"
 # it from the glob, and that file starts being enforced. When a list is empty, delete the rule.  #
 # The rest of graphql/ (every path not listed below) is fully enforced for these rules.          #
 #                                                                                                #
-# The two high-volume rules (unknown-argument, unresolved-attribute) are scoped by submodule so  #
-# each module can be cleared independently; the rest are scoped to exact files.                  #
+# The high-volume rules (unknown-argument, missing-attribute, missing-union-attribute) are       #
+# scoped by submodule so each module can be cleared independently; the rest are scoped to exact  #
+# files.                                                                                         #
 ##################################################################################################
 
 # --- High-volume rules, scoped by submodule (delete a glob once that module is clean) ---
@@ -1408,7 +1207,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 # --- Low-volume rules, scoped to the exact files that still trip them ---
 [[tool.ty.overrides]]
@@ -1468,7 +1268,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-method-override = "ignore"
+incompatible-method-override = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1504,7 +1304,7 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1584,7 +1384,8 @@ include = [
 ]
 
 [tool.ty.overrides.rules]
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = [
@@ -1600,7 +1401,7 @@ no-matching-overload = "ignore"
 include = ["backend/infrahub/git/base.py"]
 
 [tool.ty.overrides.rules]
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/database/**"]
@@ -1611,7 +1412,6 @@ include = ["backend/infrahub/database/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 # Queries are assembled at runtime, so they are `str` where the neo4j stubs require `LiteralString`.
-# Also covers the `resolver=None` violation described in the mypy override for infrahub.database.
 invalid-argument-type = "ignore"
 # IndexManagerBase and its subclasses define a `list` method, which shadows the builtin for every
 # `list[...]` annotation in those class bodies. To remove this the method has to be renamed.
@@ -1627,7 +1427,8 @@ include = ["backend/infrahub/proposed_change/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/generators/**"]
@@ -1638,7 +1439,8 @@ include = ["backend/infrahub/generators/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-argument-type = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/git_credential/**"]
@@ -1651,7 +1453,8 @@ include = ["backend/infrahub/git_credential/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/webhook/**"]
@@ -1663,7 +1466,8 @@ include = ["backend/infrahub/webhook/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/computed_attribute/**"]
@@ -1714,8 +1518,9 @@ include = ["backend/infrahub/*.py"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-invalid-method-override = "ignore"
-unresolved-attribute = "ignore"
+incompatible-method-override = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/events/**"]
@@ -1725,7 +1530,8 @@ include = ["backend/infrahub/events/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/menu/**"]
@@ -1747,11 +1553,12 @@ include = ["backend/tests/component/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
+invalid-explicit-return = "ignore"
 missing-argument = "ignore"
 no-matching-overload = "ignore"
 not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
@@ -1762,7 +1569,8 @@ include = ["backend/tests/helpers/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/integration/**"]
@@ -1775,7 +1583,8 @@ include = ["backend/tests/integration/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
@@ -1790,7 +1599,8 @@ invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
@@ -1802,7 +1612,8 @@ include = ["backend/tests/integration_docker/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/scale/**"]
@@ -1814,8 +1625,9 @@ include = ["backend/tests/scale/**"]
 ##################################################################################################
 invalid-assignment = "ignore"
 not-iterable = "ignore"
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
@@ -1826,8 +1638,9 @@ include = ["backend/tests/fixtures/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-unresolved-import = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+import-not-found = "ignore"
 invalid-argument-type = "ignore"
 
 [[tool.ty.overrides]]
@@ -1838,7 +1651,16 @@ include = ["backend/tests/unit/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+
+# Every entry of `RULES` has `None` at positions 3, 7 and 9 and a non-empty value at positions 4, 5 and 6,
+# so ty reports the optional-field checks on those positions as always falsy or always truthy.
+[[tool.ty.overrides]]
+include = ["models/examples/security/infrastructure_security.py"]
+
+[tool.ty.overrides.rules]
+redundant-condition = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/test_data/**"]
@@ -1848,7 +1670,81 @@ include = ["backend/tests/test_data/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"
+
+##################################################################################################
+# Type-check debt that ty 1.x reports and mypy did not. Each override's `include` list IS the    #
+# to-do list for its rule: fix a file, remove it from the list, and that file starts being       #
+# enforced.                                                                                      #
+##################################################################################################
+
+# A subclass declares a `value` or `Meta` attribute with a type that its base class does not accept.
+# Fixing it means making the base attribute generic or read-only.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/attribute.py",
+    "backend/infrahub/graphql/types/branch.py",
+]
+
+[tool.ty.overrides.rules]
+incompatible-attribute-override = "ignore"
+
+# A subclass narrows a mutable attribute (`data`, `queries` or `parameters` field) that the base class
+# declares with a wider type. Fixing it means making the base attribute generic or read-only.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/diff/model/path.py",
+    "backend/infrahub/core/migrations/schema/attribute_kind_update.py",
+    "backend/infrahub/core/migrations/schema/attribute_name_update.py",
+    "backend/infrahub/core/migrations/schema/node_attribute_remove.py",
+    "backend/infrahub/core/migrations/schema/node_kind_update.py",
+    "backend/infrahub/core/migrations/schema/node_relationship_remove.py",
+    "backend/infrahub/core/migrations/schema/node_remove.py",
+    "backend/infrahub/core/schema/attribute_schema.py",
+    "backend/infrahub/message_bus/messages/git_commit_log_get.py",
+    "backend/infrahub/message_bus/messages/git_file_get.py",
+    "backend/infrahub/message_bus/messages/git_repository_connectivity.py",
+    "backend/infrahub/message_bus/messages/send_echo_request.py",
+    "backend/infrahub/schema/export/models.py",
+    "backend/tests/component/cli/test_migrate.py",
+    "backend/tests/integration/schema_lifecycle/test_schema_load_rollback.py",
+]
+
+[tool.ty.overrides.rules]
+incompatible-mutable-override = "ignore"
+
+# `core/attribute.py` assigns a class to the `value` field, which the base class types as `None | tuple[None]`.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/core/attribute.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-assignment = "ignore"
+
+# Prefect's `DateTime` (a pendulum `DateTime` before Python 3.13) and the standard-library `datetime` are
+# not assignable to each other. `utils.py` also has a recursive type variable in `get_all_subclasses`.
+[[tool.ty.overrides]]
+include = [
+    "backend/infrahub/tasks/zombie_flow_runs.py",
+    "backend/infrahub/utils.py",
+    "backend/tests/unit/task_manager/flow_run/test_reader.py",
+    "backend/tests/unit/task_manager/flow_run/test_zombie.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+
+# A `DateTime` default value is not assignable to the `DateTime` parameter type (see `invalid-argument-type` above).
+[[tool.ty.overrides]]
+include = [
+    "backend/tests/unit/graphql/queries/test_task.py",
+    "backend/tests/unit/task_manager/flow_run/test_zombie.py",
+]
+
+[tool.ty.overrides.rules]
+invalid-parameter-default = "ignore"
 
 [tool.hatch.build.targets.sdist]
 include = [

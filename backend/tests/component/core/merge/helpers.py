@@ -59,7 +59,7 @@ from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncGenerator, Callable, Sequence
 
     from fast_depends import Provider
 
@@ -179,7 +179,7 @@ class MergeComponents:
 @asynccontextmanager
 async def components_of_a_merge(
     *, db: InfrahubDatabase, dependency_provider: Provider, database_of_the_merge: InfrahubDatabase | None = None
-) -> AsyncIterator[MergeComponents]:
+) -> AsyncGenerator[MergeComponents]:
     """Build a merge on a memory cache, event service and component, and hold the workflows that it submits.
 
     The merge reads its database from `database_of_the_merge` when it is given, and from `db` otherwise.

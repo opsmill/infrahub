@@ -1,3 +1,4 @@
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -444,7 +445,7 @@ class TestBranchCreate(TestInfrahubApp):
 
 
 @pytest.fixture
-async def local_services(db: InfrahubDatabase, dependency_provider: Provider) -> InfrahubServices:
+async def local_services(db: InfrahubDatabase, dependency_provider: Provider) -> AsyncGenerator[InfrahubServices]:
     message_bus = BusRecorder()
     workflow = WorkflowLocalExecution()
     cache = MemoryCache()

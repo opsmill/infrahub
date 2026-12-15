@@ -24,7 +24,7 @@ from .query import MigrationBaseQuery  # noqa: TC001
 from .query.selection import MigrationKindCount
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema import AttributeSchema, RelationshipSchema
@@ -48,7 +48,7 @@ def get_migration_console() -> Console:
 
 
 @contextmanager
-def suppress_internal_logs() -> Iterator[None]:
+def suppress_internal_logs() -> Generator[None]:
     """Temporarily suppress noisy internal logs during migrations and rebase.
 
     Some operations (schema loading, validator determiner) emit error/warning messages that are harmless during upgrade but confuse operators. This

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import PREFECT_RUN_LOGGERS, install_traceback_suppression_filter
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     import pytest
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def traceback_suppression() -> Iterator[TracebackSuppressionFilter]:
+def traceback_suppression() -> Generator[TracebackSuppressionFilter]:
     """Register the traceback filter on the Prefect run loggers, as production startup does, then remove it."""
     traceback_filter = install_traceback_suppression_filter()
     try:

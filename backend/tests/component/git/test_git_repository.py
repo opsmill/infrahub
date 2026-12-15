@@ -12,7 +12,7 @@ import anyio
 import httpx
 import pytest
 from fast_depends import Provider
-from git import Repo  # type: ignore[attr-defined]
+from git import Repo
 from git.exc import GitCommandError
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.branch import BranchData
@@ -1764,7 +1764,7 @@ async def test_get_filtered_remote_branches__skips_unsynced_branches_the_filters
 
 
 async def test_get_filtered_remote_branches__skips_unsynced_branches_without_filters(
-    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, mock_create_branch_git_repo_01: None, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()
@@ -1780,7 +1780,7 @@ async def test_get_filtered_remote_branches__filters_select_the_branches_new_to_
 
 
 async def test_get_filtered_remote_branches__no_import_sync_branch_names(
-    git_repo_01: InfrahubRepository, no_import_sync_branch_names: None
+    git_repo_01: InfrahubRepository, import_every_remote_branch: None
 ) -> None:
     repo = git_repo_01
     filtered_remote_branches = await repo.get_filtered_remote_branches()

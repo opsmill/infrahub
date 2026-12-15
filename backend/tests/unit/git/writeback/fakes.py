@@ -13,7 +13,7 @@ from infrahub.git.writeback.models import DeliveryProgress, DeliveryQueue, HeldR
 from infrahub.git.writeback.ports import ReplayResult
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 
     from infrahub.git.writeback.models import (
         AbandonmentRecord,
@@ -86,7 +86,7 @@ class InMemoryDeliveryState:  # noqa: PLR0904
         )
 
     @asynccontextmanager
-    async def locked(self, *, repository_id: str) -> AsyncIterator[None]:
+    async def locked(self, *, repository_id: str) -> AsyncGenerator[None]:
         self._record_call(method="locked")
         yield
 

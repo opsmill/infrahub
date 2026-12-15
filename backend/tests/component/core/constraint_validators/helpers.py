@@ -1,6 +1,6 @@
 """Test implementations of the constraint checker interface and of the builder that registers them."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from infrahub.core.path import GroupedDataPaths
@@ -52,7 +52,7 @@ class FailingToBuildConstraintCheckerDependency(DependencyBuilder[AggregatedCons
 
 
 @contextmanager
-def raising_checker_registered() -> Iterator[None]:
+def raising_checker_registered() -> Generator[None]:
     """Give every schema validation the raising checker inside the block, and the registered checkers after it."""
     component_registry = get_component_registry()
     component_registry.track_dependency(RaisingConstraintCheckerDependency)
@@ -63,7 +63,7 @@ def raising_checker_registered() -> Iterator[None]:
 
 
 @contextmanager
-def checker_that_fails_to_build_registered() -> Iterator[None]:
+def checker_that_fails_to_build_registered() -> Generator[None]:
     """Make the build of the checker of every schema validation fail inside the block, and register the checkers after it."""
     component_registry = get_component_registry()
     component_registry.track_dependency(FailingToBuildConstraintCheckerDependency)

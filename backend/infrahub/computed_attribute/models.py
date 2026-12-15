@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 class ComputedAttributeAutomations(BaseModel):
-    data: dict[str, dict[str, Automation]] = Field(default_factory=lambda: defaultdict(dict))  # type: ignore[arg-type]
+    data: dict[str, dict[str, Automation]] = Field(default_factory=lambda: defaultdict(dict))
 
     @classmethod
     def from_prefect(cls, automations: list[Automation], prefix: str = "") -> Self:
