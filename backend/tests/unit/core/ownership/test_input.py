@@ -11,6 +11,7 @@ from infrahub.core.ownership.models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    StoredNodeOwnership,
     StoredOwnerState,
 )
 from infrahub.core.schema import AttributeSchema, GenericSchema, MainSchemaTypes, NodeSchema, SchemaRoot, TemplateSchema
@@ -75,6 +76,9 @@ class InMemoryOwnerLookup:
 
     async def find_ids_by_hfids(self, kind: str, hfids: list[tuple[str, ...]]) -> dict[tuple[str, ...], list[str]]:
         return {hfid: self.ids_by_hfid[kind, hfid] for hfid in hfids if (kind, hfid) in self.ids_by_hfid}
+
+    async def read(self, node_ids: list[str], attributes: bool = False) -> dict[str, StoredNodeOwnership]:
+        return {}
 
 
 @pytest.fixture(scope="module")

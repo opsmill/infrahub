@@ -17,6 +17,7 @@ from .models import (
     HolderKey,
     HolderList,
     HolderVertex,
+    StoredNodeOwnership,
     StoredOwnerState,
 )
 
@@ -82,6 +83,10 @@ class OwnerLookup(Protocol):
         """Return the IDs of the active nodes of a kind that have each of these human-friendly IDs."""
         ...
 
+    async def read(self, node_ids: list[str], attributes: bool = False) -> dict[str, StoredNodeOwnership]:
+        """Return the stored owner states of each active node, with those of its attributes when asked."""
+        ...
+
 
 @dataclass(frozen=True)
 class HfidReference:
@@ -103,6 +108,11 @@ class GivenOwners:
     references: list[str | HfidReference]
     global_write: bool = False
     """True when the holder writes on the global branch, so the default branch must also hold the nodes."""
+    stored_ids: frozenset[str] = frozenset()
+    """The IDs that the holder already stores. They are not checked again, so a node deleted later stops no update."""
+
+    def ids_to_check(self, owner_ids: list[str] | tuple[str, ...]) -> list[str]:
+        return [owner_id for owner_id in owner_ids if owner_id not in self.stored_ids]
 
 
 async def check_owner_kinds(
@@ -163,7 +173,11 @@ class OwnerInputParser:
         self.default_branch_lookup = default_branch_lookup
 
     async def parse(
-        self, node_metadata: Mapping[str, Any], schema: MainSchemaTypes, data: Mapping[str, Any] | None = None
+        self,
+        node_metadata: Mapping[str, Any],
+        schema: MainSchemaTypes,
+        data: Mapping[str, Any] | None = None,
+        node_id: str | None = None,
     ) -> dict[HolderKey, StoredOwnerState]:
         """Return the owner state that the input gives to each holder. A key that is left out gives no state.
 
@@ -175,6 +189,7 @@ class OwnerInputParser:
             schema: The schema of the node that the mutation writes.
             data: The input of the mutation, for the `owners` and the `sources` that it gives next to the value of an
                 attribute.
+            node_id: The node that an update writes. An ID that a holder of the node already stores is not checked.
 
         Raises:
             ValidationError: When an owner is not found, is not an account or an account group, has an unknown
@@ -252,6 +267,18 @@ class OwnerInputParser:
             )
             for holder, owners in given
         ]
+        if node_id is not None and any(owners and owners.references for _, owners in given):
+            stored = (
+                await self.lookup.read(node_ids=[node_id], attributes=any(holder.is_attribute for holder, _ in given))
+            ).get(node_id)
+            if stored is not None:
+                given = [
+                    (
+                        holder,
+                        replace(owners, stored_ids=frozenset(stored.get(holder).owner_ids or ())) if owners else None,
+                    )
+                    for holder, owners in given
+                ]
         resolved = iter(await self._resolve(given_lists=[owners for _, owners in given if owners is not None]))
         states: dict[HolderKey, StoredOwnerState] = {}
         for holder, owners in given:
@@ -329,7 +356,9 @@ class OwnerInputParser:
         labels = await _read_labels(
             lookup=self.lookup,
             owner_ids=[
-                reference for given in given_lists for reference in given.references if isinstance(reference, str)
+                owner_id
+                for given in given_lists
+                for owner_id in given.ids_to_check([ref for ref in given.references if isinstance(ref, str)])
             ],
         )
         resolved: list[tuple[str, ...]] = []
@@ -346,7 +375,9 @@ class OwnerInputParser:
                 owner_ids.append(node_ids[0])
             _refuse_kinds(
                 labels=labels,
-                owner_ids=[reference for reference in given.references if isinstance(reference, str)],
+                owner_ids=given.ids_to_check(
+                    [reference for reference in given.references if isinstance(reference, str)]
+                ),
                 path=given.path,
                 rule=given.rule,
             )
@@ -362,9 +393,13 @@ class OwnerInputParser:
         if not global_lists or self.default_branch_lookup is self.lookup:
             return
         labels = await _read_labels(
-            lookup=self.default_branch_lookup, owner_ids=[owner_id for _, ids in global_lists for owner_id in ids]
+            lookup=self.default_branch_lookup,
+            owner_ids=[owner_id for given, ids in global_lists for owner_id in given.ids_to_check(ids)],
         )
         for given, owner_ids in global_lists:
             _refuse_kinds(
-                labels=labels, owner_ids=list(owner_ids), path=given.path, rule=given.rule.on_default_branch()
+                labels=labels,
+                owner_ids=given.ids_to_check(owner_ids),
+                path=given.path,
+                rule=given.rule.on_default_branch(),
             )

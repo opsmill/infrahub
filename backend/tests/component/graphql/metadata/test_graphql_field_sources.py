@@ -234,6 +234,29 @@ class TestFieldSources:
             "name"
         ] == expected
 
+    async def test_update_gives_again_a_deleted_source_that_the_attribute_stores(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, str]
+    ) -> None:
+        branch = default_branch_scope_class
+        deleted = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="source-to-delete")
+        data = await run(
+            db=db,
+            branch=branch,
+            query=CREATE_TENANT,
+            variables={"name": {"value": "tenant-of-a-deleted-source", "sources": [{"id": deleted.id}]}},
+        )
+        tenant_id = data["TestTenantCreate"]["object"]["id"]
+        await deleted.delete(db=db)
+
+        response = await self.update(
+            db=db,
+            branch=branch,
+            tenant_id=tenant_id,
+            value={"sources": [{"id": deleted.id}, {"id": sources["security"]}]},
+        )
+
+        assert response["sources"] == ids(deleted.id, sources["security"])
+
     @pytest.mark.parametrize(
         "test_case", [pytest.param(tc, id=tc.name) for tc in LIST_OVER_DEPRECATED_INPUT_TEST_CASES]
     )

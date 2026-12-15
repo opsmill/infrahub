@@ -101,7 +101,7 @@ async def emit_node_mutation_events(
 
 
 async def parse_owner_input(
-    db: InfrahubDatabase, branch: Branch, data: Mapping[str, Any], schema: MainSchemaTypes
+    db: InfrahubDatabase, branch: Branch, data: Mapping[str, Any], schema: MainSchemaTypes, node_id: str | None = None
 ) -> dict[HolderKey, StoredOwnerState]:
     """Return the owner states that the input of a mutation gives to a node of the schema.
 
@@ -119,7 +119,9 @@ async def parse_owner_input(
         if branch.is_default
         else OwnershipRepository(db=db, branch=registry.get_branch_from_registry(), at=None),
     )
-    return await parser.parse(node_metadata=data.get(NODE_METADATA_PREFIX) or {}, schema=schema, data=data)
+    return await parser.parse(
+        node_metadata=data.get(NODE_METADATA_PREFIX) or {}, schema=schema, data=data, node_id=node_id
+    )
 
 
 async def create_node_with_owners(
@@ -424,7 +426,9 @@ class InfrahubMutationMixin:
         graphql_context: GraphqlContext = info.context
         component_registry = get_component_registry()
         node_constraint_runner = await component_registry.get_component(NodeConstraintRunner, db=db, branch=branch)
-        owner_states = await parse_owner_input(db=db, branch=branch, data=data, schema=obj.get_schema())
+        owner_states = await parse_owner_input(
+            db=db, branch=branch, data=data, schema=obj.get_schema(), node_id=obj.get_id()
+        )
 
         await obj.from_graphql(
             db=db,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -327,3 +328,41 @@ class TestNodeMetadataOwnerInput:
         assert datetime.fromisoformat(rack_after["updated_at"]) > datetime.fromisoformat(rack_before["updated_at"])
         assert rack_after["updated_by"] == {"id": account.id}
         assert device_after == device_before
+
+    async def test_update_gives_again_a_deleted_owner_that_the_node_stores_and_refuses_it_elsewhere(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
+    ) -> None:
+        branch = default_branch_scope_class
+        deleted = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="team-to-delete")
+        owned, other = [(await add_node(db=db, kind="TestTenant", name=name)).id for name in ("owned", "not-owned")]
+        await run(
+            db=db,
+            branch=branch,
+            query=UPDATE_TENANT,
+            variables={"id": owned, "name": "owned", "metadata": {"owners": [{"id": deleted.id}]}},
+        )
+        await deleted.delete(db=db)
+        owners = {"owners": [{"id": deleted.id}, {"id": groups["security"]}]}
+
+        await run(
+            db=db, branch=branch, query=UPDATE_TENANT, variables={"id": owned, "name": "owned", "metadata": owners}
+        )
+        refused = await graphql_query(
+            query=UPDATE_TENANT,
+            db=db,
+            branch=branch,
+            variables={"id": other, "name": "renamed", "metadata": owners},
+        )
+
+        security = own_owner(node_id=owned, group_id=groups["security"], name="security")["owners"]
+        owners_read = (await read_ownership(db=db, branch=branch, kind="TestTenant", node_id=owned))["owners"]
+        assert sorted(owners_read, key=itemgetter("id")) == sorted(
+            [{"id": deleted.id, "kind": None, "display_label": None, "hfid": None, "is_deleted": True}, *security],
+            key=itemgetter("id"),
+        )
+        assert [error.message for error in refused.errors or []] == [
+            f"Owner not found: {deleted.id} at node_metadata.owners"
+        ]
+        other_tenant = await NodeManager.get_one(db=db, branch=branch, id=other, raise_on_error=True)
+        assert other_tenant.name.value == "not-owned"
+        assert (await read_ownership(db=db, branch=branch, kind="TestTenant", node_id=other))["state"] == "INHERIT"
