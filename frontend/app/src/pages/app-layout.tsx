@@ -3,6 +3,7 @@ import { Outlet } from "react-router";
 import { AppHeader } from "@/entities/navigation/ui/app-header";
 import { AppSidebar } from "@/entities/navigation/ui/sidebar/app-sidebar";
 import { InstanceColorBar } from "@/entities/preferences/ui/instance-color-bar";
+import { StagedSchemaChangeBanner } from "@/entities/schema-changes/ui/staged-schema-change-banner";
 
 function AppLayout() {
   return (
@@ -15,6 +16,8 @@ function AppLayout() {
 
           <div className="flex h-full grow flex-col gap-0.5 overflow-hidden">
             <AppHeader />
+
+            <StagedSchemaChangeBanner />
 
             <Outlet />
           </div>

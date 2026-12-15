@@ -13,6 +13,9 @@ vi.mock("@/entities/navigation/ui/sidebar/app-sidebar", () => ({
 vi.mock("@/entities/navigation/ui/app-header", () => ({
   AppHeader: () => <header data-testid="header-stub">header</header>,
 }));
+vi.mock("@/entities/schema-changes/ui/staged-schema-change-banner", () => ({
+  StagedSchemaChangeBanner: () => <div data-testid="banner-stub">banner</div>,
+}));
 vi.mock("react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router")>()),
   Outlet: () => <main data-testid="page-stub">page</main>,
@@ -23,7 +26,7 @@ describe("AppLayout", () => {
     vi.resetAllMocks();
   });
 
-  test("renders the page below the header, in the column next to the sidebar", async () => {
+  test("renders the staged schema banner, then the page, below the header, in the column next to the sidebar", async () => {
     // GIVEN
     vi.mocked(useConfig).mockReturnValue(generateConfigWithInstance("QA", "RED"));
 
@@ -32,9 +35,11 @@ describe("AppLayout", () => {
 
     // THEN
     const header = component.getByTestId("header-stub").element();
+    const banner = component.getByTestId("banner-stub").element();
     const page = component.getByTestId("page-stub").element();
     expect(page.parentElement).toBe(header.parentElement);
-    expect(header.nextElementSibling).toBe(page);
+    expect(header.nextElementSibling).toBe(banner);
+    expect(banner.nextElementSibling).toBe(page);
   });
 
   test("renders the instance color bar edge to edge above the padded sidebar and header row", async () => {
