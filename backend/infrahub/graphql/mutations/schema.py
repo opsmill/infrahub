@@ -437,7 +437,7 @@ async def apply_attribute_property_change(
     schema is saved with an applied schema change that holds the one operation, in the same transaction.
 
     Args:
-        force: Whether to apply the change although a schema change is staged on the branch.
+        force: Whether to apply the change even when a schema change is staged on the branch.
 
     Raises:
         ValidationError: The attribute no longer exists, or the change does not apply to its current list.

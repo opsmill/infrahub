@@ -428,7 +428,9 @@ async def load_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
-    force: bool = Query(default=False, description="Load the schema although a schema change is staged on the branch."),
+    force: bool = Query(
+        default=False, description="Load the schema even when a schema change is staged on the branch."
+    ),
     staged_change_guard: StagedSchemaChangeGuard = Depends(get_staged_schema_change_guard),
 ) -> SchemaUpdate:
     branch_status_checker = BranchStatusChecker(

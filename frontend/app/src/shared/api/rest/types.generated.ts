@@ -5841,7 +5841,7 @@ export interface operations {
     load_schema_api_schema_load_post: {
         parameters: {
             query?: {
-                /** @description Load the schema although a schema change is staged on the branch. */
+                /** @description Load the schema even when a schema change is staged on the branch. */
                 force?: boolean;
                 /** @description Name of the branch to use for the query */
                 branch?: string | null;

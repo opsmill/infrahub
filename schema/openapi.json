@@ -1653,11 +1653,11 @@
                         "required": false,
                         "schema": {
                             "type": "boolean",
-                            "description": "Load the schema although a schema change is staged on the branch.",
+                            "description": "Load the schema even when a schema change is staged on the branch.",
                             "default": false,
                             "title": "Force"
                         },
-                        "description": "Load the schema although a schema change is staged on the branch."
+                        "description": "Load the schema even when a schema change is staged on the branch."
                     },
                     {
                         "name": "branch",

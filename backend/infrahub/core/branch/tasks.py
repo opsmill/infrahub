@@ -592,7 +592,7 @@ async def merge_branch(
     """Merge the branch into the default branch.
 
     Args:
-        force: Whether to merge the branch although a schema change is staged on it.
+        force: Whether to merge the branch even when a schema change is staged on it.
 
     Raises:
         StagedSchemaChangeRefusedError: When a schema change is staged on the branch and `force` is false; the branch
