@@ -2,13 +2,13 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { keepPreviousDataWithin } from "@/shared/api/keep-previous-data-within";
 
-import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getSchemaChangeOperations } from "@/entities/schema-changes/domain/use-cases/get-schema-change-operations";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import {
   SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT,
   SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 export interface SchemaChangeOperationsQueryParams {
   branchName: string;
@@ -45,9 +45,7 @@ export function getSchemaChangeOperationsQueryOptions({
 export function useGetSchemaChangeOperations(
   params: Omit<SchemaChangeOperationsQueryParams, "branchName">
 ) {
-  const { currentBranch } = useCurrentBranch();
+  const branchName = useSchemaChangesBranchName();
 
-  return useQuery(
-    getSchemaChangeOperationsQueryOptions({ ...params, branchName: currentBranch.name })
-  );
+  return useQuery(getSchemaChangeOperationsQueryOptions({ ...params, branchName }));
 }

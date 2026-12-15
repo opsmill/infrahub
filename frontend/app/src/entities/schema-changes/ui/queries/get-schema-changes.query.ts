@@ -1,6 +1,5 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
-import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getSchemaChanges } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { SCHEMA_CHANGES_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -19,8 +18,14 @@ export function getSchemaChangesQueryOptions({ branchName }: { branchName: strin
   });
 }
 
-export function useGetSchemaChanges() {
-  const { currentBranch } = useCurrentBranch();
+export function useGetSchemaChanges({ branchName }: { branchName: string }) {
+  return useInfiniteQuery(getSchemaChangesQueryOptions({ branchName }));
+}
 
-  return useInfiniteQuery(getSchemaChangesQueryOptions({ branchName: currentBranch.name }));
+/** How many schema changes the branch has, the staged one included, read with the first page of its history. */
+export function useGetSchemaChangeCount({ branchName }: { branchName: string }) {
+  return useInfiniteQuery({
+    ...getSchemaChangesQueryOptions({ branchName }),
+    select: (data) => data.pages.at(-1)?.count ?? 0,
+  });
 }

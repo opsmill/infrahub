@@ -2,7 +2,6 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 
-import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getStagedApplies,
@@ -19,6 +18,7 @@ import {
   SCHEMA_CHANGE_VALIDATIONS_LIMIT,
   STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 export interface SchemaChangeQueryParams {
   branchName: string;
@@ -58,10 +58,10 @@ export function useGetSchemaChange(
   params: Omit<SchemaChangeQueryParams, "branchName">,
   { enabled = true }: { enabled?: boolean } = {}
 ) {
-  const { currentBranch } = useCurrentBranch();
+  const branchName = useSchemaChangesBranchName();
 
   return useQuery({
-    ...getSchemaChangeQueryOptions({ ...params, branchName: currentBranch.name }),
+    ...getSchemaChangeQueryOptions({ ...params, branchName }),
     enabled,
   });
 }
