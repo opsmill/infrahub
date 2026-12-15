@@ -109,7 +109,7 @@ class TestBranchDetailsNonDefaultBranch:
         await expect(tabs_nav.get_by_text("Files")).to_be_visible()
         await expect(tabs_nav.get_by_text("Artifacts")).to_be_visible()
         await expect(tabs_nav.get_by_text("Schema", exact=True)).to_be_visible()
-        await expect(tabs_nav.get_by_text("Schema changes", exact=True)).to_be_visible()
+        await expect(tabs_nav.get_by_text("Schema migrations", exact=True)).to_be_visible()
 
         # All action buttons should be visible
         await expect(admin_page.get_by_role("button", name="Merge")).to_be_visible()
@@ -137,7 +137,7 @@ class TestBranchDetailsNonDefaultBranch:
         await tabs_nav.get_by_text("Schema", exact=True).click()
         await expect(admin_page).to_have_url(re.compile(rf"/branches/{NON_DEFAULT_BRANCH}/schema"))
 
-        await tabs_nav.get_by_text("Schema changes", exact=True).click()
+        await tabs_nav.get_by_text("Schema migrations", exact=True).click()
         await expect(admin_page).to_have_url(re.compile(rf"/branches/{NON_DEFAULT_BRANCH}/schema-changes"))
 
         # Going back to the Details tab (first tab) returns to the bare branch URL.

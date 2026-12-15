@@ -163,7 +163,7 @@ async function getTabNames(component: Awaited<ReturnType<typeof render>>) {
   return tabs.map((tab) => tab.element().textContent);
 }
 
-describe("Schema changes tab", () => {
+describe("Schema migrations tab", () => {
   const initialPath = window.location.pathname;
 
   beforeEach(() => {
@@ -188,7 +188,7 @@ describe("Schema changes tab", () => {
     const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema`);
 
     // WHEN
-    await component.getByRole("link", { name: "Schema changes" }).click();
+    await component.getByRole("link", { name: "Schema migrations" }).click();
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
@@ -198,7 +198,7 @@ describe("Schema changes tab", () => {
       "Files",
       "Artifacts",
       "Schema",
-      "Schema changes",
+      "Schema migrations",
     ]);
     expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-changes`);
     expect(listApiMock).toHaveBeenCalledWith(
@@ -284,9 +284,9 @@ describe("Schema changes tab", () => {
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
     const tabs = await getTabNames(component);
     const schemaIndex = tabs.findIndex(
-      (name) => name?.startsWith("Schema") && !name.startsWith("Schema changes")
+      (name) => name?.startsWith("Schema") && !name.startsWith("Schema migrations")
     );
-    expect(tabs[schemaIndex + 1]).toBe("Schema changes2");
+    expect(tabs[schemaIndex + 1]).toBe("Schema migrations2");
     expect(listApiMock).toHaveBeenCalledWith(
       expect.objectContaining({ branchName: SOURCE_BRANCH })
     );
@@ -311,7 +311,7 @@ describe("Schema changes tab", () => {
     await expect
       .element(component.getByText("Log in to view the schema changes of a branch."))
       .toBeVisible();
-    expect(await getTabNames(component)).toContain("Schema changes");
+    expect(await getTabNames(component)).toContain("Schema migrations");
     expect(listApiMock).not.toHaveBeenCalled();
   });
 });

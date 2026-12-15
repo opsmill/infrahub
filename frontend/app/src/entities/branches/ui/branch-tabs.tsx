@@ -15,7 +15,7 @@ export function BranchTabs() {
         <LinkTab to={getBranchDetailsUrl(branchName, "files")}>Files</LinkTab>
         <LinkTab to={getBranchDetailsUrl(branchName, "artifacts")}>Artifacts</LinkTab>
         <LinkTab to={getBranchDetailsUrl(branchName, "schema")}>Schema</LinkTab>
-        <LinkTab to={getBranchDetailsUrl(branchName, "schema-changes")}>Schema changes</LinkTab>
+        <LinkTab to={getBranchDetailsUrl(branchName, "schema-changes")}>Schema migrations</LinkTab>
       </Row>
     </nav>
   );

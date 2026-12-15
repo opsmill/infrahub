@@ -14,7 +14,7 @@ function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaCha
   return (
     <ProposedChangeTab
       to={getProposedChangeDetailsUrl(proposedChangeId, "schema-changes")}
-      label="Schema changes"
+      label="Schema migrations"
       count={count}
       isCountLoading={isPending}
     />
@@ -29,7 +29,7 @@ export function SchemaChangesTab(props: SchemaChangesTabProps) {
     return (
       <ProposedChangeTab
         to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-changes")}
-        label="Schema changes"
+        label="Schema migrations"
       />
     );
   }
