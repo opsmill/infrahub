@@ -20,7 +20,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType, SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
     build_schema_change_version_resolver,
     build_staged_impact_data_change_reader,
@@ -306,7 +306,11 @@ class SchemaChangeImpactNodeValue:
     impact: SchemaChangeImpact
     """The impact as it is stored, which decides whether it is out of date."""
 
+    refusals: list[str]
     loaders: SchemaChangeLoaders
+    merge_application: SchemaChangeApplicationNodeValue | None = None
+    fixed_out_of_date: bool | None = None
+    """Whether a before-merge result is out of date, which is not read from the branch."""
 
     @property
     def failing_node_scope(self) -> FailingNodeScope:
@@ -315,7 +319,10 @@ class SchemaChangeImpactNodeValue:
 
 
 def build_schema_change_impact_node(
-    impact: SchemaChangeImpact, loaders: SchemaChangeLoaders
+    impact: SchemaChangeImpact,
+    loaders: SchemaChangeLoaders,
+    merge_application: SchemaChangeApplicationNodeValue | None = None,
+    fixed_out_of_date: bool | None = None,
 ) -> SchemaChangeImpactNodeValue:
     return SchemaChangeImpactNodeValue(
         id=impact.uuid,
@@ -332,7 +339,10 @@ def build_schema_change_impact_node(
         schema_error=impact.schema_error,
         branch=impact.branch,
         impact=impact,
+        refusals=list(impact.refusals),
         loaders=loaders,
+        merge_application=merge_application,
+        fixed_out_of_date=fixed_out_of_date,
     )
 
 
@@ -586,6 +596,8 @@ async def schema_change_impact_out_of_date_resolver(
         BranchNotFoundError: When the database does not hold the branch of the impact.
 
     """
+    if parent.impact_type == SchemaChangeImpactType.BEFORE_MERGE.value:
+        return parent.fixed_out_of_date
     if parent.status != SchemaChangeImpactStatus.DONE.value:
         return None
     graphql_context: GraphqlContext = info.context
@@ -602,8 +614,11 @@ async def schema_change_impact_data_changed_resolver(
 ) -> bool | None:
     """Resolve whether the branch of an impact changed a node of a kind that a record of the impact names after the calculation.
 
-    An impact whose calculation runs or failed returns `None`.
+    An impact whose calculation runs or failed, and a before-merge result, which a data change does not mark, return
+    `None`.
     """
+    if parent.impact_type == SchemaChangeImpactType.BEFORE_MERGE.value:
+        return None
     if parent.status != SchemaChangeImpactStatus.DONE.value:
         return None
     graphql_context: GraphqlContext = info.context
@@ -853,3 +868,11 @@ async def schema_change_operation_migrations_resolver(
             for link in link_page.links
         ],
     }
+
+
+async def schema_change_step_target_version_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> int | None:
+    """Resolve the version that a step would give its schema change, or nothing when the step gives none."""
+    return await parent.loaders.step_target_versions().load(parent.id)

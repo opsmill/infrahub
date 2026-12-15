@@ -21,7 +21,11 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.enums import APPLICATION_STEP_STATUSES, STAGED_IMPACT_STEP_STATUSES
+from infrahub.core.schema_change.enums import (
+    APPLICATION_STEP_STATUSES,
+    BEFORE_MERGE_IMPACT_STEP_STATUSES,
+    STAGED_IMPACT_STEP_STATUSES,
+)
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus as SchemaChangeApplicationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType as SchemaChangeApplicationTypeEnum
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus as SchemaChangeImpactStatusEnum
@@ -55,6 +59,7 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_operations_resolver,
     schema_change_step_left_out_operations_resolver,
     schema_change_step_schema_change_resolver,
+    schema_change_step_target_version_resolver,
     schema_change_step_validations_resolver,
     schema_change_steps_resolver,
     schema_change_validation_failing_nodes_resolver,
@@ -160,6 +165,10 @@ _STEP_STATUS_DESCRIPTIONS = {
     SchemaChangeStepStatusEnum.NOT_REACHED.name: "The merge was refused, or failed before this step started.",
     SchemaChangeStepStatusEnum.PASSES.name: "A step of an impact whose validations all passed.",
     SchemaChangeStepStatusEnum.WOULD_FAIL.name: "A step of an impact with a validation that failed or could not run.",
+    SchemaChangeStepStatusEnum.CONFLICT.name: (
+        "A step of a before-merge result that the merge would refuse. `error` holds the reason."
+    ),
+    SchemaChangeStepStatusEnum.NOT_CHECKED.name: "A step of a before-merge result after a step that the merge would refuse.",
 }
 
 
@@ -169,10 +178,12 @@ def _describe_step_status(value: PyEnum | None) -> str | None:
     return _STEP_STATUS_DESCRIPTIONS.get(value.name)
 
 
-# The stored enumeration also holds statuses of a step of an impact that no field returns.
 SchemaChangeStepStatus = Enum(
     "SchemaChangeStepStatus",
-    [(status.name, status.value) for status in (*APPLICATION_STEP_STATUSES, *STAGED_IMPACT_STEP_STATUSES)],
+    [
+        (status.name, status.value)
+        for status in (*APPLICATION_STEP_STATUSES, *STAGED_IMPACT_STEP_STATUSES, *BEFORE_MERGE_IMPACT_STEP_STATUSES)
+    ],
     description=_describe_step_status,
 )
 
@@ -648,7 +659,16 @@ class InfrahubSchemaChangeStep(ObjectType):
         description="The operations of the schema change that the step did not apply, each with its reason.",
         resolver=schema_change_step_left_out_operations_resolver,
     )
-    error = String(required=False, description="The error of a FAILED step.")
+    error = String(required=False, description="The refusal reason of a CONFLICT step, or the error of a FAILED step.")
+    target_version = Int(
+        required=False,
+        description=(
+            "Version of the schema change on the branch that the step applies it to. For a step of a before-merge "
+            "result: the version it would get on the default branch if the merge ran now. Null for a step of a "
+            "staged impact and for a step of an application."
+        ),
+        resolver=schema_change_step_target_version_resolver,
+    )
     migrations = Field(
         InfrahubSchemaChangeMigrations,
         required=True,
@@ -757,7 +777,11 @@ class InfrahubSchemaChangeInvalidOperation(ObjectType):
 
 
 class InfrahubSchemaChangeImpact(ObjectType):
-    """What a staged schema change would run on its branch, calculated without applying it."""
+    """What one or more schema changes would run on a branch, calculated without applying them.
+
+    With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
+    branch.
+    """
 
     id = String(required=True)
     impact_type = Field(SchemaChangeImpactType, required=True)
@@ -788,8 +812,9 @@ class InfrahubSchemaChangeImpact(ObjectType):
     out_of_date = Boolean(
         required=False,
         description=(
-            "True when the branch's schema or branched_from changed after the calculation. Null while the calculation "
-            "runs or when it failed."
+            "True when the branch's schema or branched_from changed after the calculation. For BEFORE_MERGE: the "
+            "branch or the default branch got a schema change, or the branch was rebased; a data change does not set "
+            "it. Null while the calculation runs or when it failed."
         ),
         resolver=schema_change_impact_out_of_date_resolver,
     )
@@ -801,7 +826,8 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
             "while the calculation runs or when it failed. The changes made on every branch after the calculation "
             "are read up to a limit, so null also when none of the changes read changes an object of these kinds "
-            "and more changes were made after the calculation."
+            "and more changes were made after the calculation. Null for BEFORE_MERGE, "
+            "which a data change does not mark."
         ),
         resolver=schema_change_impact_data_changed_resolver,
     )
@@ -818,6 +844,24 @@ class InfrahubSchemaChangeImpact(ObjectType):
         description=(
             "When every operation fits, the error of the schema they produce when that schema is not valid. The "
             "staged schema change cannot be applied while it is set."
+        ),
+    )
+    refusals = List(
+        of_type=NonNull(String),
+        required=True,
+        description=(
+            "For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused "
+            "when the list is not empty, so read it before the steps. The refusals of one step are on that step. "
+            "Empty for a staged impact."
+        ),
+    )
+    merge_application = Field(
+        InfrahubSchemaChangeApplication,
+        required=False,
+        description=(
+            "For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed, rolled "
+            "back or applied. Null when the branch was never merged, when its merge had no step, and for an impact "
+            "of another type."
         ),
     )
     steps = Field(

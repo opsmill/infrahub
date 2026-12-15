@@ -236,6 +236,13 @@ class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaO
         return [pages.get(key, SchemaOperationMigrationPage(count=0, links=[])) for key in keys]
 
 
+class SchemaChangeStepTargetVersionsDataLoader(DataLoader[str, "int | None"]):
+    """Load the version that each step ID would give its schema change; no stored step records one."""
+
+    async def batch_load_fn(self, keys: list[str]) -> list[int | None]:
+        return [None] * len(keys)
+
+
 class SchemaChangeLoaders:
     """The loaders of one schema change history request, shared by every schema change of its page.
 
@@ -257,6 +264,7 @@ class SchemaChangeLoaders:
         self._validations: dict[ValidationPageParams, SchemaChangeStepValidationsDataLoader] = {}
         self._final_validations: dict[PageParams, SchemaChangeFinalValidationsDataLoader] = {}
         self._failing_nodes: SchemaChangeFailingNodesDataLoader | None = None
+        self._step_target_versions = SchemaChangeStepTargetVersionsDataLoader()
 
     def operations(self, *, limit: int, offset: int) -> SchemaChangeOperationsDataLoader:
         params = PageParams(limit=limit, offset=offset)
@@ -272,7 +280,7 @@ class SchemaChangeLoaders:
             )
         return self._schema_change_steps[params]
 
-    def steps(self, *, limit: int, offset: int) -> SchemaChangeStepsDataLoader:
+    def steps(self, *, limit: int, offset: int) -> DataLoader[str, SchemaChangeStepPage]:
         params = PageParams(limit=limit, offset=offset)
         if params not in self._steps:
             self._steps[params] = SchemaChangeStepsDataLoader(open_session=self.open_session, params=params)
@@ -281,7 +289,7 @@ class SchemaChangeLoaders:
     def impacts(self) -> SchemaChangeImpactsDataLoader:
         return self._impacts
 
-    def impact_steps(self, *, limit: int, offset: int) -> SchemaChangeImpactStepsDataLoader:
+    def impact_steps(self, *, limit: int, offset: int) -> DataLoader[str, SchemaChangeStepPage]:
         params = PageParams(limit=limit, offset=offset)
         if params not in self._impact_steps:
             self._impact_steps[params] = SchemaChangeImpactStepsDataLoader(
@@ -289,10 +297,10 @@ class SchemaChangeLoaders:
             )
         return self._impact_steps[params]
 
-    def step_schema_changes(self) -> SchemaChangeStepSchemaChangesDataLoader:
+    def step_schema_changes(self) -> DataLoader[str, SchemaChange | None]:
         return self._step_schema_changes
 
-    def migrations(self, *, limit: int, offset: int) -> SchemaChangeMigrationsDataLoader:
+    def migrations(self, *, limit: int, offset: int) -> DataLoader[str, SchemaChangeMigrationPage]:
         params = PageParams(limit=limit, offset=offset)
         if params not in self._migrations:
             self._migrations[params] = SchemaChangeMigrationsDataLoader(open_session=self.open_session, params=params)
@@ -308,7 +316,7 @@ class SchemaChangeLoaders:
 
     def validations(
         self, *, limit: int, offset: int, constraint_name: str | None = None
-    ) -> SchemaChangeStepValidationsDataLoader:
+    ) -> DataLoader[str, SchemaChangeValidationPage]:
         params = ValidationPageParams(limit=limit, offset=offset, constraint_name=constraint_name)
         if params not in self._validations:
             self._validations[params] = SchemaChangeStepValidationsDataLoader(
@@ -316,7 +324,7 @@ class SchemaChangeLoaders:
             )
         return self._validations[params]
 
-    def final_validations(self, *, limit: int, offset: int) -> SchemaChangeFinalValidationsDataLoader:
+    def final_validations(self, *, limit: int, offset: int) -> DataLoader[str, SchemaChangeValidationPage]:
         params = PageParams(limit=limit, offset=offset)
         if params not in self._final_validations:
             self._final_validations[params] = SchemaChangeFinalValidationsDataLoader(
@@ -324,7 +332,10 @@ class SchemaChangeLoaders:
             )
         return self._final_validations[params]
 
-    def failing_nodes(self, *, view_filter: FailingNodeViewFilter) -> SchemaChangeFailingNodesDataLoader:
+    def step_target_versions(self) -> DataLoader[str, int | None]:
+        return self._step_target_versions
+
+    def failing_nodes(self, *, view_filter: FailingNodeViewFilter) -> DataLoader[FailingNodeKey, FailingNodesOfViewer]:
         """Return the loader of the failing nodes of the request, which keeps the filter of its first call."""
         if self._failing_nodes is None:
             self._failing_nodes = SchemaChangeFailingNodesDataLoader(

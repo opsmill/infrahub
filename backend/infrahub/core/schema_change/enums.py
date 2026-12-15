@@ -65,6 +65,9 @@ APPLICATION_STEP_STATUSES = (
 STAGED_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
 """The statuses that the step of the impact of a staged schema change can have."""
 
+BEFORE_MERGE_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.CONFLICT, SchemaChangeStepStatus.NOT_CHECKED)
+"""The statuses that only a step of a before-merge result can have, besides those of a staged impact."""
+
 
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"
