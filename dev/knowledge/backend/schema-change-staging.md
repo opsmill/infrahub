@@ -42,7 +42,11 @@ the lock, it sends the event and submits the calculation.
   lock.
 - `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
   submission raises, because the event tells that the schema change is stored. When the event
-  cannot be sent, the error is logged and the calculation is still submitted.
+  cannot be sent, the error is logged and the calculation is still submitted. [Asynchronous Tasks
+  System](async-tasks.md#post-commit-follow-up-work-is-best-effort) asks for such an event to be
+  sent from a background task after the response. This one is sent in the request instead, because
+  the response returns the ID of the task that the submission starts, so the submission, and the
+  event sent before it, run before the response.
 - When the submission raises and the submitter sets the impact to `failed`, the request still
   answers `202`, with the ID of the staged schema change and `task_id` null, because the impact
   reports the error. When setting the impact to `failed` raises too, the impact stays `running`
