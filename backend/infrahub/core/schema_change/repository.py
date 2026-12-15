@@ -533,12 +533,14 @@ class SchemaChangeRepository:
         parent_id: str | None,
         at: Timestamp,
     ) -> list[str]:
-        """Delete the schema changes of a branch and store one applied schema change with the source `upgrade` for each group that holds an operation.
+        """Delete the schema changes of a branch that are not staged, and store an applied `upgrade` schema change per group of operations.
 
-        The first one stored takes `version` and `parent_id`, and each next one the next version and the one before
-        it as its parent. They have no step and no application, and are created and applied at `at` by the system
-        user. The deleted schema changes go with their operations, and with the steps, the applications and the
-        records of their loads, in one statement without batches, so that the caller can run it in its transaction.
+        A group without operations stores nothing. The first one stored takes `version` and `parent_id`, and each next
+        one the next version and the one before it as its parent. They have no step and no application, and are
+        created and applied at `at` by the system user. The deleted schema changes go with their operations, and with
+        the steps, the applications and the records of their loads, in one statement without batches, so that the
+        caller can run it in its transaction. The staged schema change of the branch is kept with its operations and
+        its impact.
 
         Returns:
             The ID of each schema change stored, in the order of the groups.

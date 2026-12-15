@@ -15,8 +15,9 @@ class SchemaChangeDeleteByBranchQuery(Query):
 
     In this order, each in batches that commit on their own:
 
-    1. the applications of the schema changes of the branch whose `branch` is the branch, which are its loads: the
-       migration and validation records of their steps, then each application with its steps;
+    1. the applications of the schema changes of the branch whose `branch` is the branch, which are its loads and the
+       applies of its staged schema change: the migration and validation records of their steps, then each
+       application with its steps;
     2. the applications whose `source_branch` is the branch and whose status is not applied: the records of their
        steps, the validation records that hang from them, their steps, then the applications;
     3. the impacts of the branch: the records of their steps, their steps, then the impacts;

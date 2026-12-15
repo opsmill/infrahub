@@ -555,8 +555,8 @@ does not commit.
 `CALL { ... } IN TRANSACTIONS OF $batch_size ROWS`:
 
 1. The applications whose `branch` is the branch and that hold a step of one of its schema changes,
-   which are its loads: the migration and validation records of their steps, then each application
-   with its steps;
+   which are its loads and the `apply` applications of its staged schema change: the migration and
+   validation records of their steps, then each application with its steps;
 2. The merges whose `source_branch` is the branch and whose status is not `applied`: the records of
    their steps, their validation records, their steps, then the applications;
 3. The impacts of the branch: the records of their steps, their steps, then the impacts;
