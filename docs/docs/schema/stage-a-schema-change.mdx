@@ -319,6 +319,18 @@ Infrahub deletes the operations of the staged schema change and its impact, and 
 
 Discarding changes neither the schema nor the data of the branch. A calculation that is still running stores nothing. Infrahub sends the event `infrahub.schema_change.discarded` on the branch, with the ID of the schema change that it deleted. See [Schema events](../reference/infrahub-events/schema.mdx).
 
+To check that the staged schema change is deleted, send the query of [View the impact](#view-the-impact) again. It returns no `STAGED` schema change:
+
+```json
+{
+  "data": {
+    "InfrahubSchemaChange": {
+      "edges": []
+    }
+  }
+}
+```
+
 Unlike staging and recalculating, Infrahub accepts a discard on a branch that needs a rebase, while a merge is in progress, and while a failed merge waits for its recovery. It refuses a discard on a merged branch.
 
 When the branch holds no staged schema change, this mutation and `SchemaChangeStagedImpactCalculate` return the error `No schema change is staged on branch '<branch>'.`
