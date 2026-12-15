@@ -148,6 +148,6 @@ class GeneratedRelationshipSchema(HashableModel):
     )
     migrate: list[ElementMigrateEntry] | None = Field(
         default=None,
-        description="Previous names of this relationship; a schema load renames the matching stored relationship to this one.",
+        description="Previous names; a schema load renames the matching stored relationship to the relationship that lists them.",
         json_schema_extra={"update": "allowed"},
     )

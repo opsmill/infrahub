@@ -29,7 +29,8 @@ TESTING_DEVICE_KIND = "TestingDevice"
 HOSTNAMES = ["device-01", "device-02"]
 
 MIGRATE_NOT_FOUND_MESSAGE = (
-    "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+    "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+    "on an environment that has the previous names, check the entries for a typo"
 )
 
 QUERY_DCIM_DEVICES = """
@@ -376,7 +377,8 @@ AMBIGUOUS_MATCH_CASES = [
             ],
         },
         node_migrate=[{"namespace": "Infra"}, {"namespace": "Legacy"}],
-        message=f"{DCIM_DEVICE_KIND}: 'migrate' matches both '{INFRA_DEVICE_KIND}' and '{LEGACY_DEVICE_KIND}'",
+        message=f"{DCIM_DEVICE_KIND}: 'migrate' matches both '{INFRA_DEVICE_KIND}' and '{LEGACY_DEVICE_KIND}', "
+        "keep only the entry of the element to rename",
     ),
 ]
 

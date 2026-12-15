@@ -209,7 +209,8 @@ DEFAULT_FILTER_WARNING = "default_filter is deprecated"
 MAX_LENGTH_WARNING = "Use of 'max_length' on attributes is deprecated, use parameters instead"
 MIN_LENGTH_WARNING = "Use of 'min_length' on attributes is deprecated, use parameters instead"
 MIGRATE_NOT_FOUND_WARNING = (
-    "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+    "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+    "on an environment that has the previous names, check the entries for a typo"
 )
 LIST_ATTRIBUTE_KIND = "List"
 EXPORT_BRANCH_NAME = "schema-export"

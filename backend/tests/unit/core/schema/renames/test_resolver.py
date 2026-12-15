@@ -24,7 +24,8 @@ from infrahub.core.schema.renames.resolver import SchemaRenameResolution, Schema
 from infrahub.core.schema.schema_branch import SchemaBranch
 
 NOT_FOUND_MESSAGE = (
-    "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+    "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+    "on an environment that has the previous names, check the entries for a typo"
 )
 
 
@@ -212,7 +213,9 @@ def test_two_existing_previous_kinds_are_an_error() -> None:
         _file(nodes=[_dcim_device(migrate=[{"namespace": "Infra"}, {"namespace": "Legacy"}])]),
     )
 
-    assert resolution.errors == ["DcimDevice: 'migrate' matches both 'InfraDevice' and 'LegacyDevice'"]
+    assert resolution.errors == [
+        "DcimDevice: 'migrate' matches both 'InfraDevice' and 'LegacyDevice', keep only the entry of the element to rename"
+    ]
     assert resolution.schemas[0].nodes[0].id is None
     assert resolution.warnings == []
 
@@ -406,7 +409,7 @@ FIELD_MATCH_ERROR_TEST_CASES: list[FieldMatchErrorTestCase] = [
         field_payload={
             "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}, {"name": "label"}]}]
         },
-        expected_error="DcimDevice.hostname: 'migrate' matches both 'name' and 'label'",
+        expected_error="DcimDevice.hostname: 'migrate' matches both 'name' and 'label', keep only the entry of the element to rename",
     ),
     FieldMatchErrorTestCase(
         name="attribute_previous_and_new_name_both_exist",
@@ -424,7 +427,7 @@ FIELD_MATCH_ERROR_TEST_CASES: list[FieldMatchErrorTestCase] = [
                 {"name": "site", "peer": "InfraSite", "migrate": [{"name": "location"}, {"name": "place"}]}
             ]
         },
-        expected_error="DcimDevice.site: 'migrate' matches both 'location' and 'place'",
+        expected_error="DcimDevice.site: 'migrate' matches both 'location' and 'place', keep only the entry of the element to rename",
     ),
     FieldMatchErrorTestCase(
         name="relationship_previous_and_new_name_both_exist",

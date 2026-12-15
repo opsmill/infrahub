@@ -230,6 +230,25 @@ The user asked for local reviews with the cubic CLI (1.14.2) on 2026-12-15, with
 - A cubic agent checked out the pinned commit in `python_sdk`, which detached it from
   `ihs-326-schema-migrate`. The branch kept both commits, and it is checked out again.
 
+## Review of pull request #12032 with `REVIEW.md`
+
+The `reviewing-pull-requests` review found no correctness bugs and eight Nits. The user decided on
+2026-12-15 to fix all of them:
+
+- `docs/docs/schema/export.mdx`: a rename that still has its `migrate` entries renames the element
+  on the target, and reusing the previous name is refused.
+- `docs/docs/git-integration/develop-changes.mdx`: a rename that lists the previous name in
+  `migrate` does not stay on the Infrahub branch.
+- `docs/docs/schema/migration.mdx`:
+  - lists the refusal of an entry with an unknown key
+  - adds the known limitation for the Profiles of nodes that inherit a renamed generic attribute
+  - says why the same file works on every instance
+- Each refusal in the file checker and the resolver, and the `migrate_not_found` warning, now says
+  what to do next. The error contract lists the new texts.
+- The `added` changelog fragment is split into three sentences.
+- The `migrate` field descriptions name the element that lists the entries. The SDK files
+  generated from them are in SDK commit bfe241ca, and `python_sdk` points at it.
+
 ## Decisions made without the user
 
 - The review fix to the inherited-field check changed one sentence in research.md Decision 7 and

@@ -161,7 +161,9 @@ class SchemaRenameFileChecker:
                 not _is_empty_kind_entry(entry) and element.previous_name(entry) == current_name
                 for entry in element.entries
             ):
-                errors.append(f"{element.name}: 'migrate' lists the element's own name '{current_name}'")
+                errors.append(
+                    f"{element.name}: 'migrate' lists the element's own name '{current_name}', remove the entry"
+                )
         return errors
 
     def _duplicate_previous_name_errors(self, elements: Sequence[_Element]) -> list[str]:
@@ -172,7 +174,8 @@ class SchemaRenameFileChecker:
                 other = first_listed_by.setdefault(previous, element)
                 if other is not element:
                     errors.append(
-                        f"{element.name}: '{_bare_name(previous)}' is also listed in 'migrate' of '{other.name}'"
+                        f"{element.name}: '{_bare_name(previous)}' is also listed in 'migrate' of '{other.name}', "
+                        "remove it from one of the lists"
                     )
         return errors
 
@@ -247,7 +250,7 @@ class SchemaRenameFileChecker:
     def _absent_element_errors(self, elements: Iterable[_Element]) -> list[str]:
         # A null removes nothing from an element that the load removes, so only a list is refused.
         return [
-            f"{element.name}: 'migrate' cannot be set on an element marked absent"
+            f"{element.name}: 'migrate' cannot be set on an element marked absent, remove 'migrate'"
             for element in elements
             if any(
                 definition.state == HashableModelState.ABSENT and definition.migrate is not None
@@ -257,14 +260,14 @@ class SchemaRenameFileChecker:
 
     def _different_list_errors(self, elements: Sequence[_Element]) -> list[str]:
         return [
-            f"{element.name}: the files give different 'migrate' lists"
+            f"{element.name}: the files give different 'migrate' lists, give the same list in every file"
             for element in elements
             if len({tuple(sorted(stated_list)) for stated_list in element.stated_lists}) > 1
         ]
 
     def _restricted_namespace_errors(self, elements: Sequence[_Element]) -> list[str]:
         return [
-            f"{element.name}: 'migrate' cannot name the restricted namespace '{entry.namespace}'"
+            f"{element.name}: 'migrate' cannot name the restricted namespace '{entry.namespace}', remove the entry"
             for element in elements
             for entry in element.entries
             if isinstance(entry, KindMigrateEntry) and entry.namespace in RESTRICTED_NAMESPACES

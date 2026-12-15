@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     _Definition = NodeSchema | GenericSchema | AttributeSchema | RelationshipSchema
 
 MIGRATE_NOT_FOUND_MESSAGE = (
-    "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+    "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+    "on an environment that has the previous names, check the entries for a typo"
 )
 
 _PATH_TYPES: dict[SchemaElementType, SchemaPathType] = {
@@ -142,7 +143,8 @@ class SchemaRenameResolver:
                 )
             elif len(matches) > 1:
                 errors.extend(
-                    f"{element.key}: 'migrate' matches both '{matches[0].previous_name}' and '{match.previous_name}'"
+                    f"{element.key}: 'migrate' matches both '{matches[0].previous_name}' and '{match.previous_name}', "
+                    "keep only the entry of the element to rename"
                     for match in matches[1:]
                 )
             elif matches:

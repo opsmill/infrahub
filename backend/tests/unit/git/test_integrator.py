@@ -414,7 +414,8 @@ def test_schema_load_warning_line_names_the_kind_of_a_renamed_warning() -> None:
 
 def test_schema_load_warning_line_names_every_kind_of_a_migrate_not_found_warning() -> None:
     message = (
-        "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+        "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+        "on an environment that has the previous names, check the entries for a typo"
     )
     warning = SchemaWarning.model_validate(
         {

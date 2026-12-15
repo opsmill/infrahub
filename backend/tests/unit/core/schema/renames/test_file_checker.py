@@ -152,22 +152,22 @@ def test_entry_with_neither_name_nor_namespace_is_refused(test_case: EmptyEntryC
         EmptyEntryCase(
             name="node_entry_with_the_same_namespace",
             file=_file(nodes=[_node(migrate=[{"namespace": "Dcim"}])]),
-            expected=["DcimDevice: 'migrate' lists the element's own name 'DcimDevice'"],
+            expected=["DcimDevice: 'migrate' lists the element's own name 'DcimDevice', remove the entry"],
         ),
         EmptyEntryCase(
             name="generic_entry_with_the_same_name",
             file=_file(generics=[_generic(migrate=[{"name": "Endpoint"}])]),
-            expected=["InfraEndpoint: 'migrate' lists the element's own name 'InfraEndpoint'"],
+            expected=["InfraEndpoint: 'migrate' lists the element's own name 'InfraEndpoint', remove the entry"],
         ),
         EmptyEntryCase(
             name="attribute",
             file=_file(nodes=[_node(attributes=[_attribute(migrate=[{"name": "hostname"}])])]),
-            expected=["DcimDevice.hostname: 'migrate' lists the element's own name 'hostname'"],
+            expected=["DcimDevice.hostname: 'migrate' lists the element's own name 'hostname', remove the entry"],
         ),
         EmptyEntryCase(
             name="relationship",
             file=_file(nodes=[_node(relationships=[_relationship(migrate=[{"name": "site"}])])]),
-            expected=["DcimDevice.site: 'migrate' lists the element's own name 'site'"],
+            expected=["DcimDevice.site: 'migrate' lists the element's own name 'site', remove the entry"],
         ),
     ],
     ids=lambda test_case: test_case.name,
@@ -180,7 +180,7 @@ def test_entry_equal_to_the_own_new_name_is_refused(test_case: EmptyEntryCase) -
 def test_entry_naming_a_restricted_namespace_is_refused(namespace: str) -> None:
     errors = _check(_file(nodes=[_node(migrate=[{"namespace": namespace}])]))
 
-    assert errors == [f"DcimDevice: 'migrate' cannot name the restricted namespace '{namespace}'"]
+    assert errors == [f"DcimDevice: 'migrate' cannot name the restricted namespace '{namespace}', remove the entry"]
 
 
 def test_same_previous_kind_listed_by_two_nodes_is_refused() -> None:
@@ -193,7 +193,9 @@ def test_same_previous_kind_listed_by_two_nodes_is_refused() -> None:
         )
     )
 
-    assert errors == ["DcimRouter: 'InfraDevice' is also listed in 'migrate' of 'DcimDevice'"]
+    assert errors == [
+        "DcimRouter: 'InfraDevice' is also listed in 'migrate' of 'DcimDevice', remove it from one of the lists"
+    ]
 
 
 def test_same_previous_field_name_listed_by_two_attributes_of_one_node_is_refused() -> None:
@@ -210,7 +212,9 @@ def test_same_previous_field_name_listed_by_two_attributes_of_one_node_is_refuse
         )
     )
 
-    assert errors == ["DcimDevice.label: 'name' is also listed in 'migrate' of 'DcimDevice.hostname'"]
+    assert errors == [
+        "DcimDevice.label: 'name' is also listed in 'migrate' of 'DcimDevice.hostname', remove it from one of the lists"
+    ]
 
 
 def test_kind_reused_while_listed_is_refused() -> None:
@@ -387,17 +391,17 @@ def test_migrate_with_entries_on_an_inherited_field_at_node_level_is_refused(tes
         EmptyEntryCase(
             name="node_with_a_list",
             file=_file(nodes=[_node(state="absent", migrate=[{"namespace": "Infra"}])]),
-            expected=["DcimDevice: 'migrate' cannot be set on an element marked absent"],
+            expected=["DcimDevice: 'migrate' cannot be set on an element marked absent, remove 'migrate'"],
         ),
         EmptyEntryCase(
             name="attribute_with_an_empty_list",
             file=_file(nodes=[_node(attributes=[_attribute(state="absent", migrate=[])])]),
-            expected=["DcimDevice.hostname: 'migrate' cannot be set on an element marked absent"],
+            expected=["DcimDevice.hostname: 'migrate' cannot be set on an element marked absent, remove 'migrate'"],
         ),
         EmptyEntryCase(
             name="relationship_with_a_list",
             file=_file(nodes=[_node(relationships=[_relationship(state="absent", migrate=[{"name": "location"}])])]),
-            expected=["DcimDevice.site: 'migrate' cannot be set on an element marked absent"],
+            expected=["DcimDevice.site: 'migrate' cannot be set on an element marked absent, remove 'migrate'"],
         ),
     ],
     ids=lambda test_case: test_case.name,
@@ -439,7 +443,7 @@ def _attribute_migrate_file(migrate: Any) -> dict[str, Any]:
 def test_two_files_with_different_migrate_lists_are_refused(test_case: TwoFilesCase) -> None:
     errors = _check(_attribute_migrate_file(test_case.first), _attribute_migrate_file(test_case.second))
 
-    assert errors == ["DcimDevice.hostname: the files give different 'migrate' lists"]
+    assert errors == ["DcimDevice.hostname: the files give different 'migrate' lists, give the same list in every file"]
 
 
 def test_two_files_with_different_migrate_lists_on_a_node_are_refused() -> None:
@@ -448,7 +452,7 @@ def test_two_files_with_different_migrate_lists_on_a_node_are_refused() -> None:
         _file(nodes=[_node(migrate=[{"namespace": "Network"}])]),
     )
 
-    assert errors == ["DcimDevice: the files give different 'migrate' lists"]
+    assert errors == ["DcimDevice: the files give different 'migrate' lists, give the same list in every file"]
 
 
 @pytest.mark.parametrize(

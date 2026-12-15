@@ -149,6 +149,6 @@ class GeneratedAttributeSchema(HashableModel):
     )
     migrate: list[ElementMigrateEntry] | None = Field(
         default=None,
-        description="Previous names of this attribute; a schema load renames the matching stored attribute to this one.",
+        description="Previous names; a schema load renames the matching stored attribute to the attribute that lists them.",
         json_schema_extra={"update": "allowed"},
     )

@@ -4153,7 +4153,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -4439,7 +4439,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -4725,7 +4725,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -5068,7 +5068,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     },
                     "kind": {
                         "type": "string",
@@ -5386,7 +5386,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -5698,7 +5698,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -6402,7 +6402,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -6669,7 +6669,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -6936,7 +6936,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -7616,7 +7616,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     },
                     "kind": {
                         "type": "string",
@@ -7951,7 +7951,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -8280,7 +8280,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
+                        "description": "Previous names or namespaces; a schema load renames the matching stored node or generic to the one that lists them."
                     }
                 },
                 "type": "object",
@@ -8628,7 +8628,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -8895,7 +8895,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -9162,7 +9162,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -9435,7 +9435,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -9702,7 +9702,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -9969,7 +9969,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -10819,7 +10819,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this relationship; a schema load renames the matching stored relationship to this one."
+                        "description": "Previous names; a schema load renames the matching stored relationship to the relationship that lists them."
                     }
                 },
                 "type": "object",
@@ -11038,7 +11038,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this relationship; a schema load renames the matching stored relationship to this one."
+                        "description": "Previous names; a schema load renames the matching stored relationship to the relationship that lists them."
                     }
                 },
                 "type": "object",
@@ -12297,7 +12297,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -12567,7 +12567,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [
@@ -12837,7 +12837,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                        "description": "Previous names; a schema load renames the matching stored attribute to the attribute that lists them."
                     },
                     "parameters": {
                         "anyOf": [

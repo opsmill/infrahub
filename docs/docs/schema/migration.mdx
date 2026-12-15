@@ -132,7 +132,7 @@ When several files of one load set the same field, Infrahub applies the value of
 
 Infrahub identifies each element of a schema by its name: a node or a generic by its kind, which is `namespace` followed by `name`, and an attribute or a relationship by its `name`. When a schema file changes one of these names and states nothing else, the load creates a new, empty element with the new name and keeps the element with the previous name and its data.
 
-To rename an element and keep its data, list its previous name in a `migrate` block on the element, and load the file on each instance. The same file works on every instance, because each entry names the element by its previous name and not by an identifier that differs between instances.
+To rename an element and keep its data, list its previous name in a `migrate` block on the element, and load the file on each instance. You can load the same file on every instance, because each entry names the element by its previous name, which is the same on every instance, and not by an `id`, which differs.
 
 <Tabs groupId="schema-version" queryString>
 <TabItem value="new" label="New Version">
@@ -191,6 +191,7 @@ The load refuses a `migrate` block in these cases, before it changes anything:
 - An attribute or a relationship is defined under `extensions`. Set `migrate` on the definition of the node or generic.
 - The element has `state: absent` and a list of entries, including an empty list.
 - An entry of a node or a generic has neither `name` nor `namespace`.
+- An entry has a key other than `name` or `namespace`, such as `nmae` instead of `name`, or an entry of an attribute or a relationship has a `namespace`.
 - An entry has an empty `name` or `namespace`, or one that a node, a namespace, an attribute or a relationship cannot have, such as `device` as the previous name of a node or `Host Name` as the previous name of an attribute.
 - An entry names the element's own new name, a restricted namespace such as `Core`, or a previous name that another element of the load also lists.
 - Another element of the load uses a name that an entry lists as a previous name.
@@ -221,7 +222,7 @@ renamed: Renamed from 'location' through 'migrate' [DcimDevice.site]
 On an empty instance, the same file creates the elements and prints one message that names each of them:
 
 ```text
-migrate_not_found: No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment [DcimDevice, DcimDevice.hostname, DcimDevice.site]
+migrate_not_found: No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; on an environment that has the previous names, check the entries for a typo [DcimDevice, DcimDevice.hostname, DcimDevice.site]
 ```
 
 A Git repository sync writes the same messages to the log of the sync task, for example `schema load: Renamed from 'InfraDevice' through 'migrate' (DcimDevice)`.
@@ -317,6 +318,7 @@ Most changes to an existing schema are supported but there are a few properties 
 
 - When updating the identifier on a relationship, the existing relationships won't be impacted or updated even if it was the last relationship using a given identifier. [ISSUE-2472](https://github.com/opsmill/infrahub/issues/2472)
 - Updating Nodes when Generics are updated [ISSUE-5793](https://github.com/opsmill/infrahub/issues/5793)
+- When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub does not rename the attribute in the stored Profiles of the nodes that inherit the generic.
 
 ## Related concepts
 
