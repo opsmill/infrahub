@@ -178,7 +178,7 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### Infrahub repository: tests for Part 3 (write first)
 
-- [ ] T029 [P] [US3] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_save.py`, each case using `run_mutation_and_capture` from `backend/tests/helpers/affected_nodes.py`, asserting set equality with `expected_entries_from_events` and pinning the literal expected set:
+- [X] T029 [P] [US3] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_save.py`, each case using `run_mutation_and_capture` from `backend/tests/helpers/affected_nodes.py`, asserting set equality with `expected_entries_from_events` and pinning the literal expected set:
   - upsert of a new node from an object template with components: the node and each component with CREATED, each peer whose reciprocal relationship changed with UPDATED (User Story 3, scenario 1);
   - create with `member_of_groups`: the node with CREATED and the group with UPDATED, one entry each;
   - update that sets a relationship to a peer whose schema declares it back: the node and the peer with UPDATED;
@@ -190,7 +190,7 @@ The three parts below set the order of work. They are not separate deliveries.
   - a create run without an account session (so no events are built): `action` CREATED and `affected_nodes` null;
   - `IpamIPAddressCreate` of an address that no prefix contains: `action` CREATED and `affected_nodes` `[]`, and no event captured. This pins the known limitation of research R10, so the test changes when the separate IPAM event bug is fixed; reuse the setup of `backend/tests/component/graphql/mutations/test_ipam.py::test_ipaddress_create`.
   Run one case on a user branch as well. Covers: FR-002, FR-003, FR-004, FR-005, SC-002; User Story 1 scenario 1; User Story 3 scenario 1; research R10.
-- [ ] T030 [P] [US3] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_relationship.py`, each case with the same helpers and assertions as T029:
+- [X] T030 [P] [US3] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_relationship.py`, each case with the same helpers and assertions as T029:
   - `RelationshipAdd` of two tags the node already has: `action` UNCHANGED and `[]` (User Story 3, scenario 2);
   - `RelationshipAdd` of two devices to a group's `members`: `action` UPDATED, the group and both devices with UPDATED; the group has its `display_label` and `hfid`, the devices have both null (User Story 3, scenario 3);
   - `RelationshipAdd` on a node's `member_of_groups`: the node with its `display_label` and `hfid`, each group with UPDATED and null labels;
@@ -202,13 +202,13 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### Infrahub repository: implementation for Part 3
 
-- [ ] T031 [US3] In `backend/infrahub/graphql/mutations/main.py`, `InfrahubMutationMixin.mutate` sets `affected_nodes` on the create, update and upsert payload instances the same way as for delete (T027): it passes the returned events instead of `None` to `reporter.report`. Make T029 pass. Covers: FR-003, FR-007.
-- [ ] T032 [US3] In `backend/infrahub/graphql/mutations/relationship.py`:
+- [X] T031 [US3] In `backend/infrahub/graphql/mutations/main.py`, `InfrahubMutationMixin.mutate` sets `affected_nodes` on the create, update and upsert payload instances the same way as for delete (T027): it passes the returned events instead of `None` to `reporter.report`. Make T029 pass. Covers: FR-003, FR-007.
+- [X] T032 [US3] In `backend/infrahub/graphql/mutations/relationship.py`:
   - for `members` and `member_of_groups` (`GroupUpdateType.MEMBERS`, `GroupUpdateType.MEMBER_OF_GROUPS`), and only when `selected.affected_nodes` (the selection read in T014), set the source changelog's `hfid` from `source.get_materialized_hfid()` (no database read);
   - pass the returned events and `known_changelogs=[source changelog]` to `reporter.report`, instead of `None` and `[]`, and copy `affected_nodes` onto the `RelationshipAdd` and `RelationshipRemove` payloads. The reporter calls the builder only when `affected_nodes` is selected and the events were built.
   Make T030 pass. Covers: FR-003, FR-004, FR-007; research R1, R3.
-- [ ] T033 [US3] Run `backend/tests/component/graphql/mutations/report_changes/test_query_counts.py` again and check that every case has equal counters now that all lists are built. Covers: FR-007, SC-004.
-- [ ] T034 [US3] In `backend/tests/component/graphql/mutations/report_changes/test_from_pool_upsert.py`, add the assertion that the second upsert returns `affected_nodes` `[]`. Covers: FR-008.
+- [X] T033 [US3] Run `backend/tests/component/graphql/mutations/report_changes/test_query_counts.py` again and check that every case has equal counters now that all lists are built. Covers: FR-007, SC-004.
+- [X] T034 [US3] In `backend/tests/component/graphql/mutations/report_changes/test_from_pool_upsert.py`, add the assertion that the second upsert returns `affected_nodes` `[]`. Covers: FR-008.
 - [ ] T035 [US3] Run `backend/tests/component/graphql/mutations/`, `backend/tests/component/graphql/test_manager.py`, `backend/tests/component/core/`, `backend/tests/unit/events/` and `backend/tests/unit/graphql/`; they pass without changes to existing assertions. Covers: SC-003.
 
 ### Infrahub repository: SDK tests against this branch's server

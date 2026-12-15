@@ -131,6 +131,7 @@ async def test_from_pool_upsert_sent_twice_reports_unchanged_and_draws_no_new_nu
 
     assert first["action"] == "CREATED"
     assert second["action"] == "UNCHANGED"
+    assert second["affected_nodes"] == []
     assert first["object"]["ticket_id"]["value"] == POOL_START
     assert second["object"] == first["object"]
     assert used_after_first == [POOL_START]
