@@ -29,6 +29,7 @@ from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
 from tests.unit.core.schema_change.staging.helpers import (
+    HELD_CALL_WAIT_SECONDS,
     READ_CANDIDATE,
     SEND_EVENT,
     STORE_STAGED_CHANGE,
@@ -55,6 +56,8 @@ BRANCH_NAME = "device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 REQUEST_ID = "7c1e5a90-4b2d-4f38-a6e1-0d9b3c5f7a24"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+IMPACT_ID = "18a2cd60-3333-4a6b-9c3d-2e4f6a8b0c1d"
+STAGED = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=IMPACT_ID)
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
@@ -115,15 +118,17 @@ def build_staging(
     candidate: SchemaCandidate,
     events: MemoryInfrahubEvent | None = None,
     store_errors: ImpactStoreErrors | None = None,
+    writer: RecordingStagedSchemaChangeWriter | None = None,
 ) -> Staging:
+    """Build a stager whose writer returns `STAGED` unless another writer is given."""
     branch = Branch(name=BRANCH_NAME)
-    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    impact = replace(
+        build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), uuid=IMPACT_ID
+    )
     reader = FixedStagingCandidateReader(
         reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING])
     )
-    writer = RecordingStagedSchemaChangeWriter(
-        staged=StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid)
-    )
+    writer = RecordingStagedSchemaChangeWriter(staged=STAGED) if writer is None else writer
     events = MemoryInfrahubEvent() if events is None else events
     workflow = ContextRecordingWorkflow()
     store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
@@ -268,7 +273,7 @@ async def test_stage_cancelled_while_its_event_is_sent_still_submits_its_calcula
     events = HeldInfrahubEvent()
     staging = build_staging(candidate=candidate, events=events)
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
-    await events.waiting.wait()
+    await asyncio.wait_for(events.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
     request.cancel()
     events.release.set()
@@ -287,11 +292,10 @@ async def test_stage_cancelled_while_its_schema_change_is_stored_still_sends_its
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
-    staging = build_staging(candidate=candidate)
-    writer = HeldStagedSchemaChangeWriter(staged=staging.writer.staged)
-    staging.stager.schema_changes = writer
+    writer = HeldStagedSchemaChangeWriter(staged=STAGED)
+    staging = build_staging(candidate=candidate, writer=writer)
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
-    await writer.waiting.wait()
+    await asyncio.wait_for(writer.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
     request.cancel()
     writer.release.set()

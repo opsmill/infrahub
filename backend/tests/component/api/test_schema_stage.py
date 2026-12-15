@@ -11,18 +11,20 @@ import pytest
 from fastapi import FastAPI
 
 from infrahub.api.schema import get_schema_candidate_builder, get_staging_event_service
-from infrahub.core import registry
+from infrahub.core.account import GlobalPermission
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionDecision
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
+from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
 from tests.helpers.workflow_override import override_workflow
@@ -39,6 +41,7 @@ if TYPE_CHECKING:
 
 BRANCH_NAME = "staging"
 UNPRIVILEGED_TOKEN = "unprivileged"
+BRANCH_SCHEMA_OWNER_TOKEN = "branch-schema-owner"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 NO_OPERATION_ERROR = (
@@ -50,6 +53,7 @@ WIDGET = {
     "namespace": "Testing",
     "attributes": [{"name": "name", "kind": "Text", "unique": True}],
 }
+EMPTY_DIFF: dict[str, Any] = {"added": {}, "changed": {}, "removed": {}}
 WIDGET_DIFF: dict[str, Any] = {
     "added": {"TestingWidget": {"added": {}, "changed": {}, "removed": {}}},
     "changed": {},
@@ -179,6 +183,33 @@ async def test_stage_of_changes_that_give_no_operation_answers_422_and_stores_no
     assert application.staged_events() == []
 
 
+async def test_stage_of_a_file_equal_to_the_branch_schema_answers_without_ids_and_keeps_the_staged_change(
+    db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
+) -> None:
+    staged = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+    assert staged.status_code == 202
+    records = await read_schema_change_records(db=db)
+    events = application.staged_events()
+    submit_calls = list(application.workflow.submit_calls)
+
+    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[])
+
+    assert response.status_code == 202
+    assert response.json() == {"schema_change_id": None, "task_id": None, "diff": EMPTY_DIFF, "warnings": []}
+    assert await read_schema_change_records(db=db) == records
+    assert application.staged_events() == events
+    assert application.workflow.submit_calls == submit_calls
+
+
+class Requester(StrEnum):
+    ADMIN = "admin"
+    UNPRIVILEGED = "unprivileged"
+    """Holds no permission."""
+
+    BRANCH_SCHEMA_OWNER = "branch-schema-owner"
+    """Holds `manage_schema` only."""
+
+
 class BranchState(StrEnum):
     OPEN = "open"
     MERGED = "merged"
@@ -190,50 +221,83 @@ class BranchState(StrEnum):
 class StageRefusal:
     name: str
     state: BranchState
-    as_schema_owner: bool
+    requester: Requester
     status_code: int
     message: str
+    on_default_branch: bool = False
 
 
 STAGE_REFUSALS: list[StageRefusal] = [
     StageRefusal(
         name="account-without-manage-schema",
         state=BranchState.OPEN,
-        as_schema_owner=False,
+        requester=Requester.UNPRIVILEGED,
         status_code=403,
         message="You are not allowed to manage the schema",
     ),
     StageRefusal(
         name="merged-branch",
         state=BranchState.MERGED,
-        as_schema_owner=True,
+        requester=Requester.ADMIN,
         status_code=422,
         message=f"Branch '{BRANCH_NAME}' has been merged and is read-only. No modifications are allowed.",
     ),
     StageRefusal(
         name="branch-that-needs-a-rebase",
         state=BranchState.NEED_REBASE,
-        as_schema_owner=True,
+        requester=Requester.ADMIN,
         status_code=422,
         message=f"Branch {BRANCH_NAME} must be rebased before any updates can be made",
     ),
     StageRefusal(
         name="branch-of-a-running-merge",
         state=BranchState.MERGING,
-        as_schema_owner=True,
+        requester=Requester.ADMIN,
         status_code=422,
         message=f"Branch '{BRANCH_NAME}' is being merged and is read-only. No modifications are allowed.",
+    ),
+    StageRefusal(
+        name="default-branch-without-edit-default-branch",
+        state=BranchState.OPEN,
+        requester=Requester.BRANCH_SCHEMA_OWNER,
+        status_code=403,
+        message="You are not allowed to change data in the default branch",
+        on_default_branch=True,
     ),
 ]
 
 
+async def create_token(db: InfrahubDatabase, account: Node, token: str) -> str:
+    token_node = await Node.init(db=db, schema=InfrahubKind.ACCOUNTTOKEN)
+    await token_node.new(db=db, token=token, account=account)
+    await token_node.save(db=db)
+    return token
+
+
 @pytest.fixture
-async def unprivileged_token(db: InfrahubDatabase, first_account: Node) -> str:
-    """The token of an account that is in no group, so it holds no permission."""
-    token = await Node.init(db=db, schema=InfrahubKind.ACCOUNTTOKEN)
-    await token.new(db=db, token=UNPRIVILEGED_TOKEN, account=first_account)
-    await token.save(db=db)
-    return UNPRIVILEGED_TOKEN
+async def tokens(db: InfrahubDatabase, first_account: Node, admin_headers: dict[str, str]) -> dict[Requester, str]:
+    """The token of each requester; the account of the unprivileged one is in no group."""
+    branch_schema_owner = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await branch_schema_owner.new(
+        db=db, name=Requester.BRANCH_SCHEMA_OWNER.value, account_type="User", password="Staging-Password-123"
+    )
+    await branch_schema_owner.save(db=db)
+    await define_permissions(
+        account=branch_schema_owner,
+        db=db,
+        global_permissions=[
+            GlobalPermission(action=GlobalPermissions.MANAGE_SCHEMA.value, decision=PermissionDecision.ALLOW_ALL.value)
+        ],
+        role_name=f"{Requester.BRANCH_SCHEMA_OWNER.value}-role",
+        group_name=f"{Requester.BRANCH_SCHEMA_OWNER.value}-group",
+    )
+    return {
+        Requester.ADMIN: admin_headers["X-INFRAHUB-KEY"],
+        Requester.UNPRIVILEGED: await create_token(db=db, account=first_account, token=UNPRIVILEGED_TOKEN),
+        Requester.BRANCH_SCHEMA_OWNER: await create_token(
+            db=db, account=branch_schema_owner, token=BRANCH_SCHEMA_OWNER_TOKEN
+        ),
+    }
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STAGE_REFUSALS])
@@ -241,9 +305,8 @@ async def test_stage_is_refused_and_stores_nothing(
     case: StageRefusal,
     db: InfrahubDatabase,
     staging_branch: Branch,
-    unprivileged_token: str,
+    tokens: dict[Requester, str],
     application: StagingApplication,
-    admin_headers: dict[str, str],
 ) -> None:
     portal = application.client.portal
     assert portal is not None
@@ -261,8 +324,8 @@ async def test_stage_is_refused_and_stores_nothing(
 
     try:
         response = application.stage(
-            branch_name=BRANCH_NAME,
-            token=admin_headers["X-INFRAHUB-KEY"] if case.as_schema_owner else unprivileged_token,
+            branch_name=registry.default_branch if case.on_default_branch else BRANCH_NAME,
+            token=tokens[case.requester],
             nodes=[WIDGET],
         )
     finally:

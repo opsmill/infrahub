@@ -20,6 +20,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
 from tests.unit.core.schema_change.staging.helpers import (
+    HELD_CALL_WAIT_SECONDS,
     HeldImpactReplacingStore,
     ImpactFailure,
     ImpactReplacement,
@@ -159,7 +160,7 @@ async def test_recalculation_cancelled_while_the_impact_is_replaced_still_submit
             branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
         )
     )
-    await store.waiting.wait()
+    await asyncio.wait_for(store.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
     request.cancel()
     store.release.set()

@@ -52,6 +52,9 @@ if TYPE_CHECKING:
     from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
     from tests.adapters.lock import LockTimeline
 
+HELD_CALL_WAIT_SECONDS = 10
+"""How long a test waits for a held double to receive its call before the test fails."""
+
 
 @dataclass(frozen=True)
 class StepValidationCall:
