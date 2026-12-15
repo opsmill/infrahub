@@ -27,7 +27,7 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import SOURCES_FIELD, add_node, create, run
-from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
+from tests.helpers.schema.ownership import MIXED_SUPPORT_SCHEMA, OWNERSHIP_SCHEMA
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -132,6 +132,7 @@ async def sources(
     db: InfrahubDatabase, default_branch_scope_class: Branch, register_core_models_schema_scope_class: SchemaBranch
 ) -> dict[str, Node]:
     registry.schema.register_schema(schema=OWNERSHIP_SCHEMA, branch=default_branch_scope_class.name)
+    registry.schema.register_schema(schema=MIXED_SUPPORT_SCHEMA, branch=default_branch_scope_class.name)
     default_branch_scope_class.update_schema_hash()
     return {
         "cmdb-sync": await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="cmdb-sync", password="a-password"),
@@ -155,6 +156,20 @@ mutation($id: String!, $name: String!, $source: String!) {
 GROUP_SOURCES = """
 query($id: ID!) {
     CoreAccountGroup(ids: [$id]) { edges { node { name { sources { id } } } node_metadata { sources { id } } } }
+}
+"""
+
+ADD_PROFILE = """
+mutation($id: String!, $profile: String!) {
+    TestAwareThingUpdate(data: {id: $id, profiles: [{id: $profile}]}) { ok }
+}
+"""
+
+THING_SERIAL = """
+query($id: ID!) {
+    TestAwareThing(ids: [$id]) {
+        edges { node { serial { value is_from_profile sources { id } } profiles { edges { node { id } } } } }
+    }
 }
 """
 
@@ -323,6 +338,29 @@ class TestNodeSources:
         for read_branch in (default_branch_scope_class, branch):
             data = await run(db=db, branch=read_branch, query=GROUP_SOURCES, variables={"id": group.id})
             assert data["CoreAccountGroup"]["edges"] == [with_source]
+
+    async def test_profile_that_only_a_branch_holds_is_refused_on_a_shared_attribute_and_changes_nothing(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        thing = await add_node(db=db, kind="TestAwareThing", name="thing-of-a-branch-profile")
+        branch = await create_branch(db=db, branch_name="feat-branch-profile")
+        profile = await Node.init(db=db, schema="ProfileTestAwareThing", branch=branch)
+        await profile.new(db=db, profile_name="profile-of-a-branch", serial="from-profile")
+        await profile.save(db=db)
+
+        result = await graphql_query(
+            query=ADD_PROFILE, db=db, branch=branch, variables={"id": thing.id, "profile": profile.id}
+        )
+
+        assert [error.message for error in result.errors or []] == [
+            f"Profile not found on the default branch: {profile.id} at serial.source"
+        ]
+        unchanged = {
+            "node": {"serial": {"value": None, "is_from_profile": False, "sources": []}, "profiles": {"edges": []}}
+        }
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
+            assert data["TestAwareThing"]["edges"] == [unchanged]
 
 
 class TestNodeSourcesPermissions:

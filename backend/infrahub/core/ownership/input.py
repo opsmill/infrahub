@@ -64,6 +64,7 @@ class ReferenceRule:
 OWNER_RULE = ReferenceRule(kinds=OWNER_KINDS, name="owner", a_name="an owner", allowed="an account or an account group")
 # Every node vertex has the label Node, so this rule refuses only a node that is not active.
 SOURCE_RULE = ReferenceRule(kinds=frozenset({"Node"}), name="source", a_name="a source", allowed="a node")
+PROFILE_SOURCE_RULE = replace(SOURCE_RULE, name="profile")
 NODE_SOURCE_RULE = ReferenceRule(
     kinds=SOURCE_KINDS,
     name="source",
