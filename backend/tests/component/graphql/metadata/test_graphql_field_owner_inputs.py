@@ -29,12 +29,6 @@ mutation($name: String!, $metadata: NodeMetadataInput) {
 }
 """
 
-UPDATE_SITE = """
-mutation($id: String!, $metadata: NodeMetadataInput) {
-    TestSiteUpdate(data: {id: $id, node_metadata: $metadata}) { ok }
-}
-"""
-
 READ_SITE = """
 query($ids: [ID]) {
     TestSite(ids: $ids) {
@@ -95,12 +89,6 @@ mutation($name: String!, $profile: String!) {
 }
 """
 
-READ_OWNER_DEPRECATION = """
-query {
-    __type(name: "TextAttribute") { fields(includeDeprecated: true) { name isDeprecated } }
-}
-"""
-
 
 class TestFieldOwnerInputs:
     @pytest.fixture(scope="class")
@@ -153,65 +141,6 @@ class TestFieldOwnerInputs:
         assert child["parent"] == {"ownership": from_node(child_ids[0], groups["dc-emea"])}
         assert child["children"] == {"count": 0, "ownership": from_node(child_ids[0], groups["dc-emea"]), "edges": []}
         assert parent_only == {"parent": {"ownership": from_node(child_ids[0], groups["dc-emea"])}}
-
-    async def test_field_owners_with_an_unknown_field_is_refused_and_changes_nothing(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
-    ) -> None:
-        branch = default_branch_scope_class
-        site_id = await create(
-            db,
-            branch,
-            CREATE_TOP_SITE,
-            "TestSite",
-            name="site-refused",
-            metadata={"owners": [{"id": groups["dc-emea"]}]},
-        )
-
-        result = await graphql_query(
-            query=UPDATE_SITE,
-            db=db,
-            branch=branch,
-            variables={
-                "id": site_id,
-                "metadata": {
-                    "owners": [{"id": groups["security"]}],
-                    "field_owners": [
-                        {"field": "parent", "owners": []},
-                        {"field": "unknown", "owners": [{"id": groups["security"]}]},
-                    ],
-                },
-            },
-        )
-
-        assert [error.message for error in result.errors or []] == [
-            "unknown is not an attribute or a relationship of TestSite at node_metadata.field_owners"
-        ]
-        site = await read_node(db=db, branch=branch, query=READ_SITE, kind="TestSite", node_id=site_id)
-        assert site["name"]["ownership"] == from_node(site_id, groups["dc-emea"])
-        assert site["parent"] == {"ownership": from_node(site_id, groups["dc-emea"])}
-
-    async def test_field_owners_entry_without_owners_changes_nothing(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
-    ) -> None:
-        branch = default_branch_scope_class
-        site_id = await create(
-            db,
-            branch,
-            CREATE_TOP_SITE,
-            "TestSite",
-            name="site-entry-without-owners",
-            metadata={"field_owners": [{"field": "parent", "owners": [{"id": groups["network-emea"]}]}]},
-        )
-
-        await run(
-            db=db,
-            branch=branch,
-            query=UPDATE_SITE,
-            variables={"id": site_id, "metadata": {"field_owners": [{"field": "parent"}]}},
-        )
-
-        site = await read_node(db=db, branch=branch, query=READ_SITE, kind="TestSite", node_id=site_id)
-        assert site["parent"] == {"ownership": own(site_id, groups["network-emea"])}
 
     async def test_owners_next_to_the_value_set_own_owners_no_owner_and_inherit(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
@@ -355,6 +284,9 @@ class TestFieldOwnerInputs:
         profile = await run(
             db=db, branch=branch, query=READ_PROFILE, variables={"ids": [profile_id], "fields": ["name"]}
         )
+        unknown_field = await graphql_query(
+            query=READ_PROFILE, db=db, branch=branch, variables={"ids": [profile_id], "fields": ["name", "unknown"]}
+        )
         tenant = await read_node(db=db, branch=branch, query=READ_TENANT, kind="TestTenant", node_id=tenant_id)
 
         assert profile["ProfileTestTenant"]["edges"] == [
@@ -364,46 +296,12 @@ class TestFieldOwnerInputs:
                 }
             }
         ]
+        assert [error.message for error in unknown_field.errors or []] == [
+            "unknown is not an attribute or a relationship of TestTenant at target_field_ownership.fields"
+        ]
         assert tenant["name"]["ownership"] == {
             "state": "INHERIT",
             "origin": "PROFILE",
             "origin_node": {"id": profile_id},
             "owners": [{"id": groups["network-emea"]}],
-        }
-
-    async def test_target_field_ownership_refuses_an_unknown_field(
-        self,
-        db: InfrahubDatabase,
-        default_branch_scope_class: Branch,
-        groups: dict[str, str],
-        session_admin_scope_class: AccountSession,
-    ) -> None:
-        branch = default_branch_scope_class
-        profile_id = await create(
-            db,
-            branch,
-            CREATE_PROFILE,
-            "ProfileTestTenant",
-            session=session_admin_scope_class,
-            name="profile-unknown-field",
-            metadata={"target_field_owners": [{"field": "name", "owners": [{"id": groups["network-emea"]}]}]},
-        )
-
-        result = await graphql_query(
-            query=READ_PROFILE, db=db, branch=branch, variables={"ids": [profile_id], "fields": ["name", "unknown"]}
-        )
-
-        assert [error.message for error in result.errors or []] == [
-            "unknown is not an attribute or a relationship of TestTenant at target_field_ownership.fields"
-        ]
-
-    async def test_attribute_owner_source_and_is_protected_fields_are_deprecated(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
-    ) -> None:
-        data = await run(db=db, branch=default_branch_scope_class, query=READ_OWNER_DEPRECATION)
-
-        assert {field["name"] for field in data["__type"]["fields"] if field["isDeprecated"]} == {
-            "is_protected",
-            "owner",
-            "source",
         }

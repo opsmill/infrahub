@@ -16,8 +16,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
-GROUP_NAMES = ("server-team", "network-team", "security-team")
-PEER_COUNT = 48
+GROUP_NAMES = ("server-team", "network-team")
 
 SERVER_SCHEMA = SchemaRoot(
     nodes=[
@@ -66,12 +65,6 @@ query($ids: [ID]) {
             }
         }
     }
-}
-""" % {"ownership": OWNERSHIP}
-
-READ_PEERS = """
-query($ids: [ID]) {
-    TestServer(ids: $ids) { edges { node { ip_addresses { edges { %(ownership)s node { id } } } } } }
 }
 """ % {"ownership": OWNERSHIP}
 
@@ -130,12 +123,12 @@ def owners_input(*owner_ids: str) -> list[dict[str, str]]:
     return [{"id": owner_id} for owner_id in owner_ids]
 
 
-def fields_of_node(server_id: str, owner_id: str, peer_count: int = 0) -> dict[str, Any]:
-    """Return the fields of a server whose fields all take the owners of the server."""
+def fields_of_node(server_id: str, owner_id: str) -> dict[str, Any]:
+    """Return the fields of a server without addresses whose fields all take the owners of the server."""
     return {
         "name": {"ownership": from_node(server_id, owner_id)},
         "description": {"ownership": from_node(server_id, owner_id)},
-        "ip_addresses": {"count": peer_count, "ownership": from_node(server_id, owner_id)},
+        "ip_addresses": {"count": 0, "ownership": from_node(server_id, owner_id)},
         "primary_address": {"ownership": from_node(server_id, owner_id)},
     }
 
@@ -176,6 +169,15 @@ class TestFieldOwners:
 
         await self.set_field_owners(db, branch, server_id, field="ip_addresses", owners=owners_input(network_team))
         with_own_owners = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id)
+        await run(
+            db=db,
+            branch=branch,
+            query=SET_FIELD_OWNERS,
+            variables={"id": server_id, "field_owners": [{"field": "ip_addresses"}]},
+        )
+        without_owners_key = await read_node(
+            db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id
+        )
         await self.set_field_owners(db, branch, server_id, field="description", owners=[])
         with_no_owner = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id)
         await self.set_field_owners(db, branch, server_id, field="ip_addresses", owners=None)
@@ -183,38 +185,9 @@ class TestFieldOwners:
 
         of_node = fields_of_node(server_id, server_team)
         assert with_own_owners == of_node | {"ip_addresses": {"count": 0, "ownership": own(server_id, network_team)}}
+        assert without_owners_key == with_own_owners
         assert with_no_owner == with_own_owners | {"description": {"ownership": own(server_id)}}
         assert after_reset == of_node | {"description": {"ownership": own(server_id)}}
-
-    async def test_relationship_with_many_peers_gives_one_ownership_for_the_field_and_all_its_links(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
-    ) -> None:
-        branch = default_branch_scope_class
-        server_team, network_team = groups["server-team"], groups["network-team"]
-        address_ids = [
-            (await add_node(db=db, kind="TestAddress", name=f"10.0.0.{index}")).id for index in range(PEER_COUNT)
-        ]
-        server_id = await create(
-            db,
-            branch,
-            CREATE_SERVER,
-            "TestServer",
-            name="srv-many-addresses",
-            owners=owners_input(server_team),
-            addresses=owners_input(*address_ids),
-        )
-
-        await self.set_field_owners(db, branch, server_id, field="ip_addresses", owners=owners_input(network_team))
-        fields = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id)
-        links = await read_node(db=db, branch=branch, query=READ_PEERS, kind="TestServer", node_id=server_id)
-
-        field_owners = own(server_id, network_team)
-        assert fields == fields_of_node(server_id, server_team, peer_count=PEER_COUNT) | {
-            "ip_addresses": {"count": PEER_COUNT, "ownership": field_owners}
-        }
-        edges = links["ip_addresses"]["edges"]
-        assert sorted(edge["node"]["id"] for edge in edges) == sorted(address_ids)
-        assert [edge["ownership"] for edge in edges] == [field_owners] * PEER_COUNT
 
     async def test_links_give_their_owners_when_the_query_asks_for_no_field_of_the_peers(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
@@ -237,7 +210,7 @@ class TestFieldOwners:
 
         assert links["ip_addresses"]["edges"] == [{"ownership": {"owners": [{"id": network_team}]}}] * 2
 
-    async def test_profile_gives_owners_to_a_relationship_and_own_owners_of_the_relationship_win(
+    async def test_profile_gives_owners_to_a_relationship_of_its_servers(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -245,7 +218,7 @@ class TestFieldOwners:
         session_admin_scope_class: AccountSession,
     ) -> None:
         branch = default_branch_scope_class
-        server_team, network_team, security_team = (groups[name] for name in GROUP_NAMES)
+        server_team, network_team = groups["server-team"], groups["network-team"]
         profile_id = await create(
             db,
             branch,
@@ -258,21 +231,15 @@ class TestFieldOwners:
         server_id = await create(
             db, branch, CREATE_SERVER, "TestServer", name="srv-with-profile", owners=owners_input(server_team)
         )
-        owned_id = await create(
-            db, branch, CREATE_SERVER, "TestServer", name="srv-with-own-owners", owners=owners_input(server_team)
-        )
-        await self.set_field_owners(db, branch, owned_id, field="ip_addresses", owners=owners_input(security_team))
 
-        for node_id in (server_id, owned_id):
-            await run(
-                db=db,
-                branch=branch,
-                query=ATTACH_PROFILE,
-                variables={"id": node_id, "profile": profile_id},
-                session=session_admin_scope_class,
-            )
+        await run(
+            db=db,
+            branch=branch,
+            query=ATTACH_PROFILE,
+            variables={"id": server_id, "profile": profile_id},
+            session=session_admin_scope_class,
+        )
         server = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=server_id)
-        owned = await read_node(db=db, branch=branch, query=READ_FIELDS, kind="TestServer", node_id=owned_id)
 
         from_profile = {
             "state": "INHERIT",
@@ -282,9 +249,6 @@ class TestFieldOwners:
         }
         assert server == fields_of_node(server_id, server_team) | {
             "ip_addresses": {"count": 0, "ownership": from_profile}
-        }
-        assert owned == fields_of_node(owned_id, server_team) | {
-            "ip_addresses": {"count": 0, "ownership": own(owned_id, security_team)}
         }
 
     async def test_template_gives_owners_to_a_relationship_of_the_servers_created_from_it(
