@@ -237,8 +237,8 @@ stage, recalculate, and discard, the calculation, and the reasons for its rules 
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
 - `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
   staged schema change of the branch with what a new staging deletes, and returns the ID of the
-  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema change, or when a `running` `apply`
-  application holds a step of it.
+  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
+  change, or when a `running` `apply` application holds a step of it.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 
