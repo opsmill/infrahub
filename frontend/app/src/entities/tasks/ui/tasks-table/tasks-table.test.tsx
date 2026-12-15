@@ -14,6 +14,7 @@ const task: TaskListItem = {
   branch: "ple-branch",
   state: "FAILED",
   workflow: "git-repository-import-object",
+  workflowType: "USER",
   relatedNodes: [],
   updatedAt: "2026-09-01T10:00:00Z",
 };

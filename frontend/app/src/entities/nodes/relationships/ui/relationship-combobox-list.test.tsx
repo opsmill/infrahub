@@ -47,15 +47,13 @@ describe("RelationshipComboboxList", () => {
     await input.click();
     await input.fill("router-1");
 
-    // Wait for debounce
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const lastCall = useRelationshipsMock.mock.calls.at(-1)?.[0];
-    expect(lastCall).toEqual({
-      peer: "InfraDevice",
-      search: "router-1",
-      filterQuery: undefined,
-    });
+    await expect
+      .poll(() => useRelationshipsMock.mock.calls.at(-1)?.[0])
+      .toEqual({
+        peer: "InfraDevice",
+        search: "router-1",
+        filterQuery: undefined,
+      });
   });
 
   test("switches to ids filter when search is a UUID", async () => {
@@ -73,14 +71,13 @@ describe("RelationshipComboboxList", () => {
     await input.click();
     await input.fill("17a4cdef-1234-4abc-8def-0123456789ab");
 
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const lastCall = useRelationshipsMock.mock.calls.at(-1)?.[0];
-    expect(lastCall).toEqual({
-      peer: "InfraDevice",
-      search: undefined,
-      filterQuery: { ids: ["17a4cdef-1234-4abc-8def-0123456789ab"] },
-    });
+    await expect
+      .poll(() => useRelationshipsMock.mock.calls.at(-1)?.[0])
+      .toEqual({
+        peer: "InfraDevice",
+        search: undefined,
+        filterQuery: { ids: ["17a4cdef-1234-4abc-8def-0123456789ab"] },
+      });
   });
 
   test("UUID match overrides a caller-provided filterQuery", async () => {
@@ -102,10 +99,11 @@ describe("RelationshipComboboxList", () => {
     await input.click();
     await input.fill("17a4cdef-1234-4abc-8def-0123456789ab");
 
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    const lastCall = useRelationshipsMock.mock.calls.at(-1)?.[0];
-    expect(lastCall.filterQuery).toEqual({ ids: ["17a4cdef-1234-4abc-8def-0123456789ab"] });
+    await expect
+      .poll(() => useRelationshipsMock.mock.calls.at(-1)?.[0]?.filterQuery)
+      .toEqual({
+        ids: ["17a4cdef-1234-4abc-8def-0123456789ab"],
+      });
   });
 
   test("keeps the caller filterQuery on a UUID search when enforceFilterQueryOnIdSearch is set", async () => {
@@ -128,14 +126,13 @@ describe("RelationshipComboboxList", () => {
     await input.click();
     await input.fill("17a4cdef-1234-4abc-8def-0123456789ab");
 
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
     // The id restriction and the enforced parent filter are both applied.
-    const lastCall = useRelationshipsMock.mock.calls.at(-1)?.[0];
-    expect(lastCall.filterQuery).toEqual({
-      device__ids: ["dev-1"],
-      ids: ["17a4cdef-1234-4abc-8def-0123456789ab"],
-    });
+    await expect
+      .poll(() => useRelationshipsMock.mock.calls.at(-1)?.[0]?.filterQuery)
+      .toEqual({
+        device__ids: ["dev-1"],
+        ids: ["17a4cdef-1234-4abc-8def-0123456789ab"],
+      });
   });
 
   test("fetches the next page when Load more is selected", async () => {

@@ -133,7 +133,7 @@ class ManyRelationshipResolver:
         """
         # Extract the Infrahub schema by inspecting the GQL Schema
 
-        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema  # type: ignore[attr-defined]
+        node_schema: MainSchemaTypes = info.parent_type.graphene_type._meta.schema
 
         graphql_context: GraphqlContext = info.context
 

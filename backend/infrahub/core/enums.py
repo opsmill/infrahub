@@ -14,4 +14,4 @@ def generate_python_enum(name: str, options: list[Any]) -> type[enum.Enum]:
             enum_name = "_".join(re.findall(ENUM_NAME_REGEX, option)).upper()
 
         main_attrs[enum_name] = option
-    return enum.Enum(name, main_attrs)  # type: ignore[return-value]
+    return enum.Enum(name, main_attrs)

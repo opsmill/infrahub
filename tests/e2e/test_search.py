@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from data.handles import SitesHandle
-    from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
     from playwright.async_api import Page, Route
 
@@ -106,14 +105,12 @@ class TestSearchAnywhere:
         await page.get_by_test_id("search-anywhere-input").fill(uuid)
         await expect(page.get_by_role("option", name="AS174 174 Infra Autonomous System")).to_be_visible()
 
-    @pytest.fixture
-    async def branch_with_matching_tags(
-        self, infrahub_client: InfrahubClient, branch_api: BranchAPI
-    ) -> AsyncGenerator[tuple[str, str]]:
+    @pytest.fixture(scope="class")
+    async def branch_with_matching_tags(self, infrahub_client: InfrahubClient) -> AsyncGenerator[tuple[str, str]]:
         """A throwaway branch holding more tags than the first batch, all named after one IP address."""
         branch = generate_random_branch_name("search-load-more-")
         search = TAG_SEARCH
-        await branch_api.create(branch)
+        await infrahub_client.branch.create(branch_name=branch, sync_with_git=False)
         try:
             batch = await infrahub_client.create_batch()
             for index in range(MATCHING_TAGS):
@@ -124,7 +121,7 @@ class TestSearchAnywhere:
             yield branch, search
         finally:
             with contextlib.suppress(Exception):
-                await branch_api.delete(branch)
+                await infrahub_client.branch.delete(branch_name=branch)
 
     async def test_scrolling_to_the_end_lists_every_matching_object(
         self, page: Page, branch_with_matching_tags: tuple[str, str]

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ProfileData } from "@/shared/components/form/object-form";
-import { getFieldDefaultValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { store } from "@/shared/stores";
 
 import type { NodeObject, NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
@@ -18,11 +18,10 @@ import {
   generateGenericSchema,
   generateNodeSchema,
   generateProfileSchema,
-  generateRelationshipSchema,
   generateTemplateSchema,
 } from "../../../../../tests/fake/schema";
 
-describe("getFieldDefaultValue", () => {
+describe("getAttributeDefaultValue", () => {
   beforeEach(() => {
     // Initialize schema store with necessary schemas for type checking
     const nodeSchema = generateNodeSchema({ kind: "Node" });
@@ -42,7 +41,7 @@ describe("getFieldDefaultValue", () => {
   describe("when source is the user", () => {
     it("returns current object field's value when value is not from profile", () => {
       // GIVEN
-      const fieldSchema = generateRelationshipSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -55,12 +54,12 @@ describe("getFieldDefaultValue", () => {
         },
       ];
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({ value: "test-value-from-user" }),
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -73,7 +72,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns current object field's value when value is not from profile and is null", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -86,12 +85,12 @@ describe("getFieldDefaultValue", () => {
         },
       ];
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({ value: null }),
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -104,7 +103,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns current object field's value when value is not from profile and is 0", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -117,12 +116,12 @@ describe("getFieldDefaultValue", () => {
         },
       ];
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({ value: 0 }),
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -137,7 +136,7 @@ describe("getFieldDefaultValue", () => {
   describe("when source is profile", () => {
     it("returns profile's value when it exists, current object value is not found", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -150,10 +149,10 @@ describe("getFieldDefaultValue", () => {
         },
       ];
 
-      const initialObject = {};
+      const objectData = {};
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -169,7 +168,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns profile's value when it exists, current object field is found and is from profile", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -182,7 +181,7 @@ describe("getFieldDefaultValue", () => {
         },
       ];
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({
           value: "test-value-form-profile",
           is_from_profile: true,
@@ -190,7 +189,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -206,7 +205,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns schema's value when profile value is null", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -220,7 +219,7 @@ describe("getFieldDefaultValue", () => {
       ];
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -233,7 +232,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns profile's value when it exists and value is 0", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
 
       const profiles: Array<ProfileData> = [
         {
@@ -247,7 +246,7 @@ describe("getFieldDefaultValue", () => {
       ];
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -263,7 +262,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns profile's value with the highest priority + order by id ASC", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({
+      const attributeSchema = generateAttributeSchema({
         name: "name",
         unique: true,
         optional: false,
@@ -308,7 +307,7 @@ describe("getFieldDefaultValue", () => {
       ];
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -324,7 +323,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns the 1st profile that contains any not null value", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({
+      const attributeSchema = generateAttributeSchema({
         name: "name",
         unique: true,
         optional: false,
@@ -358,7 +357,7 @@ describe("getFieldDefaultValue", () => {
       ];
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, profiles });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, profiles });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -376,7 +375,7 @@ describe("getFieldDefaultValue", () => {
   describe("when source is schema", () => {
     it("returns schema's default value when it exists, and no profile nor current object field value are provided", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({
+      const attributeSchema = generateAttributeSchema({
         name: "name",
         unique: true,
         optional: false,
@@ -385,7 +384,7 @@ describe("getFieldDefaultValue", () => {
       });
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -398,10 +397,10 @@ describe("getFieldDefaultValue", () => {
 
     it("returns schema's default value when it exists if the value is null", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema();
+      const attributeSchema = generateAttributeSchema();
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -414,14 +413,14 @@ describe("getFieldDefaultValue", () => {
 
     it("returns schema's default value when current value has is_default: true", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ default_value: "my-default-value" });
+      const attributeSchema = generateAttributeSchema({ default_value: "my-default-value" });
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({ value: "my-default-value", is_default: true }),
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -433,21 +432,10 @@ describe("getFieldDefaultValue", () => {
     });
   });
 
-  it("returns null if field is an relationship and no object field value is provided", () => {
-    // GIVEN
-    const fieldSchema = generateRelationshipSchema();
-
-    // WHEN
-    const defaultValue = getFieldDefaultValue({ fieldSchema });
-
-    // THEN
-    expect(defaultValue).to.deep.equal({ source: null, value: null });
-  });
-
   describe("when source is template", () => {
     it("returns template value when provided", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
       const objectTemplate: NodeObject = {
         id: "template-id",
         __typename: "FakeTemplate",
@@ -457,7 +445,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, objectTemplate });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectTemplate });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -480,7 +468,7 @@ describe("getFieldDefaultValue", () => {
         }),
       ]);
 
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
       const objectTemplate: NodeObjectWithMetadata = {
         id: "template-id",
         __typename: "FakeTemplate",
@@ -501,7 +489,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, objectTemplate });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectTemplate });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -516,9 +504,9 @@ describe("getFieldDefaultValue", () => {
       });
     });
 
-    it("returns pool value from template when field value is null and companion relationship has pool", () => {
+    it("returns pool value from template when field value is null and _from_resource_pool relationship has pool", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
       const objectTemplate: NodeObject = {
         id: "template-id",
         __typename: "FakeTemplate",
@@ -535,7 +523,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, objectTemplate });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectTemplate });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -552,7 +540,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns null when template field value is null and source is not a pool", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
       const objectTemplate: NodeObjectWithMetadata = {
         id: "template-id",
         __typename: "FakeTemplate",
@@ -573,7 +561,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, objectTemplate });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectTemplate });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -586,7 +574,7 @@ describe("getFieldDefaultValue", () => {
 
     it("returns null value when template field value is null", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "field1" });
+      const attributeSchema = generateAttributeSchema({ name: "field1" });
       const objectTemplate: NodeObject = {
         id: "template-id",
         __typename: "FakeTemplate",
@@ -596,7 +584,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, objectTemplate });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectTemplate });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -609,12 +597,12 @@ describe("getFieldDefaultValue", () => {
 
     it("returns template when source is template", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({
+      const attributeSchema = generateAttributeSchema({
         name: "field1",
         default_value: "my-default-value",
       });
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({
           value: "my-value",
           source: { id: "template-id", display_label: "Template", __typename: "FakeTemplateKind" },
@@ -622,7 +610,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -640,12 +628,12 @@ describe("getFieldDefaultValue", () => {
   describe("when source is pool", () => {
     it("returns object value when assigned from a pool", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({
+      const attributeSchema = generateAttributeSchema({
         name: "field1",
         default_value: "my-default-value",
       });
 
-      const initialObject = {
+      const objectData = {
         field1: generateNodeAttributeWithMetadata({
           value: "my-default-value",
           source: { id: "pool-id", display_label: "Fake pool", __typename: "CoreIPAddressPool" },
@@ -653,7 +641,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -672,9 +660,9 @@ describe("getFieldDefaultValue", () => {
       store.set(nodeSchemasAtom, [
         generateNodeSchema({ kind: "CoreNumberPool", inherit_from: ["CoreResourcePool"] }),
       ]);
-      const fieldSchema = generateAttributeSchema({ name: "vlan_id", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "vlan_id", kind: "Number" });
 
-      const initialObject = {
+      const objectData = {
         vlan_id: generateNodeAttributeWithMetadata({
           value: 42,
           source: { id: "pool-id", display_label: "VLAN pool", __typename: "CoreNumberPool" },
@@ -682,7 +670,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -697,12 +685,12 @@ describe("getFieldDefaultValue", () => {
     });
   });
 
-  describe("when attribute has _from_resource_pool companion relationship set", () => {
-    it("returns pool value when companion relationship has a node", () => {
+  describe("when attribute has _from_resource_pool relationship set", () => {
+    it("returns pool value when _from_resource_pool relationship has a node", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
 
-      const initialObject = {
+      const objectData = {
         weight: generateNodeAttributeWithMetadata({ value: null, is_default: true }),
         weight_from_resource_pool: {
           node: { id: "pool-id", display_label: "My Number Pool", __typename: "CoreNumberPool" },
@@ -710,7 +698,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -724,11 +712,11 @@ describe("getFieldDefaultValue", () => {
       });
     });
 
-    it("returns pool value when is_default is false and companion relationship has a node", () => {
+    it("returns pool value when is_default is false and _from_resource_pool relationship has a node", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
 
-      const initialObject = {
+      const objectData = {
         weight: generateNodeAttributeWithMetadata({ value: 10 }),
         weight_from_resource_pool: {
           node: { id: "pool-id", display_label: "My Number Pool", __typename: "CoreNumberPool" },
@@ -736,7 +724,7 @@ describe("getFieldDefaultValue", () => {
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -750,17 +738,17 @@ describe("getFieldDefaultValue", () => {
       });
     });
 
-    it("returns schema default when is_default is true and companion relationship has no node", () => {
+    it("returns schema default when is_default is true and _from_resource_pool relationship has no node", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
 
-      const initialObject = {
+      const objectData = {
         weight: generateNodeAttributeWithMetadata({ value: null, is_default: true }),
         weight_from_resource_pool: { node: null } as any,
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({
@@ -771,17 +759,17 @@ describe("getFieldDefaultValue", () => {
       });
     });
 
-    it("does not return pool value when companion relationship has no node", () => {
+    it("does not return pool value when _from_resource_pool relationship has no node", () => {
       // GIVEN
-      const fieldSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
+      const attributeSchema = generateAttributeSchema({ name: "weight", kind: "Number" });
 
-      const initialObject = {
+      const objectData = {
         weight: generateNodeAttributeWithMetadata({ value: 42 }),
         weight_from_resource_pool: { node: null } as any,
       };
 
       // WHEN
-      const defaultValue = getFieldDefaultValue({ fieldSchema, initialObject });
+      const defaultValue = getAttributeDefaultValue({ attributeSchema, objectData });
 
       // THEN
       expect(defaultValue).to.deep.equal({

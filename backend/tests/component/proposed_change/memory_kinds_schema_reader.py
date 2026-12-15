@@ -4,7 +4,7 @@ The component registry reads the return annotation of `build` as a class, so thi
 evaluation of its annotations.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from infrahub.core.branch import Branch
@@ -51,7 +51,7 @@ class StoredSchemaReaderWithMemoryKindsDependency(DependencyBuilder[DatabaseStor
 
 
 @contextmanager
-def stored_schema_with_memory_kinds() -> Iterator[None]:
+def stored_schema_with_memory_kinds() -> Generator[None]:
     """Give every merge built inside the block the reader that adds the kinds in memory, and the production reader after it."""
     component_registry = get_component_registry()
     component_registry.track_dependency(StoredSchemaReaderWithMemoryKindsDependency)
