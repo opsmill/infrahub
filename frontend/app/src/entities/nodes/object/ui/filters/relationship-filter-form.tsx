@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
@@ -34,7 +35,7 @@ export function RelationshipFilterForm({
 }: RelationshipFilterFormProps) {
   const [filters, setFilters] = useFilters();
   const { schema: peerSchema } = useSchema(relationshipSchema.peer);
-  const currentFilter = filters.find((filter) => filter.name.startsWith(relationshipSchema.name));
+  const currentFilter = filters.find((filter) => isFieldFiltered(filter, relationshipSchema.name));
   const [condition, setCondition] = useState<FilterCondition>(
     getCurrentFilterCondition(currentFilter) ?? FILTER_CONDITION.IS_ANY_OF
   );
@@ -64,7 +65,7 @@ export function RelationshipFilterForm({
       const { relationships } = data;
 
       if (!relationships?.length) {
-        return setFilters(filters.filter((f) => !f.name.startsWith(relationshipSchema.name)));
+        return setFilters(filters.filter((f) => !isFieldFiltered(f, relationshipSchema.name)));
       }
 
       const newFilter: Filter = {
@@ -74,7 +75,7 @@ export function RelationshipFilterForm({
 
       if (currentFilter) {
         return setFilters(
-          filters.map((f) => (f.name.startsWith(relationshipSchema.name) ? newFilter : f))
+          filters.map((f) => (isFieldFiltered(f, relationshipSchema.name) ? newFilter : f))
         );
       } else {
         return setFilters([...filters, newFilter]);

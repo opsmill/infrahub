@@ -1,0 +1,64 @@
+import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import type { Namespace } from "@/entities/schema/domain/model/schema";
+
+import { generateNodeAttributeWithMetadata, generateRelationshipNode } from "./node";
+import { generateAttributeSchema, generateNodeSchema, generateRelationshipSchema } from "./schema";
+
+const ALLOW_ALL_DECISION = 6;
+
+export function generateObjectPermissionSchema() {
+  return generateNodeSchema({
+    kind: "CoreObjectPermission",
+    name: "ObjectPermission",
+    namespace: "Core",
+    label: "Object permission",
+    attributes: [
+      generateAttributeSchema({ name: "namespace", label: "Namespace", kind: "Text" }),
+      generateAttributeSchema({ name: "name", label: "Name", kind: "Text" }),
+      generateAttributeSchema({ name: "action", label: "Action", kind: "Text" }),
+      generateAttributeSchema({
+        name: "decision",
+        label: "Decision",
+        kind: "Number",
+        default_value: ALLOW_ALL_DECISION,
+        description: "Decide to deny or allow the action.",
+      }),
+    ],
+    relationships: [
+      generateRelationshipSchema({
+        name: "roles",
+        label: "Roles",
+        peer: "CoreAccountRole",
+        cardinality: "many",
+      }),
+    ],
+  });
+}
+
+export const INFRA_NAMESPACE: Namespace = { name: "Infra", user_editable: true };
+
+export function generateObjectPermissionObject(
+  overrides?: Partial<Record<string, unknown>>
+): NodeFieldsWithMetadata {
+  return {
+    id: "permission-id",
+    __typename: "CoreObjectPermission",
+    display_label: "object:Infra:Device:update:deny",
+    namespace: generateNodeAttributeWithMetadata({ value: "Infra" }),
+    name: generateNodeAttributeWithMetadata({ value: "Device" }),
+    action: generateNodeAttributeWithMetadata({ value: "update" }),
+    decision: generateNodeAttributeWithMetadata({ value: 1 }),
+    roles: {
+      edges: [
+        {
+          node: generateRelationshipNode({
+            id: "role-administrator",
+            display_label: "Administrator",
+            __typename: "CoreAccountRole",
+          }),
+        },
+      ],
+    },
+    ...overrides,
+  } as unknown as NodeFieldsWithMetadata;
+}

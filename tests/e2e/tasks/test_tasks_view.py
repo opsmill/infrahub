@@ -24,7 +24,7 @@ class TestTasksRead:
         await admin_page.goto("/tasks")
         await expect(admin_page.get_by_role("heading", name="Task Overview")).to_be_visible()
         await save_screenshot_for_docs(admin_page, "tasks_list")
-        await admin_page.get_by_role("row", name="COMPLETED").get_by_role("link").nth(1).click()
+        await admin_page.get_by_role("row", name="COMPLETED").first.get_by_role("link").first.click()
         await expect(admin_page.get_by_role("link", name="All tasks")).to_be_visible()
         await expect(admin_page.get_by_text("StateCOMPLETED")).to_be_visible()
         await expect(admin_page.get_by_role("heading", name="Task Logs")).to_be_visible()

@@ -60,7 +60,7 @@ async def _read_page(
 ) -> Sequence[Event]:
     between = _between(filter=filter, since=since, until=until)
     if between.resource and between.resource.distinct:
-        return await read_events(session, between, limit=page_size, offset=offset)  # type: ignore[attr-defined]
+        return await read_events(session, between, limit=page_size, offset=offset)
     order = sa.desc if between.order == EventOrder.DESC else sa.asc
     # The ID orders the events of one time, so an offset skips the same events in every request.
     statement = (
@@ -192,7 +192,7 @@ async def query_events(
         )
     count = None
     if include_total:
-        count = await raw_count_events(session, _between(filter=filter, since=since, until=until))  # type: ignore[attr-defined]
+        count = await raw_count_events(session, _between(filter=filter, since=since, until=until))
     events = [ReceivedEvent.model_validate(event, from_attributes=True) for event in page]
     return events, count
 

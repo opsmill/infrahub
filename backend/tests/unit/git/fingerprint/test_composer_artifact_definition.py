@@ -15,7 +15,7 @@ def _input(**overrides: object) -> ArtifactDefinitionFingerprintInput:
         "target_group_id": "group-1",
     }
     defaults.update(overrides)
-    return ArtifactDefinitionFingerprintInput(**defaults)  # type: ignore[arg-type]
+    return ArtifactDefinitionFingerprintInput(**defaults)
 
 
 def _digest(*, transformation_fingerprint: str = "transform-fp", **overrides: object) -> str:

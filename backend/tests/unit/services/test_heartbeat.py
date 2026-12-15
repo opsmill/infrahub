@@ -14,7 +14,7 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.log import FakeLogger
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.message_bus.types import KVTTL
 
@@ -91,7 +91,7 @@ def build_heartbeat(cache: RecordingCache, log: FakeLogger | None = None) -> Wor
 
 
 @asynccontextmanager
-async def running(heartbeat: WorkerHeartbeat) -> AsyncIterator[WorkerHeartbeat]:
+async def running(heartbeat: WorkerHeartbeat) -> AsyncGenerator[WorkerHeartbeat]:
     """Run the heartbeat for the duration of the block and stop it afterwards, whatever the block did."""
     heartbeat.start()
     try:

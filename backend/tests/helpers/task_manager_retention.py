@@ -17,7 +17,7 @@ from infrahub import config
 from infrahub.prefect_server.retention import PREFECT_CLEANUP_LOGGER
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
     import pytest
@@ -47,7 +47,7 @@ PREFECT_TEST_MODE_VARIABLES = (
 
 
 @contextmanager
-def unloaded_task_manager_retention(monkeypatch: pytest.MonkeyPatch, directory: Path) -> Iterator[None]:
+def unloaded_task_manager_retention(monkeypatch: pytest.MonkeyPatch, directory: Path) -> Generator[None]:
     """Start with no configuration loaded and no Prefect setting from any source, then restore the process state.
 
     Args:

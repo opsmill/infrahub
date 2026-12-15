@@ -12,21 +12,20 @@ from infrahub.core.schema import (
     NodeSchema,
     RelationshipSchema,
     SchemaRoot,
-    SchemaWarning,
-    SchemaWarningKind,
-    SchemaWarningType,
 )
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
+from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.operation_builder import (
+    LaidOverSchema,
+    SchemaOperationBuilder,
+    SchemaOperationBuildResult,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
-    BOUNDS_POOL_ATTRIBUTE,
-    COUNTER_KIND,
     SERIAL_NUMBER_REGEX,
     VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
     EquivalenceCase,
@@ -35,6 +34,7 @@ from tests.unit.core.schema_change.helpers import (
     base_node_definition,
     build_base_schema_root,
     build_direct_load_result,
+    build_operations,
     describe_operation,
     node_file_payload,
     schema_element_id,
@@ -63,12 +63,7 @@ OperationTarget = tuple[
 
 
 def _build(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaOperationBuildResult:
-    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
-        branch_schema=branch_schema,
-        schema_root=schema_root,
-        default_branch_schema=branch_schema,
-        clears=SchemaFieldClears(),
-    )
+    return build_operations(branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema)
 
 
 def _target(operation: SchemaOperation) -> OperationTarget:
@@ -168,6 +163,26 @@ def test_an_attribute_added_to_a_generic_gives_one_operation_on_the_generic_only
     added = result.operations[0].value
     assert isinstance(added, dict)
     assert (added["name"], added["kind"], added["optional"]) == ("mtu", "Number", True)
+
+
+def test_building_the_operations_processes_the_laid_over_copy_and_leaves_the_branch_schema_unchanged(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_hash = equivalence_base_schema.get_hash()
+    laid_over = LaidOverSchema.lay_over(
+        branch_schema=equivalence_base_schema, schema_root=_add_attribute_to_generic(equivalence_base_schema)
+    )
+
+    result = SchemaOperationBuilder().build(
+        laid_over=laid_over, default_branch_schema=equivalence_base_schema, cleared=frozenset()
+    )
+
+    assert result.direct_load_schema is laid_over.schema
+    assert laid_over.schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is not None
+    assert (
+        equivalence_base_schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is None
+    )
+    assert equivalence_base_schema.get_hash() == branch_hash
 
 
 def test_turning_on_generate_profile_gives_no_operation_on_a_profile_kind(
@@ -507,7 +522,7 @@ class TestOperationsOfAFileWithEveryOperationType:
 
 def _build_with_nulls(*, branch_schema: SchemaBranch, payload: dict[str, Any]) -> SchemaOperationBuildResult:
     schema_root, clears = schema_file_with_nulls(payload)
-    return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+    return build_operations(
         branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema, clears=clears
     )
 
@@ -707,7 +722,7 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
         TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text", "optional": False}]
     )
 
-    result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
+    result = build_operations(
         branch_schema=clearable_values_schema,
         schema_root=SchemaRoot.model_validate(parsed_payload),
         default_branch_schema=clearable_values_schema,
@@ -715,44 +730,3 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
     )
 
     assert result.operations == []
-
-
-def test_the_build_result_holds_the_warnings_of_the_nulls(clearable_values_schema: SchemaBranch) -> None:
-    payload = node_file_payload(
-        COUNTER_KIND,
-        attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
-    )
-    payload["nodes"].extend(
-        node_file_payload(TestKind.DEVICE, human_friendly_id=None, attributes=[{"name": "height", "kind": "Number"}])[
-            "nodes"
-        ]
-    )
-
-    result = _build_with_nulls(branch_schema=clearable_values_schema, payload=payload)
-
-    assert result.warnings == [
-        SchemaWarning(
-            type=SchemaWarningType.IGNORED_VALUE,
-            kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
-            message=(
-                f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
-                "the submitted value is ignored"
-            ),
-        ),
-        SchemaWarning(
-            type=SchemaWarningType.IGNORED_VALUE,
-            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
-            message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
-        ),
-        SchemaWarning(
-            type=SchemaWarningType.KEPT_VALUE,
-            kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field="height")],
-            message="'default_value' is not in the file and keeps its stored value, set it to null to remove it",
-        ),
-    ]
-
-
-def test_the_build_result_has_no_warnings_without_nulls(equivalence_base_schema: SchemaBranch) -> None:
-    result = _build(branch_schema=equivalence_base_schema, schema_root=build_base_schema_root())
-
-    assert result.warnings == []

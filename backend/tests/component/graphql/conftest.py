@@ -398,8 +398,8 @@ async def session_global_prefs_manager(db: InfrahubDatabase, first_account: Node
     await group.new(db=db, name="prefs-managers", roles=[role])
     await group.save(db=db)
 
-    await group.members.add(db=db, data={"id": first_account.id})  # type: ignore[attr-defined]
-    await group.members.save(db=db)  # type: ignore[attr-defined]
+    await group.members.add(db=db, data={"id": first_account.id})
+    await group.members.save(db=db)
 
     return AccountSession(authenticated=True, auth_type=AuthType.JWT, account_id=first_account.id)
 
