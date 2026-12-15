@@ -387,6 +387,8 @@ async def create_component(
     if template_profile_ids:
         await _apply_profiles_before_create(db=db, node=obj_peer, profiles_applier=profiles_applier)
 
+    # The copy of the owners gets the time of the save, so a read at the time of the object finds them.
+    at = Timestamp(at)
     await obj_peer.save(db=db, user_id=user_id, at=at)
     writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=at))
     for holder, owner_ids in given_owners.items():
@@ -394,7 +396,7 @@ async def create_component(
             node=obj_peer,
             template_id=component.subtemplate.get_id(),
             owner_ids=owner_ids,
-            at=Timestamp(at),
+            at=at,
             user_id=user_id,
             holder=holder,
         )
@@ -786,7 +788,9 @@ async def _do_create_node(
         )
         if _has_profiles_set(node=obj):
             await _apply_profiles_before_create(db=db, node=obj, profiles_applier=profiles_applier)
-        await obj.save(db=db, at=at, user_id=user_id)
+        # The owners get the time of the save, but the components do not, because a pool can create their peers later.
+        saved_at = Timestamp(at)
+        await obj.save(db=db, at=saved_at, user_id=user_id)
         if owner_write:
             await store_owner_states(
                 db=db,
@@ -794,7 +798,7 @@ async def _do_create_node(
                 node=obj,
                 owner_states=owner_write.owner_states,
                 user_id=owner_write.user_id,
-                at=at,
+                at=saved_at,
                 keep_deleted_owners=owner_write.keep_deleted_owners,
             )
 
@@ -805,7 +809,7 @@ async def _do_create_node(
                 obj=obj,
                 template=object_template,
                 components=template_components,
-                at=at,
+                at=saved_at,
                 user_id=user_id,
             )
             await create_components(

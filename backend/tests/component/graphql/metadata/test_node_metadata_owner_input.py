@@ -27,17 +27,22 @@ ownership {
 """
 
 
-async def run(db: InfrahubDatabase, branch: Branch, query: str, variables: dict[str, Any] | None = None) -> Any:
-    result = await graphql_query(query=query, db=db, branch=branch, variables=variables)
+async def run(
+    db: InfrahubDatabase, branch: Branch, query: str, variables: dict[str, Any] | None = None, at: str | None = None
+) -> Any:
+    result = await graphql_query(query=query, db=db, branch=branch, variables=variables, at=at)
     assert result.errors is None, result.errors
     return result.data
 
 
-async def read_ownership(db: InfrahubDatabase, branch: Branch, kind: str, node_id: str) -> dict[str, Any]:
+async def read_ownership(
+    db: InfrahubDatabase, branch: Branch, kind: str, node_id: str, at: str | None = None
+) -> dict[str, Any]:
     data = await run(
         db=db,
         branch=branch,
         query=f'query {{ {kind}(ids: ["{node_id}"]) {{ edges {{ node_metadata {{ {OWNERSHIP_FIELDS} }} }} }} }}',
+        at=at,
     )
     return data[kind]["edges"][0]["node_metadata"]["ownership"]
 
@@ -228,6 +233,52 @@ class TestNodeMetadataOwnerInput:
         assert await read_ownership(db=db, branch=branch, kind="TestTenant", node_id=tenant_id) == own_owner(
             node_id=tenant_id, group_id=groups["dc-emea"], name="dc-emea"
         )
+
+    async def test_read_at_the_time_of_the_values_gives_the_owners_of_the_same_mutation(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
+    ) -> None:
+        branch = default_branch_scope_class
+        data = await run(
+            db=db,
+            branch=branch,
+            query="""
+            mutation($group: String!) {
+                TestTenantCreate(data: {name: {value: "tenant-one-time"}, node_metadata: {owners: [{id: $group}]}}) {
+                    object { id }
+                }
+            }
+            """,
+            variables={"group": groups["dc-emea"]},
+        )
+        tenant_id = data["TestTenantCreate"]["object"]["id"]
+        await run(
+            db=db,
+            branch=branch,
+            query=UPDATE_TENANT,
+            variables={
+                "id": tenant_id,
+                "name": "tenant-one-time-renamed",
+                "metadata": {"owners": [{"id": groups["security"]}]},
+            },
+        )
+        data = await run(
+            db=db,
+            branch=branch,
+            query="""
+            query($ids: [ID]) {
+                TestTenant(ids: $ids) { edges { node { name { updated_at } } node_metadata { created_at } } }
+            }
+            """,
+            variables={"ids": [tenant_id]},
+        )
+        edge = data["TestTenant"]["edges"][0]
+
+        assert await read_ownership(
+            db=db, branch=branch, kind="TestTenant", node_id=tenant_id, at=edge["node_metadata"]["created_at"]
+        ) == own_owner(node_id=tenant_id, group_id=groups["dc-emea"], name="dc-emea")
+        assert await read_ownership(
+            db=db, branch=branch, kind="TestTenant", node_id=tenant_id, at=edge["node"]["name"]["updated_at"]
+        ) == own_owner(node_id=tenant_id, group_id=groups["security"], name="security")
 
     async def test_create_with_an_owner_that_is_not_an_account_or_a_group_creates_nothing(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]

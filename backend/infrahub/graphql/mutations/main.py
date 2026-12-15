@@ -459,13 +459,16 @@ class InfrahubMutationMixin:
             )
             updated_field_names = await node_profiles_applier.apply_profiles(node=obj)
             fields += updated_field_names
-        await obj.save(db=db, fields=fields, user_id=graphql_context.assigned_user_id)
+        # The values and the owners get one time, so a read at the time of the values finds the new owners.
+        at = Timestamp()
+        await obj.save(db=db, fields=fields, user_id=graphql_context.assigned_user_id, at=at)
         await store_owner_states(
             db=db,
             branch=branch,
             node=obj,
             owner_states=owner_states,
             user_id=graphql_context.assigned_user_id,
+            at=at,
             keep_deleted_owners=False,
         )
 
