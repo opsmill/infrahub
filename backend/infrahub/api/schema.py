@@ -412,6 +412,27 @@ async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, bra
         raise ValidationError(input_value=str(err)) from err
 
 
+def _raise_for_schema_write_permission(permission_manager: PermissionManager, branch_name: str) -> None:
+    """Raise when the account may not change the schema of the branch.
+
+    Raises:
+        PermissionDeniedError: When the account lacks `manage_schema` on the branch, or `edit_default_branch` on the
+            default branch or the global branch.
+
+    """
+    permission_manager.raise_for_permission(
+        permission=define_global_permission_from_branch(
+            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=branch_name
+        )
+    )
+    if branch_name in {GLOBAL_BRANCH_NAME, registry.default_branch}:
+        permission_manager.raise_for_permission(
+            permission=GlobalPermission(
+                action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value, decision=PermissionDecision.ALLOW_DEFAULT.value
+            ),
+        )
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -427,18 +448,7 @@ async def load_schema(
     )
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
-    permission_manager.raise_for_permission(
-        permission=define_global_permission_from_branch(
-            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=branch.name
-        )
-    )
-
-    if branch.name in {GLOBAL_BRANCH_NAME, registry.default_branch}:
-        permission_manager.raise_for_permission(
-            permission=GlobalPermission(
-                action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value, decision=PermissionDecision.ALLOW_DEFAULT.value
-            ),
-        )
+    _raise_for_schema_write_permission(permission_manager=permission_manager, branch_name=branch.name)
 
     candidate_builder = build_schema_candidate_builder()
     clears_reader = SchemaFieldClearsReader()
@@ -561,18 +571,7 @@ async def stage_schema(
 ) -> SchemaStageResponse:
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
-    permission_manager.raise_for_permission(
-        permission=define_global_permission_from_branch(
-            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=branch.name
-        )
-    )
-
-    if branch.name in {GLOBAL_BRANCH_NAME, registry.default_branch}:
-        permission_manager.raise_for_permission(
-            permission=GlobalPermission(
-                action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value, decision=PermissionDecision.ALLOW_DEFAULT.value
-            ),
-        )
+    _raise_for_schema_write_permission(permission_manager=permission_manager, branch_name=branch.name)
 
     log.info("schema_stage_request", branch=branch.name)
     files = read_submitted_schema_files(schemas=schemas, clears_reader=SchemaFieldClearsReader())

@@ -4,9 +4,7 @@ from typing import TYPE_CHECKING
 
 from graphene import Boolean, Field, Mutation, ObjectType
 
-from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.constants import GlobalPermissions
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_impact_calculation_submitter,
@@ -68,9 +66,6 @@ class SchemaChangeStagedImpactCalculate(Mutation):
 
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
-        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
-            branch=branch
-        )
 
         staged = await build_schema_change_repository(db=db).get_staged_schema_change(branch=branch.name)
         if staged is None:
