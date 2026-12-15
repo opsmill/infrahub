@@ -85,6 +85,7 @@ export const generateStepWire = (
     branch: "main",
     source_branch: null,
     at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
     error: null,
     final_validations: { count: 0, edges: [] },
   },
@@ -234,3 +235,103 @@ export const generateStepMigrationsApiResult = (
     },
   } satisfies SchemaChangeStepMigrationsResponse,
 });
+
+const APPLY_REFUSED_ERROR =
+  "The validation attribute.optional.update of the attribute 'city' of 'LocationSite' failed for 3 objects. Cause: the change of 'optional' on the attribute 'city' of 'LocationSite'.\nFix the objects that fail these validations, and apply again.";
+const APPLY_FAILED_ERROR = "Pool LocationRack.slot_number has no free number left for 4 objects";
+
+/** A staged schema change whose last apply a validation refused, and whose impact is the one that refused it. */
+export const generateApplyRefusedWire = (): DetailWire =>
+  generateDetailWire({
+    status: "STAGED",
+    version: null,
+    branch: "branch-1",
+    impact: generateImpactWire({ calculated_at: "2026-12-15T14:18:51Z" }),
+    steps: {
+      count: 1,
+      edges: [
+        {
+          node: generateStepWire({
+            id: "apply-step-1",
+            status: "NOT_REACHED",
+            application: {
+              ...generateStepWire().application,
+              type: "APPLY",
+              status: "REFUSED",
+              branch: "branch-1",
+              at: "2026-12-15T14:18:50Z",
+              updated_at: "2026-12-15T14:18:54Z",
+              error: APPLY_REFUSED_ERROR,
+            },
+          }),
+        },
+      ],
+    },
+  });
+
+/** A staged schema change whose last apply failed in a migration, after an earlier apply was refused. */
+export const generateApplyFailedWire = (): DetailWire =>
+  generateDetailWire({
+    status: "STAGED",
+    version: null,
+    branch: "branch-1",
+    impact: generateImpactWire({ calculated_at: "2026-12-15T14:16:47Z" }),
+    steps: {
+      count: 2,
+      edges: [
+        {
+          node: generateStepWire({
+            id: "apply-step-1",
+            status: "NOT_REACHED",
+            application: {
+              ...generateStepWire().application,
+              type: "APPLY",
+              status: "REFUSED",
+              branch: "branch-1",
+              at: "2026-12-15T13:30:00Z",
+              updated_at: "2026-12-15T13:30:03Z",
+              error: APPLY_REFUSED_ERROR,
+            },
+          }),
+        },
+        {
+          node: generateStepWire({
+            id: "apply-step-2",
+            status: "FAILED",
+            error: APPLY_FAILED_ERROR,
+            application: {
+              ...generateStepWire().application,
+              type: "APPLY",
+              status: "FAILED",
+              branch: "branch-1",
+              at: "2026-12-15T14:16:46Z",
+              updated_at: "2026-12-15T14:18:30Z",
+              error: APPLY_FAILED_ERROR,
+            },
+            migrations: {
+              count: 2,
+              edges: [
+                {
+                  node: generateSchemaChangeMigration({
+                    id: "apply-migration-1",
+                    migration_name: "node.attribute.add",
+                    path: "schema/LocationRack/slot_number",
+                    status: "FAILED",
+                    errors: [APPLY_FAILED_ERROR],
+                  }),
+                },
+                {
+                  node: generateSchemaChangeMigration({
+                    id: "apply-migration-2",
+                    migration_name: "node.attribute.add",
+                    path: "schema/LocationSite/badge_policy",
+                    status: "ROLLED_BACK",
+                  }),
+                },
+              ],
+            },
+          }),
+        },
+      ],
+    },
+  });

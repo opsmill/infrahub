@@ -6,10 +6,12 @@ import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-
 import { applyStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
 import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";
 import { discardStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/discard-staged-schema-change-from-api";
+import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangeStepMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
 import { initPointerTracking } from "../../../../tests/components/utils";
@@ -30,6 +32,8 @@ import {
 } from "../../../../tests/fake/schema-change";
 import { SchemaMigrationsPage } from "./schema-migrations-page";
 
+vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
+vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
@@ -191,6 +195,12 @@ function summaryRows(component: Awaited<ReturnType<typeof render>>) {
 
 describe("the staged schema change", () => {
   beforeEach(() => {
+    vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChangeMergeApplication: null },
+    });
+    vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [] } },
+    });
     vi.mocked(useAuth).mockReturnValue({
       accessToken: "token",
       isAuthenticated: true,

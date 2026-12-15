@@ -46,7 +46,7 @@ type StepMigrationsWire =
   SchemaChangeStepMigrationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["steps"]["edges"][number]["node"]["migrations"];
 
 // gql.tada types the DateTime and GenericScalar scalars as unknown; the wire carries ISO 8601 strings and JSON.
-function toDateTime(value: unknown): string {
+export function toDateTime(value: unknown): string {
   if (typeof value !== "string") {
     throw new Error("Expected an ISO 8601 DateTime string");
   }
@@ -188,6 +188,7 @@ function mapToStep(node: ApplicationStepWire): SchemaChangeStep {
       branch: node.application.branch,
       source_branch: node.application.source_branch ?? null,
       at: toDateTime(node.application.at),
+      updated_at: toDateTime(node.application.updated_at),
       error: node.application.error ?? null,
       final_validations: mapToValidationPage(node.application.final_validations),
     },

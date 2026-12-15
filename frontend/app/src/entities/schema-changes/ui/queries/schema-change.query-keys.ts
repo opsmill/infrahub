@@ -51,6 +51,8 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.all, "staged", params] as const,
   beforeMerge: (params: BeforeMergeKeyParams) =>
     [...schemaChangesQueryKeys.all, "before-merge", params] as const,
+  mergeApplication: (params: BeforeMergeKeyParams) =>
+    [...schemaChangesQueryKeys.all, "merge-application", params] as const,
   beforeMergeFailingNodes: ({ branchName, ...page }: BeforeMergeFailingNodesKeyParams) =>
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>

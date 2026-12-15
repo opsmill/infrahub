@@ -139,6 +139,8 @@ export interface SchemaChangeApplication {
   branch: string;
   source_branch: string | null;
   at: string;
+  /** The last time the application changed: when it ended, once it has. */
+  updated_at: string;
   error: string | null;
   final_validations: Page<SchemaChangeValidation>;
 }

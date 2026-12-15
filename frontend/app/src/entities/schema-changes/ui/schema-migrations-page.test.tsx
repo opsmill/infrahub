@@ -6,10 +6,12 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { getMergeApplicationFromApi } from "@/entities/schema-changes/api/get-merge-application-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import { getSchemaChangeOperationMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import { getStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 
 import { render } from "../../../../tests/components/render";
 import { generateBeforeMergeResultApiResult } from "../../../../tests/fake/before-merge-result";
@@ -27,6 +29,8 @@ import {
 } from "../../../../tests/fake/schema-change";
 import { SchemaMigrationsPage } from "./schema-migrations-page";
 
+vi.mock("@/entities/schema-changes/api/get-merge-application-from-api");
+vi.mock("@/entities/schema-changes/api/get-staged-schema-change-from-api");
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
@@ -163,6 +167,12 @@ function mockHistory() {
 
 describe("SchemaMigrationsPage", () => {
   beforeEach(() => {
+    vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChangeMergeApplication: null },
+    });
+    vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [] } },
+    });
     mockAuthentication(true);
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
     vi.mocked(getBeforeMergeResultFromApi).mockResolvedValue(

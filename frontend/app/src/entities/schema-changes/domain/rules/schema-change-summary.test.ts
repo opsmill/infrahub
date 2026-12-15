@@ -33,6 +33,7 @@ function stepWith(
       branch: "branch-1",
       source_branch: null,
       at: "2026-12-01T10:00:00Z",
+      updated_at: "2026-12-01T10:00:00Z",
       error: null,
       final_validations: { count: 0, items: [] },
       ...application,

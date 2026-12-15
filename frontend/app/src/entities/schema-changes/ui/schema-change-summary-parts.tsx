@@ -54,18 +54,29 @@ export function JumpLink({
 }
 
 export function SummaryRow({
+  id,
   icon,
   iconClassName,
   className,
   children,
 }: {
+  /** Makes the row a target that a link of the summary scrolls to and focuses. */
+  id?: string;
   icon: string;
   iconClassName?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <li className={classNames("flex gap-3 px-4 py-2.5 text-sm sm:px-5", className)}>
+    <li
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      className={classNames(
+        "flex gap-3 px-4 py-2.5 text-sm outline-none sm:px-5",
+        id && "scroll-mt-4",
+        className
+      )}
+    >
       <Icon
         icon={icon}
         aria-hidden="true"

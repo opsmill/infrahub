@@ -4,6 +4,8 @@ import type {
   SchemaChangeStepStatus,
 } from "@/shared/api/graphql/generated/types";
 
+import type { SchemaChangeMigration } from "@/entities/schema-changes/domain/model/schema-change";
+
 /** Where a staged schema change stands, from what its impact and its last apply say. */
 export const STAGED_STATES = [
   "APPLYING",
@@ -54,4 +56,20 @@ export interface DataEffect {
   /** The nodes that the migrations would change: of each kind, those of the migration that changes the most. */
   changedNodes: number;
   deleted: Record<DeletedUnit, number>;
+}
+
+/** Where the failing objects of a refused apply are: in the current impact, or no longer stored. */
+export type ApplyAttemptFailingObjects = "CURRENT_IMPACT" | "NO_LONGER_STORED";
+
+/** An apply of the staged schema change that ended without changing the branch. */
+export interface ApplyAttempt {
+  id: string;
+  status: SchemaChangeApplicationStatus;
+  at: string;
+  /** The raw error that the apply stores. */
+  error: string | null;
+  /** The migrations that the apply did not apply: failed, cancelled or rolled back. */
+  migrations: SchemaChangeMigration[];
+  /** For a refused apply only. */
+  failing_objects: ApplyAttemptFailingObjects | null;
 }

@@ -104,6 +104,7 @@ const SCHEMA_CHANGE = graphql(
                   branch
                   source_branch
                   at
+                  updated_at
                   error
                   final_validations(limit: $validationsLimit) {
                     count

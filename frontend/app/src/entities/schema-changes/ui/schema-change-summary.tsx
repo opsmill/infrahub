@@ -33,7 +33,9 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { ApplyAttemptsRow } from "@/entities/schema-changes/ui/apply-attempts";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
+import { MergeAttemptSummaryRow } from "@/entities/schema-changes/ui/merge-attempt";
 import { OnMainSummaryRow } from "@/entities/schema-changes/ui/on-main-summary-row";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import {
@@ -354,6 +356,7 @@ function StagedRows({
         state={state}
         failedOperationCount={new Set(failures.positions).size}
       />
+      <ApplyAttemptsRow change={change} />
       <ImpactDataRow change={change} state={state} />
       {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
       <CountsRow
@@ -459,6 +462,7 @@ export function SchemaChangeSummary({
           <>
             <StatusRow change={change} />
             <OnMainSummaryRow change={change} />
+            <MergeAttemptSummaryRow change={change} />
             <DataRow change={change} />
             <CountsRow
               change={change}

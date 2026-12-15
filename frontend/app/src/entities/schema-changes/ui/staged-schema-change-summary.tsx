@@ -41,7 +41,10 @@ import {
 /** The ID of the section that lists the validations of the impact, which the summary links to. */
 export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
 
-const JUMP_BUTTON = buttonVariants({ variant: "outline", size: "xs" });
+/** The ID of the row that says when the impact was calculated. */
+export const IMPACT_DATA_ROW_ID = "schema-change-impact-data";
+
+export const JUMP_BUTTON = buttonVariants({ variant: "outline", size: "xs" });
 
 const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
@@ -278,7 +281,7 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
     );
   }
   return (
-    <SummaryRow icon="mdi:database-outline">
+    <SummaryRow id={IMPACT_DATA_ROW_ID} icon="mdi:database-outline">
       <span>
         Impact calculated on the data of {branch}{" "}
         <span className="text-foreground-muted">

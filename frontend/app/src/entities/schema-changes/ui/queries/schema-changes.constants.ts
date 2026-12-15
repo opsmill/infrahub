@@ -31,3 +31,9 @@ export const BEFORE_MERGE_STEPS_LIMIT = 50;
 
 // How often the check of a merge is read again while it runs, because no event reports the end.
 export const BEFORE_MERGE_RESULT_POLL_INTERVAL_MS = 3000;
+
+// The largest page of steps the API serves, so the last merge lists as many schema changes as it can.
+export const MERGE_APPLICATION_STEPS_LIMIT = 50;
+
+// How often the last merge is read again while it runs, because no event reports the end.
+export const MERGE_APPLICATION_POLL_INTERVAL_MS = 3000;

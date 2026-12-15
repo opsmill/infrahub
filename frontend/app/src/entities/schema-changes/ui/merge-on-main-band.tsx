@@ -23,6 +23,7 @@ import {
   CheckMergeStartError,
 } from "@/entities/schema-changes/ui/check-merge-button";
 import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/use-selected-schema-change-id";
+import { BandMergeAttempt } from "@/entities/schema-changes/ui/merge-attempt";
 import {
   MergeOutcomeBar,
   MergeOutcomeBarChecking,
@@ -258,6 +259,11 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
           />
         )
       )}
+      <BandMergeAttempt
+        branchName={branchName}
+        mainBranchName={main}
+        includeStaged={includeStaged}
+      />
     </section>
   );
 }
