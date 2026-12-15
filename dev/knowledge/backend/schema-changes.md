@@ -153,12 +153,14 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
 - `queries/rebase.py`: the writes of a rebase, the names in the operations and the `upgrade` schema
   changes that replace the loads of a branch;
 - `queries/staged.py`: the staged schema change of a branch;
+- `queries/impact.py`: the impact of the staged schema change, for
+  `impact_repository.py::SchemaChangeImpactRepository`;
 - `queries/branch_deletion.py`: the deletion of the records of a branch;
 - `queries/properties.py`: reads the properties of a record from a column of a result.
 
 `merge_application_repository.py::MergeApplicationRepository` writes and reads the records of a merge
 ([Schema Changes at Merge](schema-change-merge.md)), with the `Query` classes of its own module, as
-`history_reader.py`, `impact_repository.py` and `kind_node_change_repository.py` do.
+`history_reader.py` and `kind_node_change_repository.py` do.
 
 - `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load` with
   one `direct` step, in one statement.
