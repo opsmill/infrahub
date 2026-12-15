@@ -52,7 +52,7 @@ from .metrics import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Coroutine
+    from collections.abc import AsyncGenerator, Callable, Coroutine
     from types import TracebackType
 
     # neo4j only exports the concrete trust stores, not the base class the driver accepts.
@@ -717,7 +717,7 @@ def is_retriable_db_error(exc: BaseException) -> bool:
 
 
 @asynccontextmanager
-async def within_transaction(db: InfrahubDatabase) -> AsyncIterator[InfrahubDatabase]:
+async def within_transaction(db: InfrahubDatabase) -> AsyncGenerator[InfrahubDatabase]:
     """Yield a database running a transaction, joining the one already open rather than nesting a second one."""
     if db.is_transaction:
         yield db

@@ -53,7 +53,8 @@ if TYPE_CHECKING:
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        clearer=SchemaFieldClearer(),
+        operation_builder=SchemaOperationBuilder(),
         applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),
@@ -143,9 +144,7 @@ def build_rebase_schema_change_updater(
         schema_reader=schema_reader,
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
-        difference_builder=SchemaDifferenceOperationBuilder(
-            operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer())
-        ),
+        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )
 

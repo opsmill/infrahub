@@ -176,21 +176,10 @@ def ty(context: Context) -> None:
 
 
 @task
-def mypy(context: Context) -> None:
-    """Run mypy type checking against backend Python files."""
-    print(f" - [{NAMESPACE}] Check code with mypy")
-    exec_cmd = f"uv run mypy --show-error-codes {MAIN_DIRECTORY}"
-
-    with context.cd(ESCAPED_REPO_PATH):
-        context.run(exec_cmd)
-
-
-@task
 def lint(context: Context) -> None:
-    """Run all backend linters (ruff, ty, mypy)."""
+    """Run all backend linters (ruff, ty)."""
     ruff(context)
     ty(context)
-    mypy(context)
 
     print(f" - [{NAMESPACE}] All tests have passed!")
 

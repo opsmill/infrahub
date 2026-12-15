@@ -24,7 +24,7 @@ FastAPI backend with GraphQL API, Neo4j database, and async-first architecture.
 uv run invoke backend.test-unit        # Unit tests
 uv run invoke backend.test-integration # Integration tests (needs Neo4j)
 uv run invoke backend.format           # Format with ruff
-uv run invoke backend.lint             # Lint with ruff + mypy
+uv run invoke backend.lint             # Lint with ruff + ty
 uv run invoke backend.generate         # Regenerate schemas/protocols
 ```
 
@@ -110,7 +110,7 @@ already exists.
 
 - `dev/guidelines/backend/python.md` - Python coding standards — load before writing or reviewing backend Python (imports, data structures, docstrings)
 - `dev/guidelines/backend/calls-per-item.md` - Calls made once per item — load before writing or reviewing code that makes the same call for several items, or moves a loop body into a function that runs once per item
-- `dev/guidelines/backend/typing.md` - Typing — load when a checker flags your change, when narrowing a union or reviewing code that does, or when clearing a mypy/ty suppression
+- `dev/guidelines/backend/typing.md` - Typing — load when a checker flags your change, when narrowing a union or reviewing code that does, or when clearing a ty suppression
 - `dev/guidelines/backend/exceptions.md` - Exception handling — load when adding, changing or reviewing a `try`/`except`, or when ruff flags a blind except
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
 - `dev/guidelines/backend/asgi-middleware.md` - ASGI middleware — load when adding, changing or reviewing middleware in `server.py`

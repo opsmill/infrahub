@@ -2,12 +2,17 @@ import { Button } from "@infrahub/ui";
 import { type FieldValues, useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
+import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
+import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import { NameSelect } from "@/shared/components/form/name-select";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import {
+  getCurrentFieldValue,
+  getDefaultValueFromSchema,
+} from "@/shared/components/form/utils/getFieldDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -33,25 +38,23 @@ export const ObjectPermissionForm = ({
   onSuccess,
   onCancel,
 }: ObjectPermissionFormProps) => {
-  const { schema } = useSchema(OBJECT_PERMISSION_OBJECT);
+  const { schema } = useSchema(OBJECT_PERMISSION_OBJECT, { throwIfNotFound: true });
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const roles = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "roles",
-  });
-
-  const defaultValues = {
-    namespace: getCurrentFieldValue("namespace", currentObject),
-    name: getCurrentFieldValue("name", currentObject),
-    action: getCurrentFieldValue("action", currentObject),
-    decision: getCurrentFieldValue("decision", currentObject),
-    roles,
-  };
+  const decisionSchema = schema.attributes!.find((attribute) => attribute.name === "decision")!;
 
   const form = useForm<FieldValues>({
-    defaultValues,
+    defaultValues: {
+      namespace: getCurrentFieldValue("namespace", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
+      name: getCurrentFieldValue("name", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
+      action: getCurrentFieldValue("action", currentObject) ?? DEFAULT_FORM_FIELD_VALUE,
+      decision:
+        getCurrentFieldValue("decision", currentObject) ??
+        getDefaultValueFromSchema(decisionSchema) ??
+        DEFAULT_FORM_FIELD_VALUE,
+      roles: getRelationshipDefaultValue({ objectData: currentObject, relationshipName: "roles" }),
+    },
   });
 
   const actionOptions = [
@@ -137,12 +140,10 @@ export const ObjectPermissionForm = ({
         rules={{ required: true, validate: { required: isRequired } }}
       />
 
-      <DropdownField
+      <RadioCardField
         name="decision"
         label="Decision"
-        description={
-          schema?.attributes?.find((attribute) => attribute.name === "decision")?.description
-        }
+        description={decisionSchema.description}
         items={objectDecisionOptions}
         rules={{ required: true, validate: { required: isRequired } }}
       />
@@ -155,7 +156,7 @@ export const ObjectPermissionForm = ({
           peer: ACCOUNT_ROLE_OBJECT,
           cardinality: "many",
         }}
-        defaultValue={roles}
+        defaultValue={form.formState.defaultValues?.roles}
       />
 
       <FormActions>

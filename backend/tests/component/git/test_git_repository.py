@@ -12,7 +12,7 @@ import anyio
 import httpx
 import pytest
 from fast_depends import Provider
-from git import Repo  # type: ignore[attr-defined]
+from git import Repo
 from git.exc import GitCommandError
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.branch import BranchData

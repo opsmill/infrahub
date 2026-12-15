@@ -30,7 +30,7 @@ class ObjectConflictValidatorRecorder:
         await self.initialize_validator(validator)
 
         previous_checks = await validator.checks.get_peers(db=self.db, peer_type=Node)
-        previous_checks_by_conflict_id = {check.enriched_conflict_id.value: check for check in previous_checks.values()}  # type: ignore[attr-defined]
+        previous_checks_by_conflict_id = {check.enriched_conflict_id.value: check for check in previous_checks.values()}
         is_success = False
 
         current_checks: list[Node] = []
@@ -39,7 +39,7 @@ class ObjectConflictValidatorRecorder:
             is_success = True
             check = None
             for previous_check in previous_checks.values():
-                if previous_check.conflicts.value == []:  # type: ignore[attr-defined]
+                if previous_check.conflicts.value == []:
                     check = previous_check
                     check_ids_to_keep.add(check.id)
 
@@ -66,7 +66,7 @@ class ObjectConflictValidatorRecorder:
                 check_ids_to_keep.add(conflict_obj.get_id())
             if not conflict_obj:
                 for previous_check in previous_checks.values():
-                    if previous_check.conflicts.value == conflicts_data:  # type: ignore[attr-defined]
+                    if previous_check.conflicts.value == conflicts_data:
                         conflict_obj = previous_check
                         check_ids_to_keep.add(conflict_obj.id)
 
@@ -140,15 +140,15 @@ class ObjectConflictValidatorRecorder:
             return validator_obj
 
     async def initialize_validator(self, validator: CoreValidator) -> None:
-        validator.state.value = ValidatorState.IN_PROGRESS.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
-        validator.conclusion.value = ValidatorConclusion.UNKNOWN.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
+        validator.state.value = ValidatorState.IN_PROGRESS.value  # ty: ignore[invalid-assignment]
+        validator.conclusion.value = ValidatorConclusion.UNKNOWN.value  # ty: ignore[invalid-assignment]
         validator.started_at.value = Timestamp().to_string()
         validator.completed_at.value = ""
         await validator.save(db=self.db)
 
     async def finalize_validator(self, validator: CoreValidator, is_success: bool) -> None:
-        validator.state.value = ValidatorState.COMPLETED.value  # type: ignore[misc]  # ty: ignore[invalid-assignment]
-        validator.conclusion.value = (  # type: ignore[misc]  # ty: ignore[invalid-assignment]
+        validator.state.value = ValidatorState.COMPLETED.value  # ty: ignore[invalid-assignment]
+        validator.conclusion.value = (  # ty: ignore[invalid-assignment]
             ValidatorConclusion.SUCCESS.value if is_success else ValidatorConclusion.FAILURE.value
         )
         validator.completed_at.value = Timestamp().to_string()

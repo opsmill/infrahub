@@ -1541,9 +1541,9 @@ async def test_ipaddress_relationship_with_hfid(
     devices = await NodeManager.query(db=db, branch=default_branch, schema="TestDevice", filters={"ids": [device_id]})
     assert len(devices) == 1
     device = devices[0]
-    primary_ip = await device.primary_ip.get_peer(db=db)  # type: ignore[union-attr]
+    primary_ip = await device.primary_ip.get_peer(db=db)
     assert primary_ip
-    address_value = primary_ip.address.value  # type: ignore[union-attr]
+    address_value = primary_ip.address.value
     assert str(address_value) == "10.0.0.1/32"
 
 
