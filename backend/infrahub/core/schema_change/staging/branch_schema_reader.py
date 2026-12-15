@@ -61,7 +61,7 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
             return BranchSchemaState(schema=schema.duplicate(), schema_hash=schema.get_hash())
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
-        """Return the schema of the branch in the registry, after reloading it as `read` does when it is older.
+        """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.
 
         The schema is the one of the registry, not a copy, so a later reload changes it in place: a caller that awaits
         while it uses the schema holds the schema lock of this worker.

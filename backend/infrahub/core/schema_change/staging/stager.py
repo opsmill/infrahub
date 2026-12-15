@@ -180,7 +180,8 @@ class SchemaChangeStager:
         )
         try:
             await self.event_service.send(event=event)
-        # The schema change is stored, so a failed send must not stop its calculation from being submitted.
+        # The schema change is stored, so a failed send must not stop its submission, and the message bus, Prefect and
+        # the log forwarding behind the send raise their own errors with no common type to catch instead.
         except Exception:
             log.exception("schema_stage_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
 
