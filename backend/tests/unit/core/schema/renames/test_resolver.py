@@ -346,3 +346,156 @@ def test_input_files_and_migrate_lists_are_not_changed() -> None:
     assert resolved.attributes[0].migrate == [ElementMigrateEntry(name="name")]
     assert resolved.migrate == schemas[0].nodes[0].migrate
     assert resolved.attributes[0].migrate == schemas[0].nodes[0].attributes[0].migrate
+
+
+def test_entries_stored_on_the_branch_are_not_read() -> None:
+    stored_dcim_device = NodeSchema(
+        id="stored-dcim-device",
+        name="Device",
+        namespace="Dcim",
+        migrate=[KindMigrateEntry(namespace="Infra")],
+        attributes=[
+            AttributeSchema(
+                id="stored-dcim-device-hostname",
+                name="hostname",
+                kind="Text",
+                migrate=[ElementMigrateEntry(name="name")],
+            ),
+            AttributeSchema(id="stored-dcim-device-name", name="name", kind="Text"),
+        ],
+    )
+
+    resolution = _resolve(
+        _branch_schema(nodes=[_stored_infra_device(), stored_dcim_device]), _file(nodes=[_dcim_device()])
+    )
+
+    assert resolution.errors == []
+    assert resolution.warnings == []
+    assert resolution.resolved_ids == {}
+    assert resolution.schemas[0].nodes[0].id is None
+    assert resolution.schemas[0].nodes[0].attributes[0].id is None
+
+
+@dataclass
+class FieldMatchErrorTestCase:
+    name: str
+    stored_fields: dict[str, list[str]]
+    field_payload: dict[str, Any]
+    expected_error: str
+
+
+def _stored_dcim_device_with(fields: dict[str, list[str]]) -> NodeSchema:
+    return NodeSchema(
+        id="stored-dcim-device",
+        name="Device",
+        namespace="Dcim",
+        attributes=[
+            AttributeSchema(id=f"stored-{name}", name=name, kind="Text") for name in fields.get("attributes", [])
+        ],
+        relationships=[
+            RelationshipSchema(id=f"stored-{name}", name=name, peer="InfraSite")
+            for name in fields.get("relationships", [])
+        ],
+    )
+
+
+FIELD_MATCH_ERROR_TEST_CASES: list[FieldMatchErrorTestCase] = [
+    FieldMatchErrorTestCase(
+        name="attribute_matches_two_previous_names",
+        stored_fields={"attributes": ["name", "label"]},
+        field_payload={
+            "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}, {"name": "label"}]}]
+        },
+        expected_error="DcimDevice.hostname: 'migrate' matches both 'name' and 'label'",
+    ),
+    FieldMatchErrorTestCase(
+        name="attribute_previous_and_new_name_both_exist",
+        stored_fields={"attributes": ["name", "hostname"]},
+        field_payload={"attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}]}]},
+        expected_error=(
+            "DcimDevice.hostname: both 'name' and 'hostname' exist, remove one of them or the 'migrate' entry"
+        ),
+    ),
+    FieldMatchErrorTestCase(
+        name="relationship_matches_two_previous_names",
+        stored_fields={"relationships": ["location", "place"]},
+        field_payload={
+            "relationships": [
+                {"name": "site", "peer": "InfraSite", "migrate": [{"name": "location"}, {"name": "place"}]}
+            ]
+        },
+        expected_error="DcimDevice.site: 'migrate' matches both 'location' and 'place'",
+    ),
+    FieldMatchErrorTestCase(
+        name="relationship_previous_and_new_name_both_exist",
+        stored_fields={"relationships": ["location", "site"]},
+        field_payload={"relationships": [{"name": "site", "peer": "InfraSite", "migrate": [{"name": "location"}]}]},
+        expected_error="DcimDevice.site: both 'location' and 'site' exist, remove one of them or the 'migrate' entry",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FIELD_MATCH_ERROR_TEST_CASES])
+def test_field_entry_matching_more_than_one_stored_field_is_an_error(test_case: FieldMatchErrorTestCase) -> None:
+    node = {"name": "Device", "namespace": "Dcim", **test_case.field_payload}
+
+    resolution = _resolve(
+        _branch_schema(nodes=[_stored_dcim_device_with(fields=test_case.stored_fields)]), _file(nodes=[node])
+    )
+
+    resolved = resolution.schemas[0].nodes[0]
+    assert resolution.errors == [test_case.expected_error]
+    assert resolution.warnings == []
+    assert resolution.resolved_ids == {}
+    assert [field.id for field in [*resolved.attributes, *resolved.relationships]] == [None]
+
+
+def test_attribute_of_a_node_renamed_by_id_is_found_under_the_kind_of_that_id() -> None:
+    node = _dcim_device(attribute_migrate=[{"name": "name"}])
+    node["id"] = "stored-infra-device"
+
+    resolution = _resolve(_branch_schema(nodes=[_stored_infra_device()]), _file(nodes=[node]))
+
+    assert resolution.errors == []
+    assert resolution.schemas[0].nodes[0].attributes[0].id == "stored-infra-device-name"
+    assert resolution.resolved_ids == {
+        SchemaPath(
+            path_type=SchemaPathType.ATTRIBUTE, schema_kind="DcimDevice", field_name="hostname"
+        ): "stored-infra-device-name"
+    }
+    assert resolution.warnings == [_renamed(kind="DcimDevice", field="hostname", previous="name")]
+
+
+@dataclass
+class OwnerIdFallbackTestCase:
+    name: str
+    owner_id: str
+
+
+OWNER_ID_FALLBACK_TEST_CASES: list[OwnerIdFallbackTestCase] = [
+    OwnerIdFallbackTestCase(name="unknown_id", owner_id="unknown-id"),
+    OwnerIdFallbackTestCase(name="id_of_a_generic_on_a_node", owner_id="stored-infra-endpoint"),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OWNER_ID_FALLBACK_TEST_CASES])
+def test_attribute_is_looked_up_under_the_kind_in_the_file_when_the_owner_id_names_no_stored_node(
+    test_case: OwnerIdFallbackTestCase,
+) -> None:
+    node = _dcim_device(attribute_migrate=[{"name": "name"}])
+    node["id"] = test_case.owner_id
+
+    resolution = _resolve(
+        _branch_schema(nodes=[_stored_infra_device()], generics=[_stored_infra_endpoint()]), _file(nodes=[node])
+    )
+
+    assert resolution.errors == []
+    assert resolution.schemas[0].nodes[0].attributes[0].id is None
+    assert resolution.resolved_ids == {}
+    assert resolution.warnings == [
+        SchemaWarning(
+            type=SchemaWarningType.MIGRATE_NOT_FOUND,
+            kinds=[SchemaWarningKind(kind="DcimDevice", field="hostname")],
+            message=NOT_FOUND_MESSAGE,
+        )
+    ]
