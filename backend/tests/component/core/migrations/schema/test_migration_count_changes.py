@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import BranchSupportType, SchemaPathType
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.migrations.schema.attribute_kind_update import AttributeKindUpdateMigration
 from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
 from infrahub.core.migrations.schema.attribute_supports_generated_schema import (
@@ -24,7 +25,7 @@ from infrahub.core.migrations.schema.node_relationship_remove import NodeRelatio
 from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
     NodeUniquenessConstraintsUpdateMigration,
 )
-from infrahub.core.migrations.shared import MigrationInput, MigrationKindCount, SchemaMigration
+from infrahub.core.migrations.shared import MigrationInput, SchemaMigration
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot

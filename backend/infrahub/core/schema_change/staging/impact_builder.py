@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema_change.enums import SchemaChangeStepStatus
     from infrahub.core.schema_change.replay.planner import PlannedStep

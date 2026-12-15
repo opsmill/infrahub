@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING, TypedDict
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
