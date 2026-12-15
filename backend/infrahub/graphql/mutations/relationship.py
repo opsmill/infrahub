@@ -255,6 +255,15 @@ def _relationship_outcome(node_changelog: NodeChangelog) -> RequestedNodeOutcome
     return RequestedNodeOutcome.UPDATED if node_changelog.has_changes else RequestedNodeOutcome.UNCHANGED
 
 
+def _label_group_source_changelog(
+    group_event_type: GroupUpdateType, node_changelog: NodeChangelog, source: Node
+) -> None:
+    """Set the HFID the loaded source node holds on its changelog, the only source of its labels in a group mutation."""
+    if group_event_type == GroupUpdateType.NONE:
+        return
+    node_changelog.hfid = source.get_materialized_hfid()
+
+
 async def _enrich_emitted_changelog(
     group_event_type: GroupUpdateType,
     node_changelog: NodeChangelog,
@@ -422,11 +431,15 @@ class RelationshipAdd(Mutation):
             peer_ids=added_peer_ids,
         )
 
+        if selected.affected_nodes:
+            _label_group_source_changelog(
+                group_event_type=group_event_type, node_changelog=node_changelog, source=source
+            )
         report = reporter.report(
             selected=selected,
             outcome=_relationship_outcome(node_changelog=node_changelog),
-            events=None,
-            known_changelogs=[],
+            events=events,
+            known_changelogs=[node_changelog],
         )
         return cls(ok=True, **report_to_payload(report=report))
 
@@ -545,11 +558,15 @@ class RelationshipRemove(Mutation):
             peer_ids=removed_peer_ids,
         )
 
+        if selected.affected_nodes:
+            _label_group_source_changelog(
+                group_event_type=group_event_type, node_changelog=node_changelog, source=source
+            )
         report = reporter.report(
             selected=selected,
             outcome=_relationship_outcome(node_changelog=node_changelog),
-            events=None,
-            known_changelogs=[],
+            events=events,
+            known_changelogs=[node_changelog],
         )
         return cls(ok=True, **report_to_payload(report=report))
 
