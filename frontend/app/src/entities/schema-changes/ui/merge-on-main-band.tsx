@@ -40,7 +40,10 @@ import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/quer
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
-import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+import {
+  useGetSchemaChangeCount,
+  useGetSchemaChanges,
+} from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import {
   getMergeCheckTitle,
   getMergeStopPlace,
@@ -73,6 +76,12 @@ interface MergeStopTextProps {
   includeStaged: boolean;
 }
 
+/** The place where the merge would stop, out of the applied schema changes of the branch as the history counts them. */
+function MergeStopPlace({ stop, branchName }: { stop: MergeStop; branchName: string }) {
+  const { data: count } = useGetSchemaChangeCount({ branchName, includeStaged: false });
+  return getMergeStopPlace(stop, count ?? stop.total);
+}
+
 /** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
 function MergeStopText({ stop, branchName, includeStaged }: MergeStopTextProps) {
   const [, setSelectedId] = useSelectedSchemaChangeId();
@@ -97,7 +106,8 @@ function MergeStopText({ stop, branchName, includeStaged }: MergeStopTextProps) 
         ) : (
           <span className="font-mono">{version}</span>
         ))}
-      {version ? `, ${getMergeStopPlace(stop)}` : getMergeStopPlace(stop)}
+      {version && ", "}
+      <MergeStopPlace stop={stop} branchName={branchName} />
       {notChecked && `; ${notChecked}`}
     </>
   );

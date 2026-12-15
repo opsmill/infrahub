@@ -157,7 +157,7 @@ export function getMergeStopVersion({ step }: MergeStop): string | null {
 }
 
 /** The place of the schema change where the merge would stop, such as "5 of 6", or "schema change 5" without a total. */
-export function getMergeStopPlace({ place, total }: MergeStop): string {
+export function getMergeStopPlace({ place }: MergeStop, total: number | null): string {
   return total === null ? `schema change ${place}` : `${place} of ${total}`;
 }
 

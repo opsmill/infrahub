@@ -39,7 +39,7 @@ describe("the words for where the merge would stop", () => {
     ]);
 
     expect(getMergeStopVersion(stop)).toBe("00029");
-    expect(getMergeStopPlace(stop)).toBe("2 of 3");
+    expect(getMergeStopPlace(stop, stop.total)).toBe("2 of 3");
     expect(getNotCheckedAfterText(stop)).toBe("1 schema change after it isn't checked");
   });
 
@@ -62,7 +62,8 @@ describe("the words for where the merge would stop", () => {
   test("leave out the total when not every step is read, and the version when the step has none", () => {
     const stop = stopOf([step(0, "WOULD_FAIL", null)], 80);
 
-    expect(getMergeStopPlace(stop)).toBe("schema change 1");
+    expect(getMergeStopPlace(stop, stop.total)).toBe("schema change 1");
+    expect(getMergeStopPlace(stop, 80)).toBe("1 of 80");
     expect(getMergeStopVersion(stop)).toBeNull();
   });
 });

@@ -216,6 +216,26 @@ describe("the result of the merge into the default branch", () => {
     expect(window.location.search).toBe("?schema_change=change-1");
   });
 
+  test("counts the place where the merge would stop out of the schema changes of the branch, even when the result is read in part", async () => {
+    // GIVEN
+    const wire = generateBeforeMergeResultWire({}, [
+      generateWouldFailStepWire({
+        id: "step-1",
+        position: 0,
+        schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+      }),
+    ]);
+    mockResult({ ...wire, steps: { ...wire.steps, count: 60 } });
+
+    // WHEN
+    const component = await renderProposedChangeTab();
+
+    // THEN
+    await expect
+      .element(component.getByRole("region", { name: "Merge into main" }))
+      .toMatchTextContent("stops at 00001, 1 of 2");
+  });
+
   test("says how many schema changes after a refused one are not checked", async () => {
     // GIVEN
     mockResult(
