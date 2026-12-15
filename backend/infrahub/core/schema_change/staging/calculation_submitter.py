@@ -18,22 +18,23 @@ log = get_logger()
 
 
 class StagedImpactCalculationSubmitter:
-    """Submits the calculation of a running impact, and sets the impact to failed when the submission raises."""
+    """Submits the calculation of a running impact, and tries to set the impact to failed when the submission raises."""
 
     def __init__(self, workflow: InfrahubWorkflow, impacts: StagedImpactStore) -> None:
         self.workflow = workflow
         self.impacts = impacts
 
     async def submit(self, *, branch_name: str, impact_id: str, context: InfrahubContext) -> WorkflowInfo:
-        """Submit the calculation of the running impact of the schema change that is staged on a branch.
+        """Submit the calculation of a running impact, and try to set the impact to failed when the submission raises.
 
-        A cancellation of the caller does not stop the submission, so the impact either has a task or is failed.
+        The impact stays running when setting it to failed raises too. A cancellation of the caller does not stop the
+        submission.
 
         Returns:
             The task of the calculation.
 
         Raises:
-            Exception: The error of the submission, after the impact is set to failed.
+            Exception: The error of the submission, after the submitter tried to set the impact to failed.
             CancelledError: When the caller is cancelled, after the submission ended.
 
         """
