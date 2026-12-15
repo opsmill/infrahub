@@ -417,16 +417,27 @@ class CandidateReadCall:
 
 
 class FixedStagingCandidateReader(StagingCandidateReader):
-    """Returns the reading it was built with for each read, and keeps each read."""
+    """Returns the branch and the reading it was built with, and keeps the name of each branch read and each build.
 
-    def __init__(self, *, reading: StagingCandidate) -> None:
+    With a candidate error, a build raises it instead of returning the reading.
+    """
+
+    def __init__(self, *, reading: StagingCandidate, candidate_error: Exception | None = None) -> None:
         self.reading = reading
+        self.candidate_error = candidate_error
+        self.branch_reads: list[str] = []
         self.calls: list[CandidateReadCall] = []
 
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        self.branch_reads.append(branch_name)
+        return self.reading.branch
+
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
     ) -> StagingCandidate:
-        self.calls.append(CandidateReadCall(branch_name=branch_name, schemas=tuple(schemas), clears=clears))
+        self.calls.append(CandidateReadCall(branch_name=branch.name, schemas=tuple(schemas), clears=clears))
+        if self.candidate_error is not None:
+            raise self.candidate_error
         return self.reading
 
 
@@ -823,6 +834,7 @@ class RecordingStagedApplyAnnouncer(StagedApplyAnnouncer):
         )
 
 
+READ_STAGING_BRANCH = "read_staging_branch"
 READ_CANDIDATE = "read_candidate"
 STORE_STAGED_CHANGE = "store_staged_change"
 SEND_EVENT = "send_event"
@@ -830,17 +842,21 @@ SUBMIT_CALCULATION = "submit_calculation"
 
 
 class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
-    """Marks each read on the lock timeline, then reads as its parent does."""
+    """Marks each branch read and each build on the lock timeline, then reads and builds as its parent does."""
 
     def __init__(self, *, reading: StagingCandidate, timeline: LockTimeline) -> None:
         super().__init__(reading=reading)
         self.timeline = timeline
 
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        self.timeline.checkpoint(READ_STAGING_BRANCH)
+        return await super().read_branch(branch_name=branch_name)
+
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
     ) -> StagingCandidate:
         self.timeline.checkpoint(READ_CANDIDATE)
-        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears)
+        return await super().build_candidate(branch=branch, schemas=schemas, clears=clears)
 
 
 class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):

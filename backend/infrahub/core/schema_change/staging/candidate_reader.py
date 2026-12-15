@@ -36,18 +36,11 @@ class StoredBranchStagingCandidateReader:
         self.branch_status_checker = branch_status_checker
         self.default_branch_name = default_branch_name
 
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
-    ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        """Read the branch as stored, once it accepts writes.
 
         Raises:
             ValidationError: When the branch does not accept writes.
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
-            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
-                hold.
-            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
-                schema they build differs from the files laid over the branch schema.
 
         """
         branch = await Branch.get_by_name(db=self.db, name=branch_name)
@@ -55,6 +48,21 @@ class StoredBranchStagingCandidateReader:
             await self.branch_status_checker.check(branch=branch)
         except BranchStatusError as err:
             raise ValidationError(input_value=str(err)) from err
+        return branch
+
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        """Build the candidate of the schema files over the schema of the branch.
+
+        Raises:
+            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
+
+        """
         submitted = await build_candidate_from_submitted_schemas(
             db=self.db,
             candidate_builder=self.candidate_builder,

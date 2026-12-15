@@ -183,13 +183,21 @@ class StagedSchemaChangeWriter(Protocol):
 class StagingCandidateReader(Protocol):
     """Reads a branch that accepts writes and builds the candidate of submitted schema files over its schema."""
 
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
-    ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        """Read the branch as stored, once it accepts writes.
 
         Raises:
             ValidationError: When the branch does not accept writes.
+
+        """
+        ...
+
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        """Build the candidate of the schema files over the schema of the branch.
+
+        Raises:
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.

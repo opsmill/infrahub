@@ -13,16 +13,22 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.schema import SchemaRoot, SchemaWarning, SchemaWarningType
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
+from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
-from infrahub.core.schema_change.repository import StagedSchemaChange
+from infrahub.core.schema_change.models import SchemaChange
+from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager, SchemaStageResult, StagingCandidate
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
-from infrahub.exceptions import SchemaChangeWithoutOperationError
+from infrahub.exceptions import (
+    SchemaChangeWithoutOperationError,
+    SchemaNotValidError,
+    StagedSchemaChangeApplyUnfinishedError,
+)
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.event import FailingInfrahubEvent, HeldInfrahubEvent, MemoryInfrahubEvent
@@ -32,6 +38,7 @@ from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
 from tests.unit.core.schema_change.staging.helpers import (
     READ_CANDIDATE,
+    READ_STAGING_BRANCH,
     SEND_EVENT,
     STORE_STAGED_CHANGE,
     SUBMIT_CALCULATION,
@@ -47,6 +54,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     ImpactStoreErrors,
     RecordingImpactStore,
     RecordingStagedSchemaChangeWriter,
+    SequencedStagedSchemaChangeReader,
 )
 
 if TYPE_CHECKING:
@@ -66,6 +74,9 @@ NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
 )
+APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
+APPLY_RUNNING_ERROR = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+INVALID_FILES_ERROR = "The attribute manufacturer of TestingDevice has an invalid label"
 CANDIDATE_WARNING = SchemaWarning(type=SchemaWarningType.KEPT_VALUE, message="The label of manufacturer is kept")
 NO_FIELD_CLEARS = SchemaFieldClears()
 
@@ -89,6 +100,47 @@ def build_gate_without_apply() -> StagedApplyGate:
         apply_state_reader=FixedApplyStateReader(state=StagedApplyState.NONE),
         clock=Timestamp,
     )
+
+
+def build_gate_with_apply_from_check(check: int | None) -> StagedApplyGate:
+    """Build a gate that finds a running apply from its check of this number on, counted from one, or at no check."""
+    staged_with_a_running_apply = StagedSchemaChangeState(
+        schema_change=SchemaChange(
+            uuid=SCHEMA_CHANGE_ID,
+            branch=BRANCH_NAME,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary="Relabel the manufacturer of a device",
+            format_version=1,
+            created_at=STAGED_AT,
+            created_by=USER_ID,
+            updated_at=STAGED_AT,
+            updated_by=USER_ID,
+        ),
+        operations=(),
+        running_apply_started_at=APPLY_STARTED_AT,
+    )
+    sequence: list[StagedSchemaChangeState | None] = [None]
+    if check is not None:
+        sequence = [*[None] * (check - 1), staged_with_a_running_apply]
+    return StagedApplyGate(
+        schema_changes=SequencedStagedSchemaChangeReader(sequence=sequence),
+        apply_state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING),
+        clock=Timestamp,
+    )
+
+
+@dataclass(frozen=True)
+class RefusedStagingCase:
+    name: str
+    apply_found_from_check: int | None
+    """The check of the gate, counted from one, from which it finds a running apply; none for no check."""
+
+    candidate_error: Exception | None
+    stores: bool
+    """Whether the stage statement stores the schema change, or finds a running apply and stores nothing."""
+
+    expected_stagings: int
 
 
 @dataclass
@@ -127,22 +179,26 @@ def build_staging(
     candidate: SchemaCandidate,
     events: MemoryInfrahubEvent | None = None,
     store_errors: ImpactStoreErrors | None = None,
+    refusal: RefusedStagingCase | None = None,
 ) -> Staging:
+    """Build a staging that no apply refuses, or that the apply of the refusal case refuses."""
     branch = Branch(name=BRANCH_NAME)
     impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     reader = FixedStagingCandidateReader(
-        reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING])
+        reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING]),
+        candidate_error=None if refusal is None else refusal.candidate_error,
     )
-    writer = RecordingStagedSchemaChangeWriter(
-        staged=StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid)
-    )
+    stored = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid)
+    writer = RecordingStagedSchemaChangeWriter(staged=stored if refusal is None or refusal.stores else None)
     events = MemoryInfrahubEvent() if events is None else events
     workflow = ContextRecordingWorkflow()
     store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
     return Staging(
         stager=SchemaChangeStager(
             lock_registry=InfrahubLockRegistry(local_only=True),
-            apply_gate=build_gate_without_apply(),
+            apply_gate=build_gate_without_apply()
+            if refusal is None
+            else build_gate_with_apply_from_check(check=refusal.apply_found_from_check),
             candidate_reader=reader,
             schema_changes=writer,
             event_service=events,
@@ -169,6 +225,7 @@ async def test_stage_of_files_that_change_the_schema_stores_it_sends_its_event_a
 
     result = await staging.run(schemas=schemas)
 
+    assert staging.reader.branch_reads == [BRANCH_NAME]
     assert staging.reader.calls == [
         CandidateReadCall(branch_name=BRANCH_NAME, schemas=tuple(schemas), clears=NO_FIELD_CLEARS)
     ]
@@ -214,6 +271,52 @@ async def test_stage_of_changes_that_give_no_operation_is_refused_and_stages_not
 
     assert candidate.validation.diff.all != []
     assert (staging.writer.calls, staging.staged_events(), staging.workflow.submit_calls) == ([], [], [])
+
+
+REFUSED_STAGING_CASES: list[RefusedStagingCase] = [
+    RefusedStagingCase(
+        name="apply_running_before_the_global_schema_lock",
+        apply_found_from_check=1,
+        candidate_error=None,
+        stores=True,
+        expected_stagings=0,
+    ),
+    RefusedStagingCase(
+        name="apply_started_while_the_request_waited_for_the_global_schema_lock",
+        apply_found_from_check=2,
+        candidate_error=None,
+        stores=True,
+        expected_stagings=0,
+    ),
+    RefusedStagingCase(
+        name="apply_started_while_the_request_waited_for_the_global_schema_lock_with_invalid_files",
+        apply_found_from_check=2,
+        candidate_error=SchemaNotValidError(message=INVALID_FILES_ERROR),
+        stores=True,
+        expected_stagings=0,
+    ),
+    RefusedStagingCase(
+        name="stage_statement_found_a_running_apply",
+        apply_found_from_check=None,
+        candidate_error=None,
+        stores=False,
+        expected_stagings=1,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_STAGING_CASES])
+async def test_stage_while_an_apply_runs_is_refused_and_stores_sends_and_submits_nothing(
+    equivalence_base_schema: SchemaBranch, case: RefusedStagingCase
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    staging = build_staging(candidate=candidate, refusal=case)
+
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING_ERROR)}$"):
+        await staging.run(schemas=[relabel_manufacturer()])
+
+    assert len(staging.writer.calls) == case.expected_stagings
+    assert (staging.staged_events(), staging.workflow.submit_calls, staging.store.failures) == ([], [], [])
 
 
 async def test_stage_whose_submission_raises_returns_the_schema_change_without_a_task_and_has_sent_its_event(
@@ -333,11 +436,13 @@ async def test_stage_reads_and_stores_under_the_global_schema_lock_then_sends_an
     )
 
     assert [event.label for event in timeline.events if event.label is not None] == [
+        READ_STAGING_BRANCH,
         READ_CANDIDATE,
         STORE_STAGED_CHANGE,
         SEND_EVENT,
         SUBMIT_CALCULATION,
     ]
+    timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, READ_STAGING_BRANCH)
     timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, READ_CANDIDATE)
     timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, STORE_STAGED_CHANGE)
     timeline.assert_not_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, SEND_EVENT)

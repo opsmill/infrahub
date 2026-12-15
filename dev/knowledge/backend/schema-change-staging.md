@@ -26,9 +26,11 @@ the lock, it sends the event and submits the calculation.
   does.
 - Staging is refused while an apply of the staged schema change runs, and after one stopped
   ([refusals](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)), before the
-  global schema lock, which an apply holds until it ends, and again under it. When the statement
-  that stages finds a `running` apply, it writes nothing, and the request refuses with the state of
-  the apply that it reads again.
+  global schema lock, which an apply holds until it ends, and again under it, after the branch is
+  read again and before the candidate of the files is built. So an apply that starts while the
+  request waits for the lock refuses the request even when the files are invalid. When the
+  statement that stages finds a `running` apply, it writes nothing, and the request refuses with
+  the state of the apply that it reads again.
 - The same branches are refused as for a load. `BranchStatusChecker.check` runs before the
   global schema lock and again under it, on the branch read from the database, because the branch
   can change while the request waits for the lock. The request needs `manage_schema`, and

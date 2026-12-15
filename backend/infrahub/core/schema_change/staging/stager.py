@@ -115,8 +115,10 @@ class SchemaChangeStager:
         # An apply holds the global schema lock until it ends, and a stopped one never releases it.
         await self.apply_gate.refuse_unfinished_apply(branch_name=branch_name)
         async with self.lock_registry.global_schema_lock():
-            reading = await self.candidate_reader.read(branch_name=branch_name, schemas=schemas, clears=clears)
-            await self.apply_gate.refuse_unfinished_apply(branch_name=reading.branch.name)
+            branch = await self.candidate_reader.read_branch(branch_name=branch_name)
+            # An apply that started while this request waited for the lock is refused before the files are checked.
+            await self.apply_gate.refuse_unfinished_apply(branch_name=branch.name)
+            reading = await self.candidate_reader.build_candidate(branch=branch, schemas=schemas, clears=clears)
             candidate = reading.candidate
             diff = candidate.validation.diff
             if not diff.all:
