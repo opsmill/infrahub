@@ -33,9 +33,8 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
-import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
+import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
-import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
 import {
   EFFECT_DOT,
   type EffectTense,
@@ -261,13 +260,13 @@ function ParentRevision({
   change: SchemaChangeDetail;
   parent: SchemaChangeParent;
 }) {
-  const branchParam = useBranchQueryParam(parent.branch);
+  const link = useSchemaChangeLink(parent.id, parent.branch);
   const isOtherBranch = parent.branch !== change.branch;
 
   return (
     <span>
       Follows revision{" "}
-      <Link to={getSchemaChangeUrl(parent.id, branchParam)} className="font-mono">
+      <Link to={link} className="font-mono">
         {formatSchemaChangeVersion(parent.version)}
       </Link>
       {isOtherBranch && (
