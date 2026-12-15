@@ -18795,9 +18795,9 @@ export type InfrahubSchemaChangeFailingNodes = {
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
-  calculated_at: Scalars['String']['output'];
+  calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 10,000 objects of these kinds changed and the kinds have more objects. */
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 200,000 graph edges that any branch wrote or ended after the calculation changes an object of these kinds and more edges were written or ended. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
   /** The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when the staged schema change is invalid. */
   diff: Maybe<Scalars['GenericScalar']['output']>;
@@ -18845,6 +18845,8 @@ export type InfrahubSchemaChangeLeftOutOperation = {
 /** One migration that a step runs on the data of a branch. */
 export type InfrahubSchemaChangeMigration = {
   __typename: 'InfrahubSchemaChangeMigration';
+  /** The operations of the schema change of the step that caused the migration, in the order of their position. Empty when no cause is recorded. */
+  causes: Array<InfrahubSchemaChangeMigrationCause>;
   errors: Array<Scalars['String']['output']>;
   field_name: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -18864,6 +18866,14 @@ export type InfrahubSchemaChangeMigration = {
   status: SchemaChangeMigrationStatus;
   /** Time of the last status change. */
   updated_at: Scalars['DateTime']['output'];
+};
+
+/** One operation that caused a migration. */
+export type InfrahubSchemaChangeMigrationCause = {
+  __typename: 'InfrahubSchemaChangeMigrationCause';
+  cause: SchemaChangeMigrationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
 };
 
 export type InfrahubSchemaChangeMigrationEdge = {
@@ -18936,7 +18946,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out. */
+  /** Migrations that the operation caused: those of the steps of the applications of the schema change, in the order of the applications, then the planned migrations of the impact of a staged schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
@@ -19063,6 +19073,8 @@ export type InfrahubSchemaChangeSteps = {
 /** One constraint validation on one schema path. */
 export type InfrahubSchemaChangeValidation = {
   __typename: 'InfrahubSchemaChangeValidation';
+  /** The operations of the schema change of the step that caused the validation, in the order of their position. Empty when no cause is recorded, and for a validation of the final check of a merge. */
+  causes: Array<InfrahubSchemaChangeValidationCause>;
   /** Name of the constraint, for example "attribute.optional.update". */
   constraint_name: Scalars['String']['output'];
   /** Set when the result is ERROR. */
@@ -19085,6 +19097,14 @@ export type InfrahubSchemaChangeValidation = {
 export type InfrahubSchemaChangeValidationFailing_NodesArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/** One operation that caused a validation. */
+export type InfrahubSchemaChangeValidationCause = {
+  __typename: 'InfrahubSchemaChangeValidationCause';
+  cause: SchemaChangeValidationCause;
+  /** The position of the operation in its schema change. */
+  position: Scalars['Int']['output'];
 };
 
 export type InfrahubSchemaChangeValidationEdge = {
@@ -22706,11 +22726,13 @@ export type MutationResolveDiffConflictArgs = {
 
 export type MutationSchemaChangeStagedApplyArgs = {
   context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
 };
 
 
 export type MutationSchemaChangeStagedDiscardArgs = {
   context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
 };
 
 
@@ -40763,11 +40785,11 @@ export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof
 export const SchemaChangeMigrationCountUnknownReason = {
   /** An earlier migration renames the attribute that this migration selects, on the same kind. */
   ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
-  /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind. */
+  /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates. */
   INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',
   /** An earlier migration removes a kind whose objects this migration selects, through a generic that the kind inherits from or as the peers of a relationship. */
   KIND_REMOVED: 'KIND_REMOVED',
-  /** An earlier migration renames the kind that this migration selects. */
+  /** An earlier migration renames the kind that this migration selects, or a kind that inherits from the generic that this migration selects. */
   KIND_RENAMED: 'KIND_RENAMED'
 } as const;
 
@@ -40844,6 +40866,15 @@ export const SchemaChangeStepStatus = {
 } as const;
 
 export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
+/** How an operation of a schema change caused a validation. */
+export const SchemaChangeValidationCause = {
+  /** Schema processing calculated the value that the validation checks from the value that the operation changes, and the operation does not change that value itself. */
+  DERIVED: 'DERIVED',
+  /** The operation changes the value that the validation checks, including when schema processing also calculated that value from a value that the operation changes. */
+  STATED: 'STATED'
+} as const;
+
+export type SchemaChangeValidationCause = typeof SchemaChangeValidationCause[keyof typeof SchemaChangeValidationCause];
 /** Result of one constraint validation on one schema path. */
 export const SchemaChangeValidationResult = {
   /** The validation could not run. `error` holds the reason. */

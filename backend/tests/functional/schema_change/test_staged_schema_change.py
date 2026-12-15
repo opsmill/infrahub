@@ -8,10 +8,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
-from infrahub.core.schema_change.factory import build_schema_change_impact_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_change_history_reader,
+    build_schema_change_impact_repository,
+)
 from infrahub.core.schema_change.staging.staged_schema_cache_registry import get_staged_schema_cache
 from infrahub.database.validation import verify_graph
 from infrahub.events.schema_action import SchemaUpdatedEvent
@@ -52,6 +56,7 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
+    from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
     from tests.adapters.workflow import HeldWorkflow, HoldingWorkflowExecution
@@ -202,14 +207,14 @@ mutation {
 """
 
 DISCARD = """
-mutation {
-  SchemaChangeStagedDiscard { ok }
+mutation ($schema_change_id: String!) {
+  SchemaChangeStagedDiscard(schema_change_id: $schema_change_id) { ok }
 }
 """
 
 APPLY = """
-mutation {
-  SchemaChangeStagedApply { ok task { id } }
+mutation ($schema_change_id: String!) {
+  SchemaChangeStagedApply(schema_change_id: $schema_change_id) { ok task { id } }
 }
 """
 
@@ -398,11 +403,13 @@ def discard_events(events: ForwardingInfrahubEvent) -> list[tuple[str, str]]:
 
 
 async def request_apply(
-    *, client: InfrahubClient, workflow_local: HoldingWorkflowExecution, branch_name: str
+    *, client: InfrahubClient, workflow_local: HoldingWorkflowExecution, branch_name: str, schema_change_id: str
 ) -> HeldWorkflow:
     """Request the apply of the schema change staged on a branch, and return its workflow, held and not run."""
     with workflow_local.hold() as held:
-        result = await client.execute_graphql(query=APPLY, branch_name=branch_name)
+        result = await client.execute_graphql(
+            query=APPLY, branch_name=branch_name, variables={"schema_change_id": schema_change_id}
+        )
     assert result["SchemaChangeStagedApply"]["ok"] is True
     assert result["SchemaChangeStagedApply"]["task"]["id"]
     [apply] = held
@@ -457,8 +464,8 @@ def planned_node_counts(staged: dict[str, Any]) -> list[tuple[str, list[tuple[st
     )
 
 
-async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
-    """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
+async def read_applied_migrations(*, db: InfrahubDatabase, schema_change_id: str) -> list[SchemaChangeMigration]:
+    """Return the migration records of the apply that applied a schema change."""
     applications = (await read_applications_with_migrations(db=db, schema_change_ids=[schema_change_id]))[
         schema_change_id
     ]
@@ -468,9 +475,31 @@ async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) ->
         if (application.application.application_type, application.application.status)
         == (SchemaChangeApplicationType.APPLY, SchemaChangeApplicationStatus.APPLIED)
     ]
+    return applied.migrations
+
+
+async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
+    """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
     return sorted(
         (migration.migration_name, migration.schema_kind, migration.nbr_migrations_executed)
-        for migration in applied.migrations
+        for migration in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
+    )
+
+
+async def applied_migration_causes(
+    *, db: InfrahubDatabase, schema_change_id: str
+) -> list[tuple[str, list[tuple[int, SchemaOperationCause]]]]:
+    """Return the name of each migration record of the apply of a schema change, with the operations that caused it."""
+    migrations = await read_applied_migrations(db=db, schema_change_id=schema_change_id)
+    causes = await build_schema_change_history_reader(db=db).list_migration_causes(
+        migration_ids=[migration.uuid for migration in migrations]
+    )
+    return sorted(
+        (
+            migration.migration_name,
+            [(cause.operation_position, cause.cause) for cause in causes.get(migration.uuid, ())],
+        )
+        for migration in migrations
     )
 
 
@@ -831,7 +860,9 @@ class TestStagedSchemaChange(TestStagedSchemaChangeBase):
         node_counts_before = await count_nodes(client=client, branch_name=SERIAL_BRANCH)
         events_before = discard_events(events)
 
-        result = await client.execute_graphql(query=DISCARD, branch_name=SERIAL_BRANCH)
+        result = await client.execute_graphql(
+            query=DISCARD, branch_name=SERIAL_BRANCH, variables={"schema_change_id": staged["id"]}
+        )
 
         assert result == {"SchemaChangeStagedDiscard": {"ok": True}}
         assert await read_staged(client=client, branch_name=SERIAL_BRANCH) == []
@@ -1038,7 +1069,12 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         staged_serial: dict[str, Any],
     ) -> None:
         nbr_events_before = len(events.events)
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+        apply = await request_apply(
+            client=client,
+            workflow_local=workflow_local,
+            branch_name=SERIAL_BRANCH,
+            schema_change_id=staged_serial["id"],
+        )
 
         with pytest.raises(StagedSchemaChangeNotAppliedError, match=exactly(MISSING_SERIAL_REFUSAL)):
             await workflow_local.run(apply)
@@ -1079,7 +1115,12 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
             await read_schema_change(client=client, branch_name=SERIAL_BRANCH, schema_change_id=staged_serial["id"])
         )["impact"]
         nbr_events_before = len(events.events)
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+        apply = await request_apply(
+            client=client,
+            workflow_local=workflow_local,
+            branch_name=SERIAL_BRANCH,
+            schema_change_id=staged_serial["id"],
+        )
 
         with pytest.raises(MigrationError, match=exactly(APPLY_MIGRATION_FAILURE)):
             await workflow_local.run(apply)
@@ -1119,7 +1160,12 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         latest_before = await read_latest_applied(client=client, branch_name=registry.default_branch)
         calculated = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         nbr_events_before = len(events.events)
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+        apply = await request_apply(
+            client=client,
+            workflow_local=workflow_local,
+            branch_name=SERIAL_BRANCH,
+            schema_change_id=staged_serial["id"],
+        )
 
         await workflow_local.run(apply)
 
@@ -1162,6 +1208,10 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
             ("attribute.optional.update", CARD_KIND, 0),
             ("node.attribute.add", CARD_KIND, NBR_CARDS),
         ]
+        assert await applied_migration_causes(db=db, schema_change_id=staged_serial["id"]) == [
+            ("attribute.optional.update", [(0, SchemaOperationCause.STATED)]),
+            ("node.attribute.add", [(1, SchemaOperationCause.STATED)]),
+        ]
 
         schema_hash = (
             await read_schema_summary(test_client=test_client, token=api_admin_token, branch_name=SERIAL_BRANCH)
@@ -1201,7 +1251,9 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
         staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         cards = (await client.execute_graphql(query=CARDS_QUERY, branch_name=SERIAL_BRANCH))[CARD_KIND]["edges"]
         nbr_serials = len([card for card in cards if card["node"][SERIAL_ATTRIBUTE]["value"] is not None])
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+        apply = await request_apply(
+            client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH, schema_change_id=staged["id"]
+        )
 
         await workflow_local.run(apply)
 

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.schema import SchemaRoot, internal_schema
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
@@ -17,7 +18,7 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck, StagedOperationChecker
 from tests.constants import TestKind
-from tests.unit.core.schema_change.helpers import schema_content_hashes
+from tests.unit.core.schema_change.helpers import build_processed_schema, schema_content_hashes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
 MISSING_KIND = "TestingMissing"
+SLOT_KIND = "TestingSlot"
 
 ADD_SERIAL = SchemaOperation(
     operation_type=SchemaOperationType.ELEMENT_ADD,
@@ -587,6 +589,28 @@ def test_operations_that_fit_a_schema_with_an_optional_number_pool_return_the_er
 
     assert result == StagedOperationCheck(
         problems=(), schema_error="TestingTag.sequence is a NumberPool it can't be optional", schema=None
+    )
+
+
+def test_removal_of_a_generic_that_a_node_still_inherits_from_returns_the_error_of_the_schema() -> None:
+    schema = build_processed_schema(
+        [
+            SchemaRoot(**internal_schema),
+            SchemaRoot(
+                generics=[{"name": "Slot", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]}],
+                nodes=[{"name": "PowerSlot", "namespace": "Testing", "inherit_from": [SLOT_KIND]}],
+            ),
+        ]
+    )
+
+    result = check(schema, [SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=SLOT_KIND)])
+
+    assert result == StagedOperationCheck(
+        problems=(),
+        schema_error=(
+            "'TestingSlot' has been removed but is still referenced in 'TestingPowerSlot.inherit_from'; keep it or "
+            "remove the inherit_from reference"
+        ),
     )
 
 

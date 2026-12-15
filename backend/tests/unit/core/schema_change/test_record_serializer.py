@@ -1315,11 +1315,6 @@ def test_planned_migration_that_is_not_counted_stores_and_reads_its_reason() -> 
     assert serializer.migration_from_properties(properties=expected) == record
 
 
-def test_migration_record_with_a_count_and_a_reason_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"^A migration that was not counted holds no count$"):
-        replace(PLANNED_MIGRATION, kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED)
-
-
 @dataclass(frozen=True)
 class InvalidKindCountsCase:
     name: str

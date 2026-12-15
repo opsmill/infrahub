@@ -75,8 +75,7 @@ change, its application, its step or its impact.
   (`node_count`) and the number of values it would delete (`deleted_count`), ordered by kind; `[]`
   for every other record. A `planned` record that is not counted holds `[]` and
   `kind_counts_unknown_reason`. How the entries are counted, and which migrations are not counted,
-  is in
-  [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
+  is in [Staged Schema Changes](schema-change-staging.md#the-counts-of-a-planned-migration).
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
@@ -115,16 +114,17 @@ migration.
   application, the end of an apply of a staged schema change, and the reads and deletions of the
   merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
-- `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
+- `SchemaChangeValidation(uuid)`: the read of the failing nodes and of the causes of validation
+  records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
   of a branch.
 - `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
   impact, and the pages of its steps.
-- `SchemaChangeMigration(uuid)`: no query starts from it yet.
+- `SchemaChangeMigration(uuid)`: the read of the causes of migration records.
 - The indexes on `from` and on `to` of each edge type of the data graph:
-  `staging/data_change_counter.py::DataChangeCountQuery`, which counts the nodes that a branch
-  changed after a time. They hold the edges of every branch, so the query stops after a number of
-  edges read and then reports that each count is a lower bound.
+  `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
+  some kinds after a time. They hold the edges of every branch, so the query stops after a number
+  of edges read, and then reports that it could not tell when none of them changed such a node.
 
 Operations have no index, because every query reaches them through the edge from their schema
 change.
@@ -185,16 +185,23 @@ again, because a failed statement aborts the transaction and only its owner can 
 operations, the steps of a schema change with their applications, the steps of an application, the
 steps of an impact, the migration records, the validation records of a step, and those of an
 application), `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
-`SchemaChangeImpactRecordKindsQuery`, and `SchemaOperationMigrationPageQuery`, which
-`list_operation_migrations` runs for the migration records that operations caused. An operation has
-no ID of its own in these reads: `SchemaOperationKey` is the ID of its schema change and its
+`SchemaChangeImpactRecordKindsQuery`, `SchemaChangeMigrationCausesQuery` and
+`SchemaChangeValidationCausesQuery` (the subclasses of `RecordCausesQuery`), and
+`SchemaOperationMigrationPageQuery`, which `list_operation_migrations` runs for the migration records
+that operations caused: those under a step of an application, then the planned records under the
+step of the impact that `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE` links to the schema change of the
+operation. A record of an impact that is not linked to that schema change is left out. An operation
+has no ID of its own in these reads: `SchemaOperationKey` is the ID of its schema change and its
 position. `list_impact_steps` returns a page of the steps of each impact with their count; an impact
 without a step has a count of 0, and an impact that is not stored has no key. `list_validations`
 takes an optional `constraint_name`: with it, the page and the count of each step hold only the
 validation records of that constraint. `list_impact_record_kinds` returns, for each impact, the
 kinds that the migration and validation records of its steps name (`schema_kind`), in alphabetical
-order; an impact without a record has no kind. `core/schema_change/factory.py` builds the
-repositories and the reader.
+order; an impact without a record has no kind. `list_migration_causes` and `list_validation_causes`
+return, for each migration or validation record, its causes as `SchemaItemCause`
+(`core/models.py`): the position of each operation with an edge to the record and the `cause` of
+the edge, in the order of the position. A record with no edge has no key.
+`core/schema_change/factory.py` builds the repositories and the reader.
 
 ## What a rebase writes
 
@@ -315,10 +322,15 @@ records:
   that constraint. A planned migration gives its `kind_counts`, or null with
   `kind_counts_unknown_reason` when it is not counted; a migration that ran gives an empty list;
 - `failing_nodes` of a validation record: default 10, maximum 100;
-- `migrations` of an operation, by the `at` of the application, then its `uuid`, then the position
-  of the step, then the position of the migration: default 50, maximum 500. Each edge holds the
-  `cause`, `STATED` or `DERIVED`. It reads only the records under a step of an application. A
-  migration with no recorded cause is listed under its step only.
+- `migrations` of an operation: default 50, maximum 500. The records under a step of an application
+  come first, by the `at` of the application, then its `uuid`, then the position of the step, then
+  the position of the migration. The `planned` records of the impact of a staged schema change come
+  after them, by the position of the step, then the position of the migration. Each edge holds the
+  `cause`, `STATED` or `DERIVED`. A migration with no recorded cause is listed under its step only;
+- `causes` of a migration or of a validation record, of an application or of an impact: the
+  `position` of each operation that caused it and the `cause`, in the order of the position, and an
+  empty list when no cause is recorded. The enumerations are `SchemaChangeMigrationCause` and
+  `SchemaChangeValidationCause`. The validation records of the final check of a merge have none.
 
 A staged schema change also gives its `impact` and its `expected_version`; both are null for every
 other schema change, and the resolvers read nothing for them.
@@ -364,8 +376,11 @@ The fields resolve through the loaders of `graphql/loaders/schema_change.py`: on
 field and page of a request, so the records of every parent on the page that asks for the same page
 come from one query. The migrations of the operations of every schema change on the page therefore
 come from one `SchemaOperationMigrationPageQuery`, which starts from the `uuid` of each schema
-change. Each loader opens a read-only session of its own, because graphql-core resolves the nested
-fields concurrently. The GraphQL types do not expose `format_version` of a schema change,
+change. The causes of the migration records that a request returns at one level of nesting come
+from one `SchemaChangeMigrationCausesQuery`, and those of the validation records from one
+`SchemaChangeValidationCausesQuery`; each starts from the `uuid` of the records. Each loader opens
+a read-only session of its own, because graphql-core resolves the nested fields concurrently. The
+GraphQL types do not expose `format_version` of a schema change,
 `source_schema_change_id` of a step or `nbr_migrations_executed` of a migration record, which the
 database holds.
 

@@ -1001,11 +1001,11 @@ class SchemaChangeStagedVersionQuery(Query):
 
 
 class SchemaChangeStagedDiscardQuery(Query):
-    """Delete the staged schema change of a branch with its operations, its impact and the applies of it.
+    """Delete a schema change staged on a branch with its operations, its impact and the applies of it.
 
     The impact is deleted with its steps and their migration and validation records, and so is each application of an
-    apply that holds a step of the schema change. A staged schema change that has a running application of an apply
-    is not matched, and then nothing is deleted.
+    apply that holds a step of the schema change. A schema change that is not the one staged on the branch, or that has
+    a running application of an apply, is not matched, and then nothing is deleted.
     """
 
     name = "schema-change-staged-discard"
@@ -1013,16 +1013,18 @@ class SchemaChangeStagedDiscardQuery(Query):
     insert_return = False
     raise_error_if_empty = False
 
-    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+    def __init__(self, branch_name: str, schema_change_id: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
+        self.params["schema_change_id"] = schema_change_id
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         # Each lock is taken before the records behind it are matched, and the schema change is matched again after
         # its lock, because a statement that changes either holds that lock until it commits.
         query = """
-        MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        MATCH (candidate:%(schema_change_label)s {uuid: $schema_change_id})
+        WHERE candidate.branch = $branch_name AND candidate.status = $staged_status
         SET candidate._write_lock = true
         REMOVE candidate._write_lock
         WITH candidate.uuid AS locked_id
@@ -1060,12 +1062,9 @@ class SchemaChangeStagedDiscardQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["discarded_id"]
 
-    def get_data(self) -> str | None:
-        """Return the ID of the staged schema change that was deleted, or None when none was."""
-        result = self.get_result()
-        if result is None:
-            return None
-        return result.get_as_type(label="discarded_id", return_type=str)
+    def get_data(self) -> bool:
+        """Return whether the staged schema change was deleted."""
+        return self.get_result() is not None
 
 
 class SchemaChangeStagedApplyStartQuery(Query):
@@ -1705,17 +1704,17 @@ class SchemaChangeRepository:
             schema_change_id=stored.schema_change_id,
         )
 
-    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
-        """Delete the staged schema change of a branch with its operations and its impact, in one statement.
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        """Delete a schema change with its operations and its impact when it is the one staged on a branch, in one statement.
 
         The applications of an apply of the staged schema change are deleted too, with their steps and records.
 
         Returns:
-            The ID of the staged schema change that was deleted; None when the branch holds none, or when an apply of
-            it is running, and then nothing is deleted.
+            Whether the schema change was deleted. Nothing is deleted when the branch stages another schema change or
+            none, or when an apply of it is running.
 
         """
-        query = SchemaChangeStagedDiscardQuery(branch_name=branch)
+        query = SchemaChangeStagedDiscardQuery(branch_name=branch, schema_change_id=schema_change_id)
         await self._write(query=query)
         return query.get_data()
 

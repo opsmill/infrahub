@@ -1,4 +1,4 @@
-"""DataLoaders for the operations, the impacts, the steps and the migration and validation records of the schema changes of one request."""
+"""DataLoaders for the operations, impacts, steps, and migration and validation records with their causes of one request."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from infrahub.core.schema_change.history_reader import (
 )
 
 if TYPE_CHECKING:
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import (
         FailingNodeKey,
         FailingNodesOfViewer,
@@ -236,6 +237,32 @@ class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaO
         return [pages.get(key, SchemaOperationMigrationPage(count=0, links=[])) for key in keys]
 
 
+class SchemaChangeMigrationCausesDataLoader(DataLoader[str, "tuple[SchemaItemCause, ...]"]):
+    """Load the causes of each migration record ID, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+
+    async def batch_load_fn(self, keys: list[str]) -> list[tuple[SchemaItemCause, ...]]:
+        async with self.open_session(read_only=True) as db:
+            causes = await build_schema_change_history_reader(db=db).list_migration_causes(migration_ids=keys)
+        return [causes.get(key, ()) for key in keys]
+
+
+class SchemaChangeValidationCausesDataLoader(DataLoader[str, "tuple[SchemaItemCause, ...]"]):
+    """Load the causes of each validation record ID, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+
+    async def batch_load_fn(self, keys: list[str]) -> list[tuple[SchemaItemCause, ...]]:
+        async with self.open_session(read_only=True) as db:
+            causes = await build_schema_change_history_reader(db=db).list_validation_causes(validation_ids=keys)
+        return [causes.get(key, ()) for key in keys]
+
+
 class SchemaChangeLoaders:
     """The loaders of one schema change history request, shared by every schema change of its page.
 
@@ -256,6 +283,8 @@ class SchemaChangeLoaders:
         self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
         self._validations: dict[ValidationPageParams, SchemaChangeStepValidationsDataLoader] = {}
         self._final_validations: dict[PageParams, SchemaChangeFinalValidationsDataLoader] = {}
+        self._migration_causes = SchemaChangeMigrationCausesDataLoader(open_session=open_session)
+        self._validation_causes = SchemaChangeValidationCausesDataLoader(open_session=open_session)
         self._failing_nodes: SchemaChangeFailingNodesDataLoader | None = None
 
     def operations(self, *, limit: int, offset: int) -> SchemaChangeOperationsDataLoader:
@@ -323,6 +352,12 @@ class SchemaChangeLoaders:
                 open_session=self.open_session, params=params
             )
         return self._final_validations[params]
+
+    def migration_causes(self) -> SchemaChangeMigrationCausesDataLoader:
+        return self._migration_causes
+
+    def validation_causes(self) -> SchemaChangeValidationCausesDataLoader:
+        return self._validation_causes
 
     def failing_nodes(self, *, view_filter: FailingNodeViewFilter) -> SchemaChangeFailingNodesDataLoader:
         """Return the loader of the failing nodes of the request, which keeps the filter of its first call."""

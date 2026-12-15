@@ -4,13 +4,17 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.models import SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationCountUnknownReason,
+    SchemaChangeMigrationStatus,
 )
-from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
+from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration, StagedOperationProblem
 
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
@@ -180,3 +184,21 @@ def test_impact_is_out_of_date_when_the_schema_hash_or_the_branched_from_of_its_
     out_of_date = impact.is_out_of_date(schema_hash=case.schema_hash, branched_from=case.branched_from)
 
     assert out_of_date is case.expected
+
+
+def test_migration_record_with_a_count_and_a_reason_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"^A migration that was not counted holds no count$"):
+        SchemaChangeMigration(
+            uuid="2c4e6a8b-4444-4c1d-9e2f-3a5b7c9d1e0f",
+            position=0,
+            migration_name="attribute.unique.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="DcimDevice",
+            field_name="serial",
+            property_name="unique",
+            status=SchemaChangeMigrationStatus.PLANNED,
+            created_at="2026-12-07T10:00:00.000000Z",
+            updated_at="2026-12-07T10:00:00.000000Z",
+            kind_counts=(MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),),
+            kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
+        )

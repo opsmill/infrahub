@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub.exceptions import StagedSchemaChangeNotFoundError
+from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import StagedSchemaChangeDiscardStore
@@ -20,26 +20,25 @@ class StagedSchemaChangeDiscarder:
         self.store = store
         self.staged_schemas = staged_schemas
 
-    async def discard(self, *, branch_name: str) -> str:
-        """Delete the schema change staged on a branch, with its operations, its impact and its applies.
+    async def discard(self, *, branch_name: str, schema_change_id: str) -> None:
+        """Delete the schema change that the user reviewed, with its operations, its impact and its applies, when the branch still stages it.
 
-        The staged schema of the branch also leaves the cache of this process.
-
-        Returns:
-            The ID of the deleted schema change, which the statement returns: a read before it could name another
-            schema change, because a staging can replace the staged one in between.
+        The staged schema of the branch also leaves the cache of this process. The statement checks that the schema
+        change is the staged one of the branch, because a staging can replace it after any earlier read.
 
         Raises:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
                 its worker.
             StagedSchemaChangeNotFoundError: When the branch holds no staged schema change.
+            StagedSchemaChangeReplacedError: When the branch stages another schema change.
 
         """
         await self.gate.refuse_unfinished_apply(branch_name=branch_name)
-        discarded_id = await self.store.discard_staged_schema_change(branch=branch_name)
-        if discarded_id is None:
-            # The statement also deletes nothing when an apply started after the first read.
-            await self.gate.refuse_unfinished_apply(branch_name=branch_name)
-            raise StagedSchemaChangeNotFoundError(branch_name=branch_name)
-        self.staged_schemas.clear(branch=branch_name)
-        return discarded_id
+        if await self.store.discard_staged_schema_change(branch=branch_name, schema_change_id=schema_change_id):
+            self.staged_schemas.clear(branch=branch_name)
+            return
+        # The statement also deletes nothing when an apply started after the first read.
+        staged = await self.gate.refuse_unfinished_apply(branch_name=branch_name)
+        if staged is not None and staged.schema_change.uuid != schema_change_id:
+            raise StagedSchemaChangeReplacedError(branch_name=branch_name, schema_change_id=schema_change_id)
+        raise StagedSchemaChangeNotFoundError(branch_name=branch_name)

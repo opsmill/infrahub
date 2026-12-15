@@ -28,7 +28,7 @@ CAR_KIND = "TestElectricCar"
 PERSON_KIND = "TestPerson"
 ALL_KINDS = [CAR_GENERIC_KIND, CAR_KIND, PERSON_KIND, BEACON_KIND]
 MISSING_KIND = "TestMissing"
-NODE_LIMIT_ABOVE_THE_DATA_SET = 1_000
+EDGE_LIMIT_ABOVE_THE_DATA_SET = 1_000
 
 
 @dataclass(frozen=True)
@@ -158,7 +158,7 @@ class TestStagedDataChangeChecker:
         self, db: InfrahubDatabase, data_changes: DataChanges, case: CheckCase
     ) -> None:
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, node_limit=NODE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert (
@@ -168,7 +168,7 @@ class TestStagedDataChangeChecker:
 
     async def test_nothing_changed_after_the_last_change(self, db: InfrahubDatabase, data_changes: DataChanges) -> None:
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, node_limit=NODE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert [
@@ -181,7 +181,7 @@ class TestStagedDataChangeChecker:
     ) -> None:
         """The removal ends the edges of the relationship and writes none, and the person has no other change."""
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, node_limit=NODE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert [
@@ -189,9 +189,44 @@ class TestStagedDataChangeChecker:
             for since in (data_changes.since_the_relationship_removal, data_changes.since)
         ] == [True, False]
 
-    async def test_check_is_not_known_when_no_node_read_changed_and_the_kinds_have_more_nodes_than_the_limit(
-        self, db: InfrahubDatabase, data_changes: DataChanges
-    ) -> None:
-        checker = StagedDataChangeChecker(db=db, schema_manager=registry.schema, node_limit=1)
 
-        assert await checker.has_changed(branch=BRANCH_NAME, kinds=[CAR_KIND], since=Timestamp()) is None
+@dataclass(frozen=True)
+class BoundCase:
+    name: str
+    kinds: list[str]
+    edge_limit: int
+    expected: bool | None
+
+
+BOUND_CASES: list[BoundCase] = [
+    BoundCase(name="change_among_the_first_edge_read", kinds=[PERSON_KIND], edge_limit=1, expected=True),
+    BoundCase(name="change_after_the_first_edge_read", kinds=[CAR_KIND], edge_limit=1, expected=None),
+    BoundCase(name="change_among_the_first_two_edges_read", kinds=[CAR_KIND], edge_limit=2, expected=True),
+]
+
+
+class TestStagedDataChangeCheckerBound:
+    """The branch changes the name of a person, then the color of a car, and each change writes one edge."""
+
+    @pytest.fixture(scope="class")
+    async def since(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, generic_car_person_schema_scope_class: None
+    ) -> Timestamp:
+        main = default_branch_scope_class
+        person = await _create(db=db, branch=main, kind=PERSON_KIND, name="person")
+        car = await _create(db=db, branch=main, kind=CAR_KIND, name="car", color="white")
+        branch = await create_branch(db=db, branch_name=BRANCH_NAME)
+
+        since = Timestamp()
+
+        await _set_attribute(db=db, branch=branch, node=person, name="name", value="person-renamed")
+        await _set_attribute(db=db, branch=branch, node=car, name="color", value="red")
+        return since
+
+    @pytest.mark.parametrize("case", BOUND_CASES, ids=lambda case: case.name)
+    async def test_check_reads_at_most_the_limit_of_edges_and_is_not_known_when_none_of_them_changed_the_kinds(
+        self, db: InfrahubDatabase, since: Timestamp, case: BoundCase
+    ) -> None:
+        checker = StagedDataChangeChecker(db=db, schema_manager=registry.schema, edge_limit=case.edge_limit)
+
+        assert await checker.has_changed(branch=BRANCH_NAME, kinds=case.kinds, since=since) is case.expected

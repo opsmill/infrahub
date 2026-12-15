@@ -128,7 +128,13 @@ query {
                 status
                 migrations {
                   edges {
-                    node { migration_name path kind_counts { kind node_count deleted_count } kind_counts_unknown_reason }
+                    node {
+                      migration_name
+                      path
+                      kind_counts { kind node_count deleted_count }
+                      kind_counts_unknown_reason
+                      causes { position cause }
+                    }
                   }
                 }
                 validations {
@@ -137,6 +143,7 @@ query {
                       constraint_name
                       path
                       result
+                      causes { position cause }
                       failing_nodes { total hidden_count edges { node { id kind display_label } } }
                     }
                   }
@@ -179,7 +186,8 @@ For the example, the step is `WOULD_FAIL`:
           "migration_name": "node.attribute.add",
           "path": "schema/InfraDevice/asset_tag",
           "kind_counts": [{ "kind": "InfraDevice", "node_count": 12, "deleted_count": 0 }],
-          "kind_counts_unknown_reason": null
+          "kind_counts_unknown_reason": null,
+          "causes": [{ "position": 1, "cause": "STATED" }]
         }
       },
       {
@@ -187,7 +195,8 @@ For the example, the step is `WOULD_FAIL`:
           "migration_name": "attribute.optional.update",
           "path": "schema/InfraDevice/serial/optional",
           "kind_counts": [],
-          "kind_counts_unknown_reason": null
+          "kind_counts_unknown_reason": null,
+          "causes": [{ "position": 0, "cause": "STATED" }]
         }
       }
     ]
@@ -199,6 +208,7 @@ For the example, the step is `WOULD_FAIL`:
           "constraint_name": "node.attribute.add",
           "path": "schema/InfraDevice/asset_tag",
           "result": "PASSED",
+          "causes": [{ "position": 1, "cause": "STATED" }],
           "failing_nodes": { "total": 0, "hidden_count": 0, "edges": [] }
         }
       },
@@ -207,6 +217,7 @@ For the example, the step is `WOULD_FAIL`:
           "constraint_name": "attribute.optional.update",
           "path": "schema/InfraDevice/serial/optional",
           "result": "FAILED",
+          "causes": [{ "position": 0, "cause": "STATED" }],
           "failing_nodes": {
             "total": 12,
             "hidden_count": 0,
@@ -225,6 +236,7 @@ The example output shows one of the 12 failing objects.
 
 - **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of values the migration would delete on them, which are objects, attribute values, or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
 - **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
+- **`causes`** lists the operations of the staged schema change that caused a migration or a validation, by their `position` in `operations`. The cause is `STATED` when the operation changes the value that the migration or the validation acts on, and `DERIVED` when Infrahub calculated that value from a value that the operation changes. Here, the operation at position 0 sets `optional` on `serial`, and the operation at position 1 adds `asset_tag`. An empty list means that Infrahub recorded no cause. To list the migrations of one operation, query `migrations` of the operation: it returns the migrations that the impact plans for it, each with its cause.
 - **`failing_nodes`** lists the objects that do not meet the constraint. `total` is the number of failing objects, and can be higher than the number of objects listed. `hidden_count` is the number of failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
 To make a failed validation pass, change the failing objects on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
@@ -239,7 +251,7 @@ Infrahub calculates the impact once, and the branch can change afterwards. Read 
 
 `data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-Infrahub reads at most 10,000 objects of these kinds, on every branch, and stops at the first object that changed. When none of the objects it read changed and the kinds have more objects, `data_changed` is `null`.
+Infrahub reads the changes made after the calculation on every branch, as edges of its graph: a change to one object writes or ends several edges. It reads at most 200,000 edges and stops at the first one that changes an object of these kinds. When none of the edges it read changes such an object and more edges were written or ended after the calculation, `data_changed` is `null`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
 
@@ -342,11 +354,11 @@ In both cases, stage the file again so that Infrahub builds the operations from 
 
 Applying a staged schema change updates the schema of its branch with the stored operations and runs their migrations, as a schema load of the same files does. Infrahub first calculates the impact again, on the objects as they are when the apply runs, so after you fix the failing objects you can apply again without recalculating first.
 
-Send the `SchemaChangeStagedApply` mutation to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`:
+Send the `SchemaChangeStagedApply` mutation to the GraphQL endpoint of the branch, here `http://localhost:8000/graphql/add-serial`. Set `schema_change_id` to the `id` of the staged schema change whose impact you reviewed:
 
 ```graphql
 mutation {
-  SchemaChangeStagedApply {
+  SchemaChangeStagedApply(schema_change_id: "18a9c2f4-6d0b-7e31-9a52-c51ae276e246") {
     ok
     task {
       id
@@ -363,6 +375,7 @@ Infrahub refuses the mutation before it starts a task in these cases:
 - The branch is merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery.
 - An apply of the staged schema change is running, or stopped before it ended. See [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped).
 - The branch holds no staged schema change.
+- The schema change of `schema_change_id` is no longer the one staged on the branch, for example because another user staged a new schema file after you reviewed the impact. [Read the staged schema change](#view-the-impact) again, and review it before you apply it.
 
 ### Read the result of the apply
 
@@ -457,11 +470,11 @@ The command exits with a non-zero status when you decline the confirmation, or w
 
 ## Discard the staged schema change
 
-The `SchemaChangeStagedDiscard` mutation deletes the staged schema change of the branch and its impact. Send it to the GraphQL endpoint of the branch:
+The `SchemaChangeStagedDiscard` mutation deletes the staged schema change of the branch and its impact. Send it to the GraphQL endpoint of the branch, with the `id` of the staged schema change that you reviewed as `schema_change_id`:
 
 ```graphql
 mutation {
-  SchemaChangeStagedDiscard {
+  SchemaChangeStagedDiscard(schema_change_id: "18a9c2f4-6d0b-7e31-9a52-c51ae276e246") {
     ok
   }
 }
@@ -478,6 +491,12 @@ The schema and the data of the branch stay as they are, as they did while the sc
 Unlike staging and recalculating, Infrahub accepts a discard on a branch that needs a rebase, while a merge is in progress, and while a failed merge waits for its recovery. It refuses a discard on a merged branch.
 
 When the branch holds no staged schema change, this mutation, `SchemaChangeStagedImpactCalculate`, and `SchemaChangeStagedApply` return the error `No schema change is staged on branch '<branch>'.`
+
+When the branch stages another schema change than the one of `schema_change_id`, because a new staging replaced it, the discard and the apply delete and change nothing, and return this error:
+
+```text
+The schema change '<schema_change_id>' is not the one staged on branch '<branch>'. Read the staged schema change of the branch again, and review it before you apply or discard it.
+```
 
 ## Actions refused while a schema change is staged
 
@@ -523,9 +542,9 @@ Then [view its impact](#view-the-impact), and apply or discard it.
 ## Known limitations
 
 - **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
-  - `KIND_RENAMED`: the staged schema change renames the kind of the migration.
+  - `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
   - `ATTRIBUTE_RENAMED`: the staged schema change renames the attribute of the migration.
-  - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind.
+  - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.
   - `KIND_REMOVED`: the staged schema change removes a kind that inherits from the generic of the migration, or that is the peer of the relationship that the migration removes.
 - **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.
 

@@ -107,20 +107,23 @@ of them, because they select the same nodes, and the sum of their deleted counts
 deletes other values. A kind with no node to change has no entry.
 
 Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
-that selects nodes by what a migration of an earlier phase (`core/migrations/schema/phases.py`) of
-the same schema change writes would be counted before that write, and its count would not be what
-applying the schema change changes. `staging/migration_dependency.py::MigrationCountDependencyDetector`
-finds these migrations from the migrations of the candidate and the schemas before and after it.
-`SchemaChangeImpactBuilder` does not count them: their record has no `kind_counts` entry and a
-`kind_counts_unknown_reason`, and GraphQL returns `kind_counts` as null with the reason. The other
-migrations keep their counts. A migration of a later phase is not counted when an earlier migration:
+that selects nodes by what a migration that runs before it (in an earlier phase of
+`core/migrations/schema/phases.py`, or earlier in the same phase in the order of
+`core/migrations/schema/scheduler.py::migration_sort_key`) of the same schema change writes would be
+counted before that write, and its count would not be what applying the schema change changes.
+`staging/migration_dependency.py::MigrationCountDependencyDetector` finds these migrations from the
+migrations of the candidate and the schemas before and after it. `SchemaChangeImpactBuilder` does
+not count them: their record has no `kind_counts` entry and a `kind_counts_unknown_reason`, and
+GraphQL returns `kind_counts` as null with the reason. The other migrations keep their counts. A
+migration is not counted when a migration that runs before it:
 
 | Earlier migration | Later migration not counted | Reason |
 | --- | --- | --- |
-| Renames a kind (`node.name.update`, `node.namespace.update`) | Any migration on the renamed kind, which selects by the new name | `kind_renamed` |
-| Renames an attribute (`attribute.name.update`) | A migration on that attribute of the same kind, or on the kind as a whole, which selects by the new name | `attribute_renamed` |
-| Changes `inherit_from` (`node.inherit_from.update`) | A migration on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
-| Removes a kind (`node.remove`) | A migration on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
+| Renames a kind (`node.name.update`, `node.namespace.update`) | A migration of a later phase on the renamed kind, which selects by the new name, or on a generic that the kind inherits from before or after the change, which selects its profiles and templates from the kinds that use the generic | `kind_renamed` |
+| Renames an attribute (`attribute.name.update`) | A migration of a later phase on that attribute of the same kind, or on the kind as a whole (a schema path of type `node`, such as `node.uniqueness_constraints.update`), which selects by the new name | `attribute_renamed` |
+| Changes `inherit_from` (`node.inherit_from.update`) | A migration of a later phase on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
+| Removes a kind (`node.remove`) | A migration of a later phase on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
+| Renames a kind or changes its `inherit_from` | Another of these updates of the same kind, which runs after it in the same phase, in the order of `migration_sort_key` | The reason of the earlier migration: `kind_renamed` or `inheritance_changed` |
 
 A migration that is alone on its kind and its field in the schema change is counted. Counting a
 migration under the names before a rename is not implemented.
@@ -177,10 +180,10 @@ changes of one branch. Both read nothing for a `running` or `failed` impact, and
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
   stores (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
 - `data_changed` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`.
-  It reads the kinds that the migration and validation records of the impact name
-  (`list_impact_record_kinds`), then asks `StagedDataChangeChecker`
-  (`staging/data_change_checker.py`) whether the impact's branch or the global branch changed a
-  node of one of these kinds after `calculated_at`. It is false for an impact with no record.
+  It reads the kinds that the migration and validation records of the impact name, through
+  `list_impact_record_kinds`, then asks `StagedDataChangeChecker` (`staging/data_change_checker.py`)
+  whether the impact's branch or the global branch changed a node of one of these kinds after
+  `calculated_at`. It is false for an impact with no record.
 
 The check follows these rules:
 
@@ -194,22 +197,38 @@ The check follows these rules:
   generic that its kind inherits from. A change to a peer of another kind is not read, although a
   constraint can involve it.
 - A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
-  `HAS_ATTRIBUTE` and `IS_RELATED` from the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
-  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Creating a node, updating an
-  attribute, adding or removing a relationship and deleting a node each write such an edge on a
-  branch, and on the default branch except the removal of a relationship, which only sets `to` on
-  the `IS_RELATED` edges. An `IS_RELATED` edge whose `to` is after `calculated_at` also counts
-  (`test_edges_of_a_change.py` asserts which edges each change writes).
-- `DataChangedQuery` starts from the labels of the kinds, as label predicates in the pattern
-  (`n:A|B`), and expands to the edges of each node. It reads at most
-  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_NODE_LIMIT` nodes and stops at the first node that changed.
-  When no node read changed and the kinds have more nodes than the limit, `data_changed` is null.
-  The nodes of every branch count towards the limit, because the label index holds them all.
-- A start from the range indexes on `from` of each edge type reads every edge that any branch
-  wrote after the calculation, because the indexes hold the edges of every branch and there is no
-  composite index on `branch` and `from`. With 440,000 edges written on another branch, that start
-  read 440,022 rows where the start from the labels read 1,884. The start from the labels reads in
-  proportion to the edges of the nodes of the kinds, which the limit bounds.
+  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
+  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Some changes only set `to`
+  on an edge and write none: removing a relationship on the default branch ends its `IS_RELATED`
+  edges, and clearing the source or the owner of an attribute or of a relationship ends its
+  `HAS_SOURCE` or `HAS_OWNER` edge on the default branch, and on a branch when that branch wrote
+  the edge (`AttributeClearNodePropertyQuery`, `RelationshipUpdatePropertyQuery`). An edge of these
+  three types whose `to` is after `calculated_at` and whose `from` is not also counts.
+  `test_edges_of_a_change.py` runs the checker after each kind of change, on a branch and on the
+  default branch.
+- `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
+  three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
+  otherwise seeks the edges that started before the time. Each read is ordered by the indexed
+  time, so the edges read first are the oldest of their type. It keeps the edges of the branch and
+  of `-global-`, in a filter of its own so that the planner does not expand the edges of other
+  branches, maps each edge to its node (either end of an edge of the node vertex, or the node of
+  the attribute or relationship that a property edge starts from), keeps a node that has one of
+  the kinds as a label predicate in the pattern, and stops at the first match.
+- The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
+  the query reads the edges that every branch wrote after the calculation. It reads at most
+  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
+  none of them changed a node of the kinds and more edges changed after the calculation,
+  `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
+  than the limit, to tell; that read does not map the edges, and took about half the time of the
+  first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
+  leads to at most two nodes. The reads run in the order of the edge types, so a change that writes
+  only an edge of a later type, such as an attribute update (`HAS_VALUE`), is read after the
+  changed edges of every earlier type.
+- A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
+  with many nodes it reads all of them before a node that a branch created, because the label index
+  is ordered by the internal ID; and it expands every edge of each node, which a kind with many
+  peers makes large. The start from the edges reads in proportion to what every branch wrote after
+  the calculation instead.
 
 ## The staged schema view
 
@@ -272,11 +291,13 @@ entry in memory, which the check of the hashes and the ID never serves.
 
 ## Discarding
 
-The mutation `SchemaChangeStagedDiscard` calls
-`staging/discarder.py::StagedSchemaChangeDiscarder.discard`, which deletes the staged schema change
-of the branch and its impact in one statement
-(`SchemaChangeRepository.discard_staged_schema_change`), and raises
-`StagedSchemaChangeNotFoundError` when the statement deleted nothing.
+The mutation `SchemaChangeStagedDiscard` takes `schema_change_id`, the ID of the staged schema
+change that the user reviewed, and calls
+`staging/discarder.py::StagedSchemaChangeDiscarder.discard`. It deletes that schema change and its
+impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`) when it is still the
+staged one of the branch. When the statement deleted nothing, the discarder reads the staged schema
+change of the branch again to choose the error: `StagedSchemaChangeReplacedError` (409) when the
+branch stages another one, and `StagedSchemaChangeNotFoundError` otherwise.
 
 - It is allowed on a branch that needs a rebase, and while a merge runs or waits for its recovery,
   through the allowlists of [the GraphQL
@@ -287,9 +308,11 @@ of the branch and its impact in one statement
 - It is refused while an apply runs and after an apply stopped. The statement deletes nothing while
   the application of an apply is `running`, so the mutation reads the state of the apply before the
   statement, and again when the statement deleted nothing.
-- `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema change
-  that it deleted. An ID read before the statement could name another schema change, because a
-  staging can replace the staged schema change between the read and the statement.
+- The statement, not a read before it, checks that the schema change is the staged one of the
+  branch, because a staging can replace the staged schema change between the read and the
+  statement. Without the ID, a discard could delete a schema change that its user did not review.
+- `SchemaChangeDiscardedEvent` holds the ID of the request, which is the schema change that the
+  statement deleted.
 - A calculation that still runs stores nothing, because its writes match a `running` impact that is
   still linked to its schema change.
 
@@ -312,9 +335,11 @@ Change](schema-change-apply.md#the-records-of-an-apply).
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
 - `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
-  staged schema change of the branch with what a new staging deletes, and returns the ID of the
-  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
-  change, or when a `running` `apply` application holds a step of it.
+  schema change of the ID given with what a new staging deletes, when it is the staged schema change
+  of the branch, and returns whether it deleted it. It starts from the `uuid` of the schema change.
+  It deletes nothing when the schema change is not `staged` on that branch (another one replaced it,
+  it was applied, or it is staged on another branch), or when a `running` `apply` application holds
+  a step of it.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 

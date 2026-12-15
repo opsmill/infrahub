@@ -3,12 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.constants import SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE, SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE
+from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    SchemaPathType,
+)
 from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
 from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
-from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.migrations.schema.scheduler import migration_sort_key
 from infrahub.core.migrations.shared import SchemaMigration
 from infrahub.core.schema import NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason
@@ -16,32 +20,42 @@ from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownR
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.migrations.schema.scheduler import MigrationSortKey
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
 
-_PHASE_RANKS: dict[MigrationPhase, int] = {phase: rank for rank, phase in enumerate(MigrationPhase)}
-
 
 @dataclass(frozen=True)
-class _EarlierWrite:
-    """What one migration writes that changes which nodes a migration of a later phase selects."""
+class _KindWrite:
+    """A migration that changes which nodes of some kinds a later migration selects."""
 
-    phase_rank: int
+    sort_key: MigrationSortKey
     reason: SchemaChangeMigrationCountUnknownReason
-    kinds: frozenset[str] = frozenset()
-    """A later migration on one of these kinds selects other nodes once this migration has run."""
+    kinds: frozenset[str]
+    """A migration of a later phase on one of these kinds selects other nodes once this migration has run."""
 
     peer_kinds: frozenset[str] = frozenset()
     """A later relationship removal whose peer is one of these kinds deletes fewer peers once this migration has run."""
 
-    kind: str | None = None
-    field_name: str | None = None
-    """With `kind`: a later migration on this attribute, or on the kind as a whole, selects it by its new name."""
+    same_phase_kinds: frozenset[str] = frozenset()
+    """A migration of the same phase on one of these kinds that runs after this one selects other nodes."""
+
+
+@dataclass(frozen=True)
+class _AttributeRename:
+    """An attribute rename, after which a later migration selects the attribute by its new name."""
+
+    sort_key: MigrationSortKey
+    kind: str
+    field_name: str
+
+
+type _EarlierWrite = _KindWrite | _AttributeRename
 
 
 class MigrationCountDependencyDetector:
-    """Finds the migrations of a schema update that select nodes by what a migration of an earlier phase writes.
+    """Finds the migrations of a schema update that select nodes by what a migration that runs before them writes.
 
     Every migration is counted on the graph before any migration of the update runs, so the count of such a
     migration is not what applying the update would change. A migration that is alone on its kind and its
@@ -66,11 +80,19 @@ class MigrationCountDependencyDetector:
             (
                 write
                 for migration in migrations
-                if (write := self._earlier_write(migration, previous_schema, new_schema)) is not None
+                if (
+                    write := self._earlier_write(
+                        migration=migration, previous_schema=previous_schema, new_schema=new_schema
+                    )
+                )
+                is not None
             ),
-            key=lambda write: write.phase_rank,
+            key=lambda write: write.sort_key,
         )
-        return [self._reason(migration, writes, previous_schema, new_schema) for migration in migrations]
+        return [
+            self._reason(migration=migration, writes=writes, previous_schema=previous_schema, new_schema=new_schema)
+            for migration in migrations
+        ]
 
     def _earlier_write(
         self, migration: SchemaUpdateMigrationInfo, previous_schema: SchemaBranch, new_schema: SchemaBranch
@@ -78,39 +100,34 @@ class MigrationCountDependencyDetector:
         migration_class = MIGRATION_MAP.get(migration.migration_name)
         if migration_class is None:
             return None
-        phase_rank = _PHASE_RANKS[migration_class.phase]
+        sort_key = migration_sort_key(migration=migration, migration_class=migration_class)
         path = migration.path
         previous_node = SchemaMigration.get_previous_node_schema(
             schema_path=path, previous_schema=previous_schema, new_schema=new_schema
         )
-        if migration_class is AttributeNameUpdateMigration:
-            return _EarlierWrite(
-                phase_rank=phase_rank,
-                reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
-                kind=path.schema_kind,
-                field_name=path.field_name,
-            )
-        if (
-            migration_class is NodeKindUpdateMigration
-            and migration.migration_name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE
-        ):
+        if migration_class is AttributeNameUpdateMigration and path.field_name is not None:
+            return _AttributeRename(sort_key=sort_key, kind=path.schema_kind, field_name=path.field_name)
+        if migration_class is NodeKindUpdateMigration:
             previous_generics = _generics(previous_node)
             new_generics = _generics(new_schema.get(name=path.schema_kind, duplicate=False))
-            return _EarlierWrite(
-                phase_rank=phase_rank,
-                reason=SchemaChangeMigrationCountUnknownReason.INHERITANCE_CHANGED,
-                kinds=previous_generics ^ new_generics,
-            )
-        if migration_class is NodeKindUpdateMigration:
-            return _EarlierWrite(
-                phase_rank=phase_rank,
+            if migration.migration_name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE:
+                return _KindWrite(
+                    sort_key=sort_key,
+                    reason=SchemaChangeMigrationCountUnknownReason.INHERITANCE_CHANGED,
+                    kinds=previous_generics ^ new_generics,
+                    same_phase_kinds=frozenset({path.schema_kind}),
+                )
+            # The profiles and templates that a migration on a generic selects come from the kinds that use it.
+            return _KindWrite(
+                sort_key=sort_key,
                 reason=SchemaChangeMigrationCountUnknownReason.KIND_RENAMED,
-                kinds=frozenset({path.schema_kind}),
+                kinds=frozenset({path.schema_kind}) | previous_generics | new_generics,
+                same_phase_kinds=frozenset({path.schema_kind}),
             )
         if migration_class is NodeRemoveMigration:
             removed = frozenset({path.schema_kind}) | _generics(previous_node)
-            return _EarlierWrite(
-                phase_rank=phase_rank,
+            return _KindWrite(
+                sort_key=sort_key,
                 reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
                 kinds=removed,
                 peer_kinds=removed,
@@ -127,16 +144,29 @@ class MigrationCountDependencyDetector:
         migration_class = MIGRATION_MAP.get(migration.migration_name)
         if migration_class is None:
             return None
-        phase_rank = _PHASE_RANKS[migration_class.phase]
+        sort_key = migration_sort_key(migration=migration, migration_class=migration_class)
         path = migration.path
-        peer = self._removed_relationship_peer(migration, previous_schema, new_schema)
+        peer = self._removed_relationship_peer(
+            migration=migration, previous_schema=previous_schema, new_schema=new_schema
+        )
         for write in writes:
-            if write.phase_rank >= phase_rank:
+            if write.sort_key >= sort_key:
                 break
-            if path.schema_kind in write.kinds or (peer is not None and peer in write.peer_kinds):
-                return write.reason
-            if write.kind == path.schema_kind and path.field_name in {write.field_name, None}:
-                return write.reason
+            later_phase = write.sort_key[0] < sort_key[0]
+            match write:
+                case _KindWrite():
+                    if not later_phase:
+                        if path.schema_kind in write.same_phase_kinds:
+                            return write.reason
+                    elif path.schema_kind in write.kinds or (peer is not None and peer in write.peer_kinds):
+                        return write.reason
+                case _AttributeRename():
+                    if (
+                        later_phase
+                        and write.kind == path.schema_kind
+                        and (path.path_type == SchemaPathType.NODE or path.field_name == write.field_name)
+                    ):
+                        return SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED
         return None
 
     def _removed_relationship_peer(

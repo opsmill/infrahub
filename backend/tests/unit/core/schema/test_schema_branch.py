@@ -809,7 +809,7 @@ class RemovedGenericTestCase:
     device_inherit_from: list[str]
 
 
-REMOVED_GENERIC_TEST_CASES = [
+REMOVED_GENERIC_TEST_CASES: list[RemovedGenericTestCase] = [
     RemovedGenericTestCase(
         name="the_node_no_longer_inherits_from_it", change_device=_stop_inheriting, device_inherit_from=[]
     ),

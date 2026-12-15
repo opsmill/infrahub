@@ -11,14 +11,18 @@ Changes](schema-change-staging.md). The code is in `backend/infrahub/core/schema
 
 ## The request
 
-The mutation `SchemaChangeStagedApply` submits the flow `schema-change-staged-apply` with the branch
-and the ID of the staged schema change, and returns its task. It needs `manage_schema`, runs
-`BranchStatusChecker.check`, and is in no allowlist of [the GraphQL
-middleware](branch-status.md#1-graphql-middleware-catch-all), so it is refused on a merged branch,
-on a branch that needs a rebase, and while a merge runs. It raises `StagedSchemaChangeNotFoundError`
-when the branch holds no staged schema change, and is refused while an apply runs and after an apply
-stopped ([the states that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)). The
-mutation writes no record: the flow creates the application of the apply.
+The mutation `SchemaChangeStagedApply` takes `schema_change_id`, the ID of the staged schema change
+that the user reviewed, submits the flow `schema-change-staged-apply` with the branch and that ID,
+and returns its task. It needs `manage_schema`, runs `BranchStatusChecker.check`, and is in no
+allowlist of [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), so it is
+refused on a merged branch, on a branch that needs a rebase, and while a merge runs. It raises
+`StagedSchemaChangeNotFoundError` when the branch holds no staged schema change, and
+`StagedSchemaChangeReplacedError` (409) when the branch stages another schema change than the one of
+the ID, because a new staging replaces the staged schema change and the apply would otherwise apply
+a change that its user did not review. It is refused while an apply runs and after an apply stopped
+([the states that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)). The mutation
+writes no record: the flow creates the application of the apply, and checks the ID again, because a
+staging can replace the schema change between the mutation and the flow.
 
 The flow raises `StagedSchemaChangeNotAppliedError` for every apply that the applier returns as not
 applied: a refusal, or a failure that it records without an error to raise, such as an impact that
@@ -29,7 +33,7 @@ task with that error.
 ## The steps of an apply
 
 - Before it waits for the locks, and again under them, the apply refuses a branch with no staged
-  schema change, a staged schema change other than the one the mutation read
+  schema change, a staged schema change other than the one of the request
   (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. Under the
   locks it also refuses a branch that `BranchStatusChecker.check` refuses. These refusals write no
   record. The read before the locks keeps a second apply from waiting behind the lock of a worker
@@ -175,7 +179,10 @@ A merge into the branch, a rebase and an upgrade of the branch are not refused.
 ## The records of an apply
 
 An apply is an application of type `apply` with one `direct` step, linked to the staged schema
-change. `SchemaChangeRepository` writes and reads them:
+change. The update writes the migration records of the step as a load does, each with an edge to
+the operations of the staged schema change that caused it, so `causes` of a migration and
+`migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)).
+`SchemaChangeRepository` writes and reads them:
 
 - `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
   type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
