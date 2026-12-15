@@ -64,9 +64,12 @@ const SCHEMA_CHANGES = graphql(
 
 export type SchemaChangesResponse = ResultOf<typeof SCHEMA_CHANGES>;
 
-const UNSTAGED_STATUSES = Object.values(SchemaChangeStatus).filter(
-  (status) => status !== SchemaChangeStatus.STAGED
+// A schema change that fails is rejected and never kept, so the history lists none.
+const LISTED_STATUSES = Object.values(SchemaChangeStatus).filter(
+  (status) => status !== SchemaChangeStatus.FAILED
 );
+
+const UNSTAGED_STATUSES = LISTED_STATUSES.filter((status) => status !== SchemaChangeStatus.STAGED);
 
 export interface GetSchemaChangesFromApiParams
   extends BranchContextParams,
@@ -86,7 +89,7 @@ export function getSchemaChangesFromApi({
     variables: {
       limit,
       offset,
-      status: includeStaged ? undefined : UNSTAGED_STATUSES,
+      status: includeStaged ? LISTED_STATUSES : UNSTAGED_STATUSES,
       withStaged: includeStaged && !offset,
     },
     context: {

@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
 import { classNames } from "@/shared/utils/common";
@@ -64,12 +63,7 @@ export function SchemaChangeHistoryList({
                 isSelected && "bg-selected hover:bg-selected"
               )}
             >
-              <span
-                className={classNames(
-                  "w-14 shrink-0 font-mono text-xs tabular-nums",
-                  change.status === SchemaChangeStatus.FAILED && "text-danger"
-                )}
-              >
+              <span className="w-14 shrink-0 font-mono text-xs tabular-nums">
                 {getSchemaChangeVersionLabel(change)}
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">

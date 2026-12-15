@@ -18,7 +18,7 @@ describe("getSchemaChangesFromApi", () => {
     mockQuery.mockResolvedValue({ data: undefined } as Awaited<ReturnType<typeof mockQuery>>);
   });
 
-  test("reads every status and the staged schema change first on the first page", async () => {
+  test("reads every status but failed, and the staged schema change first on the first page", async () => {
     // WHEN
     await getSchemaChangesFromApi({
       branchName: "feature",
@@ -31,7 +31,7 @@ describe("getSchemaChangesFromApi", () => {
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
       limit: 20,
       offset: 0,
-      status: undefined,
+      status: ["APPLIED", "RUNNING", "STAGED"],
       withStaged: true,
     });
   });
@@ -49,7 +49,7 @@ describe("getSchemaChangesFromApi", () => {
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
       limit: 20,
       offset: 0,
-      status: ["APPLIED", "FAILED", "RUNNING"],
+      status: ["APPLIED", "RUNNING"],
       withStaged: false,
     });
   });
