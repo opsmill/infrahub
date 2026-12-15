@@ -1,0 +1,42 @@
+backend/infrahub/core/schema_change/queries/staged.py
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-19,21-193
+  s_175f2a944dde1b::t_821a47a02fa10a 20
+backend/infrahub/core/schema_change/queries/rebase.py
+  s_175f2a944dde1b::t_821a47a02fa10a 7,12
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-6,8-11,13-134
+backend/infrahub/core/schema_change/repository.py
+  s_175f2a944dde1b::t_bbc1649f1d0abe 60
+  s_175f2a944dde1b::t_b104bafd8cb9e1 4,27-51,57
+backend/infrahub/core/schema_change/queries/applied.py
+  s_175f2a944dde1b::t_821a47a02fa10a 8
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-7,9-170
+backend/infrahub/core/schema_change/queries/branch_deletion.py
+  s_175f2a944dde1b::t_821a47a02fa10a 7
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-6,8-130
+backend/infrahub/core/schema_change/queries/load.py
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-16,18-216
+  s_175f2a944dde1b::t_821a47a02fa10a 17
+backend/infrahub/core/schema_change/queries/migration.py
+  s_175f2a944dde1b::t_821a47a02fa10a 11-12
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-10,13-97
+backend/infrahub/core/schema_change/queries/properties.py
+  s_175f2a944dde1b::t_b104bafd8cb9e1 1-20
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_a4755fcbf7e854 143-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51510b6d318447c2a50fab166059c1f0a08d4157",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
