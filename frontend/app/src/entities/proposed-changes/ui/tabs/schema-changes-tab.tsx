@@ -1,0 +1,37 @@
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
+import { useGetSchemaChangeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+
+export interface SchemaChangesTabProps {
+  sourceBranch: string;
+  proposedChangeId: string;
+}
+
+function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaChangesTabProps) {
+  const { isPending, data: count } = useGetSchemaChangeCount({ branchName: sourceBranch });
+
+  return (
+    <ProposedChangeTab
+      to={getProposedChangeDetailsUrl(proposedChangeId, "schema-changes")}
+      label="Schema changes"
+      count={count}
+      isCountLoading={isPending}
+    />
+  );
+}
+
+export function SchemaChangesTab(props: SchemaChangesTabProps) {
+  const { isAuthenticated } = useAuth();
+
+  // Only an authenticated user can read the schema changes, so the tab counts them for no one else.
+  if (!isAuthenticated) {
+    return (
+      <ProposedChangeTab
+        to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-changes")}
+        label="Schema changes"
+      />
+    );
+  }
+  return <SchemaChangesTabWithCount {...props} />;
+}

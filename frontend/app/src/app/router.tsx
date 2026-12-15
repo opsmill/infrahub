@@ -246,6 +246,11 @@ export const router = createBrowserRouter([
                           import("@/pages/proposed-changes/proposed-change-details/schema"),
                       },
                       {
+                        path: "schema-changes",
+                        lazy: () =>
+                          import("@/pages/proposed-changes/proposed-change-details/schema-changes"),
+                      },
+                      {
                         path: "checks",
                         lazy: () =>
                           import("@/pages/proposed-changes/proposed-change-details/checks"),
