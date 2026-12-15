@@ -23,7 +23,12 @@ def _record(family: TemplateFamily, branch: str, kind: str, fingerprint: str) ->
 
 
 def _deleter(db: InfrahubDatabase) -> BranchDataDeleter:
-    return BranchDataDeleter(db=db, batch_size=BATCH_SIZE, schema_change_records=build_schema_change_repository(db=db))
+    return BranchDataDeleter(
+        db=db,
+        batch_size=BATCH_SIZE,
+        schema_change_records=build_schema_change_repository(db=db),
+        template_fingerprints=TemplateFingerprintRepository(db=db),
+    )
 
 
 async def _seed(db: InfrahubDatabase, deleted: str, kept: str) -> TemplateFingerprintRepository:

@@ -12,6 +12,7 @@ from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.ip_prefix_pool import CoreIPPrefixPool
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import PoolExhaustedError, ValidationError
 
@@ -118,7 +119,10 @@ class TestGetResourceWithUnreadableReservation:
         prefix_a = await reserve(branch=branch_a)
         if case.delete_first_branch:
             await BranchDataDeleter(
-                db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+                db=db,
+                batch_size=5,
+                schema_change_records=build_schema_change_repository(db=db),
+                template_fingerprints=TemplateFingerprintRepository(db=db),
             ).delete(branch=branch_a)
 
         first = await reserve(branch=branch_b)

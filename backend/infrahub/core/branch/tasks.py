@@ -71,6 +71,7 @@ from infrahub.core.schema_change.factory import (
     build_rebase_schema_change_updater,
     build_schema_change_repository,
 )
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -690,6 +691,7 @@ async def delete_branch(
                 db=db,
                 batch_size=config.SETTINGS.database.query_size_limit,
                 schema_change_records=build_schema_change_repository(db=db),
+                template_fingerprints=TemplateFingerprintRepository(db=db),
                 log=log,
             ),
             diff_freezer=diff_repository,

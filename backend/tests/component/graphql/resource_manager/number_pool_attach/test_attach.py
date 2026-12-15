@@ -9,6 +9,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.agnostic_edges import TEST_ACTOR_ID, attribute_edges, node_metadata
@@ -600,7 +601,10 @@ class TestNumberPoolAttach:
 
         await update_ticket(db=db, branch=detaching_branch, node_id=ticket["id"], ticket_id={"from_pool": None})
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         ).delete(branch=detaching_branch)
 
         for branch in (main_branch, other_branch):

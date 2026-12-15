@@ -14,6 +14,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStatus,
 )
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.log import FakeLogger
 from tests.component.core.schema_change.helpers import (
@@ -166,6 +167,7 @@ class TestDeleteSchemaChangesByBranch:
                 db=db,
                 batch_size=BATCH_SIZE,
                 schema_change_records=build_schema_change_repository(db=db),
+                template_fingerprints=TemplateFingerprintRepository(db=db),
                 log=log,
             ),
             log=log,

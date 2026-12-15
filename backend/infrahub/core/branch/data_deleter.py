@@ -14,7 +14,6 @@ from infrahub.core.query.branch import (
 )
 from infrahub.core.query.branch_agnostic_retirement import RetireBranchAgnosticFieldsQuery
 from infrahub.core.query.standard_node import StandardNodeDeleteQuery
-from infrahub.core.query.template_fingerprint import TemplateFingerprintDeleteBranchQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
@@ -51,6 +50,10 @@ class SchemaChangeRecordDeleter(Protocol):
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int: ...
 
 
+class TemplateFingerprintRecordDeleter(Protocol):
+    async def delete_branch(self, branch: str) -> None: ...
+
+
 class LoggerInterface(Protocol):
     """Just enough of a logger for progress reporting."""
 
@@ -70,11 +73,13 @@ class BranchDataDeleter:
         db: InfrahubDatabase,
         batch_size: int,
         schema_change_records: SchemaChangeRecordDeleter,
+        template_fingerprints: TemplateFingerprintRecordDeleter,
         log: LoggerInterface | None = None,
     ) -> None:
         self.db = db
         self.batch_size = batch_size
         self.schema_change_records = schema_change_records
+        self.template_fingerprints = template_fingerprints
         self.log = log or get_logger()
 
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
@@ -115,13 +120,8 @@ class BranchDataDeleter:
         await self._retire_agnostic_fields(branch_name=branch_name, user_id=user_id)
         branch_edges_count = await self._delete_edges(branch_name=branch_name)
         await self._delete_schema_changes(branch_name=branch_name)
-        await self._delete_template_fingerprints(branch_name=branch_name)
+        await self.template_fingerprints.delete_branch(branch=branch_name)
         return agnostic_edges_count + branch_edges_count
-
-    async def _delete_template_fingerprints(self, branch_name: str) -> None:
-        """Delete the template fingerprints recorded for the branch, so a new branch with the same name starts without them."""
-        query = TemplateFingerprintDeleteBranchQuery(branch_name=branch_name)
-        await query.execute(db=self.db)
 
     async def _delete_agnostic_peers(self, branch_name: str) -> int:
         """Drop the agnostic attributes and relationships of Nodes that exist on no other branch.

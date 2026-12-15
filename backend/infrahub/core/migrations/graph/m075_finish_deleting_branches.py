@@ -9,6 +9,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationInput, MigrationResult, get_migration_console
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -60,6 +61,7 @@ class Migration075(ArbitraryMigration):
             db=db,
             batch_size=config.SETTINGS.database.query_size_limit,
             schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         )
 
     async def execute(self, migration_input: MigrationInput) -> MigrationResult:

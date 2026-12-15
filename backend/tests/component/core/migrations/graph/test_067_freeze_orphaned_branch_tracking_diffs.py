@@ -28,6 +28,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.graph.m067_freeze_orphaned_branch_tracking_diffs import Migration067
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.diff_factories import EnrichedRootFactory
@@ -146,7 +147,10 @@ class TestMigration067:
             to_time=deleted_from.add(seconds=60),
         )
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         ).delete(branch=deleted_branch)
         expectations.append(
             DiffExpectation(
@@ -189,7 +193,10 @@ class TestMigration067:
             to_time=v1_from.add(seconds=60),
         )
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         ).delete(branch=reused_v1)
         reused_v2 = await create_branch(db=db, branch_name=reused_name)
         v2_from = Timestamp(reused_v2.get_branched_from())
@@ -227,7 +234,10 @@ class TestMigration067:
         )
         await diff_repository.freeze_diffs_for_branch(branch_name=frozen_branch.name)
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         ).delete(branch=frozen_branch)
         expectations.append(
             DiffExpectation(
@@ -252,7 +262,10 @@ class TestMigration067:
         await lifecycle_v1.save(db=db)
         await diff_repository.mark_tracking_ids_merged(tracking_ids=[BranchTrackingId(name=lifecycle_name)])
         await BranchDataDeleter(
-            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+            db=db,
+            batch_size=5,
+            schema_change_records=build_schema_change_repository(db=db),
+            template_fingerprints=TemplateFingerprintRepository(db=db),
         ).delete(branch=lifecycle_v1)
         lifecycle_v2 = await create_branch(db=db, branch_name=lifecycle_name)
         lc_v2_from = Timestamp(lifecycle_v2.get_branched_from())
