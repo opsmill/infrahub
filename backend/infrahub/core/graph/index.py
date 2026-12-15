@@ -50,6 +50,9 @@ node_indexes: list[IndexItem] = [
     IndexItem(
         name="schema_change_impact_branch", label="SchemaChangeImpact", properties=["branch"], type=IndexType.RANGE
     ),
+    IndexItem(
+        name="template_fingerprint_branch", label="TemplateFingerprint", properties=["branch"], type=IndexType.RANGE
+    ),
 ]
 
 rel_indexes: list[IndexItem] = [
