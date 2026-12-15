@@ -141,6 +141,32 @@ async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_
     assert not registry.schema.get_schema_branch(name=BRANCH_NAME).has(name="TestingWidget")
 
 
+async def test_stage_on_the_default_branch_stores_the_schema_change_submits_its_calculation_and_sends_one_event(
+    db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
+) -> None:
+    default_branch_name = registry.default_branch
+
+    response = application.stage(branch_name=default_branch_name, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+
+    assert response.status_code == 202
+    body = response.json()
+    [task_id] = application.workflow.task_ids
+    schema_change_id = body["schema_change_id"]
+    assert schema_change_id
+    assert body == {"schema_change_id": schema_change_id, "task_id": task_id, "diff": WIDGET_DIFF, "warnings": []}
+    impacts = await build_schema_change_impact_repository(db=db).get_schema_change_impacts(
+        schema_change_ids=[schema_change_id]
+    )
+    impact = impacts[schema_change_id]
+    assert impact.status == SchemaChangeImpactStatus.RUNNING
+    assert impact.branch == default_branch_name
+    assert [(call["workflow"], call["parameters"]) for call in application.workflow.submit_calls] == [
+        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": default_branch_name, "impact_id": impact.uuid})
+    ]
+    assert application.staged_events() == [(default_branch_name, schema_change_id)]
+    assert not registry.schema.get_schema_branch(name=default_branch_name).has(name="TestingWidget")
+
+
 async def test_stage_whose_submission_raises_answers_without_a_task_and_leaves_the_impact_failed(
     db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
 ) -> None:
