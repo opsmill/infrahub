@@ -337,6 +337,7 @@ def test_impact_is_out_of_date_when_the_schema_hash_or_the_branched_from_of_its_
         refusals=(),
         branched_from=CALCULATED_BRANCHED_FROM if is_done else None,
         schema_hash=CALCULATED_SCHEMA_HASH if is_done else None,
+        error=CALCULATION_ERROR if case.status is SchemaChangeImpactStatus.FAILED else None,
     )
 
     out_of_date = impact.is_out_of_date(schema_hash=case.schema_hash, branched_from=case.branched_from)

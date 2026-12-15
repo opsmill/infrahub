@@ -187,10 +187,13 @@ class CalculationSetup:
 def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
     """Return a calculation on a branch whose schema and whose default branch schema are `schema`."""
     journal: list[str] = []
-    impact = replace(
-        build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID),
-        status=setup.impact_status,
-    )
+    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    if setup.impact_status is SchemaChangeImpactStatus.DONE:
+        impact = replace(
+            impact, status=setup.impact_status, branched_from=BRANCHED_FROM, schema_hash=BRANCH_SCHEMA_HASH
+        )
+    else:
+        impact = replace(impact, status=setup.impact_status)
     branch = Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM)
     default_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     store = RecordingImpactStore(
