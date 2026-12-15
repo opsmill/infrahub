@@ -239,6 +239,77 @@ mutation {
 }
 ```
 
+## Nodes a mutation changed
+
+From Infrahub 1.13.0, a mutation can return what it changed. Select `action` to learn what the mutation did to the node you sent, and select `affected_nodes` to get the list of nodes it created, updated or deleted. Use them, for example, to log the nodes that each upsert of a sync run changed, or to detect that a run changed nothing.
+
+```graphql
+mutation {
+  BuiltinTagUpsert(data: { name: { value: "blue" } }) {
+    ok
+    action
+    affected_nodes {
+      id
+      kind
+      action
+      display_label
+      hfid
+    }
+  }
+}
+```
+
+Infrahub sets `action` and builds `affected_nodes` only when the request selects them. A request that selects neither field gets the same response as before.
+
+### Mutations that return `action` and `affected_nodes`
+
+| Mutation | `action` | `affected_nodes` |
+|----------|----------|------------------|
+| `Create` | `CREATED` | yes |
+| `Update` | `UPDATED` or `UNCHANGED` | yes |
+| `Upsert` | `CREATED`, `UPDATED` or `UNCHANGED` | yes |
+| `Delete` | no field | yes |
+| `RelationshipAdd`, `RelationshipRemove` | `UPDATED` or `UNCHANGED` | yes |
+| `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID`, `InfrahubUpdateComputedAttribute` | `UPDATED` or `UNCHANGED` | no field |
+
+`action` is `UNCHANGED` when the mutation records no change on the node you sent. For example, an update that sends the values the node already holds returns `UNCHANGED`, and so does an upsert that finds an existing node and changes nothing. `InfrahubUpdateDisplayLabel`, `InfrahubUpdateHFID` and `InfrahubUpdateComputedAttribute` return `UPDATED` only when the new value differs from the stored value.
+
+### Entries of `affected_nodes`
+
+The list holds one entry for each node that the mutation created, updated or deleted, including the node you sent. Each entry has these fields:
+
+- `id` and `kind` of the node.
+- `action`: `CREATED`, `UPDATED` or `DELETED`. When the mutation changed the same node in more than one way, for example created it and then updated it, the entry has one action, chosen in this order: `DELETED`, then `CREATED`, then `UPDATED`.
+- `display_label`: the display label of the node, or null.
+- `hfid`: the human-friendly ID of the node, or null when its schema defines none.
+
+`action` and `affected_nodes` both use the `InfrahubNodeMutationAction` enum, whose values are `CREATED`, `UPDATED`, `DELETED` and `UNCHANGED`. Only `action` returns `UNCHANGED`, and only the entries of `affected_nodes` return `DELETED`.
+
+The list of a delete holds the deleted node, the nodes that Infrahub deleted with it because of a cascade delete, and the peers of the deleted node that the delete updated. A peer is listed only when its schema declares the relationship back to the deleted node. The peers of the nodes removed by a cascade delete are not listed.
+
+A change of group membership lists the group and each member whose membership changed, with the action `UPDATED`. These entries have `display_label` and `hfid` set to null, except for the node you sent: when you run `RelationshipAdd` or `RelationshipRemove` on `members` or `member_of_groups`, the entry of the node you sent has its display label and human-friendly ID.
+
+### Null and empty `affected_nodes`
+
+- An empty list `[]` means that the mutation changed no node. For example, an update that sends the values the node already holds returns `[]`.
+- `null` means that Infrahub did not build the list. A request sent through the GraphQL API or the Python SDK always gets a list. Only code that runs a mutation inside Infrahub without an account session gets `null`.
+
+### What `affected_nodes` does not report
+
+- The list has no size limit and no pagination. A large cascade delete returns a long list.
+- The order of the entries is not guaranteed. Compare lists as sets.
+- The list holds only the changes that the mutation itself makes. Changes that Infrahub makes later, in background tasks, are not reported. Examples are computed attributes, display labels and human-friendly IDs that Infrahub recalculates on related nodes, and the values that a Profile refresh applies to other nodes.
+- With the Python SDK, a save of a node with no local changes still sends the node to Infrahub. The report shows which nodes a sync run changed, but it does not make the run faster.
+- Template components and resources that a pool allocates when a node is created are listed with the action `CREATED`. An update, and an upsert of an existing node, do not record them. So when a relationship with `from_pool` allocates a new resource during an update or an upsert of an existing node, the node you sent reports `UPDATED` and the new resource has no `CREATED` entry.
+- A resource that `RelationshipAdd` allocates through `from_pool` has no `CREATED` entry either. It is listed with the action `UPDATED` only when its schema declares the relationship back to the node you sent.
+- IP prefix and IP address mutations can leave out nodes they changed:
+  - creating an IP address that no prefix contains returns `action` `CREATED` and an empty `affected_nodes` list;
+  - template components, pool allocations and group memberships set when an IP prefix or IP address is created are not listed;
+  - prefixes and addresses that a create, an update or an IP prefix delete moves under a new parent are not listed, and neither are their old and new parents.
+- A node whose display label is the text `n/a` is listed with `display_label` set to null, because Infrahub uses `n/a` as a placeholder for a peer whose labels could not be loaded.
+
+An Infrahub server older than 1.13.0 rejects a request that selects `action` or `affected_nodes` with a validation error, before it changes any data. To request the same report from the Python SDK, pass `report_changes=True` to `save`, `create`, `update` or `delete`.
+
 ## Branch management
 
 In addition to the queries and the mutations automatically generated based on the schema, there are some queries and mutations to interact with the branches.
