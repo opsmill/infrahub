@@ -27703,6 +27703,10 @@ type Query {
   Retrieve the schema changes of the branch of the request, the most recently created first.
   """
   InfrahubSchemaChange(
+    """
+    Return only the schema changes with one of these IDs. An ID of a schema change of another branch returns nothing. An empty list returns no schema change.
+    """
+    ids: [String!]
     """Number of schema changes to return. Default 10, maximum 50, minimum 1."""
     limit: Int
     """Number of schema changes to skip. Minimum 0."""

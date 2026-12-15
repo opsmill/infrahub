@@ -1250,7 +1250,7 @@ export type introspection_types = {
     'ResolveDiffConflict': { kind: 'OBJECT'; name: 'ResolveDiffConflict'; fields: { 'ok': { name: 'ok'; type: { kind: 'SCALAR'; name: 'Boolean'; ofType: null; } }; }; };
     'ResolveDiffConflictInput': { kind: 'INPUT_OBJECT'; name: 'ResolveDiffConflictInput'; isOneOf: false; inputFields: [{ name: 'conflict_id'; type: { kind: 'SCALAR'; name: 'String'; ofType: null; }; defaultValue: null }, { name: 'selected_branch'; type: { kind: 'ENUM'; name: 'ConflictSelection'; ofType: null; }; defaultValue: null }]; };
     'SchemaChangeApplicationStatus': { name: 'SchemaChangeApplicationStatus'; enumValues: 'APPLIED' | 'FAILED' | 'REFUSED' | 'ROLLED_BACK' | 'RUNNING'; };
-    'SchemaChangeApplicationType': { name: 'SchemaChangeApplicationType'; enumValues: 'LOAD' | 'MERGE' | 'REBASE'; };
+    'SchemaChangeApplicationType': { name: 'SchemaChangeApplicationType'; enumValues: 'APPLY' | 'LOAD' | 'MERGE' | 'REBASE'; };
     'SchemaChangeLeftOutReason': { name: 'SchemaChangeLeftOutReason'; enumValues: 'ADDED_AND_REMOVED_ON_BRANCH' | 'ADDED_AND_REMOVED_ON_DEFAULT_BRANCH' | 'ALREADY_EXISTS_ON_BRANCH' | 'ALREADY_EXISTS_ON_DEFAULT_BRANCH' | 'ALREADY_REMOVED_ON_BRANCH' | 'ALREADY_REMOVED_ON_DEFAULT_BRANCH' | 'CONFLICT_RESOLVED_FOR_BRANCH' | 'CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH' | 'INCLUDED_IN_ADDITION' | 'REMOVED_ON_BRANCH' | 'REMOVED_ON_DEFAULT_BRANCH'; };
     'SchemaChangeMigrationCause': { name: 'SchemaChangeMigrationCause'; enumValues: 'DERIVED' | 'STATED'; };
     'SchemaChangeMigrationStatus': { name: 'SchemaChangeMigrationStatus'; enumValues: 'APPLIED' | 'CANCELLED' | 'FAILED' | 'PLANNED' | 'ROLLED_BACK' | 'RUNNING' | 'WAITING'; };

@@ -15,7 +15,7 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
-from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from infrahub.core.schema_change.history_reader import SchemaChangeCountQuery, SchemaChangeListQuery, SchemaOperationKey
 from infrahub.core.schema_change.models import StoredLeftOutOperation
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.timestamp import Timestamp
@@ -33,6 +33,7 @@ from tests.component.core.schema_change.helpers import (
     seed_impact_with_steps,
     stage_with_completed_impact,
 )
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
     SEEDED_SUMMARY,
@@ -451,6 +452,79 @@ class TestSchemaChangeHistoryReader:
         )
 
         assert (page.count, _ids(page)) == (2, [running.id, failed.id])
+
+    async def test_list_filters_by_id_and_counts_the_schema_changes_it_returns(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1, _, _, running, _ = seeded_history.on_branch(MAIN)
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(branch=MAIN, limit=10, offset=0, ids=[applied_1.id, running.id])
+        count = await reader.count_schema_changes(branch=MAIN, ids=[applied_1.id, running.id])
+
+        assert (page.count, _ids(page)) == (2, [running.id, applied_1.id])
+        assert count == 2
+
+    async def test_list_by_id_keeps_the_schema_changes_with_a_status_given_and_pages_them(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1, failed, _, running, _ = seeded_history.on_branch(MAIN)
+        reader = build_schema_change_history_reader(db=db)
+        ids = [applied_1.id, failed.id, running.id]
+        statuses = [SchemaChangeStatus.FAILED, SchemaChangeStatus.RUNNING]
+
+        first_page = await reader.list_schema_changes(branch=MAIN, limit=1, offset=0, ids=ids, statuses=statuses)
+        second_page = await reader.list_schema_changes(branch=MAIN, limit=1, offset=1, ids=ids, statuses=statuses)
+
+        assert (first_page.count, _ids(first_page)) == (2, [running.id])
+        assert (second_page.count, _ids(second_page)) == (2, [failed.id])
+
+    async def test_list_by_id_leaves_out_the_schema_changes_of_another_branch(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1 = seeded_history.on_branch(MAIN)[0]
+        other_branch_change = seeded_history.on_branch(BRANCH_WITH_CHANGES)[0]
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(
+            branch=MAIN, limit=10, offset=0, ids=[applied_1.id, other_branch_change.id, UNKNOWN_SCHEMA_CHANGE_ID]
+        )
+        other_branch_only = await reader.list_schema_changes(
+            branch=MAIN, limit=10, offset=0, ids=[other_branch_change.id]
+        )
+
+        assert (page.count, _ids(page)) == (1, [applied_1.id])
+        assert (other_branch_only.count, _ids(other_branch_only)) == (0, [])
+
+    async def test_list_with_an_empty_list_of_ids_returns_no_schema_change(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(branch=MAIN, limit=10, offset=0, ids=[])
+        count = await reader.count_schema_changes(branch=MAIN, ids=[])
+
+        assert (page.count, _ids(page), count) == (0, [], 0)
+
+    async def test_list_and_count_by_id_start_from_the_index_of_the_schema_change_id(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1 = seeded_history.on_branch(MAIN)[0]
+        list_query = await SchemaChangeListQuery.init(
+            db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id], limit=10, offset=0
+        )
+        count_query = await SchemaChangeCountQuery.init(db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id])
+
+        for query in (list_query, count_query):
+            plan_operators = await explain_plan_operators(db=db, query=query)
+
+            uuid_seeks = [
+                operator
+                for operator in plan_operators
+                if "IndexSeek" in operator.partition(": ")[0] and "SchemaChange(uuid)" in operator
+            ]
+            assert len(uuid_seeks) == 1, plan_operators
+            assert [operator for operator in plan_operators if "SchemaChange(branch)" in operator] == []
 
     async def test_list_returns_the_schema_changes_of_the_branch_only(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory

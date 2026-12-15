@@ -104,7 +104,8 @@ adds every index in that file each time it starts, so an existing database gets 
 graph migration.
 
 - `SchemaChange(uuid)` and `SchemaChange(branch)`: the reads and writes of one schema change, and
-  those of a branch (versions, history, rebase, deletion).
+  those of a branch (versions, history, rebase, deletion). The history read by ID starts from
+  `SchemaChange(uuid)`, with a hint, and keeps the schema changes of the branch.
 - `SchemaChangeApplication(uuid)` and `SchemaChangeApplication(source_branch)`: the writes of an
   application, and the reads and deletions of the merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
@@ -574,7 +575,12 @@ the schema changes by `created_at`, the most recent first, so a `running` or `fa
 sits among the applied ones at the time it was created. Loads, dropdown or enum mutations and the
 copies of a merge create and apply their schema changes under the global schema lock, so on one
 branch this is also the order of the versions. It pages them with `limit` (default 10, maximum 50)
-and `offset`. A `status` filter that is an empty list returns no schema change. A request that
+and `offset`. A `status` filter that is an empty list returns no schema change. An `ids` filter
+returns only the schema changes with one of the IDs given: it combines with `status`, a schema
+change must match both, and with the pages and the `count`. An ID of a schema change of another
+branch returns nothing, and an empty list returns no schema change. With `ids`, the list and count
+queries start from the index on the `uuid` of the schema change and not from the one on its
+`branch`. A request that
 selects `edges` runs the list query and the count query, and a request that selects only `count`
 runs the count query alone. The nested fields are paged the same way, with a `count` of all their
 records:

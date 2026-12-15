@@ -42,6 +42,23 @@ def _property_list(result: QueryResult, label: str) -> tuple[StoredProperties, .
     return tuple(_properties(value=item, label=label) for item in result.get_list(label=label))
 
 
+def _schema_change_match(filter_by_id: bool, filter_by_status: bool) -> list[str]:
+    if filter_by_id:
+        # The ID index reads only the schema changes requested, where the branch index reads every one of the branch.
+        clauses = [
+            "MATCH (schema_change:%(schema_change_label)s)" % CYPHER_NAMES,
+            "USING INDEX schema_change:%(schema_change_label)s(uuid)" % CYPHER_NAMES,
+            "WHERE schema_change.uuid IN $ids AND schema_change.branch = $branch_name",
+        ]
+        if filter_by_status:
+            clauses.append("AND schema_change.status IN $statuses")
+        return clauses
+    clauses = ["MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES]
+    if filter_by_status:
+        clauses.append("WHERE schema_change.status IN $statuses")
+    return clauses
+
+
 @dataclass(frozen=True)
 class SchemaChangeListQueryResult:
     schema_change: StoredProperties
@@ -49,7 +66,7 @@ class SchemaChangeListQueryResult:
 
 
 class SchemaChangeListQuery(Query):
-    """Return one page of the schema changes of a branch, the most recently created first."""
+    """Return one page of the schema changes of a branch, the most recently created first, among the IDs and the statuses given."""
 
     name = "schema-change-list"
     type = QueryType.READ
@@ -57,22 +74,31 @@ class SchemaChangeListQuery(Query):
     insert_limit = False
 
     def __init__(
-        self, branch_name: str, statuses: Sequence[SchemaChangeStatus] | None, limit: int, **kwargs: Any
+        self,
+        branch_name: str,
+        statuses: Sequence[SchemaChangeStatus] | None,
+        limit: int,
+        ids: Sequence[str] | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.limit = limit
         self.statuses = statuses
+        self.ids = ids
         self.params["branch_name"] = branch_name
         if statuses is not None:
             self.params["statuses"] = [status.value for status in statuses]
+        if ids is not None:
+            self.params["ids"] = list(ids)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["page_offset"] = self.offset or 0
         self.params["page_limit"] = self.limit
 
-        self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
-        if self.statuses is not None:
-            self.add_to_query("WHERE schema_change.status IN $statuses")
+        for clause in _schema_change_match(
+            filter_by_id=self.ids is not None, filter_by_status=self.statuses is not None
+        ):
+            self.add_to_query(clause)
         query = (
             """
         WITH schema_change
@@ -97,24 +123,34 @@ class SchemaChangeListQuery(Query):
 
 
 class SchemaChangeCountQuery(Query):
-    """Count the schema changes of a branch, with an optional status filter."""
+    """Count the schema changes of a branch, with optional ID and status filters."""
 
     name = "schema-change-count"
     type = QueryType.READ
     insert_return = False
 
-    def __init__(self, branch_name: str, statuses: Sequence[SchemaChangeStatus] | None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        branch_name: str,
+        statuses: Sequence[SchemaChangeStatus] | None,
+        ids: Sequence[str] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.limit = 1
         self.statuses = statuses
+        self.ids = ids
         self.params["branch_name"] = branch_name
         if statuses is not None:
             self.params["statuses"] = [status.value for status in statuses]
+        if ids is not None:
+            self.params["ids"] = list(ids)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
-        if self.statuses is not None:
-            self.add_to_query("WHERE schema_change.status IN $statuses")
+        for clause in _schema_change_match(
+            filter_by_id=self.ids is not None, filter_by_status=self.statuses is not None
+        ):
+            self.add_to_query(clause)
         self.add_to_query("RETURN count(schema_change) AS count")
         self.return_labels = ["count"]
 
@@ -627,16 +663,26 @@ class SchemaChangeHistoryReader:
         self.serializer = serializer
 
     async def list_schema_changes(
-        self, *, branch: str, limit: int, offset: int, statuses: Sequence[SchemaChangeStatus] | None = None
+        self,
+        *,
+        branch: str,
+        limit: int,
+        offset: int,
+        statuses: Sequence[SchemaChangeStatus] | None = None,
+        ids: Sequence[str] | None = None,
     ) -> SchemaChangeHistoryPage:
-        """Return one page of the schema changes of a branch, the most recently created first."""
+        """Return one page of the schema changes of a branch, the most recently created first.
+
+        `statuses` and `ids`, when given, each keep only the schema changes that hold one of their values; an empty
+        list keeps none. An ID of a schema change of another branch gives no schema change.
+        """
         list_query = await SchemaChangeListQuery.init(
-            db=self.db, branch_name=branch, statuses=statuses, limit=limit, offset=offset
+            db=self.db, branch_name=branch, statuses=statuses, ids=ids, limit=limit, offset=offset
         )
         await list_query.execute(db=self.db)
 
         return SchemaChangeHistoryPage(
-            count=await self.count_schema_changes(branch=branch, statuses=statuses),
+            count=await self.count_schema_changes(branch=branch, statuses=statuses, ids=ids),
             entries=[
                 SchemaChangeHistoryEntry(
                     schema_change=self.serializer.schema_change_from_properties(properties=row.schema_change),
@@ -648,9 +694,15 @@ class SchemaChangeHistoryReader:
             ],
         )
 
-    async def count_schema_changes(self, *, branch: str, statuses: Sequence[SchemaChangeStatus] | None = None) -> int:
-        """Return the number of schema changes of a branch, on all pages."""
-        count_query = await SchemaChangeCountQuery.init(db=self.db, branch_name=branch, statuses=statuses)
+    async def count_schema_changes(
+        self,
+        *,
+        branch: str,
+        statuses: Sequence[SchemaChangeStatus] | None = None,
+        ids: Sequence[str] | None = None,
+    ) -> int:
+        """Return the number of schema changes of a branch on all pages, among the statuses and the IDs given."""
+        count_query = await SchemaChangeCountQuery.init(db=self.db, branch_name=branch, statuses=statuses, ids=ids)
         await count_query.execute(db=self.db)
         return count_query.get_data()
 
