@@ -34,15 +34,13 @@ function getEffectWords(effect: OperationEffect, migrationCount: number): string
 
 interface OperationMigrationsProps {
   schemaChangeId: string;
-  offsetHint: number;
   operation: SchemaChangeOperationWithMigrationCount;
 }
 
-function OperationMigrations({ schemaChangeId, offsetHint, operation }: OperationMigrationsProps) {
+function OperationMigrations({ schemaChangeId, operation }: OperationMigrationsProps) {
   const [page, setPage] = useState(1);
   const query = useGetSchemaChangeOperationMigrations({
     schemaChangeId,
-    offsetHint,
     position: operation.position,
     offset: getOffset(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE),
   });
@@ -60,7 +58,6 @@ function OperationMigrations({ schemaChangeId, offsetHint, operation }: Operatio
 
 interface SchemaChangeOperationRowProps {
   schemaChangeId: string;
-  offsetHint: number;
   operation: SchemaChangeOperationWithMigrationCount;
   effect: OperationEffect;
   isOpen: boolean;
@@ -69,7 +66,6 @@ interface SchemaChangeOperationRowProps {
 
 export function SchemaChangeOperationRow({
   schemaChangeId,
-  offsetHint,
   operation,
   effect,
   isOpen,
@@ -116,11 +112,7 @@ export function SchemaChangeOperationRow({
               No migration: this operation changes the schema only, and the data stays as it is.
             </p>
           ) : (
-            <OperationMigrations
-              schemaChangeId={schemaChangeId}
-              offsetHint={offsetHint}
-              operation={operation}
-            />
+            <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
           )}
         </div>
       )}

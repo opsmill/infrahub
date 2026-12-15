@@ -1,24 +1,40 @@
-import { Button, Card } from "@infrahub/ui";
+import { Button, Card, Spinner } from "@infrahub/ui";
+import { useEffect } from "react";
 
-import { Col, Row } from "@/shared/components/container";
+import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import UnauthorizedScreen from "@/shared/components/errors/unauthorized-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import { TablePagination } from "@/shared/components/table/table-pagination";
-import { getTotalPages } from "@/shared/utils/table-pagination";
+import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
+import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
 
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
-  const { page, pageSize, offset, setPage, selectedId, setSelectedId, showNewest } =
-    useSchemaChangesLocation(branchName);
-  const { data, error, isPending, refetch } = useGetSchemaChanges({ limit: pageSize, offset });
+  const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
+  const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useGetSchemaChanges();
+  const changes = data ? getLoadedSchemaChanges(data.pages) : [];
+  const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
+  const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
+  const selected = useGetSchemaChange(
+    { schemaChangeId: schemaChangeId ?? "" },
+    { enabled: !!schemaChangeId }
+  );
+
+  // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it.
+  const isSelectionToLoad =
+    !!schemaChangeId && !isSelectedListed && selected.isSuccess && hasNextPage;
+  useEffect(() => {
+    if (isSelectionToLoad && !isFetchingNextPage) fetchNextPage();
+  }, [isSelectionToLoad, isFetchingNextPage, fetchNextPage]);
 
   if (isPending) {
     return <LoadingIndicator message="Loading schema changes..." className="grow p-6" />;
@@ -42,7 +58,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     );
   }
 
-  if (data.count === 0) {
+  if (!schemaChangeId) {
     return (
       <NoDataFound
         title="No schema changes"
@@ -51,56 +67,41 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     );
   }
 
-  const firstChange = data.items[0];
-  if (!firstChange) {
-    return (
-      <Row role="status" className="px-4 py-4 text-sm">
-        Page {page} doesn't exist.
-        <Button
-          variant="outline"
-          size="xs"
-          className="ml-auto"
-          onPress={() => setPage(getTotalPages(data.count, pageSize))}
-        >
-          Go to last page
-        </Button>
-      </Row>
-    );
-  }
-
-  const schemaChangeId = selectedId ?? firstChange.id;
-  const indexOnPage = data.items.findIndex((change) => change.id === schemaChangeId);
+  const select = (id: string) => setSelectedId(id);
 
   return (
-    <div className="min-h-0 grow overflow-auto lg:flex lg:overflow-hidden">
+    <div className="flex min-h-0 grow flex-col lg:flex-row">
       <aside
         aria-label={`Schema changes of ${branchName}`}
-        className="flex flex-col border-b lg:w-80 lg:shrink-0 lg:overflow-auto lg:border-r lg:border-b-0"
+        className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-80 lg:border-r lg:border-b-0"
       >
-        <SchemaChangeHistoryList
-          changes={data.items}
-          selectedId={schemaChangeId}
-          onSelect={setSelectedId}
-        />
-        {data.count > pageSize && (
-          <TablePagination
-            aria-label="Pages of schema changes"
-            page={page}
-            pageSize={pageSize}
-            totalCount={data.count}
-            onPageChange={setPage}
-            className="mt-auto border-t"
+        <InfiniteScroll
+          hasNextPage={hasNextPage}
+          onLoadMore={() => {
+            if (!isFetchingNextPage) fetchNextPage();
+          }}
+          className="min-h-0 grow"
+        >
+          <SchemaChangeHistoryList
+            changes={changes}
+            selectedId={schemaChangeId}
+            onSelect={select}
           />
-        )}
+          {isFetchingNextPage && (
+            <div className="flex justify-center pb-3">
+              <Spinner aria-label="Loading older schema changes" />
+            </div>
+          )}
+        </InfiniteScroll>
       </aside>
-      <article className="flex min-w-0 grow flex-col gap-6 px-4 py-6 sm:px-8 lg:overflow-auto">
+      {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
+      <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto px-4 py-4 sm:px-8">
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
-          offsetHint={indexOnPage >= 0 ? offset + indexOnPage : offset}
           onShowNewest={showNewest}
-          isListed={(id) => data.items.some((change) => change.id === id)}
-          onSelect={setSelectedId}
+          onSelect={select}
+          isTitleFocused={false}
         />
       </article>
     </div>

@@ -26,14 +26,12 @@ const NO_MIGRATION_SHOWN_MAX = 3;
 
 interface SchemaChangeOperationsProps {
   schemaChangeId: string;
-  offsetHint: number;
   /** The schema paths of the validations that failed, which mark the operations on them as failed. */
   failedValidationPaths: string[];
 }
 
 export function SchemaChangeOperations({
   schemaChangeId,
-  offsetHint,
   failedValidationPaths,
 }: SchemaChangeOperationsProps) {
   const [page, setPage] = useState(1);
@@ -42,11 +40,10 @@ export function SchemaChangeOperations({
   const [isNoMigrationShown, setIsNoMigrationShown] = useState(false);
   const { data, error, refetch } = useGetSchemaChangeOperations({
     schemaChangeId,
-    offsetHint,
     offset: getOffset(page, SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE),
   });
 
-  const groups = data ? groupOperationsByEffect(data.value.items, failedValidationPaths) : [];
+  const groups = data ? groupOperationsByEffect(data.items, failedValidationPaths) : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
 
@@ -54,7 +51,7 @@ export function SchemaChangeOperations({
     <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <h2 id="schema-change-operations-title" className="font-semibold text-base">
-          {data ? pluralize(data.value.count, "operation") : "Operations"}
+          {data ? pluralize(data.count, "operation") : "Operations"}
         </h2>
         <p className="max-w-prose text-pretty text-foreground-muted text-sm">
           Each operation is one change to the schema, and starts the migrations listed under it. A
@@ -110,7 +107,6 @@ export function SchemaChangeOperations({
                       <SchemaChangeOperationRow
                         key={operation.position}
                         schemaChangeId={schemaChangeId}
-                        offsetHint={data.offset}
                         operation={operation}
                         effect={effect}
                         isOpen={shownPosition === operation.position}
@@ -126,12 +122,12 @@ export function SchemaChangeOperations({
               </section>
             );
           })}
-          {data.value.count > SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE && (
+          {data.count > SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE && (
             <TablePagination
               aria-label="Pages of operations"
               page={page}
               pageSize={SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE}
-              totalCount={data.value.count}
+              totalCount={data.count}
               onPageChange={setPage}
             />
           )}

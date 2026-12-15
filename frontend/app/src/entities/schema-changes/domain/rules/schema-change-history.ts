@@ -69,3 +69,20 @@ export function getMigrationPath(
     .filter((part) => !!part)
     .join(".");
 }
+
+/**
+ * The schema changes of the loaded pages of the history, newest first. A schema change created
+ * between two page reads moves the older ones down, so a row can come back on the next page.
+ */
+export function getLoadedSchemaChanges<TChange extends Pick<SchemaChangeSummary, "id">>(
+  pages: Array<{ items: TChange[] }>
+): TChange[] {
+  const seen = new Set<string>();
+  return pages
+    .flatMap((page) => page.items)
+    .filter((change) => {
+      if (seen.has(change.id)) return false;
+      seen.add(change.id);
+      return true;
+    });
+}

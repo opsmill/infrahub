@@ -4,17 +4,12 @@ import { keepPreviousDataWithin } from "@/shared/api/keep-previous-data-within";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getSchemaChangeStepMigrations } from "@/entities/schema-changes/domain/use-cases/get-schema-change-step-migrations";
-import { shouldRetrySchemaChangeRead } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
-import {
-  SCHEMA_CHANGE_LOOKUP_LIMIT,
-  SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
-} from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 export interface SchemaChangeStepMigrationsQueryParams {
   branchName: string;
   schemaChangeId: string;
-  offsetHint: number;
   stepId: string;
   stepOffset: number;
   offset: number;
@@ -23,7 +18,6 @@ export interface SchemaChangeStepMigrationsQueryParams {
 export function getSchemaChangeStepMigrationsQueryOptions({
   branchName,
   schemaChangeId,
-  offsetHint,
   stepId,
   stepOffset,
   offset,
@@ -40,8 +34,6 @@ export function getSchemaChangeStepMigrationsQueryOptions({
       getSchemaChangeStepMigrations({
         branchName,
         schemaChangeId,
-        offsetHint,
-        lookupLimit: SCHEMA_CHANGE_LOOKUP_LIMIT,
         stepId,
         stepOffset,
         limit: SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE,
@@ -50,7 +42,6 @@ export function getSchemaChangeStepMigrationsQueryOptions({
     placeholderData: keepPreviousDataWithin(
       schemaChangesQueryKeys.schemaChange({ branchName, schemaChangeId })
     ),
-    retry: shouldRetrySchemaChangeRead,
   });
 }
 

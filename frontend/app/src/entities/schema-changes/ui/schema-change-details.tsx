@@ -15,21 +15,19 @@ import { SchemaChangeSummary } from "@/entities/schema-changes/ui/schema-change-
 
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
-  offsetHint: number;
   onShowNewest: () => void;
-  /** Whether the history on screen lists the schema change, so selecting it keeps the history in view. */
-  isListed: (schemaChangeId: string) => boolean;
   onSelect: (schemaChangeId: string) => void;
+  /** Whether the title takes the focus once the schema change shows, as after a move to it. */
+  isTitleFocused: boolean;
 }
 
 export function SchemaChangeDetails({
   schemaChangeId,
-  offsetHint,
   onShowNewest,
-  isListed,
   onSelect,
+  isTitleFocused,
 }: SchemaChangeDetailsProps) {
-  const { data, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId, offsetHint });
+  const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
 
   if (isPending) {
     return <LoadingIndicator message="Loading the schema change..." className="p-6" />;
@@ -59,24 +57,21 @@ export function SchemaChangeDetails({
     );
   }
 
-  const { value: change, offset } = data;
   const failedValidationPaths = getFailedValidationPaths(getStepValidations(change.steps.items));
 
   return (
     <div className="flex flex-col gap-6">
       <SchemaChangeSummary
         change={change}
-        offsetHint={offset}
-        isListed={isListed}
         onSelect={onSelect}
         failedValidationPaths={failedValidationPaths}
+        isTitleFocused={isTitleFocused}
       />
       <SchemaChangeOperations
         schemaChangeId={change.id}
-        offsetHint={offset}
         failedValidationPaths={failedValidationPaths}
       />
-      <SchemaChangeSteps schemaChangeId={change.id} offsetHint={offset} steps={change.steps} />
+      <SchemaChangeSteps schemaChangeId={change.id} steps={change.steps} />
     </div>
   );
 }

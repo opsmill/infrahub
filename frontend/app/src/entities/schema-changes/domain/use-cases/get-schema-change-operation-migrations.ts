@@ -7,19 +7,17 @@ import type {
   OperationMigration,
   Page,
 } from "@/entities/schema-changes/domain/model/schema-change";
-import { throwOnGraphQLErrors } from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 import {
-  readSchemaChangeAt,
-  type SchemaChangeLocationParams,
-} from "@/entities/schema-changes/domain/use-cases/read-schema-change-at";
+  getSchemaChangeNode,
+  throwOnGraphQLErrors,
+} from "@/entities/schema-changes/domain/use-cases/get-schema-changes";
 
-export type GetSchemaChangeOperationMigrationsParams = SchemaChangeLocationParams &
-  Omit<
-    GetSchemaChangeOperationMigrationsFromApiParams,
-    "changeOffset" | "operationOffset" | "branchName"
-  > & {
-    position: number;
-  };
+export type GetSchemaChangeOperationMigrationsParams = Omit<
+  GetSchemaChangeOperationMigrationsFromApiParams,
+  "operationOffset"
+> & {
+  position: number;
+};
 
 export type GetSchemaChangeOperationMigrationsResult = Page<OperationMigration>;
 
@@ -28,39 +26,19 @@ export type GetSchemaChangeOperationMigrations = (
 ) => Promise<GetSchemaChangeOperationMigrationsResult>;
 
 export const getSchemaChangeOperationMigrations: GetSchemaChangeOperationMigrations = async ({
-  branchName,
-  schemaChangeId,
-  offsetHint,
-  lookupLimit,
   position,
-  ...page
+  ...params
 }) => {
-  const { value } = await readSchemaChangeAt(
-    { branchName, schemaChangeId, offsetHint, lookupLimit },
-    async (changeOffset) => {
-      const { data, errors } = await getSchemaChangeOperationMigrationsFromApi({
-        branchName,
-        changeOffset,
-        // Operations page in the order of their position, which counts from 0.
-        operationOffset: position,
-        ...page,
-      });
-      throwOnGraphQLErrors(errors);
+  const { data, errors } = await getSchemaChangeOperationMigrationsFromApi({
+    ...params,
+    // Operations page in the order of their position, which counts from 0.
+    operationOffset: position,
+  });
+  throwOnGraphQLErrors(errors);
 
-      const node = data?.InfrahubSchemaChange.edges[0]?.node;
-      if (!node) return null;
-
-      return {
-        schemaChangeId: node.id,
-        readValue: () => {
-          const operation = node.operations.edges[0]?.node;
-          if (operation?.position !== position) {
-            throw new Error(`The schema change has no operation at position ${position}`);
-          }
-          return mapToOperationMigrationPage(operation.migrations);
-        },
-      };
-    }
-  );
-  return value;
+  const operation = getSchemaChangeNode(data, params).operations.edges[0]?.node;
+  if (operation?.position !== position) {
+    throw new Error(`The schema change has no operation at position ${position}`);
+  }
+  return mapToOperationMigrationPage(operation.migrations);
 };

@@ -15,14 +15,13 @@ import {
 const SCHEMA_CHANGE = graphql(
   `
   query GetSchemaChange(
-    $offset: Int!
+    $schemaChangeId: String!
     $stepsLimit: Int
     $stepMigrationsLimit: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
   ) {
-    InfrahubSchemaChange(limit: 1, offset: $offset) {
-      count
+    InfrahubSchemaChange(ids: [$schemaChangeId], limit: 1) {
       edges {
         node {
           id
@@ -37,6 +36,7 @@ const SCHEMA_CHANGE = graphql(
           parent {
             id
             name
+            branch
             version
           }
           operations(limit: 1) {

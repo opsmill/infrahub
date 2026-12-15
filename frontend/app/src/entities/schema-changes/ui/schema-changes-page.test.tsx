@@ -76,15 +76,17 @@ const FAILED = generateSummaryWire({
 
 function mockHistory() {
   listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, FAILED]));
-  detailApiMock.mockImplementation(async ({ offset }) =>
+  detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
     generateSchemaChangeApiResult(
-      offset === 0
+      schemaChangeId === "change-2"
         ? generateDetailWire({ ...NEWEST })
-        : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
+        : schemaChangeId === "change-1"
+          ? generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
+          : null
     )
   );
-  operationsApiMock.mockImplementation(async ({ changeOffset }) =>
-    changeOffset === 0
+  operationsApiMock.mockImplementation(async ({ schemaChangeId }) =>
+    schemaChangeId === "change-2"
       ? generateOperationsApiResult("change-2", [generateOperationWire({}, MIGRATION_COUNT)])
       : generateOperationsApiResult("change-1", [])
   );
@@ -192,7 +194,10 @@ describe("SchemaChangesPage", () => {
     const component = await render(<SchemaChangesPage />);
 
     // WHEN
-    await component.getByRole("button", { name: /Add the attribute serial to DcimDevice/ }).click();
+    await component
+      .getByRole("complementary")
+      .getByRole("button", { name: /Add the attribute serial to DcimDevice/ })
+      .click();
 
     // THEN
     await expect
@@ -245,7 +250,12 @@ describe("SchemaChangesPage", () => {
       .element(component.getByText("LocationKind1.shortname.optional", { exact: true }))
       .not.toBeInTheDocument();
     expect(operationMigrationsApiMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ changeOffset: 0, operationOffset: 0, limit: 10, offset: 10 })
+      expect.objectContaining({
+        schemaChangeId: "change-2",
+        operationOffset: 0,
+        limit: 10,
+        offset: 10,
+      })
     );
   });
 
@@ -321,31 +331,6 @@ describe("SchemaChangesPage", () => {
     await expect.element(component.getByText("1 node you cannot view")).toBeVisible();
   });
 
-  test("offers the last page when the page in the URL is past the end of the history", async () => {
-    // GIVEN
-    window.history.replaceState(null, "", "?schema_changes_page=3");
-    listApiMock.mockImplementation(async ({ offset }) =>
-      offset === 0
-        ? generateSchemaChangesApiResult([NEWEST, FAILED])
-        : generateSchemaChangesApiResult([], 2)
-    );
-    detailApiMock.mockResolvedValue(generateSchemaChangeApiResult(generateDetailWire(NEWEST)));
-    operationsApiMock.mockResolvedValue(generateOperationsApiResult("change-2", []));
-    const component = await render(<SchemaChangesPage />);
-    await expect.element(component.getByText("Page 3 doesn't exist.")).toBeVisible();
-
-    // WHEN
-    await component.getByRole("button", { name: "Go to last page" }).click();
-
-    // THEN
-    await expect
-      .element(component.getByRole("heading", { name: "Make shortname of LocationSite mandatory" }))
-      .toBeVisible();
-    await expect
-      .poll(() => new URLSearchParams(window.location.search).get("schema_changes_page"))
-      .toBeNull();
-  });
-
   test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
     // GIVEN
     mockHistory();
@@ -372,11 +357,11 @@ describe("SchemaChangesPage", () => {
     listApiMock.mockImplementation(async ({ branchName }) =>
       generateSchemaChangesApiResult(branchName === "branch-b" ? [OTHER] : [NEWEST, FAILED])
     );
-    detailApiMock.mockImplementation(async ({ branchName, offset }) => {
+    detailApiMock.mockImplementation(async ({ branchName, schemaChangeId }) => {
       if (branchName === "branch-b")
         return generateSchemaChangeApiResult(generateDetailWire(OTHER));
       return generateSchemaChangeApiResult(
-        offset === 0
+        schemaChangeId === "change-2"
           ? generateDetailWire(NEWEST)
           : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
       );
@@ -394,7 +379,10 @@ describe("SchemaChangesPage", () => {
       );
     }
     const component = await render(<PageOnBranch branchName="branch-a" />);
-    await component.getByRole("button", { name: /Add the attribute serial to DcimDevice/ }).click();
+    await component
+      .getByRole("complementary")
+      .getByRole("button", { name: /Add the attribute serial to DcimDevice/ })
+      .click();
     await expect
       .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
       .toBe("change-1");
@@ -593,15 +581,20 @@ describe("SchemaChangesPage", () => {
     await expect.poll(() => document.activeElement?.id).toBe("schema-change-step-step-merge");
   });
 
-  test("opens the parent revision when the history lists it", async () => {
+  test("opens the parent revision when it belongs to the same branch", async () => {
     // GIVEN
     mockHistory();
-    detailApiMock.mockImplementation(async ({ offset }) =>
+    detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
       generateSchemaChangeApiResult(
-        offset === 0
+        schemaChangeId === "change-2"
           ? generateDetailWire({
               ...NEWEST,
-              parent: { id: "change-1", name: "00001_devicesite_rename", version: 1 },
+              parent: {
+                id: "change-1",
+                name: "00001_devicesite_rename",
+                branch: "main",
+                version: 1,
+              },
             })
           : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
       )
@@ -622,14 +615,20 @@ describe("SchemaChangesPage", () => {
     expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
   });
 
-  test("names a parent revision that the history does not list, without a button to open it", async () => {
+  test("names a parent revision of another branch, without a button to open it", async () => {
     // GIVEN
     mockHistory();
     detailApiMock.mockResolvedValue(
       generateSchemaChangeApiResult(
         generateDetailWire({
           ...NEWEST,
-          parent: { id: "change-on-main", name: "00001_infraendpoint_add", version: 1 },
+          branch: "branch-1",
+          parent: {
+            id: "change-on-main",
+            name: "00001_infraendpoint_add",
+            branch: "main",
+            version: 1,
+          },
         })
       )
     );
@@ -638,7 +637,7 @@ describe("SchemaChangesPage", () => {
     const component = await render(<SchemaChangesPage />);
 
     // THEN
-    await expect.element(component.getByText("Follows revision 00001")).toBeVisible();
+    await expect.element(component.getByText("Follows revision 00001 of main")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: /View the parent revision/ }))
       .not.toBeInTheDocument();
@@ -694,10 +693,7 @@ describe("SchemaChangesPage", () => {
   test("reads the operations again when the reader tries again after a failure", async () => {
     // GIVEN
     mockHistory();
-    // The query retries a failed read once on its own before it shows the failure.
-    operationsApiMock
-      .mockRejectedValueOnce(new Error("Network error"))
-      .mockRejectedValueOnce(new Error("Network error"));
+    operationsApiMock.mockRejectedValueOnce(new Error("Network error"));
     const component = await render(<SchemaChangesPage />);
     await expect
       .element(component.getByText("Could not load the operations: Network error"))

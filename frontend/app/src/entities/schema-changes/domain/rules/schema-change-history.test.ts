@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  getLoadedSchemaChanges,
   getMigrationPath,
   getSchemaChangeTitle,
   getSchemaChangeVersionLabel,
@@ -117,5 +118,22 @@ describe("getMigrationPath", () => {
 
     // THEN
     expect(path).toBe("DcimDevice.serial");
+  });
+});
+
+describe("getLoadedSchemaChanges", () => {
+  test("lists the schema changes of every page once, in the order of the pages", () => {
+    // GIVEN
+    const pages = [
+      { items: [{ id: "change-3" }, { id: "change-2" }] },
+      // A schema change created between the two reads moved change-2 to the next page.
+      { items: [{ id: "change-2" }, { id: "change-1" }] },
+    ];
+
+    // WHEN
+    const changes = getLoadedSchemaChanges(pages);
+
+    // THEN
+    expect(changes.map(({ id }) => id)).toEqual(["change-3", "change-2", "change-1"]);
   });
 });

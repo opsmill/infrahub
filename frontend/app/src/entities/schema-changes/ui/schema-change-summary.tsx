@@ -1,5 +1,5 @@
 import { Button, buttonVariants } from "@infrahub/ui";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
@@ -237,23 +237,20 @@ function DataRow({ change }: { change: SchemaChangeDetail }) {
 
 function CountsRow({
   change,
-  offsetHint,
   failedValidationPaths,
 }: {
   change: SchemaChangeDetail;
-  offsetHint: number;
   failedValidationPaths: string[];
 }) {
   const migrationCount = countStepMigrations(change.steps);
   // The same first page that the operations below read, so both show the same groups.
   const { data } = useGetSchemaChangeOperations({
     schemaChangeId: change.id,
-    offsetHint,
     offset: 0,
   });
   const groups =
-    data && data.value.items.length === data.value.count
-      ? groupOperationsByEffect(data.value.items, failedValidationPaths)
+    data && data.items.length === data.count
+      ? groupOperationsByEffect(data.items, failedValidationPaths)
       : [];
 
   return (
@@ -294,16 +291,19 @@ function CountsRow({
   );
 }
 
+/** Whether the parent belongs to the branch of the schema change, which is the only branch the page reads. */
+function isParentOnBranch(change: SchemaChangeDetail): boolean {
+  return change.parent?.branch === change.branch;
+}
+
 function SummaryActions({
   change,
-  isParentListed,
   onSelect,
 }: {
   change: SchemaChangeDetail;
-  isParentListed: boolean;
   onSelect: (schemaChangeId: string) => void;
 }) {
-  const parent = isParentListed ? change.parent : null;
+  const parent = isParentOnBranch(change) ? change.parent : null;
   if (!parent) return null;
 
   return (
@@ -318,22 +318,25 @@ function SummaryActions({
 
 interface SchemaChangeSummaryProps {
   change: SchemaChangeDetail;
-  offsetHint: number;
-  /** Whether the history on screen lists the schema change, so selecting it keeps the history in view. */
-  isListed: (schemaChangeId: string) => boolean;
   onSelect: (schemaChangeId: string) => void;
   /** The schema paths of the validations that failed, which mark the operations on them as failed. */
   failedValidationPaths: string[];
+  /** Whether the title takes the focus when the summary shows. */
+  isTitleFocused: boolean;
 }
 
 export function SchemaChangeSummary({
   change,
-  offsetHint,
-  isListed,
   onSelect,
   failedValidationPaths,
+  isTitleFocused,
 }: SchemaChangeSummaryProps) {
   const { icon, tone } = getStatusLook(change.status);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (isTitleFocused) titleRef.current?.focus({ preventScroll: true });
+  }, [isTitleFocused]);
 
   return (
     <section
@@ -349,8 +352,10 @@ export function SchemaChangeSummary({
             </span>
           )}
           <h2
+            ref={titleRef}
             id="schema-change-title"
-            className="min-w-0 grow text-balance font-semibold text-lg leading-snug"
+            tabIndex={-1}
+            className="min-w-0 grow text-balance font-semibold text-lg leading-snug outline-none"
           >
             {getSchemaChangeTitle(change)}
           </h2>
@@ -373,6 +378,12 @@ export function SchemaChangeSummary({
             <span>
               Follows revision{" "}
               <span className="font-mono">{formatSchemaChangeVersion(change.parent.version)}</span>
+              {!isParentOnBranch(change) && (
+                <>
+                  {" "}
+                  of <span className="break-all font-mono">{change.parent.branch}</span>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -380,17 +391,9 @@ export function SchemaChangeSummary({
       <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
         <StatusRow change={change} />
         <DataRow change={change} />
-        <CountsRow
-          change={change}
-          offsetHint={offsetHint}
-          failedValidationPaths={failedValidationPaths}
-        />
+        <CountsRow change={change} failedValidationPaths={failedValidationPaths} />
       </ul>
-      <SummaryActions
-        change={change}
-        isParentListed={!!change.parent && isListed(change.parent.id)}
-        onSelect={onSelect}
-      />
+      <SummaryActions change={change} onSelect={onSelect} />
     </section>
   );
 }

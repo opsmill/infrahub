@@ -26,7 +26,6 @@ import { SchemaChangeValidations } from "@/entities/schema-changes/ui/schema-cha
 
 interface StepLocation {
   schemaChangeId: string;
-  offsetHint: number;
 }
 
 function LeftOutOperations({ leftOut }: { leftOut: LeftOutOperation[] }) {

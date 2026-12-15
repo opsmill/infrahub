@@ -186,7 +186,12 @@ export function mapToSchemaChangeDetail(node: DetailWire): SchemaChangeDetail {
     ...mapToSchemaChangeSummary(node),
     branch: node.branch,
     parent: node.parent
-      ? { id: node.parent.id, name: node.parent.name, version: node.parent.version }
+      ? {
+          id: node.parent.id,
+          name: node.parent.name,
+          branch: node.parent.branch,
+          version: node.parent.version,
+        }
       : null,
     steps: {
       count: node.steps.count,

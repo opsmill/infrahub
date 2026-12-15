@@ -11,12 +11,12 @@ import { SCHEMA_CHANGE_OPERATION_FIELDS } from "@/entities/schema-changes/api/sc
 const SCHEMA_CHANGE_OPERATIONS = graphql(
   `
   query GetSchemaChangeOperations(
-    $changeOffset: Int!
+    $schemaChangeId: String!
     $limit: Int
     $offset: Int
     $migrationStatusesLimit: Int
   ) {
-    InfrahubSchemaChange(limit: 1, offset: $changeOffset) {
+    InfrahubSchemaChange(ids: [$schemaChangeId], limit: 1) {
       edges {
         node {
           id

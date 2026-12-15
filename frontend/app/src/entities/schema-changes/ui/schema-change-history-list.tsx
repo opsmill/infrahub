@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
@@ -22,6 +24,13 @@ export function SchemaChangeHistoryList({
   onSelect,
 }: SchemaChangeHistoryListProps) {
   const { formatDate } = useFormatDate();
+  const selectedRef = useRef<HTMLButtonElement>(null);
+  const isSelectedListed = changes.some((change) => change.id === selectedId);
+
+  // The selection can change from outside the list, or reach a row of a page that loads later.
+  useEffect(() => {
+    if (isSelectedListed) selectedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedId, isSelectedListed]);
 
   return (
     <ol className="flex flex-col gap-0.5 p-2">
@@ -30,6 +39,7 @@ export function SchemaChangeHistoryList({
         return (
           <li key={change.id}>
             <button
+              ref={isSelected ? selectedRef : undefined}
               type="button"
               aria-current={isSelected || undefined}
               onClick={() => onSelect(change.id)}

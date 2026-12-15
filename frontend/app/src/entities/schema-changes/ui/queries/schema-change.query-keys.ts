@@ -1,7 +1,6 @@
 export interface SchemaChangeListKeyParams {
   branchName: string;
   limit: number;
-  offset: number;
 }
 
 export interface SchemaChangeKeyParams {
@@ -24,10 +23,8 @@ export interface SchemaChangeStepMigrationsKeyParams extends SchemaChangePageKey
 
 export const schemaChangesQueryKeys = {
   all: ["schema-changes"] as const,
-  lists: ({ branchName }: Pick<SchemaChangeListKeyParams, "branchName">) =>
-    [...schemaChangesQueryKeys.all, "list", { branchName }] as const,
-  list: ({ branchName, ...page }: SchemaChangeListKeyParams) =>
-    [...schemaChangesQueryKeys.lists({ branchName }), page] as const,
+  list: (params: SchemaChangeListKeyParams) =>
+    [...schemaChangesQueryKeys.all, "list", params] as const,
   schemaChange: (params: SchemaChangeKeyParams) =>
     [...schemaChangesQueryKeys.all, "schema-change", params] as const,
   detail: (params: SchemaChangeKeyParams) =>

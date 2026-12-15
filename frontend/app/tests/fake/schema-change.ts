@@ -97,9 +97,9 @@ export const generateDetailWire = (overrides: Partial<DetailWire> = {}): DetailW
   ...overrides,
 });
 
-export const generateSchemaChangeApiResult = (node: DetailWire | null, count = 1) => ({
+export const generateSchemaChangeApiResult = (node: DetailWire | null) => ({
   data: {
-    InfrahubSchemaChange: { count, edges: node ? [{ node }] : [] },
+    InfrahubSchemaChange: { edges: node ? [{ node }] : [] },
   } satisfies SchemaChangeResponse,
 });
 

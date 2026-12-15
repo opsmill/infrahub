@@ -7,6 +7,7 @@ import type {
   Page,
   SchemaChangeSummary,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 
 export type GetSchemaChangesParams = GetSchemaChangesFromApiParams;
 
@@ -18,6 +19,24 @@ export function throwOnGraphQLErrors(errors: Array<{ message: string }> | undefi
   if (errors?.length) {
     throw new Error(errors.map((error) => error.message).join("; "));
   }
+}
+
+export interface SchemaChangeLocation {
+  branchName: string;
+  schemaChangeId: string;
+}
+
+/**
+ * The schema change that a read by ID returned.
+ * Throws SchemaChangeNotFoundError when the branch has no schema change with this ID.
+ */
+export function getSchemaChangeNode<TNode>(
+  response: { InfrahubSchemaChange: { edges: Array<{ node: TNode }> } } | undefined,
+  location: SchemaChangeLocation
+): TNode {
+  const node = response?.InfrahubSchemaChange.edges[0]?.node;
+  if (!node) throw new SchemaChangeNotFoundError(location);
+  return node;
 }
 
 export const getSchemaChanges: GetSchemaChanges = async (params) => {

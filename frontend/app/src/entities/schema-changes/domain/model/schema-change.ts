@@ -43,6 +43,7 @@ export interface SchemaChangeSummary {
 export interface SchemaChangeParent {
   id: string;
   name: string;
+  branch: string;
   version: number;
 }
 
@@ -133,10 +134,4 @@ export interface SchemaChangeDetail extends SchemaChangeSummary {
   branch: string;
   parent: SchemaChangeParent | null;
   steps: Page<SchemaChangeStep>;
-}
-
-/** A schema change read at its place in the branch's history, newest first, which later reads of its parts reuse. */
-export interface Located<TValue> {
-  offset: number;
-  value: TValue;
 }
