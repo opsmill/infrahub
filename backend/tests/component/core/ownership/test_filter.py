@@ -119,6 +119,13 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         expected=(),
     ),
     FilterTestCase(
+        name="deleted_source_still_matches",
+        branch=DEFAULT_BRANCH,
+        kind="TestTenant",
+        filters={SOURCES_IDS_FILTER: ["deleted-group"]},
+        expected=("tenant-of-deleted-group",),
+    ),
+    FilterTestCase(
         name="empty_list_of_owners_matches_nothing",
         branch=DEFAULT_BRANCH,
         kind="TestTenant",
@@ -362,13 +369,10 @@ class TestOwnerFilter:
                 db=db, branch=branch, node_id=ids[name], owner_ids=tuple(ids[group] for group in group_names)
             )
 
-        await set_owners(
-            db=db,
-            branch=branch,
-            node_id=ids["rack-own-owners"],
-            owner_ids=(ids["security"],),
-            holder=NODE_SOURCES_HOLDER,
-        )
+        for node_name, source_name in (("rack-own-owners", "security"), ("tenant-of-deleted-group", "deleted-group")):
+            await set_owners(
+                db=db, branch=branch, node_id=ids[node_name], owner_ids=(ids[source_name],), holder=NODE_SOURCES_HOLDER
+            )
 
         await set_owners(
             db=db,
