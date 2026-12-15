@@ -1,27 +1,56 @@
-import type { MergeAttemptPlace } from "@/entities/schema-changes/domain/rules/merge-application";
-import { getStatusLook, type StatusLook } from "@/entities/schema-changes/ui/schema-change.view";
+import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
+import { pluralize } from "@/shared/utils/string";
 
-// An attempt that ended without changing the schema reads its statuses with these icons.
-const ATTEMPT_STATUS_LOOK: Record<string, StatusLook> = {
-  REFUSED: { icon: "mdi:cancel", tone: "danger" },
-  FAILED: { icon: "mdi:close-circle-outline", tone: "danger" },
-  ROLLED_BACK: { icon: "mdi:undo-variant", tone: "warning" },
-  NOT_REACHED: { icon: "mdi:minus-circle-outline", tone: "muted" },
-  CANCELLED: { icon: "mdi:stop-circle-outline", tone: "muted" },
-  PASSED: { icon: "mdi:check-circle-outline", tone: "success" },
-};
+import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
+import {
+  countFinalCheckFailingObjects,
+  getFailedStep,
+  getMergeAttemptPlace,
+} from "@/entities/schema-changes/domain/rules/merge-application";
+import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 
-export function getAttemptStatusLook(status: string): StatusLook {
-  return ATTEMPT_STATUS_LOOK[status] ?? getStatusLook(status);
+/** "The last merge into main was rolled back in the final check: 3 objects failed", in one sentence. */
+export function getMergeAttemptSentence(application: MergeApplication, main: string): string {
+  const head =
+    application.status === SchemaChangeApplicationStatus.FAILED
+      ? `The last merge into ${main} failed`
+      : `The last merge into ${main} was ${application.status === SchemaChangeApplicationStatus.REFUSED ? "refused" : "rolled back"}`;
+
+  switch (getMergeAttemptPlace(application)) {
+    case "BEFORE_FIRST_WRITE":
+      return `${head} before the first write`;
+    case "FINAL_CHECK":
+      return `${head} in the final check: ${pluralize(countFinalCheckFailingObjects(application), "object")} failed`;
+    case "MIGRATION": {
+      const version = getFailedStep(application)?.schema_change?.version;
+      return version == null
+        ? `${head} in a migration`
+        : `${head} in a migration of ${formatSchemaChangeVersion(version)}`;
+    }
+    default:
+      return head;
+  }
 }
 
-export const MERGE_ATTEMPT_PLACE_WORDS: Record<MergeAttemptPlace, string> = {
-  BEFORE_FIRST_WRITE: "before the first write",
-  FINAL_CHECK: "in the final check",
-  MIGRATION: "in a migration",
-};
-
-/** "refused", "rolled back" or "failed": how a merge ended, after "Last merge". */
-export function getMergeAttemptVerb(status: string): string {
-  return status.toLowerCase().replace("_", " ");
+/** What the last merge did with one schema change, and why, for the statuses that the merge ends with. */
+export function getMergeStepRowText(
+  status: string,
+  main: string
+): { title: string; reason: string | null } {
+  switch (status) {
+    case "NOT_REACHED":
+      return {
+        title: `Not reached in the last merge into ${main}`,
+        reason: "The merge stopped before this schema change, so it did not run it.",
+      };
+    case "ROLLED_BACK":
+      return {
+        title: `Rolled back in the last merge into ${main}`,
+        reason: `The merge ran this schema change, then undid it: ${main} is unchanged.`,
+      };
+    case "FAILED":
+      return { title: `Failed in the last merge into ${main}`, reason: null };
+    default:
+      return { title: `In the last merge into ${main}`, reason: null };
+  }
 }

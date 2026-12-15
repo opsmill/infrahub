@@ -1,8 +1,9 @@
-import { Button, Modal } from "@infrahub/ui";
-import { useState } from "react";
+import { Button } from "@infrahub/ui";
+import { useId, useState } from "react";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
+import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
@@ -10,6 +11,7 @@ import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branc
 import type { MergeApplication } from "@/entities/schema-changes/domain/model/merge-application";
 import type {
   SchemaChangeDetail,
+  SchemaChangeMigration,
   SchemaChangeSummary,
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
@@ -18,7 +20,6 @@ import {
   getUnrepeatedErrors,
 } from "@/entities/schema-changes/domain/rules/attempt-errors";
 import {
-  countFinalCheckFailingObjects,
   countStepsByStatus,
   findRevisionMergeStep,
   getFailedStep,
@@ -33,8 +34,8 @@ import {
 } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { isFailedValidation } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import {
-  getMergeAttemptVerb,
-  MERGE_ATTEMPT_PLACE_WORDS,
+  getMergeAttemptSentence,
+  getMergeStepRowText,
 } from "@/entities/schema-changes/ui/attempt.view";
 import {
   AttemptError,
@@ -45,44 +46,34 @@ import { useSelectedSchemaChangeId } from "@/entities/schema-changes/ui/hooks/us
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
-import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
+import {
+  formatEnumValue,
+  getMigrationLabel,
+  getStatusLook,
+  STATUS_TONE_TEXT,
+} from "@/entities/schema-changes/ui/schema-change.view";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 
 const STEPS_SHOWN = 8;
 const NODES_SHOWN = 10;
 
-/** "Last merge rolled back on <date>, in the final check: 3 objects failed", with the start in other words when given. */
-function MergeAttemptWords({ application, lead }: { application: MergeApplication; lead: string }) {
-  const place = getMergeAttemptPlace(application);
-  const failedStep = getFailedStep(application);
-  let after = "";
-  if (place === "FINAL_CHECK") {
-    after = `, in the final check: ${pluralize(countFinalCheckFailingObjects(application), "object")} failed`;
-  } else if (place === "MIGRATION" && failedStep?.schema_change?.version != null) {
-    after = `, in a migration of ${formatSchemaChangeVersion(failedStep.schema_change.version)}`;
-  } else if (place) {
-    after = `, ${MERGE_ATTEMPT_PLACE_WORDS[place]}`;
-  }
-
+function EndedAt({ date }: { date: string }) {
   return (
-    <span>
-      {lead} {getMergeAttemptVerb(application.status)} on{" "}
-      <DateDisplay date={application.at} fullTimestamp containerClassName="inline" />
-      {after}
+    <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
+      Ended
+      <DateDisplay
+        date={date}
+        fullTimestamp
+        containerClassName="inline-flex"
+        className="tabular-nums"
+      />
     </span>
   );
 }
 
-function FinalValidation({
-  validation,
-  branchName,
-}: {
-  validation: SchemaChangeValidation;
-  branchName: string;
-}) {
+function FinalValidation({ validation }: { validation: SchemaChangeValidation }) {
   const [shown, setShown] = useState(NODES_SHOWN);
   const nodes = validation.failing_nodes.items;
-  const isFailed = isFailedValidation(validation);
 
   return (
     <li className="flex min-w-0 flex-col gap-1">
@@ -98,15 +89,17 @@ function FinalValidation({
         )}
       </span>
       {validation.error && <span className="text-danger text-xs">{validation.error}</span>}
-      {isFailed && validation.failing_nodes.hidden_count > 0 && (
+      {(validation.cause_positions.length === 0 || validation.failing_nodes.hidden_count > 0) && (
         <span className="text-foreground-muted text-xs">
-          {pluralize(validation.failing_nodes.hidden_count, "object")} you cannot view.
+          {validation.cause_positions.length === 0 && "No cause recorded."}
+          {validation.failing_nodes.hidden_count > 0 &&
+            ` ${pluralize(validation.failing_nodes.hidden_count, "object")} you cannot view.`}
         </span>
       )}
       {nodes.length > 0 && (
         <>
           <ul
-            aria-label={`Failing objects of ${getMigrationLabel(validation.constraint_name)} on ${branchName}`}
+            aria-label={`Failing objects of ${getMigrationLabel(validation.constraint_name)}`}
             className="flex flex-col divide-y rounded-md border text-xs"
           >
             {nodes.slice(0, shown).map((node) => (
@@ -142,14 +135,13 @@ interface MergeAttemptDetailsProps {
 }
 
 /** Everything that the last merge stores, in the order it ran. */
-export function MergeAttemptDetails({
+function MergeAttemptDetails({
   application,
   branchName,
   changes,
   onOpen,
 }: MergeAttemptDetailsProps) {
   const [isAllShown, setIsAllShown] = useState(false);
-  const place = getMergeAttemptPlace(application);
   const failedStep = getFailedStep(application);
   const steps = isAllShown
     ? application.steps.items
@@ -158,25 +150,13 @@ export function MergeAttemptDetails({
   const failedStepErrors = failedStep
     ? getUnrepeatedErrors([failedStep.error], getMigrationErrors(failedStep.migrations.items))
     : [];
+  const failedValidations = application.final_validations.items.filter(isFailedValidation);
   const findListed = (version: number | null, id: string | undefined) =>
     changes.find((change) => change.id === id || (version !== null && change.version === version));
 
   return (
     <div className="flex min-w-0 flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1.5">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <AttemptStatusText status={application.status} prefix="Merge" className="text-sm" />
-          {place && (
-            <span className="text-foreground-muted text-xs">
-              {MERGE_ATTEMPT_PLACE_WORDS[place]}
-            </span>
-          )}
-          <DateDisplay
-            date={application.at}
-            fullTimestamp
-            className="text-foreground-muted text-xs"
-          />
-        </span>
         {getUnrepeatedErrors(
           [application.error],
           application.steps.items.flatMap((step) => [
@@ -186,9 +166,10 @@ export function MergeAttemptDetails({
         ).map((error) => (
           <AttemptError key={error}>{error}</AttemptError>
         ))}
-        {place === "BEFORE_FIRST_WRITE" && (
+        {getMergeAttemptPlace(application) === "BEFORE_FIRST_WRITE" && (
           <span className="text-foreground-muted text-xs">
-            Infrahub does not store the failing objects of a merge refused before its first write.
+            The merge stopped before it wrote anything, so it keeps the number of failing objects in
+            its error, not the objects.
           </span>
         )}
       </div>
@@ -196,12 +177,12 @@ export function MergeAttemptDetails({
       {application.steps.count > 0 && (
         <section aria-labelledby="merge-attempt-steps" className="flex flex-col gap-1.5">
           <h3 id="merge-attempt-steps" className="font-medium">
-            {pluralize(application.steps.count, "step")}:{" "}
+            {pluralize(application.steps.count, "schema change")} of the merge:{" "}
             <span className="font-normal text-foreground-muted">
               {countStepsByStatus(application)
                 .map(
                   ({ status, count }) =>
-                    `${formatNumberDisplay(count)} ${status.toLowerCase().replace("_", " ")}`
+                    `${formatNumberDisplay(count)} ${formatEnumValue(status).toLowerCase()}`
                 )
                 .join(" · ")}
             </span>
@@ -213,7 +194,6 @@ export function MergeAttemptDetails({
                 step.schema_change?.branch === branchName
                   ? findListed(version, step.schema_change?.id)
                   : undefined;
-              const title = listed ? getSchemaChangeTitle(listed) : step.summary;
               return (
                 <li key={step.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
                   {version !== null && (
@@ -227,11 +207,11 @@ export function MergeAttemptDetails({
                       onClick={() => onOpen(listed.id)}
                       className="min-w-0 grow truncate text-left text-xs hover:underline"
                     >
-                      {title}
+                      {getSchemaChangeTitle(listed)}
                     </button>
                   ) : (
                     <span className="min-w-0 grow truncate text-xs">
-                      {title}
+                      {step.summary}
                       {step.schema_change && step.schema_change.branch !== branchName && (
                         <span className="text-foreground-muted">
                           {" "}
@@ -263,7 +243,7 @@ export function MergeAttemptDetails({
       {failedStep && (failedMigrations.length > 0 || failedStepErrors.length > 0) && (
         <section aria-labelledby="merge-attempt-failed" className="flex flex-col gap-1.5">
           <h3 id="merge-attempt-failed" className="font-medium">
-            The step that failed
+            The schema change that failed
             {failedStep.schema_change?.version != null &&
               `: ${formatSchemaChangeVersion(failedStep.schema_change.version)}`}
           </h3>
@@ -274,18 +254,14 @@ export function MergeAttemptDetails({
         </section>
       )}
 
-      {application.final_validations.count > 0 && (
+      {failedValidations.length > 0 && (
         <section aria-labelledby="merge-attempt-final" className="flex flex-col gap-2">
           <h3 id="merge-attempt-final" className="font-medium">
-            Final check: {pluralize(application.final_validations.count, "validation")}
+            Final check of the merge: {pluralize(failedValidations.length, "failed validation")}
           </h3>
           <ul className="flex flex-col gap-3">
-            {application.final_validations.items.map((validation) => (
-              <FinalValidation
-                key={validation.id}
-                validation={validation}
-                branchName={application.branch}
-              />
+            {failedValidations.map((validation) => (
+              <FinalValidation key={validation.id} validation={validation} />
             ))}
           </ul>
         </section>
@@ -300,13 +276,14 @@ interface BandMergeAttemptProps {
   includeStaged: boolean;
 }
 
-/** Under the band against the default branch: the last merge that did not change it, with its details in a dialog. */
+/** Under the band against the default branch: the last merge that did not change it, with its details in place. */
 export function BandMergeAttempt({
   branchName,
   mainBranchName,
   includeStaged,
 }: BandMergeAttemptProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const detailsId = useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
   const { data: application } = useGetMergeApplication({ branchName }, { enabled: true });
   const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: true });
@@ -341,45 +318,63 @@ export function BandMergeAttempt({
   if (!isMergeAttemptShown(application)) return null;
 
   const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
-  const open = (schemaChangeId: string) => {
-    setIsOpen(false);
-    setSelectedId(schemaChangeId);
-  };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-sm">
-      <AttemptStatusText status={application.status} className="min-w-0 text-sm">
-        <MergeAttemptWords application={application} lead="Last merge" />
-      </AttemptStatusText>
-      <Button variant="outline" size="xs" className="ml-auto" onPress={() => setIsOpen(true)}>
-        View the merge attempt
-      </Button>
-      <Modal
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        aria-label={`The last merge into ${mainBranchName}`}
-        className="w-2xl max-w-full"
-      >
-        <div className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-base">The last merge into {mainBranchName}</h2>
-            <Button variant="ghost" size="sm" onPress={() => setIsOpen(false)}>
-              Close
-            </Button>
-          </div>
+    <div className="flex flex-col gap-2 border-t pt-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <AttemptStatusText
+          status={application.status}
+          className="min-w-0 grow basis-72 font-medium text-sm"
+        >
+          {getMergeAttemptSentence(application, mainBranchName)}
+        </AttemptStatusText>
+        <span className="ml-auto inline-flex items-center gap-3">
+          <EndedAt date={application.at} />
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={isOpen}
+            aria-controls={detailsId}
+            onPress={() => setIsOpen(!isOpen)}
+          >
+            <Icon icon={isOpen ? "mdi:chevron-up" : "mdi:chevron-down"} aria-hidden="true" />
+            {isOpen ? "Hide the details" : "View the details"}
+          </Button>
+        </span>
+      </div>
+      {isOpen && (
+        <div id={detailsId} className="pb-1 pl-5">
           <MergeAttemptDetails
             application={application}
             branchName={branchName}
             changes={changes}
-            onOpen={open}
+            onOpen={setSelectedId}
           />
         </div>
-      </Modal>
+      )}
     </div>
   );
 }
 
-/** A line of the summary of a revision: what the last merge into the default branch did with it. */
+function FailedMigrationLines({ migrations }: { migrations: SchemaChangeMigration[] }) {
+  return migrations.map((migration) => (
+    <span key={migration.id} className="flex flex-col gap-0.5">
+      <span>
+        <span className="text-danger">{migration.migration_name} failed</span>{" "}
+        <span className="wrap-anywhere font-mono text-foreground-muted text-xs">
+          {migration.path}
+        </span>
+      </span>
+      {migration.errors.map((error) => (
+        <span key={error} className="break-words">
+          {error}
+        </span>
+      ))}
+    </span>
+  ));
+}
+
+/** A row of the card of a revision: what the last merge into the default branch did with it, and why. */
 export function MergeAttemptSummaryRow({ change }: { change: SchemaChangeDetail }) {
   const defaultBranch = useDefaultBranch();
   const isMergeable = !!defaultBranch && change.branch !== defaultBranch.name;
@@ -392,12 +387,24 @@ export function MergeAttemptSummaryRow({ change }: { change: SchemaChangeDetail 
   const step = findRevisionMergeStep(application, change, change.branch);
   if (!step) return null;
 
+  const { icon, tone } = getStatusLook(step.status);
+  const { title, reason } = getMergeStepRowText(step.status, defaultBranch.name);
+  const failedMigrations = step.migrations.items.filter(({ status }) => status === "FAILED");
+  const stepErrors = getUnrepeatedErrors([step.error], getMigrationErrors(failedMigrations));
+
   return (
-    <SummaryRow icon="mdi:history">
-      <AttemptStatusText status={step.status} prefix="Last merge:" className="text-sm" />
-      <span className="text-foreground-muted">
-        <MergeAttemptWords application={application} lead="the merge" />
-      </span>
+    <SummaryRow icon={icon} iconClassName={STATUS_TONE_TEXT[tone]}>
+      <div className="flex min-w-0 grow basis-72 flex-col gap-0.5">
+        <span className={classNames("font-semibold", STATUS_TONE_TEXT[tone])}>{title}</span>
+        {reason && <span className="text-foreground-muted">{reason}</span>}
+        {stepErrors.map((error) => (
+          <span key={error} className="break-words text-danger">
+            {error}
+          </span>
+        ))}
+        <FailedMigrationLines migrations={failedMigrations} />
+        <EndedAt date={application.at} />
+      </div>
     </SummaryRow>
   );
 }

@@ -143,25 +143,29 @@ describe("the attempts that did not change the schema", () => {
     const screen = await renderBranchTab("serial-required");
 
     const band = screen.getByRole("region", { name: "Merge into main" });
-    await expect.element(band.getByText(/^Last merge refused on/)).toBeVisible();
-    await expect.element(band.getByText(/, before the first write$/)).toBeVisible();
+    await expect
+      .element(band.getByText("The last merge into main was refused before the first write"))
+      .toBeVisible();
+    await expect.element(band.getByText(/^Ended/)).toBeVisible();
 
-    await band.getByRole("button", { name: "View the merge attempt" }).click();
-    const dialog = screen.getByRole("dialog", { name: "The last merge into main" });
-    await expect.element(dialog.getByText(/failed for 1 object/)).toBeVisible();
+    await band.getByRole("button", { name: "View the details" }).click();
+    await expect
+      .element(band.getByRole("button", { name: "Hide the details" }))
+      .toHaveAttribute("aria-expanded", "true");
+    await expect.element(band.getByText(/failed for 1 object/)).toBeVisible();
     await expect
       .element(
-        dialog.getByText(
-          "Infrahub does not store the failing objects of a merge refused before its first write."
+        band.getByText(
+          "The merge stopped before it wrote anything, so it keeps the number of failing objects in its error, not the objects."
         )
       )
       .toBeVisible();
     await expect
-      .element(dialog.getByRole("heading", { name: "1 step: 1 not reached" }))
+      .element(band.getByRole("heading", { name: "1 schema change of the merge: 1 not reached" }))
       .toBeVisible();
   });
 
-  test("lists the objects that failed the final check of a rolled back merge, and marks each revision it ran", async () => {
+  test("lists the objects that failed the final check of a rolled back merge, and says what it did with each revision", async () => {
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(ROLLED_BACK_IN_FINAL_CHECK);
     const screen = await renderBranchTab("asset-tag-unique");
@@ -169,20 +173,27 @@ describe("the attempts that did not change the schema", () => {
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
       .element(
-        band.getByText(/^Last merge rolled back on .*, in the final check: 3 objects failed$/)
+        band.getByText(
+          "The last merge into main was rolled back in the final check: 3 objects failed"
+        )
       )
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
-    await expect.element(summary.getByText("Last merge:")).toBeVisible();
-    await expect.element(summary.getByText("Rolled back", { exact: true })).toBeVisible();
-
-    await band.getByRole("button", { name: "View the merge attempt" }).click();
-    const dialog = screen.getByRole("dialog", { name: "The last merge into main" });
     await expect
-      .element(dialog.getByRole("heading", { name: "Final check: 2 validations" }))
+      .element(summary.getByText("Rolled back in the last merge into main"))
       .toBeVisible();
-    await expect.element(dialog.getByText("asset_tag.value='unassigned'").first()).toBeVisible();
-    await expect.element(dialog.getByText("3 failing objects")).toBeVisible();
+    await expect
+      .element(
+        summary.getByText("The merge ran this schema change, then undid it: main is unchanged.")
+      )
+      .toBeVisible();
+
+    await band.getByRole("button", { name: "View the details" }).click();
+    await expect
+      .element(band.getByRole("heading", { name: "Final check of the merge: 1 failed validation" }))
+      .toBeVisible();
+    await expect.element(band.getByText("asset_tag.value='unassigned'").first()).toBeVisible();
+    await expect.element(band.getByText("3 failing objects")).toBeVisible();
   });
 
   test("names the migration that failed in a rolled back merge, with its error", async () => {
@@ -192,26 +203,30 @@ describe("the attempts that did not change the schema", () => {
 
     const band = screen.getByRole("region", { name: "Merge into main" });
     await expect
-      .element(band.getByText(/^Last merge rolled back on .*, in a migration of 00002$/))
+      .element(band.getByText("The last merge into main was rolled back in a migration of 00002"))
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
-    await expect.element(summary.getByText("Failed", { exact: true })).toBeVisible();
+    await expect.element(summary.getByText("Failed in the last merge into main")).toBeVisible();
+    await expect
+      .element(summary.getByText("The location of the devices could not be added"))
+      .toBeVisible();
 
-    await band.getByRole("button", { name: "View the merge attempt" }).click();
-    const dialog = screen.getByRole("dialog", { name: "The last merge into main" });
+    await band.getByRole("button", { name: "View the details" }).click();
     await expect
       .element(
-        dialog.getByRole("heading", { name: "3 steps: 1 rolled back · 1 failed · 1 not reached" })
+        band.getByRole("heading", {
+          name: "3 schema changes of the merge: 1 rolled back · 1 failed · 1 not reached",
+        })
       )
       .toBeVisible();
     await expect
-      .element(dialog.getByRole("heading", { name: "The step that failed: 00002" }))
+      .element(band.getByRole("heading", { name: "The schema change that failed: 00002" }))
       .toBeVisible();
     await expect
-      .element(dialog.getByText("The location of the devices could not be added"))
+      .element(band.getByText("The location of the devices could not be added"))
       .toBeVisible();
-    // The step repeats the error of the merge, so the error shows once, under the step that failed.
-    expect(dialog.getByText(/^Failed to merge branch 'add-location'/).elements()).toHaveLength(1);
+    // The step repeats the error of the merge, so the error shows once, under the schema change that failed.
+    expect(band.getByText(/^Failed to merge branch 'add-location'/).elements()).toHaveLength(1);
   });
 
   test("shows a refused apply in the staged card, with its failing objects in the current impact", async () => {
@@ -271,8 +286,6 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
     expect(screen.getByText(/^Last merge/).elements()).toHaveLength(0);
     expect(screen.getByText(/apply attempt/).elements()).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "View the merge attempt" }).elements()).toHaveLength(
-      0
-    );
+    expect(screen.getByRole("button", { name: "View the details" }).elements()).toHaveLength(0);
   });
 });

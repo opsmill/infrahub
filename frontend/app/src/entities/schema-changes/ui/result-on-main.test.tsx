@@ -156,7 +156,7 @@ describe("the result of the merge into the default branch", () => {
 
     // THEN
     const check = component.getByRole("region", { name: "Merge into main" });
-    await expect.element(check).toMatchTextContent("The merge into main would fail · 37 objects");
+    await expect.element(check).toMatchTextContent("Merging into main would fail · 37 objects");
     await expect.element(check).toMatchTextContent(/Checked/);
     const history = component.getByRole("complementary");
     await expect
@@ -212,7 +212,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
 
     // THEN
-    await expect.element(component.getByText("The merge into main passes")).toBeVisible();
+    await expect.element(component.getByText("Merging into main passes")).toBeVisible();
     await expect
       .element(component.getByRole("complementary").getByText("Passes on main"))
       .toBeVisible();
@@ -238,7 +238,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
 
     // THEN
-    await expect.element(component.getByText("The merge into main would be refused")).toBeVisible();
+    await expect.element(component.getByText("Merging into main would be refused")).toBeVisible();
     await expect
       .element(component.getByText("The default branch renamed description to notes."))
       .toBeVisible();
@@ -376,7 +376,7 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect
       .element(component.getByRole("region", { name: "Merge into main" }))
-      .toMatchTextContent("The merge into main would fail · 37 objects");
+      .toMatchTextContent("Merging into main would fail · 37 objects");
     await expect
       .element(component.getByRole("complementary").getByText("Would fail on main · 37 objects"))
       .toBeVisible();
@@ -608,7 +608,7 @@ describe("the result of the merge into the default branch", () => {
 
     // THEN
     const link = component.getByRole("link", {
-      name: "The merge into main would fail · 37 objects",
+      name: "Merging into main would fail · 37 objects",
     });
     await expect.element(link).toBeVisible();
     expect(link.element().getAttribute("href")).toBe("/proposed-changes/pc-1/schema-migrations");

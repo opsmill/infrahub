@@ -110,15 +110,15 @@ export function getMergeCheckTitle(
     case "CHECK_FAILED":
       return `The check of the merge into ${main} could not finish`;
     case "REFUSED":
-      return `The merge into ${main} would be refused`;
+      return `Merging into ${main} would be refused`;
     case "WOULD_FAIL": {
       const failing = result ? countResultFailingNodes(result) : 0;
       return failing > 0
-        ? `The merge into ${main} would fail · ${pluralize(failing, "object").replace(" ", NO_BREAK_SPACE)}`
-        : `The merge into ${main} would fail`;
+        ? `Merging into ${main} would fail · ${pluralize(failing, "object").replace(" ", NO_BREAK_SPACE)}`
+        : `Merging into ${main} would fail`;
     }
     case "PASSES":
-      return `The merge into ${main} passes`;
+      return `Merging into ${main} passes`;
   }
 }
 

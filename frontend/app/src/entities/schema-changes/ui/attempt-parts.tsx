@@ -7,8 +7,11 @@ import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeMigration } from "@/entities/schema-changes/domain/model/schema-change";
-import { getAttemptStatusLook } from "@/entities/schema-changes/ui/attempt.view";
-import { formatEnumValue, STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
+import {
+  formatEnumValue,
+  getStatusLook,
+  STATUS_TONE_TEXT,
+} from "@/entities/schema-changes/ui/schema-change.view";
 
 const MIGRATIONS_SHOWN = 5;
 
@@ -23,7 +26,7 @@ interface AttemptStatusTextProps {
 
 /** The status of an attempt or of one of its parts: its icon and its words, in its tone. */
 export function AttemptStatusText({ status, prefix, children, className }: AttemptStatusTextProps) {
-  const { icon, tone } = getAttemptStatusLook(status);
+  const { icon, tone } = getStatusLook(status);
   const words = formatEnumValue(status);
   const isLabel = prefix?.endsWith(":");
 
