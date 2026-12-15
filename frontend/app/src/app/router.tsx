@@ -82,6 +82,10 @@ export const router = createBrowserRouter([
                         lazy: () => import("@/pages/branches/branch-details/schema-tab"),
                       },
                       {
+                        path: "schema-changes",
+                        lazy: () => import("@/pages/branches/branch-details/schema-changes-tab"),
+                      },
+                      {
                         // Redirect /branches/:branchName/<unknown> back to the branch's index tab.
                         // `.` resolves to the parent matched route, i.e. /branches/:branchName.
                         path: "*",
