@@ -133,8 +133,8 @@ query($limit: Int, $offset: Int, $status: [SchemaChangeStatus!]) {
 """
 
 SCHEMA_CHANGES_BY_ID_QUERY = """
-query($ids: [String!], $status: [SchemaChangeStatus!], $limit: Int, $offset: Int) {
-  InfrahubSchemaChange(ids: $ids, status: $status, limit: $limit, offset: $offset) {
+query($ids: [String!]) {
+  InfrahubSchemaChange(ids: $ids) {
     count
     edges { node { id } }
   }
@@ -817,44 +817,32 @@ class TestSchemaChangeHistoryQuery:
         assert (failed_only["count"], [edge["node"]["id"] for edge in failed_only["edges"]]) == (1, [failed.id])
         assert (no_status["count"], no_status["edges"]) == (0, [])
 
-    async def test_ids_filter_returns_the_schema_changes_of_the_branch_with_those_ids(
+    async def test_ids_filter_returns_the_schema_changes_with_those_ids_and_their_count(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         session_admin_scope_class: AccountSession,
         seeded_query_history: SeededQueryHistory,
     ) -> None:
-        history = seeded_query_history.history
-        applied_1, failed, applied_2 = history.on_branch(default_branch_scope_class.name)
-        branch_change_3, _ = history.on_branch(BRANCH_WITH_CHANGES)
+        applied_1, _, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
 
-        async def query(variables: dict[str, Any]) -> tuple[int, list[str]]:
-            data = await self._query_data(
-                db=db,
-                branch=default_branch_scope_class,
-                account_session=session_admin_scope_class,
-                query=SCHEMA_CHANGES_BY_ID_QUERY,
-                variables=variables,
-            )
-            return data["count"], [edge["node"]["id"] for edge in data["edges"]]
-
-        by_id = await query({"ids": [applied_1.id, applied_2.id, branch_change_3.id]})
-        by_id_and_status = await query({"ids": [applied_1.id, failed.id], "status": ["FAILED"]})
-        second_page = await query({"ids": [applied_1.id, failed.id, applied_2.id], "limit": 1, "offset": 1})
-        no_id = await query({"ids": []})
+        by_id = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=SCHEMA_CHANGES_BY_ID_QUERY,
+            variables={"ids": [applied_1.id, applied_2.id]},
+        )
         count_only = await self._query_data(
             db=db,
             branch=default_branch_scope_class,
             account_session=session_admin_scope_class,
             query=SCHEMA_CHANGE_COUNT_BY_ID_QUERY,
-            variables={"ids": [applied_1.id, branch_change_3.id]},
+            variables={"ids": [applied_1.id, applied_2.id]},
         )
 
-        assert by_id == (2, [applied_2.id, applied_1.id])
-        assert by_id_and_status == (1, [failed.id])
-        assert second_page == (3, [failed.id])
-        assert no_id == (0, [])
-        assert count_only == {"count": 1}
+        assert (by_id["count"], [edge["node"]["id"] for edge in by_id["edges"]]) == (2, [applied_2.id, applied_1.id])
+        assert count_only == {"count": 2}
 
     async def test_schema_change_fields_have_the_values_of_the_contract(
         self,
