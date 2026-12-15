@@ -25,7 +25,7 @@ export function SchemaMigrationsTabContent({
 
   return (
     // One scrolling area as tall as the space under the tabs: the header scrolls away, then the history and the schema change fill it.
-    <div className="flex h-page-body-tabs flex-col overflow-y-auto bg-content">
+    <div data-fills-page className="flex min-h-0 grow flex-col overflow-y-auto bg-content">
       <SchemaChangesView
         branchName={branchName}
         includeStaged={includeStaged}
