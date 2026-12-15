@@ -1351,7 +1351,7 @@ CALL (rel) {
 
         query = """
         MATCH (n:Node) WHERE n.uuid IN $ids
-        // head(collect()) elects the latest edge: LIMIT on an ordered index read can fail on Neo4j 2026.05 enterprise
+        // The second sort key makes Neo4j read every edge: LIMIT on an ordered index read can fail on Neo4j Enterprise
         CALL (n) {
             MATCH (n)<-[:IS_RELATED]-(rel:Relationship)<-[:IS_RELATED]-(peer)
             WHERE ($inbound_identifiers IS NULL OR rel.name in $inbound_identifiers)
@@ -1361,14 +1361,16 @@ CALL (rel) {
                 MATCH (n)<-[r:IS_RELATED]-(rel)
                 WHERE (%(filters)s)
                 WITH n, rel, peer, r
-                ORDER BY r.from DESC
-                WITH n, rel, peer, head(collect(r)) AS r1
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH n, rel, peer, r AS r1
                 WHERE r1.status = "active"
                 MATCH (rel)<-[r:IS_RELATED]-(peer)
                 WHERE (%(filters)s)
                 WITH r1, r
-                ORDER BY r.from DESC
-                WITH r1, head(collect(r)) AS r2
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH r1, r AS r2
                 WHERE r2.status = "active"
                 RETURN r1, r2
             }
@@ -1383,14 +1385,16 @@ CALL (rel) {
                 MATCH (n)-[r:IS_RELATED]->(rel)
                 WHERE (%(filters)s)
                 WITH n, rel, peer, r
-                ORDER BY r.from DESC
-                WITH n, rel, peer, head(collect(r)) AS r1
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH n, rel, peer, r AS r1
                 WHERE r1.status = "active"
                 MATCH (rel)-[r:IS_RELATED]->(peer)
                 WHERE (%(filters)s)
                 WITH r1, r
-                ORDER BY r.from DESC
-                WITH r1, head(collect(r)) AS r2
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH r1, r AS r2
                 WHERE r2.status = "active"
                 RETURN r1, r2
             }
@@ -1405,14 +1409,16 @@ CALL (rel) {
                 MATCH (n)-[r:IS_RELATED]->(rel)
                 WHERE (%(filters)s)
                 WITH n, rel, peer, r
-                ORDER BY r.from DESC
-                WITH n, rel, peer, head(collect(r)) AS r1
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH n, rel, peer, r AS r1
                 WHERE r1.status = "active"
                 MATCH (rel)<-[r:IS_RELATED]-(peer)
                 WHERE (%(filters)s)
                 WITH r1, r
-                ORDER BY r.from DESC
-                WITH r1, head(collect(r)) AS r2
+                ORDER BY r.from DESC, r.status ASC
+                LIMIT 1
+                WITH r1, r AS r2
                 WHERE r2.status = "active"
                 RETURN r1, r2
             }
