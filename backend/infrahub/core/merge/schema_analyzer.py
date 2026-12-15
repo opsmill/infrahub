@@ -103,8 +103,9 @@ class MergeSchemaAnalyzer:
         """Return the destination schema updated with the source schema, with the values the source branch cleared.
 
         Raises:
-            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the source branch
-                changed its schema and the schema at the creation of the source branch cannot be loaded.
+            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the schemas
+                differ and the schema changes of the source branch cannot be read, or when the source branch changed
+                its schema and the schema at the creation of the source branch cannot be loaded.
 
         """
         candidate_schema = self._get_overlaid_schema()
