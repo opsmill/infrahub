@@ -109,3 +109,73 @@ Review mode: command (/code-review), at the xhigh level. One finding, important:
 ## Decisions for the review
 
 - The deleter takes the repository as an injected `template_fingerprint_deleter` collaborator, like the one it takes for the schema change records; every place that builds `BranchDataDeleter` passes it.
+
+# Implementation report: PR C — Recompute decision
+
+- **Status**: DONE
+- **Branch**: `ifc-2167-c`, on `pmi-ifc-2167-placeholder-automations` after PR #12017 and PR #12024 merged
+- **Base commit**: `d9c9affba1`
+- **Head commit**: `3b12fa19be` before this report
+- **Backend diff**: 6 files, 467 insertions
+- **Source of the combined implementation**: branch `claude/friendly-goodall-b7a3eu` (`1de29445f0`)
+
+## Chunk-by-chunk ledger
+
+| Chunk | Tasks | ✅ | ⚠️ | ❌ | Commits |
+|-------|-------|----|----|----|---------|
+| Phase 3: PR C — Recompute decision | 1 (T051) | 1 | 0 | 0 | `06bf86ce1c`, `a2d228fd29`, `3b12fa19be` |
+
+Decisions:
+
+- `SchemaFingerprints` and `FingerprintPlan` (named `FingerprintDecision` in the combined branch) are added to `models.py`. `SchemaFingerprints.as_records()` is left out because no code in this pull request calls it. The setup flows of later phases add it.
+- `refresher.py` and `backend/tests/helpers/template_fingerprint.py` are left out because they need code from later phases.
+- The decision is the class `TemplateFingerprintPlanner`, in `planner.py`. It takes the name of the default branch in its constructor, and `plan` applies the rules of contracts/recompute-decision.md. Its rules are the ones of the combined branch. `test_planner.py` has one parametrized case per row of the contract tables.
+- The collector is the class `TemplateFingerprintCollector`. It takes the schema manager, the default branch and the altered branches in its constructor instead of reading the registry, so its unit tests build a schema manager and need no patch of the registry. The setup flow of PR F reads the registry and builds it. Its tests call `collect`; no module function computes the fingerprints outside the class.
+- The spec now matches the code:
+  - task T009 states that the collector tests build their own schema branches and compare HFID fingerprints with `hfid_hash`;
+  - the "Collector" section of contracts/fingerprint-store.md describes the constructor of the collector and `collect`.
+
+## Tasks not completed
+
+None for phase 3.
+
+## Local-pass evidence
+
+Command, run from `backend/`: `uv run pytest tests/unit/core/template_fingerprint -v`. Environment: local, no service needed. Passed at 2026-12-17T10:04:20Z; 18 tests passed.
+
+| Test id | Type | Verbatim pass line |
+|---------|------|--------------------|
+| `test_collector.py::test_families_match_the_trigger_types_of_the_automations` | unit | `PASSED` |
+| `test_collector.py::test_display_label_fingerprints_are_the_template_hashes` | unit | `PASSED` |
+| `test_collector.py::test_hfid_fingerprints_are_the_hfid_hashes` | unit | `PASSED` |
+| `test_collector.py::test_fingerprints_equal_the_hashes_in_the_automations` | unit | `PASSED` |
+| `test_collector.py::test_collect_reads_default_branch_and_altered_branches` | unit | `PASSED` |
+| `test_collector.py::test_collect_hfid_reads_default_branch_and_altered_branches` | unit | `PASSED` |
+| `test_planner.py::test_plan[record-of-branch-out-of-scope-is-deleted]` | unit | `PASSED` |
+| `test_planner.py::test_plan[record-of-kind-without-template-on-in-scope-branch-is-deleted]` | unit | `PASSED` |
+| `test_planner.py::test_plan[branch-deleted-records-and-recomputes-nothing]` | unit | `PASSED` |
+| `test_planner.py::test_plan[no-event-branch-records-and-recomputes-nothing]` | unit | `PASSED` |
+| `test_planner.py::test_plan[event-branch-out-of-scope-records-and-recomputes-nothing-but-still-deletes]` | unit | `PASSED` |
+| `test_planner.py::test_plan[recorded-equal-to-schema-does-nothing]` | unit | `PASSED` |
+| `test_planner.py::test_plan[default-branch-missing-record-recomputes-and-records]` | unit | `PASSED` |
+| `test_planner.py::test_plan[default-branch-different-record-recomputes-and-records]` | unit | `PASSED` |
+| `test_planner.py::test_plan[other-branch-template-identical-to-default-is-skipped-and-recorded]` | unit | `PASSED` |
+| `test_planner.py::test_plan[other-branch-template-different-from-default-recomputes-and-records]` | unit | `PASSED` |
+| `test_planner.py::test_plan[other-branch-kind-missing-on-default-recomputes-and-records]` | unit | `PASSED` |
+| `test_planner.py::test_plan[records-of-other-branches-are-never-written]` | unit | `PASSED` |
+
+Checks that the tests fail when a rule is removed:
+
+- without the rule that skips a kind identical to the default branch, or without the `branch_deleted` check, the two matching decision tests fail;
+- when records of branches out of scope are kept, the two matching decision tests fail;
+- when the collector reads only the default branch, both `test_collect_*` tests fail.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level.
+
+No important findings.
+
+## Autonomous decisions
+
+- The source of the combined implementation is the branch `claude/friendly-goodall-b7a3eu`, the only branch that contains `decision.py` and `collector.py`.
