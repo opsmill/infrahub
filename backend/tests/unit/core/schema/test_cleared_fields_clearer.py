@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
@@ -473,6 +473,65 @@ def test_an_attribute_renamed_by_id_gets_a_kept_value_warning(before: SchemaBran
     )
 
     assert result.warnings == [_kept_value("parameters.regex", (TestKind.DEVICE, "hostname"))]
+
+
+def _with_resolved_id(clears: SchemaFieldClears, field_name: str, stored_id: str) -> SchemaFieldClears:
+    """Return the clears with the `id` that a `migrate` entry resolved to for a device attribute."""
+    path = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.DEVICE, field_name=field_name)
+    return replace(clears, stored_ids=(*clears.stored_ids, (path, stored_id)))
+
+
+def test_a_missing_optional_key_keeps_the_stored_value_of_an_attribute_renamed_by_migrate(
+    before: SchemaBranch,
+) -> None:
+    stored = _with_ids(before)
+    by_migrate = _with_resolved_id(
+        clears=_device_file({"name": "part_code", "kind": "Text", "migrate": [{"name": "part_number"}]}),
+        field_name="part_code",
+        stored_id=PART_NUMBER_ID,
+    )
+    by_id = _device_file({"id": PART_NUMBER_ID, "name": "part_code", "kind": "Text"})
+
+    results = []
+    for clears in (by_migrate, by_id):
+        candidate = stored.duplicate()
+        device = candidate.get(name=TestKind.DEVICE)
+        renamed = device.get_attribute(name="part_number")
+        renamed.name = "part_code"
+        renamed.optional = False
+        candidate.set(name=TestKind.DEVICE, schema=device)
+
+        result = SchemaFieldClearer().apply(before=stored, candidate=candidate, clears=clears)
+
+        assert _attribute(candidate, "part_code").optional is True
+        results.append(result)
+
+    assert results[0] == results[1]
+    assert results[0].warnings == []
+
+
+def test_an_attribute_renamed_by_migrate_gets_the_kept_value_warning_of_a_rename_by_id(
+    before: SchemaBranch,
+) -> None:
+    stored = _with_ids(before)
+    by_migrate = _with_resolved_id(
+        clears=_device_file({"name": "hostname", "kind": "Text", "unique": True, "migrate": [{"name": "name"}]}),
+        field_name="hostname",
+        stored_id=NAME_ID,
+    )
+    by_id = _device_file({"id": NAME_ID, "name": "hostname", "kind": "Text", "unique": True})
+
+    warnings = []
+    for clears in (by_migrate, by_id):
+        candidate = stored.duplicate()
+        device = candidate.get(name=TestKind.DEVICE)
+        device.get_attribute(name="name").name = "hostname"
+        candidate.set(name=TestKind.DEVICE, schema=device)
+
+        warnings.append(SchemaFieldClearer().apply(before=stored, candidate=candidate, clears=clears).warnings)
+
+    assert warnings[0] == [_kept_value("parameters.regex", (TestKind.DEVICE, "hostname"))]
+    assert warnings[0] == warnings[1]
 
 
 def test_ignored_nulls_give_one_warning_per_field_name(before: SchemaBranch) -> None:

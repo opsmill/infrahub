@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import uuid
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -153,6 +154,126 @@ class TestSchemaMigrateAttributeUpgrade(TestSchemaLifecycleBase):
         assert animal.get_relationship(name="owner").migrate == [ElementMigrateEntry(name="keeper")]
         assert dog.migrate == [KindMigrateEntry(namespace="Animal", name="Hound")]
         assert dog.get_attribute(name="breed").migrate == [ElementMigrateEntry(name="race")]
+
+    async def test_final_validate(self, db: InfrahubDatabase) -> None:
+        await verify_graph(db=db)
+
+
+INFRA_DEVICE_KIND = "InfraDevice"
+DCIM_DEVICE_KIND = "DcimDevice"
+ID_AND_MIGRATE_ERROR = f"{DCIM_DEVICE_KIND}: 'id' and 'migrate' are both set, remove 'id'"
+
+
+def _infra_device_schema() -> dict[str, Any]:
+    return {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": "Device",
+                "namespace": "Infra",
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            }
+        ],
+    }
+
+
+def _dcim_device_schema(node_id: str | None = None) -> dict[str, Any]:
+    node: dict[str, Any] = {
+        "name": "Device",
+        "namespace": "Dcim",
+        "migrate": [{"namespace": "Infra"}],
+        "attributes": [{"name": "hostname", "kind": "Text", "unique": True, "migrate": [{"name": "name"}]}],
+    }
+    if node_id is not None:
+        node["id"] = node_id
+    return {"version": "1.0", "nodes": [node]}
+
+
+def _main_hash() -> str:
+    return registry.schema.get_schema_branch(name=registry.default_branch).get_hash()
+
+
+class TestSchemaMigrateWithCopiedId(TestSchemaLifecycleBase):
+    @pytest.fixture(scope="class")
+    async def infra_device_loaded(self, client: InfrahubClient) -> None:
+        response = await client.schema.load(schemas=[_infra_device_schema()])
+        assert not response.errors
+
+    @pytest.mark.parametrize("endpoint", ["check", "load"])
+    async def test_migrate_with_an_id_from_another_instance_is_refused(
+        self, client: InfrahubClient, infra_device_loaded: None, endpoint: str
+    ) -> None:
+        hash_before = _main_hash()
+
+        response = await client._post(
+            url=f"{client.address}/api/schema/{endpoint}?branch={registry.default_branch}",
+            payload={"schemas": [_dcim_device_schema(node_id=str(uuid.uuid4()))]},
+        )
+
+        assert response.status_code == 422
+        assert response.json() == {
+            "data": None,
+            "errors": [{"message": ID_AND_MIGRATE_ERROR, "extensions": {"code": 422}}],
+        }
+        assert _main_hash() == hash_before
+        schema_branch = registry.schema.get_schema_branch(name=registry.default_branch)
+        assert schema_branch.has(name=INFRA_DEVICE_KIND)
+        assert not schema_branch.has(name=DCIM_DEVICE_KIND)
+
+    async def test_final_validate(self, db: InfrahubDatabase) -> None:
+        await verify_graph(db=db)
+
+
+class TestSchemaMigrateRenameWarnings(TestSchemaLifecycleBase):
+    @pytest.fixture(scope="class")
+    async def infra_device_loaded(self, client: InfrahubClient) -> None:
+        response = await client.schema.load(schemas=[_infra_device_schema()])
+        assert not response.errors
+
+    @pytest.fixture(scope="class")
+    def renamed_warnings(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "renamed",
+                "kinds": [{"kind": DCIM_DEVICE_KIND, "field": None}],
+                "message": f"Renamed from '{INFRA_DEVICE_KIND}' through 'migrate'",
+            },
+            {
+                "type": "renamed",
+                "kinds": [{"kind": DCIM_DEVICE_KIND, "field": "hostname"}],
+                "message": "Renamed from 'name' through 'migrate'",
+            },
+        ]
+
+    async def test_step_01_check_reports_the_renames_and_the_migrate_diff(
+        self, client: InfrahubClient, infra_device_loaded: None, renamed_warnings: list[dict[str, Any]]
+    ) -> None:
+        is_valid, body = await client.schema.check(schemas=[_dcim_device_schema()])
+
+        assert is_valid is True
+        assert body is not None
+        assert body["warnings"] == renamed_warnings
+        node_diff = body["diff"]["changed"][DCIM_DEVICE_KIND]
+        assert "migrate" in node_diff["changed"]
+        assert node_diff["changed"]["attributes"]["changed"]["hostname"]["changed"] == {"migrate": None, "name": None}
+        assert body["diff"]["added"] == {}
+        assert body["diff"]["removed"] == {}
+
+    async def test_step_02_load_reports_the_same_renames(
+        self, client: InfrahubClient, infra_device_loaded: None, renamed_warnings: list[dict[str, Any]]
+    ) -> None:
+        infra_device_id = registry.schema.get(name=INFRA_DEVICE_KIND).get_id()
+
+        response = await client.schema.load(schemas=[_dcim_device_schema()])
+
+        assert not response.errors
+        assert [warning.model_dump(mode="json") for warning in response.warnings] == renamed_warnings
+        schema_branch = registry.schema.get_schema_branch(name=registry.default_branch)
+        assert not schema_branch.has(name=INFRA_DEVICE_KIND)
+        dcim_device = schema_branch.get(name=DCIM_DEVICE_KIND, duplicate=False)
+        assert dcim_device.get_id() == infra_device_id
+        assert dcim_device.migrate == [KindMigrateEntry(namespace="Infra")]
+        assert dcim_device.get_attribute(name="hostname").migrate == [ElementMigrateEntry(name="name")]
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)

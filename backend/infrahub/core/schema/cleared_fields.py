@@ -248,9 +248,16 @@ class SchemaFieldClearsReader:
 
         A null that a later file overrides with a value is not a clear, and the last `optional` value that a file states wins.
         """
+        return self.combine(file_clears=self.read_files(payloads=payloads))
+
+    def combine(self, file_clears: Sequence[SchemaFieldClears]) -> SchemaFieldClears:
+        """Return what the files state together, given one result per file in load order.
+
+        A null that a later file overrides with a value is not a clear, and the last `optional` value that a file states wins.
+        """
         combined = SchemaFieldClears()
-        for file_clears in self.read_files(payloads=payloads):
-            combined = self._combine(earlier=combined, later=file_clears)
+        for clears in file_clears:
+            combined = self._combine(earlier=combined, later=clears)
         return combined
 
     def read_files(self, payloads: Sequence[Mapping[str, Any]]) -> list[SchemaFieldClears]:
