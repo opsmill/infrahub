@@ -215,13 +215,13 @@ The three parts below set the order of work. They are not separate deliveries.
 
 The SDK integration suite starts a released Infrahub image, so SDK integration tests that need the new fields can only run there after Infrahub 1.13.0 ships. In this run, the same scenarios run in the Infrahub repository with the in-process SDK client, which uses the `python_sdk` submodule against this branch's server and runs in Infrahub CI.
 
-- [ ] T036 [US3] Create `backend/tests/functional/graphql/test_sdk_report_changes.py`, a test class on `TestInfrahubApp` (`backend/tests/helpers/test_app.py`) using its `client` fixture. `TestInfrahubApp` has no synchronous client fixture, so for the synchronous cases build an `InfrahubClientSync` in the test from a `Config` with `sync_requester=test_client.sync_request`, as the `client` fixture does for its own `Config`:
+- [X] T036 [US3] Create `backend/tests/functional/graphql/test_sdk_report_changes.py`, a test class on `TestInfrahubApp` (`backend/tests/helpers/test_app.py`) using its `client` fixture. `TestInfrahubApp` has no synchronous client fixture, so for the synchronous cases build an `InfrahubClientSync` in the test from a `Config` with `sync_requester=test_client.sync_request`, as the `client` fixture does for its own `Config`:
   - upsert the same node twice with `report_changes=True`: CREATED, then UNCHANGED with `affected_nodes` `[]`; an upsert with a new description returns UPDATED (User Story 1, scenarios 1 to 3);
   - delete a node with cascaded peers and `report_changes=True`: a `DeleteResult` whose `(id, action)` set is the literal expected set (User Story 2);
   - a sync of N new nodes of a kind with no relationship allocated from a pool, then a re-run over the same N nodes from new node objects with `report_changes=True`: the re-run reports 0 CREATED, 0 UPDATED and 0 affected nodes, and sends exactly N GraphQL requests. Count the requests with a client whose `Config.requester` records each call and then delegates to `test_client.async_request`, after the schema is loaded; do not mock SDK code;
   - a batch of N saves added with `InfrahubBatch.add(task=node.save, node=node, report_changes=True)`: `execute()` yields N `(node, SaveResult)` pairs.
   Covers: FR-011, FR-013, SC-001.
-- [ ] T037 [US3] Run `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 0 backend/tests/functional/graphql/test_sdk_report_changes.py` and, in `python_sdk/`, `uv run pytest tests/integration/test_node_report_changes_older_server.py` (T020, which pins an older released image and needs no version skip) and `uv run invoke format lint-code`. Covers: SC-001, SC-005, FR-013.
+- [X] T037 [US3] Run `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 0 backend/tests/functional/graphql/test_sdk_report_changes.py` and, in `python_sdk/`, `uv run pytest tests/integration/test_node_report_changes_older_server.py` (T020, which pins an older released image and needs no version skip) and `uv run invoke format lint-code`. Covers: SC-001, SC-005, FR-013.
 
 **Checkpoint**: every mutation in scope reports its list; the SDK returns complete results.
 
