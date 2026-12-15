@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from infrahub.core.schema.basenode_schema import BaseNodeSchema
+from infrahub.core.schema.migrate_entry import KindMigrateEntry  # noqa: TC001
 
 
 class GeneratedGenericSchema(BaseNodeSchema):
@@ -26,5 +27,10 @@ class GeneratedGenericSchema(BaseNodeSchema):
     restricted_namespaces: list[str] | None = Field(
         default=None,
         description="Nodes inheriting from this Generic schema must belong to one of the listed namespaces",
+        json_schema_extra={"update": "allowed"},
+    )
+    migrate: list[KindMigrateEntry] | None = Field(
+        default=None,
+        description="Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.",
         json_schema_extra={"update": "allowed"},
     )

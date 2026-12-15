@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from infrahub.core.schema.basenode_schema import BaseNodeSchema
+from infrahub.core.schema.migrate_entry import KindMigrateEntry  # noqa: TC001
 
 
 class GeneratedNodeSchema(BaseNodeSchema):
@@ -37,4 +38,9 @@ class GeneratedNodeSchema(BaseNodeSchema):
         default=None,
         description="Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined.",
         json_schema_extra={"update": "validate_constraint"},
+    )
+    migrate: list[KindMigrateEntry] | None = Field(
+        default=None,
+        description="Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.",
+        json_schema_extra={"update": "allowed"},
     )
