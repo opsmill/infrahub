@@ -19,7 +19,7 @@ The design decisions and their sources are in [research.md](./research.md).
 
 **Language/Version**: Python 3.14 (backend only)
 
-**Primary Dependencies**: Prefect (setup flows, automations, `TriggerSetupReport`), Neo4j driver through the `Query` class pattern, Pydantic 2 (`StandardNode`). No new dependency.
+**Primary Dependencies**: Prefect (setup flows, automations, `TriggerSetupReport`), Neo4j driver through the `Query` class pattern. No new dependency.
 
 **Storage**: Neo4j. New internal label `TemplateFingerprint` (no edges, not branch-aware, not in the user schema). No graph migration: the label is new and no existing data changes shape. PR A will decide on the recommended non-unique RANGE index on `TemplateFingerprint(branch)` (research Decision 3).
 
@@ -41,13 +41,13 @@ No item is marked NEEDS CLARIFICATION: each open point is resolved in research.m
 
 *GATE: evaluated against `.specify/memory/constitution.md` v1.0.0 before Phase 0 and again after Phase 1.*
 
-- **I. Schema-Driven Integrity**: PASS with a note. `TemplateFingerprint` is internal bookkeeping, not infrastructure data, and follows the existing internal `StandardNode` labels (`Branch`, `Root`, `Preference`, `TelemetrySnapshot`) that live outside the user schema. No generated file changes.
+- **I. Schema-Driven Integrity**: PASS with a note. `TemplateFingerprint` is internal bookkeeping, not infrastructure data, and follows the existing internal vertices that live outside the user schema and are written through a repository (the schema change records and the diff vertices). No generated file changes.
 - **II. Branch-Safe by Default**: PASS with a justified deviation. The records are scoped to a branch by a property, like `DiffRoot.diff_branch`, and every query filters on family and, where relevant, branch. Branch deletion and the loss of a branch's own schema are handled explicitly (FR-008, research Decision 10). The records are hard-deleted and have no temporal history; see Complexity Tracking.
 - **III. Type Safety & Explicit Contracts**: PASS. Frozen dataclasses for keys, records and the decision; query results through `get_data()`; typed repository methods ([contracts/fingerprint-store.md](./contracts/fingerprint-store.md)). No GraphQL or REST contract changes.
 - **IV. Test Discipline**: PASS. Unit tests for the pure decision and parser; component tests for the repository and the setup flows with recorded submissions; the existing integration Docker suite for computed attributes runs as a regression. No E2E test: there is no user-facing UI change (the only visible effect is the automation count in the task manager, checked in a component test and in [quickstart.md](./quickstart.md)).
 - **V. Query Performance & Efficiency**: PASS. Parameterized queries; bulk `UNWIND` writes and deletes by condition (no N+1); reads return three properties. The [benchmark](./performance.md) covers reads, deletes and writes. PR A will review the branch index recommendation.
 - **VI. Security & Input Boundaries**: PASS. No new API surface. Values written come from the schema registry and from automation names and descriptions written by Infrahub; all bound as parameters.
-- **VII. Simplicity & Maintainability**: PASS. Follows the `Preference` repository pattern; the decision component serves two callers (display labels and HFIDs); no fingerprint store for computed attributes because nothing would read it; no new dependency.
+- **VII. Simplicity & Maintainability**: PASS. Follows the repository pattern of the schema change records; the decision component serves two callers (display labels and HFIDs); no fingerprint store for computed attributes because nothing would read it; no new dependency.
 
 **Result (before Phase 0)**: PASS, one deviation recorded in Complexity Tracking.
 
@@ -85,7 +85,8 @@ dev/specs/ifc-2167-placeholder-automations/
 backend/infrahub/
 ├── core/template_fingerprint/              # NEW package
 │   ├── __init__.py
-│   ├── models.py                           # TemplateFingerprint (StandardNode), TemplateFamily, frozen dataclasses
+│   ├── constants.py                        # TEMPLATE_FINGERPRINT_LABEL
+│   ├── models.py                           # TemplateFamily, frozen dataclasses
 │   ├── repository.py                       # TemplateFingerprintRepository
 │   ├── collector.py                        # schema fingerprints per family and branch in scope
 │   └── decision.py                         # pure recompute decision (contracts/recompute-decision.md)

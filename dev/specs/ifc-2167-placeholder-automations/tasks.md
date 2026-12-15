@@ -40,23 +40,23 @@ Add the record model, Cypher queries, repository and repository tests. Include t
 - [X] T004 [P] Create `backend/infrahub/core/template_fingerprint/models.py`:
   - `TemplateFamily` (`StrEnum`) with the values `display_label_jinja2` and `human_friendly_id`, equal to the `TriggerType` values of the two families (data-model.md, "TemplateFamily");
   - frozen dataclasses `FingerprintKey(family, branch, kind)`, `RecordedFingerprint(key: FingerprintKey, fingerprint: str)`, `SchemaFingerprints(family, by_branch: dict[str, dict[str, str]])` and `FingerprintDecision(to_recompute: list[str], to_record: list[RecordedFingerprint], to_delete: list[FingerprintKey], skipped_identical: list[str])`;
-  - `TemplateFingerprint`, a `StandardNode` subclass with the properties `family`, `branch`, `kind` and `fingerprint` (all `str`), and no persistence method, following `backend/infrahub/core/preferences/models.py::Preference`.
+  - the vertex label as the constant `TEMPLATE_FINGERPRINT_LABEL` in `backend/infrahub/core/template_fingerprint/constants.py`, with no Python class that maps the vertex (research Decision 2).
 - [X] T006 [P] Write component tests for the repository in `backend/tests/component/core/template_fingerprint/test_repository.py`, modeled on `backend/tests/component/core/test_preference_repository.py`:
   - `get_by_family` returns only the records of the requested family;
   - `upsert` creates a record, overwrites `fingerprint` on a second call and leaves one vertex per `(family, branch, kind)`;
   - `upsert` and `insert_missing` write nothing for a branch that has no `Branch` vertex (research Decision 10);
   - `insert_missing` creates missing records, never overwrites an existing one, and returns the number created;
-  - `delete` removes only the listed keys; `delete_branch` removes every record of one branch and no other;
+  - `delete` removes only the listed keys (the records of a deleted branch are removed by the branch data deleter, T032);
   - `upsert`, `insert_missing` and `delete` on an empty list send no query.
 - [X] T007 Create the Query classes in `backend/infrahub/core/query/template_fingerprint.py`, one per repository method, following `backend/infrahub/core/query/preference.py`. Build the Cypher text in `__init__`, bind every value as a parameter, name the `TemplateFingerprint` label in every query, and return results through a frozen `*QueryResult` dataclass `get_data()`. Query shapes, quoted from `contracts/fingerprint-store.md`:
   - get: `MATCH (f:TemplateFingerprint {family: $family}) RETURN f.branch, f.kind, f.fingerprint`;
-  - upsert: `UNWIND $records AS r MATCH (:Branch {name: r.branch}) MERGE (f:TemplateFingerprint {family: r.family, branch: r.branch, kind: r.kind}) ON CREATE SET f.uuid = r.uuid SET f.fingerprint = r.fingerprint`;
+  - upsert: `UNWIND $records AS r OPTIONAL MATCH (b:Branch {name: r.branch})` + the branch write lock and status check of `contracts/fingerprint-store.md`, then `MERGE (f:TemplateFingerprint {family: r.family, branch: r.branch, kind: r.kind}) ON CREATE SET f.uuid = r.uuid SET f.fingerprint = r.fingerprint`;
   - insert missing: the same `MATCH` on `Branch` and `MERGE`, with `ON CREATE SET f.uuid = r.uuid, f.fingerprint = r.fingerprint` only, returning the number of created vertices;
   - delete: `UNWIND $keys AS k MATCH (f:TemplateFingerprint {family: k.family, branch: k.branch, kind: k.kind}) DETACH DELETE f`;
   - delete branch: `MATCH (f:TemplateFingerprint {branch: $branch}) DETACH DELETE f` (depends on T004)
-- [X] T008 Create `TemplateFingerprintRepository(db: InfrahubDatabase)` in `backend/infrahub/core/template_fingerprint/repository.py` with `get_by_family(family) -> list[RecordedFingerprint]`, `upsert(records) -> None`, `insert_missing(records) -> int`, `delete(keys) -> None` and `delete_branch(branch) -> None`, each running one Query class from T007 and returning immediately on an empty list. A record read from the database whose `family` is not a `TemplateFamily` value is skipped (data-model.md, "Validation rules"). Make T006 pass (depends on T006, T007)
+- [X] T008 Create `TemplateFingerprintRepository(db: InfrahubDatabase)` in `backend/infrahub/core/template_fingerprint/repository.py` with `get_by_family(family) -> list[RecordedFingerprint]`, `upsert(records) -> tuple[str, ...]` (the skipped branches), `insert_missing(records) -> InsertMissingResult` (the number created and the skipped branches), and `delete(keys) -> None` (T032 moves the deletion of a branch's records to the branch data deleter), each running one Query class from T007 and returning immediately on an empty list. A record read from the database whose `family` is not a `TemplateFamily` value is skipped (data-model.md, "Validation rules"). Make T006 pass (depends on T006, T007)
 - [X] T038 Run `EXPLAIN` on the get query of `backend/infrahub/core/query/template_fingerprint.py` on a database with at least 50 kinds and 3 diverging branches, and record the plan in the PR description; propose an index only with maintainer approval (research Decision 3)
-- [ ] T049 Assemble the fingerprint storage changes and their tests from the combined implementation on the PR A branch. Verify the phase scope above against its base and run the relevant tests.
+- [X] T049 Assemble the fingerprint storage changes and their tests from the combined implementation on the PR A branch. Verify the phase scope above against its base and run the relevant tests.
 T042 (withdrawn): this phase only prepares internal behavior; its former changelog task is retired.
 
 ## Phase 2: PR B — Branch cleanup
