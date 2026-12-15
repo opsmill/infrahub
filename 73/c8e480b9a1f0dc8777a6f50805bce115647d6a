@@ -1,0 +1,33 @@
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_175f2a944dde1b::t_43fd8c6ec5ac66 515-516,519-527,706-713
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_175f2a944dde1b::t_ccf913a5330ba6 88-89
+dev/specs/ifc-3621-stage-schema-changes/contracts/staged-schema-change.graphql
+  s_175f2a944dde1b::t_8df2da4a4a02a2 1,212-222,226
+dev/specs/ifc-3621-stage-schema-changes/plan.md
+  s_175f2a944dde1b::t_774dd61d95c576 39-41,103,116-119,180-181,239-240
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_175f2a944dde1b::t_5a9e8013d80ccd 164-165,169-171,186-187
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_175f2a944dde1b::t_168eab2dba5fa4 557-591,608,625-627,629,639-656,809,1083-1084,1125-1127
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_175f2a944dde1b::t_cfa586585f6486 90-92,109-111,378,381-409,554-555,576-577,589
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_175f2a944dde1b::t_6382d70bbdfd5c 278-279,289,292,296,311,382-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73c8e480b9a1f0dc8777a6f50805bce115647d6a",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
