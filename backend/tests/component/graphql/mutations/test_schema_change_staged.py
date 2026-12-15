@@ -251,14 +251,16 @@ MERGED_BRANCH = RefusalCase(
     expected_error="Branch '{branch}' has been merged and is read-only. No modifications are allowed.",
 )
 
+DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH = RefusalCase(
+    name="default-branch-without-edit-default-branch",
+    requester=Requester.BRANCH_SCHEMA_OWNER,
+    on_default_branch=True,
+    expected_error="You are not allowed to change data in the default branch",
+)
+
 CALCULATE_REFUSALS: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
-    RefusalCase(
-        name="default-branch-without-edit-default-branch",
-        requester=Requester.BRANCH_SCHEMA_OWNER,
-        on_default_branch=True,
-        expected_error="You are not allowed to change data in the default branch",
-    ),
+    DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH,
     NO_STAGED_CHANGE,
     MERGED_BRANCH,
     RefusalCase(
@@ -273,7 +275,12 @@ CALCULATE_REFUSALS: list[RefusalCase] = [
     ),
 ]
 
-DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH]
+DISCARD_REFUSALS: list[RefusalCase] = [
+    WITHOUT_MANAGE_SCHEMA,
+    DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH,
+    NO_STAGED_CHANGE,
+    MERGED_BRANCH,
+]
 
 
 async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> str:
