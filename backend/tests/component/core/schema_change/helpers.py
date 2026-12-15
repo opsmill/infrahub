@@ -267,8 +267,12 @@ async def seed_impact_with_steps(
     branched_from: Timestamp,
     impact_type: str = "before_merge",
     refusals: Sequence[str] = (),
+    schema_change_id: str | None = None,
 ) -> SeededStepParent:
-    """Create an impact with its steps and their records, as the stored values of each field."""
+    """Create an impact with its steps and their records, as the stored values of each field.
+
+    With `schema_change_id`, the impact is also linked to that schema change.
+    """
     created_at = Timestamp().to_string()
     impact_id = str(UUIDT())
     await db.execute_query(
@@ -302,6 +306,16 @@ async def seed_impact_with_steps(
         params={"impact_id": impact_id, "step_ids": [step.id for step in seeded_steps]},
         name="test_seed_schema_change_impact_steps",
     )
+    if schema_change_id is not None:
+        await db.execute_query(
+            query="""
+            MATCH (impact:SchemaChangeImpact {uuid: $impact_id})
+            MATCH (schema_change:SchemaChange {uuid: $schema_change_id})
+            CREATE (impact)-[:SCHEMA_IMPACT_HAS_SCHEMA_CHANGE]->(schema_change)
+            """,
+            params={"impact_id": impact_id, "schema_change_id": schema_change_id},
+            name="test_seed_schema_change_impact_schema_change",
+        )
     return SeededStepParent(id=impact_id, steps=seeded_steps, final_validation_ids=[])
 
 

@@ -28,6 +28,7 @@ from tests.component.core.schema_change.helpers import (
     NO_RESOLUTION_HASH,
     STAGING_USER_ID,
     build_built_impact,
+    seed_impact_with_steps,
     stage_with_completed_impact,
     staged_record_ids,
     store_applied_schema_change,
@@ -311,6 +312,28 @@ class TestCompleteImpact:
         self, db: InfrahubDatabase, completed: CompletedImpact
     ) -> None:
         assert await build_schema_change_impact_repository(db=db).get_schema_change_impacts(schema_change_ids=[]) == {}
+
+
+async def test_get_schema_change_impacts_of_a_schema_change_linked_to_two_impacts_raises(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await _stage(db=db)
+    await seed_impact_with_steps(
+        db=db,
+        branch=BRANCH_NAME,
+        steps=[],
+        calculated_at=Timestamp(),
+        branched_from=Timestamp(),
+        impact_type="staged",
+        schema_change_id=staged.schema_change_id,
+    )
+
+    with pytest.raises(
+        ValueError, match=f"^The schema change {staged.schema_change_id} is linked to more than one impact$"
+    ):
+        await build_schema_change_impact_repository(db=db).get_schema_change_impacts(
+            schema_change_ids=[staged.schema_change_id]
+        )
 
 
 @dataclass(frozen=True)

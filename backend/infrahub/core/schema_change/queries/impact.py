@@ -115,7 +115,8 @@ class SchemaChangeImpactOfSchemaChangeQueryResult:
 class SchemaChangeImpactOfSchemaChangeQuery(Query):
     """Return the impact linked to each of the schema changes given; a schema change without an impact gives no row.
 
-    The impacts of one schema change come in the order of their IDs, which is the order of their creation.
+    A schema change has at most one impact, because a staging and a replacement of an impact lock the schema change
+    and delete its impact before they create one.
     """
 
     name = "schema-change-impact-of-schema-change"
@@ -132,7 +133,6 @@ class SchemaChangeImpactOfSchemaChangeQuery(Query):
         WHERE schema_change.uuid IN $schema_change_ids
         MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
         RETURN schema_change.uuid AS schema_change_id, impact {.*} AS impact
-        ORDER BY schema_change.uuid, impact.uuid
         """
             % CYPHER_NAMES
         )

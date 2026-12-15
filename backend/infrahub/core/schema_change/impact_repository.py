@@ -125,7 +125,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         """Return the impact of each schema change that has one, by the ID of the schema change.
 
         Raises:
-            ValueError: When a stored record cannot be read.
+            ValueError: When a stored record cannot be read, or when a schema change is linked to more than one impact.
 
         """
         if not schema_change_ids:
@@ -133,10 +133,12 @@ class SchemaChangeImpactRepository(StagedImpactStore):
 
         query = SchemaChangeImpactOfSchemaChangeQuery(schema_change_ids=schema_change_ids)
         await query.execute(db=self.db)
-        return {
-            row.schema_change_id: self.serializer.impact_from_properties(properties=row.impact)
-            for row in query.get_data()
-        }
+        impacts: dict[str, SchemaChangeImpact] = {}
+        for row in query.get_data():
+            if row.schema_change_id in impacts:
+                raise ValueError(f"The schema change {row.schema_change_id} is linked to more than one impact")
+            impacts[row.schema_change_id] = self.serializer.impact_from_properties(properties=row.impact)
+        return impacts
 
     async def complete_impact(
         self,

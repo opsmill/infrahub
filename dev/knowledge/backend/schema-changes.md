@@ -248,7 +248,9 @@ when the positions it reads are not 0 to the number of operations minus 1, in or
   it stores them and no step.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
 - `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
-  change of a set by the ID of the schema change.
+  change of a set by the ID of the schema change. A schema change has at most one impact, because a
+  staging and a replacement lock the schema change and delete its impact before they create one;
+  `get_schema_change_impacts` raises `ValueError` when it reads a second impact of one schema change.
 
 A new impact holds `calculated_at` (the time it was requested), `calculated_by`, the hash of no
 conflict resolution as `resolutions_hash`, and no refusal. No statement sets `task_id`.
