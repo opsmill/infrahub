@@ -54,6 +54,8 @@ const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
   system: "Runs all system checks and user-defined checks again",
 };
 
+const NO_VALIDATORS: ValidatorItem[] = [];
+
 /** One mutation and the run it requests. */
 type RunEntry = { request: Omit<RunCheckParams, "proposedChangeId">; scope: RunScope };
 
@@ -80,14 +82,15 @@ function toastStarted(message: string, proposedChangeId: string) {
 
 export function useCheckActions({
   proposedChangeId,
-  validators,
+  validators: loaded,
   isAuthenticated,
   isProposedChangeOpen,
   isOutOfDate,
   onRunRequested,
 }: {
   proposedChangeId: string;
-  validators: ValidatorItem[];
+  /** Undefined until the validators load. */
+  validators: ValidatorItem[] | undefined;
   isAuthenticated: boolean;
   isProposedChangeOpen: boolean;
   /** The last refresh failed, so the actions would be chosen from results that can be out of date. */
@@ -95,7 +98,8 @@ export function useCheckActions({
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
-  const tracker = useRunTracker(proposedChangeId, validators);
+  const tracker = useRunTracker(proposedChangeId, loaded);
+  const validators = loaded ?? NO_VALIDATORS;
   const { mutateAsync } = useRunCheckMutation();
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();

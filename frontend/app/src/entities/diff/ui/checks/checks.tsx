@@ -40,7 +40,7 @@ export const Checks = ({ proposedChangeId, isProposedChangeOpen }: ChecksProps) 
   const validators = query.data ?? NO_VALIDATORS;
   const actions = useCheckActions({
     proposedChangeId,
-    validators,
+    validators: query.data,
     isAuthenticated,
     isProposedChangeOpen,
     isOutOfDate: query.isRefetchError,

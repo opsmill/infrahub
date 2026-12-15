@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -6,6 +8,7 @@ import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-ap
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
+import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
 
 import { render } from "../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../tests/components/utils";
@@ -52,6 +55,17 @@ const definition = (id: string, name: string) => ({
 });
 
 const sentRequests = () => vi.mocked(runCheckFromApi).mock.calls.map(([variables]) => variables);
+
+/** Stands in for the query cache dropping the checks of a tab left closed for longer than the cache keeps them. */
+function DropCachedValidators() {
+  const queryClient = useQueryClient();
+  React.useEffect(() => {
+    queryClient.removeQueries({
+      queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(PROPOSED_CHANGE_ID),
+    });
+  }, [queryClient]);
+  return null;
+}
 
 const renderChecks = (isProposedChangeOpen = true) =>
   render(
@@ -910,6 +924,42 @@ describe("CI Pipeline tab", () => {
 
     // WHEN
     await component.rerender(<div />);
+    await component.rerender(
+      <Checks proposedChangeId={PROPOSED_CHANGE_ID} isProposedChangeOpen={true} />
+    );
+    await openMenu();
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run all/ })
+          .getByText("Wait for the current run to finish")
+      )
+      .toBeVisible();
+  });
+
+  test("keeps Run all of a definition unavailable when the engineer comes back after the checks left the cache", async () => {
+    // GIVEN
+    givenValidators([
+      generateArtifactValidator({
+        id: "artifact-1",
+        definition: definition("definition-1", "startup_config"),
+      }),
+    ]);
+    const component = await renderChecks();
+    const openMenu = () =>
+      component
+        .getByRole("region", { name: "startup_config" })
+        .getByRole("button", { name: "Actions for startup_config" })
+        .click();
+    await openMenu();
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("button", { name: "Render artifacts" }).click();
+    await expect.poll(() => sentRequests().length).toBe(1);
+
+    // WHEN
+    await component.rerender(<DropCachedValidators />);
     await component.rerender(
       <Checks proposedChangeId={PROPOSED_CHANGE_ID} isProposedChangeOpen={true} />
     );

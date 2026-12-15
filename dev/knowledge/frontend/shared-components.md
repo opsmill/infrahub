@@ -118,10 +118,11 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 `FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
 time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
 and an `action` such as `EditMetadataButton` for field-specific editing controls. With
-`revealOnHover`, the icon appears while the pointer is over an enclosing element with the
-`METADATA_HOVER_AREA` class: field rows set it on the row, and relationship list items set it on
-each item so hovering one item reveals only its icon. Keyboard focus and an open popover also
-reveal the icon. On devices without hover, the icon stays visible.
+`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
+enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
+element: field rows set the class on the row, and relationship list items set it on each item so
+hovering one item reveals only its button. An open popover also reveals the button. On devices
+without hover, the button stays visible.
 
 ### Layout
 
@@ -207,6 +208,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `METADATA_HOVER_AREA` element |
+| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

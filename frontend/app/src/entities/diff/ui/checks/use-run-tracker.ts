@@ -43,6 +43,7 @@ const watchedBy = (run: RunScope & { busyIds: string[] }, validators: ValidatorI
   validators.filter((v) => !run.busyIds.includes(v.id) && covers(run, v));
 
 const NO_RUNS: TrackedRun[] = [];
+const NO_VALIDATORS: ValidatorItem[] = [];
 
 /** The ids only tell apart the runs of one session, which a reload clears with the query cache. */
 let lastRunId = 0;
@@ -61,7 +62,8 @@ const updateRuns = (
  * The mutation returns only `ok`, so the page keeps its own record of each run requested, from the press on. The
  * record is in the query cache, so a run requested before the engineer leaves the tab still counts when they return.
  */
-export function useRunTracker(proposedChangeId: string, validators: ValidatorItem[]) {
+export function useRunTracker(proposedChangeId: string, loaded: ValidatorItem[] | undefined) {
+  const validators = loaded ?? NO_VALIDATORS;
   const queryClient = useQueryClient();
   const queryKey = requestedRunsKeys.ofProposedChange(proposedChangeId);
   // Nothing is fetched: the query only reads the record, and returning it keeps an invalidation from clearing it.
@@ -75,16 +77,18 @@ export function useRunTracker(proposedChangeId: string, validators: ValidatorIte
 
   // Whether a run has started is known only by comparing polls, so it is kept in the record.
   React.useEffect(() => {
+    // Before the validators load, the runs cannot be followed, so the record waits for them.
+    if (!loaded) return;
     updateRuns(queryClient, proposedChangeId, (current) =>
       current.flatMap((run) => {
-        const watched = watchedBy(run, validators);
+        const watched = watchedBy(run, loaded);
         if (run.validatorId && watched.length === 0) return [];
         if (watched.some(isValidatorRunning)) return [{ ...run, seenRunning: true }];
         const ended = run.seenRunning || latestCompletionOf(watched) > run.completedAt;
         return ended ? [] : [run];
       })
     );
-  }, [queryClient, proposedChangeId, validators]);
+  }, [queryClient, proposedChangeId, loaded]);
 
   // The backend can skip a requested run, so a run it never starts is forgotten when the wait for it ends.
   const nextExpiry = Math.min(
