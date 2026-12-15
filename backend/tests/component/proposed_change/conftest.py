@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import logging
 import uuid
+from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.diff import NodeDiff, NodeDiffElement, NodeDiffSummary
 
+from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
-from infrahub.core.constants import RepositoryInternalStatus
+from infrahub.core.constants import RepositoryInternalStatus, ValidatorConclusion
 from infrahub.core.diff.model.diff import DiffElementType
 from infrahub.message_bus.types import ProposedChangeBranchDiff, ProposedChangeRepository
 from infrahub.proposed_change.branch_diff import set_diff_summary_cache
@@ -19,7 +21,7 @@ from infrahub.proposed_change.models import RequestProposedChangeRefreshArtifact
 from infrahub.proposed_change.tasks import refresh_artifacts
 from infrahub.server import app
 from infrahub.workers.dependencies import build_client
-from infrahub.workflows.catalogue import REQUEST_ARTIFACT_DEFINITION_CHECK
+from infrahub.workflows.catalogue import GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE, REQUEST_ARTIFACT_DEFINITION_CHECK
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.test_app import TestInfrahubAppWithoutLocalWorkflow
@@ -32,8 +34,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
+    from infrahub.events.models import EventContext
     from infrahub.services import InfrahubServices
     from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition
     from tests.adapters.cache import MemoryCache
     from tests.adapters.message_bus import BusSimulator
     from tests.helpers.test_client import InfrahubTestClient
@@ -101,6 +106,38 @@ def make_node_diff(
             for field_name in field_names
         ],
     )
+
+
+class ArtifactWorkerDouble(WorkflowRecorder):
+    """Record every workflow call and answer each artifact check with the conclusion of `run_check`."""
+
+    async def execute_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        expected_return: type | None = None,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> Any:
+        result = await super().execute_workflow(
+            workflow=workflow,
+            expected_return=expected_return,
+            context=context,
+            parameters=parameters,
+            tags=tags,
+            priority=priority,
+        )
+        if workflow != GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE:
+            return result
+        assert parameters is not None
+        model = parameters["model"]
+        assert isinstance(model, CheckArtifactCreate)
+        return await self.run_check(model=model)
+
+    @abstractmethod
+    async def run_check(self, model: CheckArtifactCreate) -> ValidatorConclusion:
+        """Return the conclusion of one artifact check, or raise the way the artifact worker would."""
 
 
 class ArtifactRegenTestBase(TestInfrahubAppWithoutLocalWorkflow):

@@ -4,6 +4,7 @@ import type { GroupEvent } from "@/shared/api/graphql/generated/types";
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Link } from "@/shared/components/ui/link";
 
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 
 const GROUP_MEMBERSTO_DISPLAY = 3;
@@ -21,7 +22,7 @@ export const GROUP_EVENTS_MAPPING: Record<string, (props: GroupEvent) => ReactEl
                 to={constructPath(`/objects/${kind}/${id}`)}
                 className="max-w-37.5 shrink-0 truncate"
               >
-                <NodeLabel key={id} id={id} branch={props.branch} />
+                <NodeLabel key={id} id={id} kind={kind} branch={props.branch} />
               </Link>
             );
           })}
@@ -60,7 +61,7 @@ export const GROUP_EVENTS_MAPPING: Record<string, (props: GroupEvent) => ReactEl
                 to={constructPath(`/objects/${kind}/${id}`)}
                 className="max-w-37.5 shrink-0 truncate"
               >
-                <NodeLabel key={id} id={id} branch={props.branch} />
+                <NodeLabel key={id} id={id} kind={kind} branch={props.branch} />
               </Link>
             );
           })}
@@ -90,13 +91,13 @@ export const GROUP_EVENTS_MAPPING: Record<string, (props: GroupEvent) => ReactEl
 };
 
 export const GroupEventTitle = (props: GroupEvent) => {
-  const { event, account_id } = props;
+  const { event, account_id, occurred_at } = props;
 
   return (
     <div className="flex w-full flex-wrap items-center gap-1 text-sm">
       {account_id ? (
         <span className="max-w-50 shrink-0 truncate">
-          <NodeLabel id={account_id} kind="CoreAccount" />
+          <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
         </span>
       ) : (
         "-"
