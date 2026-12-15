@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import BranchSupportType, SchemaPathType
+from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.migrations.schema.attribute_kind_update import AttributeKindUpdateMigration
 from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
@@ -22,6 +23,7 @@ from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddM
 from infrahub.core.migrations.schema.node_attribute_remove import NodeAttributeRemoveMigration
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
 from infrahub.core.migrations.schema.node_relationship_remove import NodeRelationshipRemoveMigration
+from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
 from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
     NodeUniquenessConstraintsUpdateMigration,
 )
@@ -488,3 +490,59 @@ class TestMigrationCountOfProfileAndTemplateValues:
             MigrationKindCount(kind=PROFILE_DEVICE_KIND, node_count=3, deleted_count=0),
             MigrationKindCount(kind=TEMPLATE_DEVICE_KIND, node_count=2, deleted_count=0),
         )
+
+
+@dataclass(frozen=True)
+class CountCase:
+    name: str
+    """The name of the test of this module that counts the changes of the migration class on data it changes."""
+
+    migration_class: type[SchemaMigration]
+
+
+COUNT_CASES = [
+    CountCase(name="test_node_remove_counts_each_node_once_across_its_queries", migration_class=NodeRemoveMigration),
+    CountCase(
+        name="test_attribute_add_counts_the_nodes_that_get_the_attribute", migration_class=NodeAttributeAddMigration
+    ),
+    CountCase(
+        name="test_attribute_remove_counts_the_attribute_values_it_deletes",
+        migration_class=NodeAttributeRemoveMigration,
+    ),
+    CountCase(
+        name="test_node_kind_update_counts_the_nodes_of_the_previous_kind", migration_class=NodeKindUpdateMigration
+    ),
+    CountCase(
+        name="test_relationship_remove_counts_one_deleted_value_for_each_peer",
+        migration_class=NodeRelationshipRemoveMigration,
+    ),
+    CountCase(
+        name="test_uniqueness_constraint_counts_the_profile_values_of_its_attribute",
+        migration_class=NodeUniquenessConstraintsUpdateMigration,
+    ),
+    CountCase(
+        name="test_attribute_rename_counts_the_nodes_and_deletes_nothing",
+        migration_class=AttributeNameUpdateMigration,
+    ),
+    CountCase(
+        name="test_attribute_kind_update_counts_the_nodes_whose_value_is_stored_again",
+        migration_class=AttributeKindUpdateMigration,
+    ),
+    CountCase(
+        name="test_unique_attribute_counts_the_profile_and_template_values_and_no_device",
+        migration_class=AttributeSupportsGeneratedSchemaMigration,
+    ),
+]
+
+
+def test_every_migration_class_has_a_count_case() -> None:
+    test_names = {
+        name
+        for test_class in (TestMigrationCountChanges, TestMigrationCountOfProfileAndTemplateValues)
+        for name in vars(test_class)
+    }
+
+    assert {case.migration_class for case in COUNT_CASES} == {
+        migration_class for migration_class in MIGRATION_MAP.values() if migration_class is not None
+    }
+    assert [case.name for case in COUNT_CASES if case.name not in test_names] == []
