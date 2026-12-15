@@ -51,6 +51,10 @@ always has a task or is replaced by a recalculation:
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised.
 
+The submission tags the run with the branch (`WorkflowTag.BRANCH`), so the task queries filtered by
+branch return the run before it starts. The run is named "Calculate the impact of the staged schema
+change", without the branch, and its `branch_name` parameter names the branch.
+
 ## How the impact is calculated
 
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.models import SchemaChangeImpact
 
 BRANCH_NAME = "device-serials"
+BRANCH_TAG = "infrahub.app/branch/device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
@@ -67,8 +68,12 @@ async def test_submission_returns_the_task_of_the_calculation_of_the_impact_and_
     task_id = await submission.run()
 
     assert [task_id] == workflow.task_ids
-    assert [(call["workflow"], call["parameters"]) for call in workflow.submit_calls] == [
-        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid})
+    assert [(call["workflow"], call["parameters"], call["tags"]) for call in workflow.submit_calls] == [
+        (
+            SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
+            {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid},
+            [BRANCH_TAG],
+        )
     ]
     assert workflow.contexts == [submission.context]
     assert submission.store.failures == []

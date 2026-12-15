@@ -6,6 +6,7 @@ from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
 from infrahub.log import get_logger
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
+from infrahub.workflows.constants import WorkflowTag
 
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
@@ -49,6 +50,7 @@ class StagedImpactCalculationSubmitter:
                 workflow=SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
                 context=context,
                 parameters={"branch_name": branch_name, "impact_id": impact_id},
+                tags=[WorkflowTag.BRANCH.render(identifier=branch_name)],
             )
         # Every error leaves a running impact that no task calculates, whatever the workflow adapter raised.
         except Exception:
