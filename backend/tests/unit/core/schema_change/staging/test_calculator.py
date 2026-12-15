@@ -41,7 +41,7 @@ from infrahub.core.schema_change.staging.migration_dependency import MigrationCo
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
-from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
@@ -85,7 +85,8 @@ TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
 BRANCH_SCHEMA_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
 DEFAULT_BRANCH_SCHEMA_HASH = "1c7e9a03d5b84f62a0e3b9d81f47c256"
 LOCK_TTL_SECONDS = 60
-NBR_EVENT_LOOP_TURNS = 10
+WAIT_TIMEOUT_SECONDS = 30
+CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
 ATTRIBUTE_ADD = "node.attribute.add"
 OPTIONAL_UPDATE = "attribute.optional.update"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
@@ -340,26 +341,35 @@ async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence
 async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
-    lock = calculation.lock_registry.get(
+    timeline = LockTimeline()
+    lock_registry = RecordingLockRegistry(timeline=timeline)
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup(lock_registry=lock_registry))
+    lock = lock_registry.get(
         name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
     )
 
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
         running = asyncio.create_task(calculation.run(), context=contextvars.Context())
-        for _ in range(NBR_EVENT_LOOP_TURNS):
-            await asyncio.sleep(0)
+        async with asyncio.timeout(WAIT_TIMEOUT_SECONDS):
+            while timeline.waiting(CALCULATION_LOCK_NAME) == 0:
+                await asyncio.sleep(0)
         written_while_locked = (list(calculation.store.task_ids), list(calculation.journal))
-    outcome = await running
+    outcome = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
+    assert [event.action for event in timeline.events if event.name == CALCULATION_LOCK_NAME] == [
+        LockAction.WAIT,
+        LockAction.ACQUIRE,
+        LockAction.WAIT,
+        LockAction.RELEASE,
+        LockAction.ACQUIRE,
+        LockAction.RELEASE,
+    ]
     assert written_while_locked == ([], [])
     assert outcome.is_stored is True
     assert len(calculation.store.completions) == 1
-    assert await lock.locked() is False
 
 
-CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
 READING_THE_STAGED_CHANGE = "reading the staged schema change"
 
 

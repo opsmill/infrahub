@@ -458,7 +458,7 @@ class ExistingLockRequestCase:
     expected_error: str
 
 
-EXISTING_LOCK_REQUEST_CASES = [
+EXISTING_LOCK_REQUEST_CASES: list[ExistingLockRequestCase] = [
     ExistingLockRequestCase(
         name="another-time-to-live",
         ttl=60,

@@ -60,7 +60,7 @@ RENEWAL_DELAY_SECONDS = 20.0
 HOLDER_TOKEN = "2026-03-02T09:00:00.000000Z::worker-1"
 
 
-async def test_a_renewal_resets_the_time_to_live_of_the_key_while_the_lock_is_held(
+async def test_a_renewal_resets_the_time_to_live_of_the_key_while_the_lock_is_held_and_the_release_stops_it(
     redis: dict[int, int] | None,
 ) -> None:
     registry = InfrahubLockRegistry(local_only=False)
@@ -75,6 +75,7 @@ async def test_a_renewal_resets_the_time_to_live_of_the_key_while_the_lock_is_he
     )
 
     await lock_obj.acquire(token=HOLDER_TOKEN)
+    renewal = lock_obj._renewal
     try:
         first_delay = await wait.next_wait()
         await connection.pexpire(redis_key, NEARLY_EXPIRED_MILLISECONDS)
@@ -89,6 +90,9 @@ async def test_a_renewal_resets_the_time_to_live_of_the_key_while_the_lock_is_he
     assert NEARLY_EXPIRED_MILLISECONDS < renewed_ttl <= RENEWED_LOCK_TTL_SECONDS * 1000
     assert held_token == HOLDER_TOKEN.encode()
     assert await connection.get(redis_key) is None
+    # A renewal left running after the release raises and logs at each interval, because the lock holds no token.
+    assert renewal is not None
+    assert renewal.cancelled()
 
 
 async def test_a_renewal_leaves_alone_the_key_that_another_holder_took(redis: dict[int, int] | None) -> None:
