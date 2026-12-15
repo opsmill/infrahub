@@ -20,7 +20,7 @@ class MigrationKindCount:
     """The number of nodes of the kind that the migration changes."""
 
     deleted_count: int
-    """The number of values that the migration deletes on those nodes."""
+    """The number of items that the migration deletes: the nodes for a node removal, else their values or peers."""
 
 
 class MigrationSelectionQuery(Query):
