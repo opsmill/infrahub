@@ -1,0 +1,1 @@
+Fixed the documentation search in the search anywhere dialog cutting off or altering queries that contain characters such as `&`, `#`, `+` or `%`, in both the inline results and the "Search in docs" link.
