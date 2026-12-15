@@ -22,7 +22,6 @@ from infrahub.core.schema_change.staging.impact_builder import ImpactCalculation
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
     BUILT_IMPACT_NBR_OPERATIONS,
-    BUILT_IMPACT_SCHEMA_DIFF,
     BUILT_IMPACT_SCHEMA_HASH,
     BUILT_IMPACT_SUMMARY,
     NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
@@ -61,10 +60,6 @@ INVALID_OPERATIONS = (
     StagedOperationProblem(
         position=2, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value={"label": "Colour"}
     ),
-)
-STORED_SCHEMA_DIFF = (
-    '{"added":{},"changed":{"TestCar":{"added":{},"changed":{"attributes":{"added":{},"changed":{"color":null},'
-    '"removed":{}}},"removed":{}}},"removed":{}}'
 )
 RECORD_OWN_FIELDS = frozenset({"uuid", "created_at", "updated_at"})
 
@@ -175,7 +170,6 @@ class TestCompleteImpact:
             "calculated_by": STAGING_USER_ID,
             "branched_from": completed.facts.branched_from.to_string(),
             "schema_hash": BUILT_IMPACT_SCHEMA_HASH,
-            "schema_diff": STORED_SCHEMA_DIFF,
             "invalid_operations": "[]",
             "resolutions_hash": NO_RESOLUTION_HASH,
             "refusals": [],
@@ -296,7 +290,6 @@ class TestCompleteImpact:
             refusals=(),
             branched_from=completed.facts.branched_from.to_string(),
             schema_hash=BUILT_IMPACT_SCHEMA_HASH,
-            schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
         )
 
     async def test_get_impact_of_an_id_that_is_not_stored_returns_none(
@@ -459,7 +452,7 @@ class TestReplaceStagedImpact:
         assert await read_schema_change_records(db=db) == before
 
 
-async def test_completion_with_invalid_operations_stores_them_with_no_step_and_no_diff(
+async def test_completion_with_invalid_operations_stores_them_with_no_step(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await _stage(db=db)
@@ -473,10 +466,9 @@ async def test_completion_with_invalid_operations_stores_them_with_no_step_and_n
     impact = await repository.get_impact(impact_id=staged.impact_id)
     assert completed is True
     assert impact is not None
-    assert (impact.status, impact.invalid_operations, impact.schema_error, impact.schema_diff) == (
+    assert (impact.status, impact.invalid_operations, impact.schema_error) == (
         SchemaChangeImpactStatus.DONE,
         INVALID_OPERATIONS,
-        None,
         None,
     )
     assert (impact.calculated_at, impact.branched_from, impact.schema_hash) == (
@@ -489,7 +481,7 @@ async def test_completion_with_invalid_operations_stores_them_with_no_step_and_n
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 
-async def test_completion_with_a_schema_error_stores_it_with_no_step_and_no_diff(
+async def test_completion_with_a_schema_error_stores_it_with_no_step(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     staged = await _stage(db=db)
@@ -502,11 +494,10 @@ async def test_completion_with_a_schema_error_stores_it_with_no_step_and_no_diff
     impact = await repository.get_impact(impact_id=staged.impact_id)
     assert completed is True
     assert impact is not None
-    assert (impact.status, impact.invalid_operations, impact.schema_error, impact.schema_diff) == (
+    assert (impact.status, impact.invalid_operations, impact.schema_error) == (
         SchemaChangeImpactStatus.DONE,
         (),
         SCHEMA_ERROR,
-        None,
     )
     records = await read_schema_change_records(db=db)
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
@@ -568,7 +559,7 @@ async def test_failure_sets_the_running_impact_to_failed_with_the_error(
     assert impact is not None
     assert (before.status, before.error) == (SchemaChangeImpactStatus.RUNNING, None)
     assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, CALCULATION_ERROR)
-    assert (impact.calculated_at, impact.schema_hash, impact.schema_diff) == (before.calculated_at, None, None)
+    assert (impact.calculated_at, impact.schema_hash) == (before.calculated_at, None)
 
 
 async def test_task_of_a_calculation_is_stored_on_the_running_impact(

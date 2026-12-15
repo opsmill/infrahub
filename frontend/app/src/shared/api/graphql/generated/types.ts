@@ -18797,10 +18797,8 @@ export type InfrahubSchemaChangeImpact = {
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 200,000 graph edges that any branch wrote or ended after the calculation changes an object of these kinds and more edges were written or ended. */
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
-  /** The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when the staged schema change is invalid. */
-  diff: Maybe<Scalars['GenericScalar']['output']>;
   /** The stage at which the calculation failed. The log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
@@ -40784,7 +40782,7 @@ export const SchemaChangeMigrationCause = {
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
 /** Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs. */
 export const SchemaChangeMigrationCountUnknownReason = {
-  /** An earlier migration renames the attribute that this migration selects, on the same kind. */
+  /** An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole. */
   ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
   /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates. */
   INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',

@@ -5,9 +5,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -865,14 +864,6 @@ STAGED_IMPACT_PROPERTIES: dict[str, CypherValue] = {
 }
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 TASK_ID = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
-SCHEMA_DIFF = SchemaDiff(
-    changed={"TestCar": HashableModelDiff(changed={"attributes": HashableModelDiff(added={"color": None})})},
-    removed={"TestBoat": HashableModelDiff()},
-)
-SCHEMA_DIFF_TEXT = (
-    '{"added":{},"changed":{"TestCar":{"added":{},"changed":{"attributes":{"added":{"color":null},"changed":{},'
-    '"removed":{}}},"removed":{}}},"removed":{"TestBoat":{"added":{},"changed":{},"removed":{}}}}'
-)
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
     StagedOperationProblem(position=2, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="red"),
@@ -948,7 +939,7 @@ IMPACT_CASES: list[ImpactCase] = [
         },
     ),
     ImpactCase(
-        name="done_with_the_schema_hash_and_the_schema_diff",
+        name="done_with_the_schema_hash",
         record=SchemaChangeImpact(
             uuid=UUID,
             impact_type=SchemaChangeImpactType.STAGED,
@@ -961,7 +952,6 @@ IMPACT_CASES: list[ImpactCase] = [
             branched_from=BRANCHED_FROM,
             task_id=TASK_ID,
             schema_hash=SCHEMA_HASH,
-            schema_diff=SCHEMA_DIFF,
         ),
         properties={
             **STAGED_IMPACT_PROPERTIES,
@@ -969,7 +959,6 @@ IMPACT_CASES: list[ImpactCase] = [
             "branched_from": BRANCHED_FROM,
             "task_id": TASK_ID,
             "schema_hash": SCHEMA_HASH,
-            "schema_diff": SCHEMA_DIFF_TEXT,
             "invalid_operations": "[]",
         },
     ),
@@ -1092,7 +1081,7 @@ INVALID_IMPACT_CASES = [
             "invalid_operations": "[]",
             "schema_hash": SCHEMA_HASH,
         },
-        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
+        error=r"^A running impact holds no branched_from and no schema hash$",
     ),
 ]
 
@@ -1352,8 +1341,24 @@ def test_migration_from_invalid_counts_raises(test_case: InvalidKindCountsCase) 
 def test_link_without_cause_raises() -> None:
     with pytest.raises(ValueError, match=r"^The property cause of a SCHEMA_OPERATION_CAUSED_MIGRATION is not set$"):
         SchemaChangeRecordSerializer().migration_link_from_properties(
-            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES
+            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES, causes=[]
         )
+
+
+def test_causes_of_a_record_come_in_the_order_of_the_position_of_their_operation() -> None:
+    causes = SchemaChangeRecordSerializer().causes_from_properties(
+        causes=[{"position": 2, "cause": "stated"}, {"position": 0, "cause": "derived"}]
+    )
+
+    assert [(cause.operation_position, cause.cause) for cause in causes] == [
+        (0, SchemaOperationCause.DERIVED),
+        (2, SchemaOperationCause.STATED),
+    ]
+
+
+def test_cause_without_position_raises() -> None:
+    with pytest.raises(ValueError, match=r"^The property position of a SchemaItemCause is not set$"):
+        SchemaChangeRecordSerializer().causes_from_properties(causes=[{"cause": "stated"}])
 
 
 def test_operation_record_of_a_stored_operation_keeps_the_record_fields() -> None:

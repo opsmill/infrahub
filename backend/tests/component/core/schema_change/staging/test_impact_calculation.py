@@ -89,7 +89,7 @@ async def list_planned_migrations(db: InfrahubDatabase, impact_id: str) -> list[
     impact_steps = await reader.list_impact_steps(impact_ids=[impact_id], limit=1, offset=0)
     (step,) = impact_steps[impact_id].steps
     pages = await reader.list_migrations(step_ids=[step.uuid], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0)
-    return pages[step.uuid].migrations
+    return [caused.migration for caused in pages[step.uuid].migrations]
 
 
 class TestStagedKindRenameImpact:

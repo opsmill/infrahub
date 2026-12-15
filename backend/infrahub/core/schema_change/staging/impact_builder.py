@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.models import SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationCountUnknownReason,
     SchemaChangeStepStatus,
@@ -56,8 +55,6 @@ class BuiltImpact:
     """An impact that is calculated and not stored yet."""
 
     steps: tuple[BuiltImpactStep, ...]
-    schema_diff: SchemaDiff
-    """What the steps change in the schema of the branch."""
 
 
 @dataclass(frozen=True)
@@ -115,13 +112,10 @@ class SchemaChangeImpactBuilder:
                 its cause.
 
         """
-        built_steps: list[BuiltImpactStep] = []
-        schema_diff = SchemaDiff()
-        for step in steps:
-            built_steps.append(await self._build_step(step=step, branch=branch, is_isolated=is_isolated, at=at))
-            if step.candidate is not None:
-                schema_diff += step.candidate.validation.diff
-        return BuiltImpact(steps=tuple(built_steps), schema_diff=schema_diff)
+        built_steps = [
+            await self._build_step(step=step, branch=branch, is_isolated=is_isolated, at=at) for step in steps
+        ]
+        return BuiltImpact(steps=tuple(built_steps))
 
     async def _build_step(self, step: PlannedStep, branch: Branch, is_isolated: bool, at: Timestamp) -> BuiltImpactStep:
         candidate = step.candidate

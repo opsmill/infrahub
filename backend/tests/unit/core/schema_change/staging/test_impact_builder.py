@@ -149,8 +149,6 @@ async def test_one_direct_step_is_built_with_its_counted_migrations_and_its_vali
     ]
     assert [planned.kind_counts for planned in built_step.migrations] == [SERIAL_COUNTS, WEIGHT_COUNTS, ()]
     assert [planned.migration for planned in built_step.migrations] == step.candidate.validation.migrations
-    assert built.schema_diff == step.candidate.validation.diff
-    assert sorted(built.schema_diff.all) == [TestKind.DEVICE]
     assert validator.calls == [
         StepValidationCall(
             branch=branch,
@@ -171,7 +169,7 @@ async def test_one_direct_step_is_built_with_its_counted_migrations_and_its_vali
     ]
 
 
-async def test_impact_of_a_kind_removal_holds_the_removed_kind_in_its_schema_diff(
+async def test_impact_of_a_kind_removal_holds_the_removal_of_the_kind_as_its_migration(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     (step,) = plan_directly(equivalence_base_schema, [remove_kind(kind=TestKind.TAG)])
@@ -185,8 +183,9 @@ async def test_impact_of_a_kind_removal_holds_the_removed_kind_in_its_schema_dif
     built = await builder.build(steps=[step], branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
 
     (built_step,) = built.steps
-    assert [planned.migration.migration_name for planned in built_step.migrations] == [NODE_REMOVE]
-    assert built.schema_diff.removed == {TestKind.TAG: None}
+    assert [
+        (planned.migration.migration_name, planned.migration.path.get_path()) for planned in built_step.migrations
+    ] == [(NODE_REMOVE, f"schema/{TestKind.TAG}")]
 
 
 @dataclass(frozen=True)
@@ -266,7 +265,6 @@ async def test_each_step_is_built_from_the_schema_that_it_starts_from(
         (equivalence_base_schema.get_hash(), first.candidate.schema.get_hash()),
         (first.candidate.schema.get_hash(), second.candidate.schema.get_hash()),
     ]
-    assert sorted(built.schema_diff.all) == [TestKind.DEVICE, TestKind.TAG]
 
 
 async def test_a_migration_that_depends_on_an_earlier_one_is_not_counted_and_has_its_reason(

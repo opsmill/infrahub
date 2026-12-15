@@ -120,7 +120,7 @@ migration is not counted when a migration that runs before it:
 | Earlier migration | Later migration not counted | Reason |
 | --- | --- | --- |
 | Renames a kind (`node.name.update`, `node.namespace.update`) | A migration of a later phase on the renamed kind, which selects by the new name, or on a generic that the kind inherits from before or after the change, which selects its profiles and templates from the kinds that use the generic | `kind_renamed` |
-| Renames an attribute (`attribute.name.update`) | A migration of a later phase on that attribute of the same kind, or on the kind as a whole (a schema path of type `node`, such as `node.uniqueness_constraints.update`), which selects by the new name | `attribute_renamed` |
+| Renames an attribute (`attribute.name.update`) | A migration of a later phase on the same kind: on that attribute, which selects it by the new name; on the previous name, such as the addition of a new attribute that takes it, whose count reads the graph before the rename; or on the kind as a whole (a schema path of type `node`, such as `node.uniqueness_constraints.update`) | `attribute_renamed` |
 | Changes `inherit_from` (`node.inherit_from.update`) | A migration of a later phase on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
 | Removes a kind (`node.remove`) | A migration of a later phase on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
 | Renames a kind or changes its `inherit_from` | Another of these updates of the same kind, which runs after it in the same phase, in the order of `migration_sort_key` | The reason of the earlier migration: `kind_renamed` or `inheritance_changed` |
@@ -159,10 +159,9 @@ example, a removed kind that a relationship names as its peer, and a removed gen
 which stays in the schema still inherits from.
 
 With an invalid operation or a schema error, the impact is completed as `done` with them and with no
-step and no `schema_diff`, because the counts would describe a schema that cannot exist. A schema
-error is not a `failed` impact: `failed` means that the calculation raised an error, and a
-recalculation of a schema error gives the same schema error until the branch's schema or the staged
-schema change differs.
+step, because the counts would describe a schema that cannot exist. A schema error is not a `failed`
+impact: `failed` means that the calculation raised an error, and a recalculation of a schema error
+gives the same schema error until the branch's schema or the staged schema change differs.
 
 A rebase does not update the names in a staged schema change, as it does for the applied ones ([What
 a rebase writes](schema-changes.md#what-a-rebase-writes)). A staged schema change that names a kind
@@ -208,12 +207,14 @@ The check follows these rules:
   default branch.
 - `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
   three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
-  otherwise seeks the edges that started before the time. Each read is ordered by the indexed
-  time, so the edges read first are the oldest of their type. It keeps the edges of the branch and
-  of `-global-`, in a filter of its own so that the planner does not expand the edges of other
-  branches, maps each edge to its node (either end of an edge of the node vertex, or the node of
-  the attribute or relationship that a property edge starts from), keeps a node that has one of
-  the kinds as a label predicate in the pattern, and stops at the first match.
+  otherwise seeks the edges that started before the time. The reads have no order, and the result
+  needs none: an edge read that changed such a node is a real change, and a false result needs every
+  changed edge to be read, which the second read below checks, so which edges are read decides only
+  between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
+  so that the planner does not expand the edges of other branches, maps each edge to its node
+  (either end of an edge of the node vertex, or the node of the attribute or relationship that a
+  property edge starts from), keeps a node that has one of the kinds as a label predicate in the
+  pattern, and stops at the first match.
 - The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
   the query reads the edges that every branch wrote after the calculation. It reads at most
   `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
@@ -221,9 +222,7 @@ The check follows these rules:
   `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
   than the limit, to tell; that read does not map the edges, and took about half the time of the
   first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
-  leads to at most two nodes. The reads run in the order of the edge types, so a change that writes
-  only an edge of a later type, such as an attribute update (`HAS_VALUE`), is read after the
-  changed edges of every earlier type.
+  leads to at most two nodes.
 - A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
   with many nodes it reads all of them before a node that a branch created, because the label index
   is ordered by the internal ID; and it expands every edge of each node, which a kind with many
@@ -291,14 +290,14 @@ Change](schema-change-apply.md#the-records-of-an-apply).
   `running` `apply` application holds a step of the schema change: a recalculation sets it to false,
   and an apply, which replaces the impact of the schema change it applies, sets it to true.
 - `complete_impact` (`SchemaChangeImpactCompleteQuery`): sets the impact to `done` with
-  `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores `schema_diff`
-  and one step (direction `direct`, position 0, no `at`, the status given, linked to the impact and
-  to the staged schema change), the migration records of the step with the status `planned` and
-  their `kind_counts`, and its validation records, each with at most
+  `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores one step
+  (direction `direct`, position 0, no `at`, the status given, linked to the impact and to the staged
+  schema change), the migration records of the step with the status `planned` and their
+  `kind_counts`, and its validation records, each with at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` failing nodes. Each record gets one cause edge from
   the operation of the staged schema change at the position of each cause; a cause whose position is
   not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
-  it stores them, and no step and no `schema_diff`.
+  it stores them and no step.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
 - `set_impact_task_id` (`SchemaChangeImpactTaskQuery`): stores the ID of the task that calculates
   the impact as `task_id`.
@@ -309,7 +308,8 @@ A new impact holds `calculated_at` (the time it was requested), `calculated_by`,
 conflict resolution as `resolutions_hash`, no refusal, and no `task_id`. `invalid_operations` is
 JSON text, `[]` when none: each entry holds the `position` of the operation in the staged schema
 change, the `reason` (`element_removed`, `value_changed`, or `element_exists`), and `current_value`.
-`schema_diff` is JSON text and is not set on a record without one.
+The impact stores no schema diff: the response of the staging returns it, and the migrations and
+validations of the impact, with their causes, describe what the change does.
 
 `complete_impact`, `fail_impact`, and `set_impact_task_id` write only to an impact that is `running`
 and still linked to a schema change, and return whether they wrote. Otherwise they write nothing: a
@@ -334,9 +334,7 @@ the schema change to `applied` then deletes nothing.
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
 produces:
 
-- A `running` impact with `branched_from`, `schema_hash`, or `schema_diff`;
-- A `failed` impact with `schema_diff`;
-- `schema_diff` together with `invalid_operations` or `schema_error`;
+- A `running` impact with `branched_from` or `schema_hash`;
 - `schema_error` together with `invalid_operations`.
 
 `complete_impact` raises `ValueError` before any write when it is given a built impact together with

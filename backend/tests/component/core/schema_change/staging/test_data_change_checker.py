@@ -199,28 +199,38 @@ class BoundCase:
 
 
 BOUND_CASES: list[BoundCase] = [
-    BoundCase(name="change_among_the_first_edge_read", kinds=[PERSON_KIND], edge_limit=1, expected=True),
-    BoundCase(name="change_after_the_first_edge_read", kinds=[CAR_KIND], edge_limit=1, expected=None),
-    BoundCase(name="change_among_the_first_two_edges_read", kinds=[CAR_KIND], edge_limit=2, expected=True),
+    BoundCase(
+        name="only_changes_of_another_kind_beyond_the_limit_are_not_known",
+        kinds=[CAR_KIND],
+        edge_limit=1,
+        expected=None,
+    ),
+    BoundCase(name="any_change_read_of_the_kinds_is_a_change", kinds=[PERSON_KIND], edge_limit=1, expected=True),
+    BoundCase(
+        name="every_change_read_and_none_of_the_kinds",
+        kinds=[CAR_KIND],
+        edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET,
+        expected=False,
+    ),
 ]
 
 
 class TestStagedDataChangeCheckerBound:
-    """The branch changes the name of a person, then the color of a car, and each change writes one edge."""
+    """The branch renames two persons after the time, and changes no car."""
 
     @pytest.fixture(scope="class")
     async def since(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, generic_car_person_schema_scope_class: None
     ) -> Timestamp:
         main = default_branch_scope_class
-        person = await _create(db=db, branch=main, kind=PERSON_KIND, name="person")
-        car = await _create(db=db, branch=main, kind=CAR_KIND, name="car", color="white")
+        persons = [await _create(db=db, branch=main, kind=PERSON_KIND, name=f"person-{index}") for index in range(2)]
+        await _create(db=db, branch=main, kind=CAR_KIND, name="car", color="white")
         branch = await create_branch(db=db, branch_name=BRANCH_NAME)
 
         since = Timestamp()
 
-        await _set_attribute(db=db, branch=branch, node=person, name="name", value="person-renamed")
-        await _set_attribute(db=db, branch=branch, node=car, name="color", value="red")
+        for person in persons:
+            await _set_attribute(db=db, branch=branch, node=person, name="name", value=f"{person.id}-renamed")
         return since
 
     @pytest.mark.parametrize("case", BOUND_CASES, ids=lambda case: case.name)

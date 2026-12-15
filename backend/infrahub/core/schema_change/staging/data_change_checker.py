@@ -52,8 +52,10 @@ class DataChangedQuery(Query):
     The edges are those of the node vertex to the root, to its attributes and to its relationships, and those of its
     attributes and relationships to their values and properties. An edge of a type that a change can end without
     writing an edge also counts when it ended after the time. The query reads the changed edges from the indexes on
-    their start and on their end, which hold the edges of every branch, so it reads at most `edge_limit` of them,
-    whatever their branch, and stops at the first one that changed such a node.
+    their start and on their end, which hold the edges of every branch, so it reads at most `edge_limit` of them, in
+    no set order and whatever their branch, and stops at the first one that changed such a node. When none did, a
+    second read counts the changed edges up to `edge_limit` plus one, to tell whether more changed than the first read
+    covered.
     """
 
     name = "schema-change-data-changed"
@@ -89,7 +91,6 @@ class DataChangedQuery(Query):
                 USING INDEX SEEK e:%(edge_type)s(from)
                 WHERE e.from > $since
                 RETURN e
-                ORDER BY e.from
             """
             % {"edge_type": edge_type.value}
             for edge_type in DATA_CHANGE_EDGE_TYPES
@@ -99,7 +100,6 @@ class DataChangedQuery(Query):
                 USING INDEX SEEK e:%(edge_type)s(to)
                 WHERE e.to > $since AND e.from <= $since
                 RETURN e
-                ORDER BY e.to
             """
             % {"edge_type": edge_type.value}
             for edge_type in _ENDED_EDGE_TYPES
