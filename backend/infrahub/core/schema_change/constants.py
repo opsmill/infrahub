@@ -43,6 +43,7 @@ SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS = 30 * 60
 SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
 """How many migrations of a staged schema change have their nodes counted at the same time."""
 
+SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
 SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (
     "The calculation failed while reading the branch and its schema. The log of its task holds the details."
 )

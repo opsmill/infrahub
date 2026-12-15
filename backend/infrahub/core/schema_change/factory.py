@@ -46,6 +46,7 @@ from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
@@ -66,6 +67,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
+    from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
@@ -251,3 +253,9 @@ def build_staged_impact_calculator(
         lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
         default_branch_name=default_branch_name,
     )
+
+
+def build_staged_impact_calculation_submitter(
+    db: InfrahubDatabase, workflow: InfrahubWorkflow
+) -> StagedImpactCalculationSubmitter:
+    return StagedImpactCalculationSubmitter(workflow=workflow, impacts=build_schema_change_impact_repository(db=db))
