@@ -201,6 +201,29 @@ def test_building_the_operations_of_a_processed_laid_over_schema_raises_an_error
         )
 
 
+def test_storing_a_kind_after_processing_the_laid_over_schema_still_raises_an_error(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    laid_over = LaidOverSchema.lay_over(
+        branch_schema=equivalence_base_schema, schema_root=_add_attribute_to_generic(equivalence_base_schema)
+    )
+    laid_over.schema.process(default_branch_schema=equivalence_base_schema)
+    laid_over.schema.set(name=TestKind.INTERFACE, schema=laid_over.schema.get(name=TestKind.INTERFACE))
+
+    with pytest.raises(ValueError, match="already been processed"):
+        SchemaOperationBuilder().build(
+            laid_over=laid_over, default_branch_schema=equivalence_base_schema, cleared=frozenset()
+        )
+
+
+def test_an_empty_file_laid_over_a_processed_schema_gives_no_operation(equivalence_base_schema: SchemaBranch) -> None:
+    assert equivalence_base_schema.is_processed
+
+    result = _build(branch_schema=equivalence_base_schema, schema_root=SchemaRoot())
+
+    assert result.operations == []
+
+
 def test_turning_on_generate_profile_gives_no_operation_on_a_profile_kind(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
