@@ -85,8 +85,8 @@ change", without the branch, and its `branch_name` parameter names the branch.
 - A calculation of a replaced impact stores nothing. It reads the staged schema change and stops
   when the branch holds none, or when `set_impact_task_id` writes nothing because the impact is not
   stored, is no longer running, or its staged schema change is not stored, so a staging that
-  replaces the schema change between the read and the write still stops it. Each later write matches a
-  `running` impact only.
+  replaces the schema change between the read and the write still stops it. Each later write
+  matches a `running` impact only.
 - The schema is the one the database holds. `BranchSchemaReader` compares the hash of the schema
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
