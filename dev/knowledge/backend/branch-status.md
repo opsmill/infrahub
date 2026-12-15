@@ -98,7 +98,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 
 | File | Mutation | Check |
 |------|----------|-------|
-| `graphql/mutations/branch.py` | `BranchMerge` | Rejects a `NEED_UPGRADE_REBASE`, `MERGED` or `MERGING` source; rejects new merges/rebases while any merge is in progress |
+| `graphql/mutations/branch.py` | `BranchMerge` | Rejects a `NEED_UPGRADE_REBASE`, `MERGED` or `MERGING` source; rejects new merges/rebases while any merge is in progress; rejects a source that holds a staged schema change, with no override, which is not a branch status ([Applying a Staged Schema Change](schema-change-apply.md#requests-refused-while-a-schema-change-is-staged)) |
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |

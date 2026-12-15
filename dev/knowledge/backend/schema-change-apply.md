@@ -154,26 +154,32 @@ background; the state is read when a request or the command runs.
 
 ## Requests refused while a schema change is staged
 
-While a branch holds a staged schema change, a merge of the branch and a change to its schema are
-refused unless the request passes `force`, so the staged change is not applied to a schema it was
-not calculated on. `staging/guard.py::StagedSchemaChangeGuard` raises
-`StagedSchemaChangeRefusedError` (422). Its text names the branch only, because the refused user may
+While a branch holds a staged schema change, a merge of the branch is refused, with no argument
+that overrides the refusal, and a change to its schema is refused unless the request passes
+`force`, so the staged change is not applied to a schema it was not calculated on. The user applies
+or discards the staged change, then merges. `staging/guard.py::StagedSchemaChangeGuard` raises
+`StagedSchemaChangeRefusedError` (422) with one text per action, held as constants in
+`core/schema_change/constants.py`. Each text names the branch only, because the refused user may
 not be allowed to view the staged change. A forced request leaves the change staged.
 
 - `POST /api/schema/load` takes the query parameter `force`. The check runs under the global schema
   lock, after the candidate schema is built and before the validation, the migrations and any write,
-  so a load that changes nothing is accepted and returns the unchanged hash.
+  so a load that changes nothing is accepted and returns the unchanged hash. Its refusal, and the one
+  of the four mutations below, is `SCHEMA_CHANGE_STAGED_REFUSED_ERROR`, which ends "or retry with
+  force set to true."
 - `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and `SchemaEnumRemove` take `force`,
   and check under the global schema lock.
-- `BranchMerge` and `CoreProposedChangeMerge` take `force`, check before the proposed change is set
-  to `merging` or the merge flow is submitted, and pass `force` to the flow. The update of a proposed
-  change to `merged` takes no `force`; its refusal names the two merge mutations, and it passes
-  `force` false to the flow.
-- The merge flow `core/branch/tasks.py::merge_branch` checks again under the global merge lock,
-  before it sets `MERGING` or the write protection, because a staging can be accepted after the
-  mutation checked and before the flow starts. Its refusal leaves the branch `OPEN`, and the
-  proposed change merge flow sets the proposed change back to `open` and fails with the same text.
-
+- `BranchMerge` calls `refuse_branch_merge` before the merge flow is submitted
+  (`SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR`, which ends "before you merge the branch.").
+- `CoreProposedChangeMerge`, and the update of a proposed change to `merged`, call
+  `refuse_proposed_change_merge` before the proposed change is set to `merging`
+  (`SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR`, which ends "before you merge the
+  proposed change."), so a refusal leaves the proposed change `open`.
+- The merge flow `core/branch/tasks.py::merge_branch` calls `refuse_branch_merge` again under the
+  global merge lock, before it sets `MERGING` or the write protection, because a staging can be
+  accepted after the mutation checked and before the flow starts. Its refusal leaves the branch
+  `OPEN`, and the proposed change merge flow sets the proposed change back to `open` and fails with
+  the same text.
 - A Git repository sync loads the schema files of a branch with `force`
   (`git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`), so a staged change does
   not stop the import of a repository; when the files change the schema of the branch, the impact

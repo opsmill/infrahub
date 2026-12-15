@@ -8,7 +8,7 @@ A staged schema change is a set of changes to the schema of a branch that Infrah
 
 Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
 
-While a schema change is staged on a branch, Infrahub refuses a merge of the branch and any other change to its schema, unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
+While a schema change is staged on a branch, Infrahub refuses a merge of the branch until you apply or discard the staged schema change, and refuses any other change to the schema of the branch unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
 
 ## Prerequisites
 
@@ -473,25 +473,42 @@ The schema change '<schema_change_id>' is not the one staged on branch '<branch>
 
 ## Actions refused while a schema change is staged
 
-The impact of a staged schema change describes the schema of the branch at the time of the calculation. To keep the staged schema change from being applied to a schema it was not calculated on, Infrahub refuses these actions on a branch that holds a staged schema change, unless the request forces them:
+The impact of a staged schema change describes the schema of the branch at the time of the calculation. To keep the staged schema change from being applied to a schema it was not calculated on, Infrahub refuses some actions on a branch that holds a staged schema change.
+
+### Merges of the branch
+
+Infrahub refuses a merge of a branch that holds a staged schema change, and no argument overrides the refusal. [Apply](#apply-the-staged-schema-change) or [discard](#discard-the-staged-schema-change) the staged schema change, then merge the branch again. Infrahub refuses these merges:
+
+- `BranchMerge` of the branch, with this message:
+
+  ```text
+  A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the branch.
+  ```
+
+- `CoreProposedChangeMerge` of a Proposed Change whose source branch is the branch, and an update of such a Proposed Change that sets its state to `merged`, which the merge button of the web interface sends. The message ends with `before you merge the proposed change.` and the Proposed Change stays `open`.
+
+Infrahub checks the branch again when the merge starts, before it changes any data. When a schema change is staged on the branch after Infrahub accepted the merge request and before the merge starts, the merge fails with the message of `BranchMerge`, the branch stays open, and the Proposed Change of the merge, if any, stays `open`.
+
+### Schema changes on the branch
+
+Infrahub refuses these actions on a branch that holds a staged schema change, unless the request forces them:
 
 | Action | How to force it |
 | --- | --- |
-| `BranchMerge` of the branch | `BranchMerge(data: { name: "add-serial" }, force: true)` |
-| `CoreProposedChangeMerge` of a Proposed Change whose source branch is the branch | `CoreProposedChangeMerge(data: { id: "<id>" }, force: true)` |
-| An update of a Proposed Change that sets its state to `merged` | The update takes no `force`. Merge the Proposed Change with `CoreProposedChangeMerge` or `BranchMerge` and `force: true` |
 | A schema load with `POST /api/schema/load` | The query parameter `force=true` |
 | A schema load with `infrahubctl schema load` | The option `--force` |
 | A schema load with the Python SDK | The argument `force=True`, such as `await client.schema.load(schemas=schemas, branch="add-serial", force=True)` |
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, and `SchemaEnumRemove` | `force: true` |
 
-The refusal names the branch, and no detail of the staged schema change, which your account may not be allowed to view. A schema load answers with HTTP 422:
+A schema load answers with HTTP 422:
 
 ```text
 A schema change is staged on branch 'add-serial'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to true.
 ```
 
-The refusal of an update of a Proposed Change to `merged` ends with `or merge the proposed change with CoreProposedChangeMerge(force: true) or BranchMerge(force: true).` The web interface merges a Proposed Change with this update, and merges a branch and adds dropdown and enum values without `force`, so it shows the refusal and has no option to force the action.
+The web interface adds dropdown and enum values without `force`, so it shows the refusal and has no option to force the action.
+
+Each refusal, of a merge or of a schema change, names the branch and no detail of the staged schema change, which your account may not be allowed to view.
 
 Infrahub accepts these actions without `force`:
 
@@ -499,7 +516,7 @@ Infrahub accepts these actions without `force`:
 - The import of the schema files of a Git repository into the branch, which loads them with `force`.
 - A merge of another branch into the default branch while a schema change is staged on the default branch, and a rebase of the branch. A rebase sets `out_of_date` of the impact to `true`, and so does a merge that changes the schema of the default branch.
 
-A forced action leaves the schema change staged. After a forced schema load or dropdown or enum change, `out_of_date` of the impact is `true`: [recalculate the impact](#recalculate-the-impact) before you apply. A forced merge merges the branch without the staged schema change, and Infrahub refuses both an apply and a discard on a merged branch. Discard a staged schema change that you no longer need before you force the merge.
+A forced action leaves the schema change staged. After a forced schema load or dropdown or enum change, `out_of_date` of the impact is `true`: [recalculate the impact](#recalculate-the-impact) before you apply.
 
 When Infrahub refuses an action because of a staged schema change, find that change with a query of the schema changes of the branch with the status `STAGED`, on the GraphQL endpoint of the branch:
 
@@ -527,7 +544,7 @@ Other changes to the branch keep it as it is:
 - An apply that Infrahub refuses, or that fails, keeps it with the impact that the apply calculated.
 - A schema load on the branch keeps it. Infrahub refuses the load unless it is forced. After a forced load, a `DONE` impact is out of date: `out_of_date` is `true`, and the next calculation reports each operation that no longer fits the schema. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged) and [Find the operations that no longer fit the schema](#find-the-operations-that-no-longer-fit-the-schema).
 - A rebase keeps it and does not update the names in its operations. An operation that names a kind, an attribute, or a relationship that the default branch renamed is reported as `ELEMENT_REMOVED` at the next calculation.
-- A merge of the branch does not apply it, and Infrahub refuses the merge unless it is forced. A forced merge applies only the schema changes that are applied on the branch, such as schema loads. Infrahub refuses a recalculation, an apply, and a discard on a merged branch, so the staged schema change stays until the branch is deleted.
+- A merge of the branch does not apply it: Infrahub refuses the merge until the staged schema change is applied or discarded. See [Merges of the branch](#merges-of-the-branch).
 
 ## Known limitations
 
