@@ -281,13 +281,13 @@ The list holds one entry for each node that the mutation created, updated or del
 - `id` and `kind` of the node.
 - `action`: `CREATED`, `UPDATED` or `DELETED`. When the mutation changed the same node in more than one way, for example created it and then updated it, the entry has one action, chosen in this order: `DELETED`, then `CREATED`, then `UPDATED`.
 - `display_label`: the display label of the node, or null.
-- `hfid`: the human-friendly ID of the node, or null when its schema defines none.
+- `hfid`: the human-friendly ID of the node, or null when its schema defines none or when the node is listed only because its group membership changed.
 
 `action` and `affected_nodes` both use the `InfrahubNodeMutationAction` enum, whose values are `CREATED`, `UPDATED`, `DELETED` and `UNCHANGED`. Only `action` returns `UNCHANGED`, and only the entries of `affected_nodes` return `DELETED`.
 
 The list of a delete holds the deleted node, the nodes that Infrahub deleted with it because of a cascade delete, and the peers of the deleted node that the delete updated. A peer is listed only when its schema declares the relationship back to the deleted node. The peers of the nodes removed by a cascade delete are not listed.
 
-A change of group membership lists the group and each member whose membership changed, with the action `UPDATED`. These entries have `display_label` and `hfid` set to null, except for the node you sent: when you run `RelationshipAdd` or `RelationshipRemove` on `members` or `member_of_groups`, the entry of the node you sent has its display label and human-friendly ID.
+A change of group membership lists the group and each member whose membership changed, with the action `UPDATED`. A node listed only because its group membership changed has `display_label` and `hfid` set to null. A node that the mutation also created, updated or deleted has its display label and human-friendly ID. When you run `RelationshipAdd` or `RelationshipRemove` on `members` or `member_of_groups`, the entry of the node you sent also has its display label and human-friendly ID.
 
 ### Null and empty `affected_nodes`
 
