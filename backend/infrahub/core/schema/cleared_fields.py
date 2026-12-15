@@ -50,6 +50,20 @@ CLEARABLE_FIELDS: Mapping[SchemaPathType, frozenset[str]] = MappingProxyType(
 )
 """The fields that a schema file clears by setting them to null, per element type."""
 
+MIGRATE_FIELD = "migrate"
+
+REPLACED_LIST_FIELDS: Mapping[SchemaPathType, frozenset[str]] = MappingProxyType(
+    {
+        SchemaPathType.NODE: frozenset({MIGRATE_FIELD}),
+        SchemaPathType.ATTRIBUTE: frozenset({MIGRATE_FIELD}),
+        SchemaPathType.RELATIONSHIP: frozenset({MIGRATE_FIELD}),
+    }
+)
+"""The list fields that a schema file replaces as a whole and clears by setting them to null or to an empty list.
+
+A file that leaves out one of these keys keeps the stored list without a warning.
+"""
+
 DEPRECATED_PARAMETER_FIELDS = ("regex", "min_length", "max_length")
 """Top-level attribute fields that processing copies into the parameter of the same name when that parameter is unset."""
 
@@ -109,7 +123,11 @@ class _PayloadWalk:
             return
         self._record_id(path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind), definition=definition)
         for key, value in definition.items():
-            if value is None and key not in read_only:
+            if key in REPLACED_LIST_FIELDS[SchemaPathType.NODE] and key not in read_only:
+                self._record_replaced_list(
+                    path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, property_name=key), value=value
+                )
+            elif value is None and key not in read_only:
                 self.ignored.append(
                     SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, field_name=key, property_name=key)
                 )
@@ -146,6 +164,8 @@ class _PayloadWalk:
                 self.values_set.add(path(f"{PARAMETERS_PATH_PREFIX}{key}"))
             elif key in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]:
                 self._record(path=path(key), value=value)
+            elif key in REPLACED_LIST_FIELDS[SchemaPathType.ATTRIBUTE]:
+                self._record_replaced_list(path=path(key), value=value)
             elif value is None:
                 self.ignored.append(path(key))
 
@@ -167,6 +187,8 @@ class _PayloadWalk:
             )
             if key in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
                 self._record(path=path, value=value)
+            elif key in REPLACED_LIST_FIELDS[SchemaPathType.RELATIONSHIP]:
+                self._record_replaced_list(path=path, value=value)
             elif value is None:
                 self.ignored.append(path)
 
@@ -179,6 +201,10 @@ class _PayloadWalk:
             self.clears.append(path)
         else:
             self.values_set.add(path)
+
+    def _record_replaced_list(self, path: SchemaPath, value: Any) -> None:
+        # An empty list and a null both mean that the element has no entries, which is stored as null.
+        self._record(path=path, value=None if value == [] else value)
 
     def result(self) -> SchemaFieldClears:
         return SchemaFieldClears(
@@ -196,7 +222,7 @@ class SchemaFieldClears:
     """The nulls, values, listed elements and `optional` keys of the schema files of one load."""
 
     clears: tuple[SchemaPath, ...] = ()
-    """Each null on a field that a null clears."""
+    """Each null on a field that a null clears, and each null or empty list on a list field that the file replaces."""
 
     ignored: tuple[SchemaPath, ...] = ()
     """Each null on a field that a null does not clear."""
@@ -324,7 +350,11 @@ class SchemaFieldClearer:
             node = candidate.get(name=kind)
             cleared_before = len(cleared)
             for path in kind_paths:
-                if path.path_type == SchemaPathType.ATTRIBUTE:
+                if path.path_type == SchemaPathType.NODE:
+                    if path.property_name in REPLACED_LIST_FIELDS[SchemaPathType.NODE]:
+                        setattr(node, path.property_name, None)
+                        cleared.add(path)
+                elif path.path_type == SchemaPathType.ATTRIBUTE:
                     attribute = node.get_attribute_or_none(name=path.field_name or "")
                     if attribute is None:
                         continue
@@ -338,7 +368,10 @@ class SchemaFieldClearer:
                     )
                 elif path.path_type == SchemaPathType.RELATIONSHIP:
                     relationship = node.get_relationship_or_none(name=path.field_name or "")
-                    if relationship is None or path.property_name not in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
+                    if relationship is None or path.property_name not in (
+                        CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]
+                        | REPLACED_LIST_FIELDS[SchemaPathType.RELATIONSHIP]
+                    ):
                         continue
                     setattr(relationship, path.property_name, None)
                     cleared.add(path)
@@ -379,7 +412,7 @@ class SchemaFieldClearer:
                 return [property_name]
             setattr(attribute, parameter, None)
             return [property_name, parameter]
-        if property_name in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]:
+        if property_name in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE] | REPLACED_LIST_FIELDS[SchemaPathType.ATTRIBUTE]:
             setattr(attribute, property_name, None)
             return [property_name]
         return []

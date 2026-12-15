@@ -17,7 +17,14 @@ from infrahub.core.schema import (
     internal_schema,
 )
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters, TextAttributeParameters
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
+from infrahub.core.schema.cleared_fields import (
+    CLEARABLE_FIELDS,
+    MIGRATE_FIELD,
+    SchemaFieldClearer,
+    SchemaFieldClears,
+    SchemaFieldClearsReader,
+)
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.constants import TestKind
 from tests.helpers.schema import DEVICE_SCHEMA
@@ -625,3 +632,133 @@ def test_a_value_removed_by_a_clear_gets_no_kept_value_warning(before: SchemaBra
     )
 
     assert result.warnings == []
+
+
+def _with_migrate_entries(before: SchemaBranch) -> SchemaBranch:
+    """Return a copy of `before` that stores previous names on a node, a generic, an attribute and a relationship."""
+    schema = before.duplicate()
+    device = schema.get_node(name=TestKind.DEVICE)
+    device.migrate = [KindMigrateEntry(name="Router")]
+    device.get_attribute(name="name").migrate = [ElementMigrateEntry(name="hostname")]
+    schema.set(name=TestKind.DEVICE, schema=device)
+    interface = schema.get_generic(name=TestKind.INTERFACE)
+    interface.migrate = [KindMigrateEntry(namespace="Dcim")]
+    schema.set(name=TestKind.INTERFACE, schema=interface)
+    lag = schema.get(name=LAG_KIND)
+    lag.get_relationship(name="members").migrate = [ElementMigrateEntry(name="interfaces")]
+    schema.set(name=LAG_KIND, schema=lag)
+    return schema
+
+
+def _node_migrate_path(kind: str) -> SchemaPath:
+    return SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, property_name="migrate")
+
+
+def _migrate_payload(value: list[Any] | None) -> dict[str, Any]:
+    """Return a file that sets `migrate` on the device, the interface generic, a device attribute and a relationship.
+
+    The file also states the other stored values of the attribute and the relationship, so it keeps none of them.
+    """
+    return {
+        "version": "1.0",
+        "generics": [{"name": "Interface", "namespace": "Testing", "migrate": value}],
+        "nodes": [
+            {
+                "name": "Device",
+                "namespace": "Testing",
+                "migrate": value,
+                "attributes": [{"name": "name", "kind": "Text", "regex": NAME_REGEX, "migrate": value}],
+            },
+            {
+                "name": "LinkAggegrationInterface",
+                "namespace": "Testing",
+                "relationships": [
+                    {
+                        "name": "members",
+                        "peer": TestKind.PHYSICAL_INTERFACE,
+                        "common_parent": "device",
+                        "migrate": value,
+                    }
+                ],
+            },
+        ],
+    }
+
+
+def _migrate_values(schema: SchemaBranch) -> list[object]:
+    return [
+        schema.get_node(name=TestKind.DEVICE, duplicate=False).migrate,
+        schema.get_generic(name=TestKind.INTERFACE, duplicate=False).migrate,
+        _attribute(schema, "name").migrate,
+        schema.get(name=LAG_KIND, duplicate=False).get_relationship(name="members").migrate,
+    ]
+
+
+MIGRATE_CLEARED_PATHS = frozenset(
+    {
+        _node_migrate_path(TestKind.DEVICE),
+        _node_migrate_path(TestKind.INTERFACE),
+        _attribute_path("name", "migrate"),
+        _relationship_path("members", "migrate", kind=LAG_KIND),
+    }
+)
+
+
+@pytest.mark.parametrize("value", [pytest.param(None, id="null"), pytest.param([], id="empty_list")])
+def test_an_empty_migrate_clears_the_stored_entries_of_every_holder(
+    before: SchemaBranch, value: list[Any] | None
+) -> None:
+    stored = _with_migrate_entries(before)
+    candidate = stored.duplicate()
+
+    result = SchemaFieldClearer().apply(before=stored, candidate=candidate, clears=_read(_migrate_payload(value)))
+
+    assert _migrate_values(candidate) == [None, None, None, None]
+    assert result.cleared == MIGRATE_CLEARED_PATHS
+    assert result.warnings == []
+    assert _migrate_values(stored) != [None, None, None, None]
+
+
+def test_an_empty_list_loaded_over_stored_entries_is_stored_as_none(before: SchemaBranch) -> None:
+    stored = _with_migrate_entries(before)
+    candidate = stored.duplicate()
+    # Loading a file replaces a stored list with the list of the file, so the candidate holds the empty lists.
+    device = candidate.get_node(name=TestKind.DEVICE)
+    device.migrate = []
+    device.get_attribute(name="name").migrate = []
+    candidate.set(name=TestKind.DEVICE, schema=device)
+    interface = candidate.get_generic(name=TestKind.INTERFACE)
+    interface.migrate = []
+    candidate.set(name=TestKind.INTERFACE, schema=interface)
+    lag = candidate.get(name=LAG_KIND)
+    lag.get_relationship(name="members").migrate = []
+    candidate.set(name=LAG_KIND, schema=lag)
+
+    SchemaFieldClearer().apply(before=stored, candidate=candidate, clears=_read(_migrate_payload([])))
+
+    assert _migrate_values(candidate) == [None, None, None, None]
+
+
+def test_a_file_without_migrate_keeps_the_stored_entries_without_a_warning(before: SchemaBranch) -> None:
+    stored = _with_migrate_entries(before)
+    candidate = stored.duplicate()
+    clears = _file(
+        [
+            {"name": "Device", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "regex": "^a"}]},
+            {
+                "name": "LinkAggegrationInterface",
+                "namespace": "Testing",
+                "relationships": [{"name": "members", "peer": TestKind.PHYSICAL_INTERFACE, "common_parent": "device"}],
+            },
+        ]
+    )
+
+    result = SchemaFieldClearer().apply(before=stored, candidate=candidate, clears=clears)
+
+    assert result.warnings == []
+    assert result.cleared == frozenset()
+    assert _migrate_values(candidate) == _migrate_values(stored)
+
+
+def test_migrate_is_not_a_field_that_a_null_clears() -> None:
+    assert all(MIGRATE_FIELD not in fields for fields in CLEARABLE_FIELDS.values())

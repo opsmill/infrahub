@@ -2,11 +2,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.schema import AttributeSchema
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import AppliedSchema, SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -749,6 +750,69 @@ def test_an_element_property_set_to_null_clears_the_field(
 
     assert all(value is not None for value in values_before)
     assert test_case.read_values(applied.schema) == (None,) * len(values_before)
+
+
+@dataclass(frozen=True)
+class MigrateHolderCase:
+    name: str
+    holder: Callable[..., NodeSchema | GenericSchema | AttributeSchema | RelationshipSchema]
+    entries: list[JsonValue]
+    entry_type: type[BaseModel]
+
+
+MIGRATE_HOLDER_CASES = [
+    MigrateHolderCase(
+        name="node",
+        holder=lambda **fields: NodeSchema(name="Device", namespace="Testing", **fields),
+        entries=[{"name": "Router"}, {"name": "Switch", "namespace": "Dcim"}],
+        entry_type=KindMigrateEntry,
+    ),
+    MigrateHolderCase(
+        name="generic",
+        holder=lambda **fields: GenericSchema(name="Interface", namespace="Testing", **fields),
+        entries=[{"namespace": "Dcim"}],
+        entry_type=KindMigrateEntry,
+    ),
+    MigrateHolderCase(
+        name="attribute",
+        holder=lambda **fields: AttributeSchema(name="name", kind="Text", **fields),
+        entries=[{"name": "hostname"}, {"name": "label"}],
+        entry_type=ElementMigrateEntry,
+    ),
+    MigrateHolderCase(
+        name="relationship",
+        holder=lambda **fields: RelationshipSchema(
+            name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP, peer=TestKind.PHYSICAL_INTERFACE, **fields
+        ),
+        entries=[{"name": "interfaces"}],
+        entry_type=ElementMigrateEntry,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATE_HOLDER_CASES])
+def test_setting_migrate_to_a_json_list_gives_the_entries_of_the_merged_build(test_case: MigrateHolderCase) -> None:
+    holder = test_case.holder()
+    merged_build_value = test_case.holder(migrate=test_case.entries).migrate
+
+    SchemaChangeApplier(processor=SchemaBranchProcessor())._set_property(
+        holder=holder, property_name="migrate", value=list(test_case.entries)
+    )
+
+    assert holder.migrate == merged_build_value
+    assert holder.migrate is not None
+    assert all(type(entry) is test_case.entry_type for entry in holder.migrate)
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATE_HOLDER_CASES])
+def test_setting_migrate_to_none_clears_the_entries(test_case: MigrateHolderCase) -> None:
+    holder = test_case.holder(migrate=test_case.entries)
+
+    SchemaChangeApplier(processor=SchemaBranchProcessor())._set_property(
+        holder=holder, property_name="migrate", value=None
+    )
+
+    assert holder.migrate is None
 
 
 def test_the_shared_schema_is_unchanged_after_the_module(
