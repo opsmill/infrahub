@@ -1,5 +1,5 @@
 import { Button } from "@infrahub/ui";
-import { type FieldValues, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import { LabelFormField } from "@/shared/components/form/fields/common";
@@ -7,7 +7,7 @@ import InputField from "@/shared/components/form/fields/input.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import { updateRelationshipFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
@@ -23,6 +23,8 @@ import {
   ACCOUNT_ROLE_OBJECT,
 } from "@/entities/role-manager/domain/model/account";
 import { PermissionCombobox } from "@/entities/role-manager/ui/permission-combobox";
+import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 interface AccountRoleFormProps {
   currentObject?: NodeFieldsWithMetadata;
@@ -31,28 +33,25 @@ interface AccountRoleFormProps {
 }
 
 export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountRoleFormProps) => {
+  const { schema } = useSchema(ACCOUNT_ROLE_OBJECT, { throwIfNotFound: true });
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const groups = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "groups",
-  });
-
-  const permissions = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "permissions",
-  });
+  const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
 
   const defaultValues = {
-    name: getCurrentFieldValue("name", currentObject),
-    groups,
-    permissions,
+    name: getAttributeDefaultValue({ attributeSchema: nameSchema, objectData: currentObject }),
+    groups: getRelationshipDefaultValue({
+      objectData: currentObject,
+      relationshipName: "groups",
+    }),
+    permissions: getRelationshipDefaultValue({
+      objectData: currentObject,
+      relationshipName: "permissions",
+    }),
   };
 
-  const form = useForm<FieldValues>({
-    defaultValues,
-  });
+  const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
     const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
@@ -108,6 +107,7 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
       <InputField
         name="name"
         label="Name"
+        defaultValue={defaultValues.name}
         rules={{
           required: true,
           validate: {
@@ -124,7 +124,7 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
           peer: ACCOUNT_GROUP_OBJECT,
           cardinality: "many",
         }}
-        defaultValue={groups}
+        defaultValue={defaultValues.groups}
       />
 
       <FormField
@@ -143,7 +143,7 @@ export const AccountRoleForm = ({ currentObject, onCancel, onSuccess }: AccountR
                     field.onChange(
                       updateRelationshipFieldValue(
                         newValue.length > 0 ? newValue : null,
-                        permissions
+                        defaultValues.permissions
                       )
                     );
                   }}

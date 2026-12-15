@@ -71,7 +71,7 @@ describe("ObjectPermissionForm", () => {
     vi.resetAllMocks();
   });
 
-  test("a new permission opens on the default decision, with each decision explained", async () => {
+  test("a new permission opens on the schema's default action and decision, with each decision explained", async () => {
     // GIVEN
     const currentObject = undefined;
 
@@ -79,6 +79,7 @@ describe("ObjectPermissionForm", () => {
     const component = await render(<ObjectPermissionForm currentObject={currentObject} />);
 
     // THEN
+    await expect.element(component.getByLabelText("Action")).toHaveTextContent("*");
     await expect
       .element(component.getByRole("radio", { name: "Allow in all branches" }))
       .toBeChecked();
@@ -164,7 +165,7 @@ describe("ObjectPermissionForm", () => {
       );
   });
 
-  test("a permission needs a namespace, a kind and an action", async () => {
+  test("a permission needs a namespace and a kind", async () => {
     // GIVEN
     const component = await render(<ObjectPermissionForm />);
 
@@ -172,7 +173,7 @@ describe("ObjectPermissionForm", () => {
     await component.getByRole("button", { name: "Save" }).click();
 
     // THEN
-    await expect.poll(() => component.getByText("Required").elements().length).toBe(3);
+    await expect.poll(() => component.getByText("Required").elements().length).toBe(2);
     expect(createObject).not.toHaveBeenCalled();
   });
 

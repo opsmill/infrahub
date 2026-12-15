@@ -9,16 +9,13 @@ import type {
   DynamicNumberFieldProps,
   FormFieldValue,
 } from "@/shared/components/form/type";
-import { getFieldDefaultValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { isFieldDisabled } from "@/shared/components/form/utils/isFieldDisabled";
 import { isRequired } from "@/shared/components/form/utils/validation";
 
 import type { AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
-import type {
-  NodeAttributeWithMetadata,
-  NodeObject,
-} from "@/entities/nodes/object/domain/model/node";
+import type { NodeFieldsWithMetadata, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import type { NumberPool } from "@/entities/resource-manager/domain/model/number-pool";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { getPoolKindFromSchema } from "@/entities/resource-manager/domain/rules/get-pool-kind-from-schema";
@@ -64,9 +61,9 @@ export const getFormFieldFromAttribute = ({
   const basicFormFieldProps: DynamicFieldProps = {
     name: attributeSchema.name,
     label: attributeSchema.label ?? undefined,
-    defaultValue: getFieldDefaultValue({
-      fieldSchema: attributeSchema,
-      initialObject: currentObject as Record<string, NodeAttributeWithMetadata> | undefined,
+    defaultValue: getAttributeDefaultValue({
+      attributeSchema,
+      objectData: currentObject as NodeFieldsWithMetadata | undefined,
       objectTemplate,
       profiles,
       isFilterForm,
