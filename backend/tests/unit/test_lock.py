@@ -1,12 +1,12 @@
 import operator
 import re
 import time
-from asyncio import Event, create_task, gather, sleep, wait, wait_for
+from asyncio import CancelledError, Event, create_task, gather, sleep, wait, wait_for
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pytest
-from redis.exceptions import RedisError
+from redis.exceptions import LockNotOwnedError, RedisError
 
 from infrahub import config, lock
 from infrahub.config import CacheSettings
@@ -26,7 +26,9 @@ from infrahub.lock import (
     get_requested_at_from_lock_token,
     get_worker_id_from_lock_token,
     initialize_lock,
+    renew_until_cancelled,
 )
+from tests.adapters.lock.renewal import RENEW, WAIT, CancellingWait, FailingRenewal, RecordingRenewal
 from tests.helpers.log import find_logged_events
 from tests.helpers.metrics import bucket_bounds
 
@@ -392,6 +394,66 @@ def test_a_lock_without_a_time_to_live_cannot_be_renewed() -> None:
 
     with pytest.raises(ValueError, match=r"^The lock renewed\.test is renewed but has no time to live$"):
         registry.get(name="renewed.test", renew=True)
+
+
+RENEWED_TTL_SECONDS = 30
+RENEWAL_DELAY_SECONDS = 10.0
+
+
+async def test_renewal_renews_three_times_per_time_to_live_until_cancelled() -> None:
+    journal: list[str] = []
+    wait = CancellingWait(journal=journal, cancel_at=3)
+
+    with pytest.raises(CancelledError):
+        await renew_until_cancelled(
+            renew=RecordingRenewal(journal=journal), ttl_seconds=RENEWED_TTL_SECONDS, lock_name="renewed", wait=wait
+        )
+
+    assert journal == [WAIT, RENEW, WAIT, RENEW, WAIT]
+    assert wait.delays == [RENEWAL_DELAY_SECONDS] * 3
+
+
+async def test_renewal_stops_once_the_lock_is_no_longer_owned(caplog: pytest.LogCaptureFixture) -> None:
+    journal: list[str] = []
+    renew = FailingRenewal(journal=journal, error=LockNotOwnedError("Cannot renew a lock that is no longer owned"))
+
+    with caplog.at_level("WARNING", logger="infrahub"):
+        await renew_until_cancelled(
+            renew=renew,
+            ttl_seconds=RENEWED_TTL_SECONDS,
+            lock_name="renewed",
+            wait=CancellingWait(journal=journal, cancel_at=3),
+        )
+
+    assert journal == [WAIT, RENEW]
+    assert (
+        len(
+            find_logged_events(
+                caplog,
+                event="The lock expired or was taken by another holder before it was renewed",
+                lock="renewed",
+            )
+        )
+        == 1
+    )
+
+
+async def test_renewal_that_fails_is_logged_and_tried_again_after_the_next_wait(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    journal: list[str] = []
+    renew = FailingRenewal(journal=journal, error=RedisError("Connection reset by peer"))
+
+    with caplog.at_level("ERROR", logger="infrahub"), pytest.raises(CancelledError):
+        await renew_until_cancelled(
+            renew=renew,
+            ttl_seconds=RENEWED_TTL_SECONDS,
+            lock_name="renewed",
+            wait=CancellingWait(journal=journal, cancel_at=3),
+        )
+
+    assert journal == [WAIT, RENEW, WAIT, RENEW, WAIT]
+    assert len(find_logged_events(caplog, event="Failed to renew a lock", lock="renewed")) == 2
 
 
 @dataclass

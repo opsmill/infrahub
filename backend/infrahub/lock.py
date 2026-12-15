@@ -77,10 +77,20 @@ LOCK_RENEWALS_PER_TTL = 3
 EXCLUSIVE_LOCK_POLL_SECONDS = 0.1
 
 
-async def renew_until_cancelled(renew: Callable[[], Awaitable[None]], ttl_seconds: float, lock_name: str) -> None:
-    """Call `renew` `LOCK_RENEWALS_PER_TTL` times per time to live until cancelled, or until the lock is no longer held."""
+async def renew_until_cancelled(
+    renew: Callable[[], Awaitable[None]],
+    ttl_seconds: float,
+    lock_name: str,
+    wait: Callable[[float], Awaitable[None]] = sleep,
+) -> None:
+    """Call `renew` `LOCK_RENEWALS_PER_TTL` times per time to live until cancelled, or until the lock is no longer held.
+
+    Args:
+        wait: Waits the given number of seconds between two renewals.
+
+    """
     while True:
-        await sleep(ttl_seconds / LOCK_RENEWALS_PER_TTL)
+        await wait(ttl_seconds / LOCK_RENEWALS_PER_TTL)
         try:
             await renew()
         except LockNotOwnedError:
@@ -195,8 +205,13 @@ class RedisLock:
     the key outlives a holder that stopped.
     """
 
-    def __init__(self, lock: GlobalLock, renews: bool = False) -> None:
+    def __init__(
+        self, lock: GlobalLock, renews: bool = False, renewal_wait: Callable[[float], Awaitable[None]] = sleep
+    ) -> None:
         """Wrap the Redis lock of one acquisition.
+
+        Args:
+            renewal_wait: Waits the given number of seconds between two renewals of a lock that renews.
 
         Raises:
             TypeError: When the key of the lock is not a string.
@@ -211,6 +226,7 @@ class RedisLock:
         # Maximum lifetime in seconds for the lock.
         self.ttl = lock.timeout
         self.renews = renews
+        self._renewal_wait = renewal_wait
         self._lock = lock
         self._renewal: asyncio.Task[None] | None = None
         self._reacquire = self.connection.register_script(GlobalLock.LUA_REACQUIRE_SCRIPT)
@@ -291,7 +307,9 @@ class RedisLock:
     def _start_renewal(self) -> None:
         if self.renews and self.ttl is not None and self._renewal is None:
             self._renewal = asyncio.create_task(
-                renew_until_cancelled(renew=self.renew, ttl_seconds=self.ttl, lock_name=self.name)
+                renew_until_cancelled(
+                    renew=self.renew, ttl_seconds=self.ttl, lock_name=self.name, wait=self._renewal_wait
+                )
             )
 
     async def _stop_renewal(self) -> None:

@@ -40,6 +40,7 @@ from infrahub.core.schema_change.staging.migration_dependency import MigrationCo
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLockRegistry
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
@@ -53,6 +54,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     FixedStagedSchemaChangeReader,
     ImpactFailure,
     ImpactStoreErrors,
+    PausingStagedSchemaChangeReader,
     RaisingOperationChecker,
     RaisingStepPlanner,
     RecordingImpactStore,
@@ -65,7 +67,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChangeImpact
-    from infrahub.core.schema_change.protocols import SchemaChangeStepPlanner, StagedOperationFitChecker
+    from infrahub.core.schema_change.protocols import (
+        SchemaChangeStepPlanner,
+        StagedOperationFitChecker,
+        StagedSchemaChangeReader,
+    )
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 DEFAULT_BRANCH_NAME = "main"
@@ -181,6 +187,8 @@ class CalculationSetup:
     planner: SchemaChangeStepPlanner | None = None
     completion_error: Exception | None = None
     failure_error: Exception | None = None
+    schema_changes: StagedSchemaChangeReader | None = None
+    lock_registry: InfrahubLockRegistry | None = None
 
 
 def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
@@ -212,13 +220,15 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         else setup.operation_checker
     )
     planner = build_schema_replay_planner() if setup.planner is None else setup.planner
-    lock_registry = InfrahubLockRegistry(local_only=True)
+    lock_registry = InfrahubLockRegistry(local_only=True) if setup.lock_registry is None else setup.lock_registry
     calculator = StagedImpactCalculator(
         impacts=store,
         schema_changes=FixedStagedSchemaChangeReader(
             staged={} if setup.operations is None else {BRANCH_NAME: build_staged(setup.operations)},
             error=setup.staged_read_error,
-        ),
+        )
+        if setup.schema_changes is None
+        else setup.schema_changes,
         branch_reader=FixedBranchReader(
             branches=[branch, default_branch], journal=journal, error=setup.branch_read_error
         ),
@@ -345,6 +355,37 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     assert outcome.is_stored is True
     assert len(calculation.store.completions) == 1
     assert await lock.locked() is False
+
+
+CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
+READING_THE_STAGED_CHANGE = "reading the staged schema change"
+
+
+async def test_calculation_holds_a_renewed_lock_of_its_branch_while_it_runs(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    timeline = LockTimeline()
+    lock_registry = RecordingLockRegistry(timeline=timeline)
+    locks_read: list[tuple[int | None, bool] | None] = []
+
+    async def read_the_lock() -> None:
+        lock = lock_registry.get_existing(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+        locks_read.append(None if lock is None else (lock.ttl, lock.renew))
+        timeline.checkpoint(READING_THE_STAGED_CHANGE)
+
+    calculation = build_calculation(
+        schema=equivalence_base_schema,
+        setup=CalculationSetup(
+            schema_changes=PausingStagedSchemaChangeReader(pause=read_the_lock), lock_registry=lock_registry
+        ),
+    )
+
+    await calculation.run()
+
+    assert locks_read == [(LOCK_TTL_SECONDS, True)]
+    timeline.assert_held_at_checkpoint(CALCULATION_LOCK_NAME, READING_THE_STAGED_CHANGE)
+    assert timeline.acquire_sequence() == [CALCULATION_LOCK_NAME]
+    assert timeline.currently_held() == set()
 
 
 @dataclass(frozen=True)
