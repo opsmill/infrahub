@@ -110,6 +110,8 @@ migration.
   those of a branch (versions, history, rebase, deletion, and the staging, the read, the discard,
   and the running applies of its staged schema change). `list_running_staged_applies` for every
   branch starts from no index: it reads every `SchemaChange` vertex and keeps the `staged` ones.
+  The history read by ID starts from `SchemaChange(uuid)`, with a hint, and keeps the schema changes
+  of the branch.
 - `SchemaChangeApplication(uuid)` and `SchemaChangeApplication(source_branch)`: the writes of an
   application, the end of an apply of a staged schema change, and the reads and deletions of the
   merges of a branch.
@@ -151,10 +153,31 @@ branch selects by.
 
 ## The repository and the reader
 
-`repository.py::SchemaChangeRepository` writes the records of a load and of a rebase, reads the
-versions and the applied schema changes, and deletes the records of a branch, with the `Query`
-classes of the same module. `merge_application_repository.py::MergeApplicationRepository` writes and
-reads those of a merge ([Schema Changes at Merge](schema-change-merge.md)).
+`repository.py::SchemaChangeRepository` writes the records of a load, of a staging, of an apply
+and of a rebase, discards a staged schema change, reads the versions, the applied and the staged
+schema changes and the running applies, and deletes the records of a branch.
+Its `Query` classes are in the `queries/` package, one module for each subject:
+
+- `queries/load.py`: the schema change of a load with its operations, its application and its step,
+  and their final status;
+- `queries/migration.py`: the migration records of a step and their status, and the subquery that
+  closes the migration records of a failed step;
+- `queries/applied.py`: the reads of the applied schema changes of a branch, the highest version
+  included;
+- `queries/rebase.py`: the writes of a rebase, the names in the operations and the `upgrade` schema
+  changes that replace the loads of a branch;
+- `queries/staged.py`: the staging, the read and the discard of the staged schema change of a
+  branch, the read of what the staged schema view is built from, and the subquery that deletes the
+  impact of a schema change;
+- `queries/staged_apply.py`: the application of an apply of a staged schema change, from its start
+  to its end, and the read of the running applies
+  ([Applying a Staged Schema Change](schema-change-apply.md));
+- `queries/branch_deletion.py`: the deletion of the records of a branch;
+- `queries/properties.py`: reads the properties of a record from a column of a result.
+
+`merge_application_repository.py::MergeApplicationRepository` writes and reads the records of a merge
+([Schema Changes at Merge](schema-change-merge.md)), with the `Query` classes of its own module, as
+`history_reader.py`, `impact_repository.py` and `kind_node_change_repository.py` do.
 
 - `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load`
   with one `direct` step, in one statement.
@@ -300,7 +323,12 @@ staged schema change take `applied_at` under the global schema lock, so on one b
 the order of the versions. A staged schema change keeps the `created_at` of its staging when it is
 applied, so `created_at` does not give that order: a load forced between the staging and the apply
 has a lower version and a later `created_at`. It pages them with `limit` (default 10, maximum 50)
-and `offset`. A `status` filter that is an empty list returns no schema change. A request that
+and `offset`. A `status` filter that is an empty list returns no schema change. An `ids` filter
+returns only the schema changes with one of the IDs given: it combines with `status`, a schema
+change must match both, and with the pages and the `count`. An ID of a schema change of another
+branch returns nothing, and an empty list returns no schema change. With `ids`, the list and count
+queries start from the index on the `uuid` of the schema change and not from the one on its
+`branch`. A request that
 selects `edges` runs the list query and the count query, and a request that selects only `count`
 runs the count query alone. The nested fields are paged the same way, with a `count` of all their
 records:

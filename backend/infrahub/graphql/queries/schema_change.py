@@ -32,6 +32,7 @@ async def infrahub_schema_change_resolver(
     limit: int | None = None,
     offset: int | None = None,
     status: list[str] | None = None,
+    ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Resolve one page of the schema changes of the branch of the request.
 
@@ -58,7 +59,7 @@ async def infrahub_schema_change_resolver(
         reader = build_schema_change_history_reader(db=db)
         if "edges" in fields:
             history_page = await reader.list_schema_changes(
-                branch=branch_name, limit=page.limit, offset=page.offset, statuses=statuses
+                branch=branch_name, limit=page.limit, offset=page.offset, statuses=statuses, ids=ids
             )
             loaders = SchemaChangeLoaders(open_session=graphql_context.db.start_session)
             result["edges"] = [
@@ -67,7 +68,7 @@ async def infrahub_schema_change_resolver(
             ]
             result["count"] = history_page.count
         elif "count" in fields:
-            result["count"] = await reader.count_schema_changes(branch=branch_name, statuses=statuses)
+            result["count"] = await reader.count_schema_changes(branch=branch_name, statuses=statuses, ids=ids)
 
     return result
 
@@ -85,6 +86,13 @@ InfrahubSchemaChange = Field(
         NonNull(SchemaChangeStatusType),
         description=(
             "Return only the schema changes with one of these statuses. An empty list returns no schema change."
+        ),
+    ),
+    ids=List(
+        NonNull(String),
+        description=(
+            "Return only the schema changes with one of these IDs. An ID of a schema change of another branch returns "
+            "nothing. An empty list returns no schema change."
         ),
     ),
     description="Retrieve the schema changes of the branch of the request, the most recently created first.",
