@@ -32,9 +32,16 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-/** Where a side leads: a schema change, the next page of the history, or nowhere and why. */
+/** An entry that the history lists before its schema changes, such as the merge of a proposed change. */
+export interface LeadingEntry {
+  id: string;
+  label: string;
+}
+
+/** Where a side leads: a schema change, the entry before them, the next page of the history, or nowhere and why. */
 type SideTarget =
   | { kind: "change"; change: SchemaChangeSummary }
+  | { kind: "entry"; entry: LeadingEntry }
   | { kind: "next-page" }
   | { kind: "none"; reason: string };
 
@@ -53,9 +60,11 @@ function SideButton({
   const description =
     target.kind === "change"
       ? getSchemaChangeLabel(target.change)
-      : target.kind === "next-page"
-        ? "Load the next older schema changes"
-        : target.reason;
+      : target.kind === "entry"
+        ? target.entry.label
+        : target.kind === "next-page"
+          ? "Load the next older schema changes"
+          : target.reason;
   const label = `${SIDE_WORD[side]}: ${description}`;
   const isUnavailable = target.kind === "none" || isBusy;
 
@@ -102,6 +111,8 @@ interface SchemaChangePagerProps {
   /** Loads the next page of the history and gives every schema change loaded then. */
   loadNextPage: () => Promise<SchemaChangeSummary[]>;
   onMove: (schemaChangeId: string) => void;
+  /** The entry first in the history, before the newest schema change; counted in the position. */
+  leadingEntry?: LeadingEntry;
 }
 
 /** Moves to the newer or the older schema change of the history, with buttons or the [ and ] keys. */
@@ -114,20 +125,29 @@ export function SchemaChangePager({
   isFetchingNextPage,
   loadNextPage,
   onMove,
+  leadingEntry,
 }: SchemaChangePagerProps) {
   const navRef = useRef<HTMLElement>(null);
-  const index = changes.findIndex((change) => change.id === selectedId);
-  const isListed = index >= 0;
-  const newer = isListed ? changes[index - 1] : undefined;
-  const older = isListed ? changes[index + 1] : undefined;
+  const isEntrySelected = !!leadingEntry && selectedId === leadingEntry.id;
+  const index = isEntrySelected ? -1 : changes.findIndex((change) => change.id === selectedId);
+  const isListed = isEntrySelected || index >= 0;
+  const newer = index >= 0 ? changes[index - 1] : undefined;
+  const older = isEntrySelected ? changes[0] : index >= 0 ? changes[index + 1] : undefined;
+  const leadingCount = leadingEntry ? 1 : 0;
 
   const notListedReason = "Loading the place of this schema change in the history";
   const newerTarget: SideTarget = newer
     ? { kind: "change", change: newer }
-    : {
-        kind: "none",
-        reason: isListed ? `This is the newest schema change of ${branchName}.` : notListedReason,
-      };
+    : leadingEntry && index === 0
+      ? { kind: "entry", entry: leadingEntry }
+      : {
+          kind: "none",
+          reason: isEntrySelected
+            ? `${leadingEntry.label} comes first in the history.`
+            : isListed
+              ? `This is the newest schema change of ${branchName}.`
+              : notListedReason,
+        };
   const olderTarget: SideTarget = older
     ? { kind: "change", change: older }
     : isListed && hasNextPage
@@ -147,6 +167,8 @@ export function SchemaChangePager({
     const target = side === "newer" ? newerTarget : olderTarget;
     if (target.kind === "change") {
       moveTo(target.change.id);
+    } else if (target.kind === "entry") {
+      moveTo(target.entry.id);
     } else if (target.kind === "next-page" && !isFetchingNextPage) {
       const loaded = await loadNextPage();
       const loadedIndex = loaded.findIndex((change) => change.id === selectedId);
@@ -167,7 +189,7 @@ export function SchemaChangePager({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const countText = formatNumberDisplay(count);
+  const countText = formatNumberDisplay(count + leadingCount);
 
   return (
     <nav
@@ -181,7 +203,7 @@ export function SchemaChangePager({
         // As wide as the largest position, so the position never moves the buttons.
         style={{ minWidth: `${2 * countText.length + POSITION_SEPARATOR.length}ch` }}
       >
-        {isListed ? formatNumberDisplay(index + 1) : "–"}
+        {isListed ? formatNumberDisplay(index + 1 + leadingCount) : "–"}
         {POSITION_SEPARATOR}
         {countText}
       </span>

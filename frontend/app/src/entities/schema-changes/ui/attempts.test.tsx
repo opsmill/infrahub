@@ -218,13 +218,15 @@ describe("the attempts that did not change the schema", () => {
       )
       .toBeVisible();
     const summary = screen.getByRole("list", { name: "Result of the schema change" });
-    const lastMerge = summary.getByText("Rolled back in the last merge into main");
-    const onMain = summary.getByText("Passes on main");
-    await expect.element(onMain).toBeVisible();
-    expect(
-      lastMerge.element().compareDocumentPosition(onMain.element()) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    await expect.element(summary.getByText("Passes on main")).toBeVisible();
+    const rowTexts = summary
+      .getByRole("listitem")
+      .elements()
+      .map((row) => row.textContent ?? "");
+    const lastMergeRow = rowTexts.findIndex((text) => text.includes("Rolled back in the last"));
+    const onMainRow = rowTexts.findIndex((text) => text.includes("Passes on main"));
+    expect(lastMergeRow).toBeGreaterThanOrEqual(0);
+    expect(lastMergeRow).toBeLessThan(onMainRow);
   });
 
   test("does not say that the check ran again when it is older than the last merge", async () => {

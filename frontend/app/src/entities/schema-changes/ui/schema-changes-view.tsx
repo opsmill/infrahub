@@ -10,6 +10,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import {
@@ -45,6 +46,7 @@ function SchemaChangesHistory({
   hasMergeEntry,
 }: Pick<Required<SchemaChangesViewProps>, "branchName" | "includeStaged" | "hasMergeEntry">) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
+  const defaultBranch = useDefaultBranch();
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
@@ -118,6 +120,29 @@ function SchemaChangesHistory({
     setMovedToId(null);
     setSelectedId(id);
   };
+  const pager = (
+    <SchemaChangePager
+      branchName={branchName}
+      changes={changes}
+      selectedId={schemaChangeId}
+      count={count}
+      hasNextPage={hasNextPage}
+      isFetchingNextPage={isFetchingNextPage}
+      loadNextPage={async () => {
+        const result = await fetchNextPage({ cancelRefetch: false });
+        return getLoadedSchemaChanges(result.data?.pages ?? []);
+      }}
+      onMove={(id) => {
+        setMovedToId(id);
+        setSelectedId(id);
+      }}
+      leadingEntry={
+        isMergeEntryShown
+          ? { id: MERGE_ENTRY_ID, label: `Merge into ${defaultBranch?.name ?? "main"}` }
+          : undefined
+      }
+    />
+  );
 
   return (
     // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
@@ -159,9 +184,8 @@ function SchemaChangesHistory({
         {isMergeSelected ? (
           <MergeEntryDetails
             branchName={branchName}
-            changes={changes}
-            count={count}
             isTitleFocused={movedToId === MERGE_ENTRY_ID}
+            navigation={pager}
             onOpen={select}
           />
         ) : (
@@ -175,24 +199,7 @@ function SchemaChangesHistory({
               else showNewest();
             }}
             isTitleFocused={movedToId === schemaChangeId}
-            navigation={
-              <SchemaChangePager
-                branchName={branchName}
-                changes={changes}
-                selectedId={schemaChangeId}
-                count={count}
-                hasNextPage={hasNextPage}
-                isFetchingNextPage={isFetchingNextPage}
-                loadNextPage={async () => {
-                  const result = await fetchNextPage({ cancelRefetch: false });
-                  return getLoadedSchemaChanges(result.data?.pages ?? []);
-                }}
-                onMove={(id) => {
-                  setMovedToId(id);
-                  setSelectedId(id);
-                }}
-              />
-            }
+            navigation={pager}
           />
         )}
       </article>

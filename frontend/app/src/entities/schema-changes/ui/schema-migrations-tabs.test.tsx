@@ -349,7 +349,7 @@ describe("Schema migrations tab", () => {
     expect(await getTabNames(component)).toContain("Schema migrations2");
     await expect
       .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
-      .toHaveTextContent("1 / 2");
+      .toHaveTextContent("2 / 3");
     const history = component.getByRole("complementary");
     // The merge into the default branch comes first, then the two schema changes.
     expect(history.getByRole("button").all()).toHaveLength(3);

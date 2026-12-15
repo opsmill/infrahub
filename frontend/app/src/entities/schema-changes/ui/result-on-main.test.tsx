@@ -689,4 +689,127 @@ describe("the merge entry of a proposed change", () => {
       .toBeVisible();
     expect(window.location.search).toBe("?schema_change=change-1");
   });
+
+  test("moves between the merge and the schema changes with Newer and Older", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire());
+    window.history.replaceState(null, "", initialPath);
+    const component = await render(
+      <SchemaMigrationsTabContent
+        branchName={SOURCE_BRANCH}
+        schemaDiffUrl="/proposed-changes/pc-1/schema"
+        includeStaged={false}
+        isMergeCheckExpected
+      />
+    );
+    const pager = component.getByRole("navigation", { name: "Newer and older schema changes" });
+
+    // THEN
+    await expect.element(pager).toHaveTextContent("1 / 3");
+    await expect
+      .element(
+        pager.getByRole("button", { name: "Newer: Merge into main comes first in the history." })
+      )
+      .toHaveAttribute("aria-disabled", "true");
+
+    // WHEN
+    await pager.getByRole("button", { name: /^Older/ }).click();
+
+    // THEN
+    await expect.element(pager).toHaveTextContent("2 / 3");
+    expect(window.location.search).toBe("?schema_change=change-2");
+
+    // WHEN
+    await pager.getByRole("button", { name: "Newer: Merge into main" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: "Merge into main" })).toBeVisible();
+    expect(window.location.search).toBe("?schema_change=merge");
+  });
+
+  test("lists every schema change of the branch in merge order, fifty at a time", async () => {
+    // GIVEN
+    const summaries = Array.from({ length: 52 }, (_, index) =>
+      generateSummaryWire({
+        id: `change-${52 - index}`,
+        name: `${String(52 - index).padStart(5, "0")}_change`,
+        version: 52 - index,
+      })
+    );
+    mockHistory(summaries);
+    vi.mocked(getSchemaChangesFromApi).mockImplementation(async ({ limit, offset }) =>
+      generateSchemaChangesApiResult(
+        summaries.slice(offset ?? 0, (offset ?? 0) + (limit ?? 50)),
+        52
+      )
+    );
+    mockResult(generateBeforeMergeResultWire());
+    window.history.replaceState(null, "", initialPath);
+
+    // WHEN
+    const component = await render(
+      <SchemaMigrationsTabContent
+        branchName={SOURCE_BRANCH}
+        schemaDiffUrl="/proposed-changes/pc-1/schema"
+        includeStaged={false}
+        isMergeCheckExpected
+      />
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "52 schema changes, in merge order" }))
+      .toBeVisible();
+    const order = component.getByRole("list", {
+      name: `Schema changes of ${SOURCE_BRANCH}, in merge order`,
+    });
+    expect(order.getByRole("listitem").elements()).toHaveLength(50);
+    await expect.element(order.getByRole("listitem").first()).toMatchTextContent(/00001/);
+    await expect.element(component.getByText(/scroll the history/)).not.toBeInTheDocument();
+
+    // WHEN
+    await component.getByRole("button", { name: "Show the next 2 schema changes" }).click();
+
+    // THEN
+    await expect.element(order.getByRole("listitem").nth(51)).toMatchTextContent(/00052/);
+    expect(vi.mocked(getSchemaChangesFromApi)).toHaveBeenCalledWith(
+      expect.objectContaining({ offset: 50, includeStaged: false })
+    );
+  });
+
+  test("says when the schema changes of the merge could not be read, and reads them again", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire());
+    window.history.replaceState(null, "", initialPath);
+    vi.mocked(getSchemaChangesFromApi)
+      .mockResolvedValueOnce(generateSchemaChangesApiResult([NEWEST, OLDEST]))
+      .mockResolvedValueOnce({
+        data: undefined,
+        errors: [{ message: "Too many requests" }],
+      } as never)
+      .mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
+
+    // WHEN
+    const component = await render(
+      <SchemaMigrationsTabContent
+        branchName={SOURCE_BRANCH}
+        schemaDiffUrl="/proposed-changes/pc-1/schema"
+        includeStaged={false}
+        isMergeCheckExpected
+      />
+    );
+
+    // THEN
+    await expect
+      .element(component.getByRole("alert"))
+      .toMatchTextContent("Could not load the schema changes of the merge: Too many requests");
+
+    // WHEN
+    await component.getByRole("alert").getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("heading", { name: "2 schema changes, in merge order" }))
+      .toBeVisible();
+  });
 });

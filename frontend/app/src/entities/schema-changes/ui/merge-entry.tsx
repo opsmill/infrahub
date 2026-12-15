@@ -1,4 +1,8 @@
+import { Button } from "@infrahub/ui";
+import { type ReactNode, useState } from "react";
+
 import { Icon } from "@/shared/components/display/icon";
+import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
@@ -24,7 +28,9 @@ import {
 import { AttemptStatusText } from "@/entities/schema-changes/ui/attempt-parts";
 import { EndedAt, MergeAttemptDetails } from "@/entities/schema-changes/ui/merge-attempt";
 import { CheckTime } from "@/entities/schema-changes/ui/on-main-summary-row";
+import { useGetAllSchemaChanges } from "@/entities/schema-changes/ui/queries/get-all-schema-changes.query";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
+import { MERGE_ORDER_SHOWN_STEP } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useResultOnMain, useRevisionOnMain } from "@/entities/schema-changes/ui/result-on-main";
 import {
   getMergeCheckTitle,
@@ -165,13 +171,89 @@ function MergeOrderRow({
   );
 }
 
+/** The schema changes of the branch in the order the merge applies them, read in full, then shown a step at a time. */
+function MergeOrder({
+  branchName,
+  main,
+  onOpen,
+}: {
+  branchName: string;
+  main: string;
+  onOpen: (schemaChangeId: string) => void;
+}) {
+  const { data: newestFirst, error, isPending, refetch } = useGetAllSchemaChanges({ branchName });
+  const [shownCount, setShownCount] = useState(MERGE_ORDER_SHOWN_STEP);
+
+  if (isPending) {
+    return (
+      <LoadingIndicator
+        message="Loading the schema changes of the merge..."
+        className="justify-start"
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-danger">
+          Could not load the schema changes of the merge: {error.message}
+        </span>
+        <Button variant="outline" size="xs" onPress={() => refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const mergeOrder = [...newestFirst].reverse();
+  const shown = mergeOrder.slice(0, shownCount);
+  const nextCount = Math.min(MERGE_ORDER_SHOWN_STEP, mergeOrder.length - shown.length);
+
+  return (
+    <section aria-labelledby="merge-order-title" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 id="merge-order-title" className="font-semibold text-base">
+          {pluralize(mergeOrder.length, "schema change")}, in merge order
+        </h2>
+        <p className="max-w-prose text-pretty text-foreground-muted text-sm">
+          The merge applies them to {main} one after the other, the oldest first, and stops at the
+          first one that fails.
+        </p>
+      </div>
+      <ol
+        aria-label={`Schema changes of ${branchName}, in merge order`}
+        className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content"
+      >
+        {shown.map((change, index) => (
+          <MergeOrderRow
+            key={change.id}
+            position={index + 1}
+            change={change}
+            branchName={branchName}
+            onOpen={() => onOpen(change.id)}
+          />
+        ))}
+      </ol>
+      {nextCount > 0 && (
+        <Button
+          variant="outline"
+          size="xs"
+          className="self-start"
+          onPress={() => setShownCount((count) => count + MERGE_ORDER_SHOWN_STEP)}
+        >
+          Show the next {pluralize(nextCount, "schema change")}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 interface MergeEntryDetailsProps {
   branchName: string;
-  /** The loaded schema changes of the branch, newest first. */
-  changes: SchemaChangeSummary[];
-  /** Every schema change of the branch, loaded or not. */
-  count: number;
   isTitleFocused: boolean;
+  /** The newer and older buttons of the history. */
+  navigation: ReactNode;
   onOpen: (schemaChangeId: string) => void;
 }
 
@@ -181,9 +263,8 @@ interface MergeEntryDetailsProps {
  */
 export function MergeEntryDetails({
   branchName,
-  changes,
-  count,
   isTitleFocused,
+  navigation,
   onOpen,
 }: MergeEntryDetailsProps) {
   const resultOnMain = useResultOnMain();
@@ -192,15 +273,15 @@ export function MergeEntryDetails({
   const state = getMergeCheckState(result);
   const { icon, tone } = MERGE_CHECK_LOOK[state];
   const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: true });
+  const { data: changes = [] } = useGetAllSchemaChanges({ branchName });
   const attempt = isMergeAttemptShown(lastMerge) ? lastMerge : null;
-  const mergeOrder = [...changes].reverse();
 
   return (
     // A block, so the scrolling column cannot shrink the cards inside.
     <div className="flex flex-col gap-4">
       <SchemaChangeSummaryFrame
         labelledBy="schema-change-title"
-        navigation={null}
+        navigation={navigation}
         header={
           <h2
             id="schema-change-title"
@@ -277,33 +358,7 @@ export function MergeEntryDetails({
         </section>
       )}
 
-      <section aria-labelledby="merge-order-title" className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="merge-order-title" className="font-semibold text-base">
-            {pluralize(count, "schema change")}, in merge order
-          </h2>
-          <p className="max-w-prose text-pretty text-foreground-muted text-sm">
-            The merge applies them to {main} one after the other, the oldest first, and stops at the
-            first one that fails.
-            {changes.length < count &&
-              ` The list shows the newest ${changes.length}; scroll the history to load the older ones.`}
-          </p>
-        </div>
-        <ol
-          aria-label={`Schema changes of ${branchName}, in merge order`}
-          className="flex flex-col divide-y overflow-hidden rounded-lg border bg-content"
-        >
-          {mergeOrder.map((change, index) => (
-            <MergeOrderRow
-              key={change.id}
-              position={count - changes.length + index + 1}
-              change={change}
-              branchName={branchName}
-              onOpen={() => onOpen(change.id)}
-            />
-          ))}
-        </ol>
-      </section>
+      <MergeOrder branchName={branchName} main={main} onOpen={onOpen} />
     </div>
   );
 }
