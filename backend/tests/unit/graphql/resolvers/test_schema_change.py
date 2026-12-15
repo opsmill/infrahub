@@ -111,11 +111,11 @@ def _impact_node() -> SchemaChangeImpactNodeValue:
     )
 
 
-def test_failing_nodes_of_a_staged_impact_are_read_and_checked_on_the_branch_of_the_impact_only() -> None:
+async def test_failing_nodes_of_a_staged_impact_are_read_and_checked_on_the_branch_of_the_impact_only() -> None:
     assert _impact_node().failing_node_scope == FailingNodeScope(
         branch=IMPACT_BRANCH, permission_branches=(IMPACT_BRANCH,)
     )
 
 
-def test_calculated_at_of_an_impact_is_the_stored_time_as_a_date_and_time() -> None:
+async def test_calculated_at_of_an_impact_is_the_stored_time_as_a_date_and_time() -> None:
     assert _impact_node().calculated_at == datetime(2026, 12, 7, 10, 0, tzinfo=UTC)
