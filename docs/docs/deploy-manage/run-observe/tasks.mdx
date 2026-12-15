@@ -34,24 +34,17 @@ Before upgrading an instance that kept task history indefinitely, [choose how mu
 
 ### Set the retention
 
-Each setting in `task_manager.retention` accepts a duration from 1 to 365 days, such as `30d` or `P30D`. Keep `prefect_own_events` at or below `activity_log`. Invalid settings prevent Infrahub processes that read them from starting.
+Set each retention period to a duration from 1 to 365 days, such as `30d` or `P30D`. The retention period for internal Prefect events cannot exceed the activity log retention period. Invalid settings prevent Infrahub processes that read them from starting.
 
-| Setting | Environment variable | Default | Records kept |
-|---|---|---|---|
-| `task_history` | `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | `30d` | Finished task runs, logs and artifacts |
-| `activity_log` | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` | [Activity log](./activity-log.mdx#retention) events |
-| `prefect_own_events` | `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | `2d` | Known internal Prefect event types, including heartbeats |
+| Records kept | Environment variable | Default |
+|---|---|---|
+| Finished task runs, logs and artifacts | `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | `30d` |
+| [Activity log](./activity-log.mdx#retention) events | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` |
+| Known internal Prefect event types, including heartbeats | `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | `2d` |
 
-For example, to keep 90 days of task history, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d` or add this section to `infrahub.toml`.
+Set the same environment variables on the task manager and any [separate background services](#background-services-in-their-own-container). The task manager handles manual cleanup. The background services run hourly cleanup.
 
-```toml
-[task_manager.retention]
-task_history = "90d"
-```
-
-Apply the same settings to the task manager and any [separate background services](#background-services-in-their-own-container). The task manager handles manual cleanup. The background services run hourly cleanup.
-
-* With Docker Compose, set the environment variables in `.env`.
+* With Docker Compose, set the variables in `.env`. For example, to keep 90 days of task history, set `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY=90d`.
 * With Helm, set all three variables in `prefect-server.global.prefect.env` or, for Enterprise, `infrahub.prefect-server.global.prefect.env`. Helm replaces the entire list, so preserve any other entries you need. The server's own `env` list does not configure a separate background service.
 
 Restart the affected services and check each startup log for `Task manager retention:`. These lines show the effective values. Explicit Prefect settings take precedence and Infrahub logs a warning for each override. If runs or events remain after they expire, check `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED`. By default, Infrahub enables both `flow_runs` and `events`. Disabling `flow_runs` also prevents manual cleanup.
@@ -89,5 +82,3 @@ A crashed run has an end time, so the hourly cleanup deletes it once it is older
 ### Background services in their own container
 
 When the task manager runs in web server mode only (`PREFECT__SERVER_WEBSERVER_ONLY`), start the separate background services with `infrahub tasks background-services`. The standard `prefect server services start` command ignores Infrahub's retention settings.
-
-If you configure retention in a file, mount it in both containers. By default, each process reads the file named by `INFRAHUB_CONFIG`, or `infrahub.toml` if the variable is unset.
