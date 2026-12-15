@@ -1669,7 +1669,7 @@ async def test_ipaddress_create_writes_its_owners_as_the_account_of_the_request(
     ]
 
 
-async def test_ipprefix_and_ipaddress_creates_send_their_owners_in_their_events(
+async def test_ipprefix_and_ipaddress_creates_send_their_owners_and_sources_in_their_events(
     db: InfrahubDatabase,
     default_branch: Branch,
     default_ipnamespace: Node,
@@ -1694,15 +1694,17 @@ async def test_ipprefix_and_ipaddress_creates_send_their_owners_in_their_events(
         result = await graphql(
             schema=gql_params.schema,
             source="""
-            mutation($value: String!, $owners: [MetadataNodeInput!]) {
-                %(kind)sCreate(data: {%(attribute)s: {value: $value}, node_metadata: {owners: $owners}}) {
+            mutation($value: String!, $owners: [MetadataNodeInput!], $source: String!) {
+                %(kind)sCreate(
+                    data: {%(attribute)s: {value: $value, source: $source}, node_metadata: {owners: $owners}}
+                ) {
                     object { id }
                 }
             }
             """
             % {"kind": kind, "attribute": attribute},
             context_value=gql_params.context,
-            variable_values={"value": value, "owners": [{"id": group.id}]},
+            variable_values={"value": value, "owners": [{"id": group.id}], "source": group.id},
         )
         assert result.errors is None, result.errors
         assert result.data
@@ -1718,6 +1720,17 @@ async def test_ipprefix_and_ipaddress_creates_send_their_owners_in_their_events(
     assert owners_in_created_events == {
         created["IpamIPPrefix"]: f'["{group.id}"]',
         created["IpamIPAddress"]: f'["{group.id}"]',
+    }
+    sourced_attributes_in_created_events = {
+        event.node_id: (attribute.value, attribute.value_previous, attribute.properties["source"].value)
+        for event in event_service.events
+        if isinstance(event, NodeCreatedEvent)
+        for attribute in event.changelog.attributes.values()
+        if "source" in attribute.properties
+    }
+    assert sourced_attributes_in_created_events == {
+        created["IpamIPPrefix"]: ("192.0.2.0/24", None, group.id),
+        created["IpamIPAddress"]: ("192.0.2.1/24", None, group.id),
     }
 
 

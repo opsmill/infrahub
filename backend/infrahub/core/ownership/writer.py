@@ -219,7 +219,7 @@ async def copy_owner_changes(db: InfrahubDatabase, changelog: NodeChangelog, nod
             continue
         attribute = node.get_attribute(name=name)
         copy = node.node_changelog.attributes.get(name) or AttributeChangelog(
-            name=name, kind=attribute.schema.kind, value=attribute.value, value_previous=attribute.value
+            name=name, kind=attribute.schema.kind, value=attribute.value, value_previous=change.value_previous
         )
         copy.properties.update(properties)
         await node.add_changelog_attribute(db=db, attribute=copy)
