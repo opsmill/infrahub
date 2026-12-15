@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -1341,8 +1341,24 @@ def test_migration_from_invalid_counts_raises(test_case: InvalidKindCountsCase) 
 def test_link_without_cause_raises() -> None:
     with pytest.raises(ValueError, match=r"^The property cause of a SCHEMA_OPERATION_CAUSED_MIGRATION is not set$"):
         SchemaChangeRecordSerializer().migration_link_from_properties(
-            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES
+            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES, causes=[]
         )
+
+
+def test_causes_of_a_record_come_in_the_order_of_the_position_of_their_operation() -> None:
+    causes = SchemaChangeRecordSerializer().causes_from_properties(
+        causes=[{"position": 2, "cause": "stated"}, {"position": 0, "cause": "derived"}]
+    )
+
+    assert [(cause.operation_position, cause.cause) for cause in causes] == [
+        (0, SchemaOperationCause.DERIVED),
+        (2, SchemaOperationCause.STATED),
+    ]
+
+
+def test_cause_without_position_raises() -> None:
+    with pytest.raises(ValueError, match=r"^The property position of a SchemaItemCause is not set$"):
+        SchemaChangeRecordSerializer().causes_from_properties(causes=[{"cause": "stated"}])
 
 
 def test_operation_record_of_a_stored_operation_keeps_the_record_fields() -> None:

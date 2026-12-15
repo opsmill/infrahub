@@ -109,20 +109,19 @@ graph migration.
 - `SchemaChangeApplication(uuid)` and `SchemaChangeApplication(source_branch)`: the writes of an
   application, and the reads and deletions of the merges of a branch.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
-- `SchemaChangeValidation(uuid)`: the read of the failing nodes and of the causes of validation
-  records.
+- `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
   of a branch.
 - `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
   impact, and the pages of its steps.
-- `SchemaChangeMigration(uuid)`: the read of the causes of migration records.
 - The indexes on `from` and on `to` of each edge type of the data graph:
   `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
   some kinds after a time. They hold the edges of every branch, so the query stops after a number
   of edges read, and then reports that it could not tell when none of them changed such a node.
 
 Operations have no index, because every query reaches them through the edge from their schema
-change.
+change. Migration records have no index either: the pages of a step and of an operation reach them
+through the edge from their step or their operation, and read the causes of each record with it.
 
 ## Why the edges have no `branch` property
 
@@ -195,23 +194,25 @@ again, because a failed statement aborts the transaction and only its owner can 
 `SchemaChangeListQuery`, `SchemaChangeCountQuery`, the subclasses of `RecordPageQuery` (one for the
 operations, the steps of a schema change with their applications, the steps of an application, the
 steps of an impact, the migration records, the validation records of a step, and those of an
-application),
-`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
-`SchemaChangeImpactRecordKindsQuery`, `SchemaChangeMigrationCausesQuery` and
-`SchemaChangeValidationCausesQuery` (the subclasses of `RecordCausesQuery`), and
-`SchemaOperationMigrationPageQuery`, which `list_operation_migrations` runs for the migration records
-that operations caused: those under a step of an application, then the planned records under the step
-of the impact that `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE` links to the schema change of the operation. A
-record of an impact that is not linked to that schema change is left out. An operation has no ID of its own in these reads: `SchemaOperationKey` is the
-ID of its schema change and its position. `list_impact_steps` returns a page of the steps of each
-impact with their count; an impact without a step has a count of 0, and an impact that is not stored
-has no key. `list_validations` takes an optional `constraint_name`: with it, the page and the count
-of each step hold only the validation records of that constraint. `list_impact_record_kinds`
-returns, for each impact, the kinds that the migration and validation records of its steps name
-(`schema_kind`), in alphabetical order; an impact without a record has no kind.
-`list_migration_causes` and `list_validation_causes` return, for each migration or validation record,
-its causes as `SchemaItemCause` (`core/models.py`): the position of each operation with an edge to the
-record and the `cause` of the edge, in the order of the position. A record with no edge has no key.
+application), `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`,
+`SchemaChangeImpactRecordKindsQuery`, and `SchemaOperationMigrationPageQuery`, which
+`list_operation_migrations` runs for the migration records that operations caused: those under a
+step of an application, then the planned records under the step of the impact that
+`SCHEMA_IMPACT_HAS_SCHEMA_CHANGE` links to the schema change of the operation. A record of an impact
+that is not linked to that schema change is left out. An operation has no ID of its own in these
+reads: `SchemaOperationKey` is the ID of its schema change and its position. `list_impact_steps`
+returns a page of the steps of each impact with their count; an impact without a step has a count of
+0, and an impact that is not stored has no key. `list_validations` takes an optional
+`constraint_name`: with it, the page and the count of each step hold only the validation records of
+that constraint. `list_impact_record_kinds` returns, for each impact, the kinds that the migration
+and validation records of its steps name (`schema_kind`), in alphabetical order; an impact without a
+record has no kind. The pages of migration and validation records (`list_migrations`,
+`list_validations`, `list_parent_validations`) return each record with its causes
+(`CausedMigration`, `CausedValidation`), and `list_operation_migrations` returns them on each link:
+the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
+the record and the `cause` of the edge, in the order of the position. A record with no edge has no
+cause. The query of the page reads the causes after its `LIMIT`, so it reads those of the records of
+the page only.
 `core/schema_change/factory.py` builds the repositories and the reader.
 
 ## The staged schema change and its impact
@@ -678,9 +679,8 @@ The fields resolve through the loaders of `graphql/loaders/schema_change.py`: on
 field and page of a request, so the records of every parent on the page that asks for the same page
 come from one query. The migrations of the operations of every schema change on the page therefore
 come from one `SchemaOperationMigrationPageQuery`, which starts from the `uuid` of each schema change.
-The causes of the migration records that a request returns at one level of nesting come from one
-`SchemaChangeMigrationCausesQuery`, and those of the validation records from one
-`SchemaChangeValidationCausesQuery`; each starts from the `uuid` of the records.
+The `causes` of a migration or validation record come with the page that returns the record, so a
+request that selects them runs no other query.
 Each loader opens a read-only session of its own, because graphql-core resolves the nested fields
 concurrently. The GraphQL types do not expose `format_version` of a schema change,
 `source_schema_change_id` of a step or `nbr_migrations_executed` of a migration record, which the

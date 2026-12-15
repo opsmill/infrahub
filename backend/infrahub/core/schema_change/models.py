@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
     from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
@@ -285,8 +286,28 @@ class SchemaChangeImpact:
 
 
 @dataclass(frozen=True)
+class CausedMigration:
+    """A migration record with the operations that caused it, as a page of records returns it."""
+
+    migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
+
+@dataclass(frozen=True)
+class CausedValidation:
+    """A validation record without its failing nodes, with the operations that caused it, as a page returns it."""
+
+    validation: SchemaChangeValidationSummary
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
+
+@dataclass(frozen=True)
 class SchemaOperationMigrationLink:
     """One migration record that an operation caused, with whether the operation stated or derived its value."""
 
     cause: SchemaOperationCause
     migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """Every operation that caused the migration record, this one included, in the order of their position."""

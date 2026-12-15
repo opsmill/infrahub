@@ -35,8 +35,6 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
 )
 from infrahub.core.schema_change.history_reader import (
-    SchemaChangeMigrationCausesQuery,
-    SchemaChangeValidationCausesQuery,
     SchemaOperationMigrationPageQuery,
 )
 from infrahub.core.schema_change.models import StagedOperationProblem
@@ -1590,6 +1588,22 @@ class TestSchemaChangeHistoryQuery:
             query=OPERATION_MIGRATION_COUNT_QUERY,
         )
         nbr_page_queries_with_count_only = counting_db.count_for(name=SchemaOperationMigrationPageQuery.name)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+        )
+        queries_with_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
 
         def counts(data: dict[str, Any]) -> dict[str, dict[int, int]]:
             return {
@@ -1614,6 +1628,7 @@ class TestSchemaChangeHistoryQuery:
         }
         assert counts(data=count_data) == counts(data=edges_data)
         assert (nbr_page_queries_with_edges, nbr_page_queries_with_count_only) == (1, 1)
+        assert queries_with_causes == queries_without_causes
 
 
 MERGED_BRANCH = "branch-with-failing-nodes"
@@ -3731,10 +3746,17 @@ class TestStagedSchemaChangeQuery:
             {"node": {"position": 2, "migrations": {"count": 0, "edges": []}}},
         ]
 
-    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_from_one_query_for_each_type(
+    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_with_their_pages(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         counting_db = CountingInfrahubDatabase.from_db(db=db)
+        await self._staged_node(
+            db=counting_db,
+            seeded=seeded_staged_changes,
+            query=STAGED_IMPACT_CAUSES_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
 
         node = await self._staged_node(db=counting_db, seeded=seeded_staged_changes, query=STAGED_IMPACT_CAUSES_QUERY)
 
@@ -3760,10 +3782,7 @@ class TestStagedSchemaChangeQuery:
                 ]
             },
         }
-        assert (
-            counting_db.count_for(name=SchemaChangeMigrationCausesQuery.name),
-            counting_db.count_for(name=SchemaChangeValidationCausesQuery.name),
-        ) == (1, 1)
+        assert dict(counting_db.query_counts) == queries_without_causes
 
     async def test_steps_of_an_impact_come_in_pages_with_their_count(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges

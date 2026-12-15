@@ -43,12 +43,12 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
     from infrahub.core.schema_change.models import (
+        CausedValidation,
         SchemaChange,
         SchemaChangeApplication,
         SchemaChangeImpact,
         SchemaChangeMigration,
         SchemaChangeStep,
-        SchemaChangeValidationSummary,
         StoredLeftOutOperation,
     )
     from infrahub.graphql.initialization import GraphqlContext
@@ -181,7 +181,7 @@ def _operation_to_graphql(
 
 @dataclass(frozen=True)
 class SchemaChangeMigrationNodeValue:
-    """A migration record as its GraphQL node reads it, with the loaders of its request."""
+    """A migration record as its GraphQL node reads it."""
 
     id: str
     position: int
@@ -196,11 +196,11 @@ class SchemaChangeMigrationNodeValue:
     updated_at: datetime | None
     kind_counts: list[dict[str, Any]] | None
     kind_counts_unknown_reason: str | None
-    loaders: SchemaChangeLoaders
+    causes: list[dict[str, Any]]
 
 
 def _migration_to_graphql(
-    migration: SchemaChangeMigration, loaders: SchemaChangeLoaders
+    migration: SchemaChangeMigration, causes: tuple[SchemaItemCause, ...]
 ) -> SchemaChangeMigrationNodeValue:
     path = SchemaPath(
         path_type=migration.path_type,
@@ -229,7 +229,7 @@ def _migration_to_graphql(
         kind_counts_unknown_reason=(
             migration.kind_counts_unknown_reason.value if migration.kind_counts_unknown_reason is not None else None
         ),
-        loaders=loaders,
+        causes=_causes_to_graphql(causes=causes),
     )
 
 
@@ -405,13 +405,15 @@ class SchemaChangeValidationNodeValue:
     property_name: str | None
     result: str
     error: str | None
+    causes: list[dict[str, Any]]
     failing_node_scope: FailingNodeScope
     loaders: SchemaChangeLoaders
 
 
 def _validation_to_graphql(
-    validation: SchemaChangeValidationSummary, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
+    caused: CausedValidation, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
 ) -> SchemaChangeValidationNodeValue:
+    validation = caused.validation
     path = SchemaPath(
         path_type=validation.path_type,
         schema_kind=validation.schema_kind,
@@ -429,6 +431,7 @@ def _validation_to_graphql(
         property_name=validation.property_name,
         result=validation.result.value,
         error=validation.error,
+        causes=_causes_to_graphql(causes=caused.causes),
         failing_node_scope=failing_node_scope,
         loaders=loaders,
     )
@@ -684,10 +687,10 @@ async def schema_change_final_validations_resolver(
         "edges": [
             {
                 "node": _validation_to_graphql(
-                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
                 )
             }
-            for validation in validation_page.validations
+            for caused in validation_page.validations
         ],
     }
 
@@ -719,10 +722,10 @@ async def schema_change_step_validations_resolver(
         "edges": [
             {
                 "node": _validation_to_graphql(
-                    validation=validation, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
+                    caused=caused, failing_node_scope=parent.failing_node_scope, loaders=parent.loaders
                 )
             }
-            for validation in validation_page.validations
+            for caused in validation_page.validations
         ],
     }
 
@@ -811,8 +814,8 @@ async def schema_change_migrations_resolver(
     return {
         "count": migration_page.count,
         "edges": [
-            {"node": _migration_to_graphql(migration=migration, loaders=parent.loaders)}
-            for migration in migration_page.migrations
+            {"node": _migration_to_graphql(migration=caused.migration, causes=caused.causes)}
+            for caused in migration_page.migrations
         ],
     }
 
@@ -846,23 +849,7 @@ async def schema_change_operation_migrations_resolver(
     return {
         "count": link_page.count,
         "edges": [
-            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration, loaders=parent.loaders)}
+            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration, causes=link.causes)}
             for link in link_page.links
         ],
     }
-
-
-async def schema_change_migration_causes_resolver(
-    parent: SchemaChangeMigrationNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
-) -> list[dict[str, Any]]:
-    """Resolve the operations that caused a migration record, in the order of their position."""
-    return _causes_to_graphql(causes=await parent.loaders.migration_causes().load(parent.id))
-
-
-async def schema_change_validation_causes_resolver(
-    parent: SchemaChangeValidationNodeValue,
-    info: GraphQLResolveInfo,  # noqa: ARG001
-) -> list[dict[str, Any]]:
-    """Resolve the operations that caused a validation record, in the order of their position."""
-    return _causes_to_graphql(causes=await parent.loaders.validation_causes().load(parent.id))

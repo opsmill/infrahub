@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from infrahub.core.models import SchemaItemCause
     from infrahub.core.query import CypherValue
 
 type RecordProperty = str | int | list[str]
@@ -521,9 +521,12 @@ class SchemaChangeRecordSerializer:
         )
 
     def migration_link_from_properties(
-        self, link_properties: Mapping[str, CypherValue], migration_properties: Mapping[str, CypherValue]
+        self,
+        link_properties: Mapping[str, CypherValue],
+        migration_properties: Mapping[str, CypherValue],
+        causes: Sequence[Mapping[str, CypherValue]],
     ) -> SchemaOperationMigrationLink:
-        """Build a link from the properties of its edge and those of the migration record at its end.
+        """Build a link from the properties of its edge, those of the migration record at its end, and its causes.
 
         Raises:
             ValueError: When a property is missing or holds a value of another type.
@@ -535,6 +538,30 @@ class SchemaChangeRecordSerializer:
         return SchemaOperationMigrationLink(
             cause=SchemaOperationCause(reader.text("cause")),
             migration=self.migration_from_properties(properties=migration_properties),
+            causes=self.causes_from_properties(causes=causes),
+        )
+
+    def causes_from_properties(self, causes: Sequence[Mapping[str, CypherValue]]) -> tuple[SchemaItemCause, ...]:
+        """Build the causes of a record from the position of each operation that caused it and the cause on its edge.
+
+        Returns:
+            The causes in the order of the position of their operation.
+
+        Raises:
+            ValueError: When a position or a cause is missing or holds a value of another type.
+
+        """
+        readers = [_PropertyReader(record=SchemaItemCause.__name__, properties=cause) for cause in causes]
+        return tuple(
+            sorted(
+                (
+                    SchemaItemCause(
+                        operation_position=reader.integer("position"), cause=SchemaOperationCause(reader.text("cause"))
+                    )
+                    for reader in readers
+                ),
+                key=lambda cause: cause.operation_position,
+            )
         )
 
 

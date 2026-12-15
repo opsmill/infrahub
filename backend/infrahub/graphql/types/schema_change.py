@@ -51,7 +51,6 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
-    schema_change_migration_causes_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
@@ -59,7 +58,6 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_step_schema_change_resolver,
     schema_change_step_validations_resolver,
     schema_change_steps_resolver,
-    schema_change_validation_causes_resolver,
     schema_change_validation_failing_nodes_resolver,
 )
 
@@ -420,7 +418,6 @@ class InfrahubSchemaChangeMigration(ObjectType):
             "The operations of the schema change of the step that caused the migration, in the order of their "
             "position. Empty when no cause is recorded."
         ),
-        resolver=schema_change_migration_causes_resolver,
     )
 
 
@@ -568,7 +565,6 @@ class InfrahubSchemaChangeValidation(ObjectType):
             "The operations of the schema change of the step that caused the validation, in the order of their "
             "position. Empty when no cause is recorded, and for a validation of the final check of a merge."
         ),
-        resolver=schema_change_validation_causes_resolver,
     )
     failing_nodes = Field(
         InfrahubSchemaChangeFailingNodes,
