@@ -1,35 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations import MIGRATION_MAP
-from infrahub.core.migrations.schema.attribute_kind_update import AttributeKindUpdateMigration
-from infrahub.core.migrations.schema.attribute_name_update import AttributeNameUpdateMigration
-from infrahub.core.migrations.schema.attribute_supports_generated_schema import (
-    AttributeSupportsGeneratedSchemaMigration,
-)
-from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
-from infrahub.core.migrations.schema.node_attribute_remove import NodeAttributeRemoveMigration
-from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
-from infrahub.core.migrations.schema.node_relationship_remove import NodeRelationshipRemoveMigration
-from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
-from infrahub.core.migrations.schema.node_uniqueness_constraints_update import (
-    NodeUniquenessConstraintsUpdateMigration,
-)
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason, SchemaOperationSection
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.core.schema_change.staging.migration_dependency import (
-    MigrationCountDependencyDetector,
-    _AttributeRename,
-    _KindWrite,
-)
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import DEVICE_SPARE_SFPS_RELATIONSHIP
 from tests.unit.core.schema_change.replay.helpers import (
@@ -43,7 +25,6 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 if TYPE_CHECKING:
-    from infrahub.core.migrations.shared import SchemaMigration
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
 
@@ -262,58 +243,75 @@ def test_no_migration_gives_no_reason(equivalence_base_schema: SchemaBranch) -> 
     )
 
 
-class SelectedWrite(StrEnum):
-    """What a migration writes that a later migration of the same schema update may select nodes by."""
-
-    KIND = "kind"
-    ATTRIBUTE_NAME = "attribute_name"
-    NOTHING = "nothing"
+LATER_MIGRATION_NAME = "attribute.unique.update"
+"""A migration of the last phase, so it runs after a migration of any other phase on the same attribute."""
 
 
-MIGRATION_CLASS_WRITES: dict[type[SchemaMigration], SelectedWrite] = {
-    NodeRemoveMigration: SelectedWrite.KIND,
-    NodeKindUpdateMigration: SelectedWrite.KIND,
-    AttributeNameUpdateMigration: SelectedWrite.ATTRIBUTE_NAME,
-    NodeAttributeAddMigration: SelectedWrite.NOTHING,
-    NodeAttributeRemoveMigration: SelectedWrite.NOTHING,
-    NodeRelationshipRemoveMigration: SelectedWrite.NOTHING,
-    NodeUniquenessConstraintsUpdateMigration: SelectedWrite.NOTHING,
-    AttributeKindUpdateMigration: SelectedWrite.NOTHING,
-    AttributeSupportsGeneratedSchemaMigration: SelectedWrite.NOTHING,
-}
-"""Each class that a migration name maps to. A class added to the map needs a line here, and a dependency rule when
-it writes a kind or an attribute name that a later migration selects nodes by."""
+@dataclass(frozen=True)
+class EarlierWriteCase:
+    name: str
+    migration_name: str
+    expected_reason: SchemaChangeMigrationCountUnknownReason | None
+    """The reason of a later migration on the same attribute, which tells what this migration writes that the later
+    one selects nodes by; none when it writes nothing that the later one selects by."""
+
+    later_migration_name: str = LATER_MIGRATION_NAME
 
 
-def test_every_migration_class_is_listed_with_what_it_writes_that_a_later_migration_selects_by() -> None:
-    migration_classes = {migration_class for migration_class in MIGRATION_MAP.values() if migration_class is not None}
+EARLIER_WRITE_CASES: list[EarlierWriteCase] = [
+    EarlierWriteCase(name="node_remove", migration_name="node.remove", expected_reason=KIND_REMOVED),
+    EarlierWriteCase(name="node_attribute_add", migration_name="node.attribute.add", expected_reason=None),
+    EarlierWriteCase(name="node_attribute_remove", migration_name="node.attribute.remove", expected_reason=None),
+    EarlierWriteCase(
+        name="node_inherit_from_update",
+        migration_name="node.inherit_from.update",
+        expected_reason=INHERITANCE_CHANGED,
+        later_migration_name="node.name.update",
+    ),
+    EarlierWriteCase(name="node_name_update", migration_name="node.name.update", expected_reason=KIND_RENAMED),
+    EarlierWriteCase(
+        name="node_namespace_update", migration_name="node.namespace.update", expected_reason=KIND_RENAMED
+    ),
+    EarlierWriteCase(name="node_relationship_remove", migration_name="node.relationship.remove", expected_reason=None),
+    EarlierWriteCase(
+        name="node_uniqueness_constraints_update",
+        migration_name="node.uniqueness_constraints.update",
+        expected_reason=None,
+    ),
+    EarlierWriteCase(
+        name="attribute_name_update", migration_name="attribute.name.update", expected_reason=ATTRIBUTE_RENAMED
+    ),
+    EarlierWriteCase(name="attribute_kind_update", migration_name="attribute.kind.update", expected_reason=None),
+    EarlierWriteCase(
+        name="attribute_optional_update", migration_name="attribute.optional.update", expected_reason=None
+    ),
+    EarlierWriteCase(
+        name="attribute_read_only_update", migration_name="attribute.read_only.update", expected_reason=None
+    ),
+    EarlierWriteCase(name="attribute_unique_update", migration_name="attribute.unique.update", expected_reason=None),
+]
+"""Each migration name that maps to a class. A name added to the map needs a case here, and a dependency rule when
+its migration writes a kind or an attribute name that a later migration selects nodes by."""
 
-    assert migration_classes == set(MIGRATION_CLASS_WRITES)
+
+def test_every_migration_name_with_a_class_has_a_case_of_what_it_writes() -> None:
+    assert {case.migration_name for case in EARLIER_WRITE_CASES} == {
+        name for name, migration_class in MIGRATION_MAP.items() if migration_class is not None
+    }
 
 
-@pytest.mark.parametrize(
-    "migration_name",
-    [name for name, migration_class in MIGRATION_MAP.items() if migration_class is not None],
-)
-def test_dependency_detector_takes_the_write_listed_for_the_class_of_each_migration(
-    equivalence_base_schema: SchemaBranch, migration_name: str
+@pytest.mark.parametrize("case", EARLIER_WRITE_CASES, ids=lambda case: case.name)
+def test_a_later_migration_on_the_same_attribute_has_the_reason_of_what_the_earlier_one_writes(
+    equivalence_base_schema: SchemaBranch, case: EarlierWriteCase
 ) -> None:
-    migration_class = MIGRATION_MAP[migration_name]
-    assert migration_class is not None
-    migration = SchemaUpdateMigrationInfo(
-        path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.SFP, field_name="part_number"),
-        migration_name=migration_name,
+    path = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.SFP, field_name="part_number")
+    migrations = [
+        SchemaUpdateMigrationInfo(path=path, migration_name=case.migration_name),
+        SchemaUpdateMigrationInfo(path=path, migration_name=case.later_migration_name),
+    ]
+
+    reasons = MigrationCountDependencyDetector().detect(
+        migrations=migrations, previous_schema=equivalence_base_schema, new_schema=equivalence_base_schema
     )
 
-    write = MigrationCountDependencyDetector()._earlier_write(
-        migration=migration, previous_schema=equivalence_base_schema, new_schema=equivalence_base_schema
-    )
-
-    match write:
-        case _KindWrite():
-            taken = SelectedWrite.KIND
-        case _AttributeRename():
-            taken = SelectedWrite.ATTRIBUTE_NAME
-        case None:
-            taken = SelectedWrite.NOTHING
-    assert taken == MIGRATION_CLASS_WRITES[migration_class]
+    assert reasons == [None, case.expected_reason]
