@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from graphene import Boolean, InputObjectType, Mutation, String
+from graphene import Boolean, Field, InputObjectType, Mutation, String
 
 from infrahub.core.account import ObjectPermission
 from infrahub.core.changelog.builder import build_relationship_changelog_getter
@@ -11,11 +11,15 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.database import retry_db_transaction
 from infrahub.events import EventMeta
+from infrahub.events.affected_nodes import AffectedNodesBuilder
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 from infrahub.graphql.context import apply_external_context
+from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.mutations.report import MutationReporter, RequestedNodeOutcome, selected_report_fields
 from infrahub.graphql.types.context import ContextInput
+from infrahub.graphql.types.mutation_report import InfrahubNodeMutationAction, report_to_payload
 from infrahub.log import get_log_data
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
@@ -38,6 +42,7 @@ class UpdateDisplayLabel(Mutation):
         context = ContextInput(required=False)
 
     ok = Boolean()
+    action = Field(InfrahubNodeMutationAction)
 
     @classmethod
     @retry_db_transaction(name="update_display_label")
@@ -49,6 +54,8 @@ class UpdateDisplayLabel(Mutation):
         context: ContextInput | None = None,
     ) -> UpdateDisplayLabel:
         graphql_context: GraphqlContext = info.context
+        reporter = MutationReporter(affected_nodes_source=AffectedNodesBuilder())
+        selected = selected_report_fields(fields=extract_graphql_fields(info=info))
         node_schema = registry.schema.get_node_schema(
             name=str(data.kind), branch=graphql_context.branch.name, duplicate=False
         )
@@ -91,7 +98,9 @@ class UpdateDisplayLabel(Mutation):
         existing_label = (
             await target_node.get_display_label(db=graphql_context.db) if target_node.has_display_label() else None
         )
+        outcome = RequestedNodeOutcome.UNCHANGED
         if str(data.value) != existing_label:
+            outcome = RequestedNodeOutcome.UPDATED
             await target_node.set_display_label(value=str(data.value))
 
             async with graphql_context.db.start_transaction() as dbt:
@@ -121,6 +130,7 @@ class UpdateDisplayLabel(Mutation):
             )
             await graphql_context.active_service.event.send(event=event)
 
-        result: dict[str, Any] = {"ok": True}
+        report = reporter.report(selected=selected, outcome=outcome, events=None, known_changelogs=[])
+        result: dict[str, Any] = {"ok": True, "action": report_to_payload(report=report)["action"]}
 
         return cls(**result)

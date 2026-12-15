@@ -76,6 +76,7 @@ from .types.attribute import TextAttributeType
 from .types.branch import InfrahubBranchEdge
 from .types.context import ContextInput
 from .types.event import EVENT_TYPES
+from .types.mutation_report import InfrahubAffectedNode, InfrahubNodeMutationAction
 from .types.node import InfrahubObjectWithoutMeta
 from .types.repository_branch_status import InfrahubRepositoryBranchStatusEdge
 from .types.task import TASK_TYPES
@@ -1038,7 +1039,12 @@ class GraphQLSchemaManager:
         if not mutation_object:
             object_type = self.generate_graphql_object(schema=schema)
 
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean(), "object": graphene.Field(object_type.reference)}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "object": graphene.Field(object_type.reference),
+                "action": graphene.Field(InfrahubNodeMutationAction),
+                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+            }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
@@ -1072,7 +1078,12 @@ class GraphQLSchemaManager:
         if not mutation_object:
             object_type = self.generate_graphql_object(schema=schema)
 
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean(), "object": graphene.Field(object_type.reference)}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "object": graphene.Field(object_type.reference),
+                "action": graphene.Field(InfrahubNodeMutationAction),
+                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+            }
 
             meta_attrs: dict[str, Any] = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
@@ -1100,7 +1111,10 @@ class GraphQLSchemaManager:
         mutation_hash = md5hash.hexdigest()
         mutation_object = registry.get_mutation_type(reference_hash=mutation_hash, schema_hash=self.schema_hash)
         if not mutation_object:
-            main_attrs: dict[str, Any] = {"ok": graphene.Boolean()}
+            main_attrs: dict[str, Any] = {
+                "ok": graphene.Boolean(),
+                "affected_nodes": graphene.List(graphene.NonNull(InfrahubAffectedNode)),
+            }
             meta_attrs = {"schema": schema, "name": name, "description": schema.description}
             main_attrs["Meta"] = type("Meta", (object,), meta_attrs)
             args_attrs: dict[str, Any] = {"data": DeleteInput(required=True), "context": ContextInput(required=False)}
