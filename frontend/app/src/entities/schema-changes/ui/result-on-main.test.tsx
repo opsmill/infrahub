@@ -157,6 +157,13 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
 
     // THEN
+    await expect
+      .element(
+        component.getByText(
+          "The schema changes of this branch that the merge applies to main, with their result there."
+        )
+      )
+      .toBeVisible();
     const check = component.getByRole("region", { name: "Merge into main" });
     await expect.element(check).toMatchTextContent("Merging into main would fail · 37 objects");
     await expect.element(check).toMatchTextContent(/Checked/);

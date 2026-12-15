@@ -34,9 +34,9 @@ export function SchemaMigrationsTabContent({
         intro={
           <SchemaMigrationsIntro>
             <span>
-              {includeStaged
-                ? "Each schema change of this branch, with its operations and migrations."
-                : "Each schema change of this branch, except a staged schema, with its operations and migrations."}
+              {isMergeCheckExpected
+                ? `The schema changes of this branch that the merge applies to ${defaultBranch?.name ?? "the default branch"}, with their result there.`
+                : "Each schema change of this branch, with its operations and migrations."}
             </span>
             <Link to={schemaDiffUrl} className="inline-flex items-center gap-1 text-foreground">
               <Icon icon="mdi:compare-horizontal" className="size-4 shrink-0" aria-hidden />
