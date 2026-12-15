@@ -14,6 +14,7 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.constants import BranchSupportType, HashableModelState, SchemaPathType
 from infrahub.core.migrations.query.attribute_add import AttributeAddQuery
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.migrations.schema.attribute_kind_update import (
     AttributeKindUpdateMigration,
     AttributeKindUpdateMigrationQuery,
@@ -38,7 +39,6 @@ from infrahub.core.migrations.schema.node_attribute_remove import (
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigrationQuery01
 from infrahub.core.migrations.schema.node_relationship_remove import NodeRelationshipRemoveMigrationQuery
 from infrahub.core.migrations.schema.node_remove import NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut
-from infrahub.core.migrations.shared import MigrationKindCount
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, SchemaRoot

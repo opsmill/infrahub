@@ -4,13 +4,10 @@
 
 A staged schema change is a `SchemaChange` with the status `staged`: its operations are stored, and
 nothing is applied to the schema or the data of the branch. Its impact is a `SchemaChangeImpact` of
-type `staged`, which holds what the operations would migrate and which constraints would fail. A
-branch holds at most one staged schema change. The records, and each statement that writes or reads
-them, are in
-[Schema Changes](schema-changes.md#the-staged-schema-change-and-its-impact). This document covers
-the requests that stage, recalculate, and discard, the calculation of the impact, and the fields
-that are calculated when the impact is read. The code is in
-`backend/infrahub/core/schema_change/staging/`.
+type `staged`, linked to it by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`, which holds what the operations
+would migrate and which constraints would fail. A branch holds at most one staged schema change. The
+records are described in [Schema Changes](schema-changes.md#the-records-and-their-edges). The code is
+in `backend/infrahub/core/schema_change/staging/`.
 
 ## Staging
 
@@ -97,10 +94,17 @@ caught, and also leaves the impact `running`.
 
 `SchemaMigration.count_changes` builds the queries that the migration would run and asks each for
 its counts, so the count and the write select the same nodes. For each kind, `kind_counts` holds
-the number of nodes the migration would change (`node_count`) and the number of values it would
-delete (`deleted_count`). A kind that several queries of the migration select gets the highest node
-count of them, because they select the same nodes, and the sum of their deleted counts, because each
-query deletes other values. A kind with no node to change has no entry.
+the number of nodes the migration would change (`node_count`) and the number of items it would
+delete (`deleted_count`): the nodes for a node removal, else their values or peers. A kind that
+several queries of the migration select gets the highest node count of them, because they select the
+same nodes, and the sum of their deleted counts, because each query deletes other items. A kind with
+no node to change has no entry.
+
+The entries are ordered by kind. Each query of the migration returns its entries ordered by kind in
+Cypher, `count_changes` sorts the entries it merges from several queries, and `MigrationImpactCounter`
+and `SchemaChangeImpactBuilder` keep the order of each migration's entries. `SchemaChangeMigration`
+raises `ValueError` when its entries are not in strictly increasing order of kind, so a record with a
+repeated or unordered kind can be neither built nor read.
 
 Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
 that selects nodes by what a migration that runs before it (in an earlier phase of
@@ -110,7 +114,8 @@ counted before that write, and its count would not be what applying the schema c
 `staging/migration_dependency.py::MigrationCountDependencyDetector` finds these migrations from the
 migrations of the candidate and the schemas before and after it. `SchemaChangeImpactBuilder` does
 not count them: their record has no `kind_counts` entry and a `kind_counts_unknown_reason`, and
-GraphQL returns `kind_counts` as null with the reason. The other migrations keep their counts. A
+GraphQL returns `kind_counts` as null with the reason. `SchemaChangeMigration` raises `ValueError`
+for a record that holds both an entry and a reason. The other migrations keep their counts. A
 migration is not counted when a migration that runs before it:
 
 | Earlier migration | Later migration not counted | Reason |
@@ -163,6 +168,22 @@ A rebase does not update the names in a staged schema change, as it does for the
 ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). A staged schema change that names
 a kind or a field that the default branch renamed is `out_of_date` after the rebase, and its
 recalculation reports `element_removed`.
+
+## The impact and the expected version in GraphQL
+
+The `InfrahubSchemaChange` query gives a staged schema change its `impact` and its
+`expected_version`; both are null for every other schema change, and the resolvers read nothing for
+them.
+
+- `impact` comes from one loader for all the schema changes of the page
+  (`SchemaChangeImpactRepository.get_schema_change_impacts`). It returns the stored fields, and
+  `steps` by position (default 10, maximum 50), whose migrations, validations, and failing nodes
+  resolve as those of a step of an application.
+- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
+  read with no lock. The branch is read from the database, because the version of a branch with no
+  applied schema change depends on its `branched_from`, which a rebase on another worker changes.
+- `out_of_date` and `data_changed` are calculated at each read, from the branch as it is then
+  ([Fields calculated when the impact is read](#fields-calculated-when-the-impact-is-read)).
 
 ## Fields calculated when the impact is read
 
@@ -242,3 +263,104 @@ impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`),
   because a staging can replace the staged schema change between the read and the statement.
 - A calculation that still runs stores nothing, because its writes match a `running` impact
   that is still linked to its schema change.
+
+## The statements of a staged schema change and its impact
+
+`SchemaChangeRepository` (`StagedSchemaChangeReader` is the protocol of the read) writes and reads
+the staged schema change:
+
+- `stage_schema_change` (`SchemaChangeStageQuery`): in one statement, deletes the staged schema
+  change that the branch holds, then creates the new one (source `user`, the summary built from its
+  operations), its operations, and a `running` impact linked to it. The deletion takes the
+  operations of the replaced schema change, its impact with the step and records of the impact, and
+  each `apply` application that holds a step of it, with the steps of that application and their
+  records. The applied schema changes of the branch and the staged schema change of another branch
+  are not matched. It returns the IDs of the new schema change and of the new impact. The statement
+  locks nothing when the branch holds no staged schema change, so two stagings of one branch that
+  run at the same time would each create one: the caller does not stage on one branch twice at the
+  same time.
+- `get_staged_schema_change` (`SchemaChangeStagedQuery`): the staged schema change of a branch with
+  its operations in the order of position, and the `at` of a `running` `apply` application that
+  holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
+  When two stagings ran at the same time and the branch holds two staged schema changes, it reads
+  the one with the latest `created_at`, then the highest `uuid`; the index on `SchemaChange(branch)`
+  finds the staged schema changes of the branch, and no index on `created_at` is needed to order
+  them.
+- `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
+  staged schema change of the branch with what a new staging deletes, and returns the ID of the
+  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
+  change, or when a `running` `apply` application holds a step of it.
+
+The query orders the operations by `position` in Cypher, and the serializer raises `ValueError`
+when the positions it reads are not 0 to the number of operations minus 1, in order.
+`SchemaChangeAppliedListQuery` orders the operations of each applied schema change the same way.
+
+`impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
+
+- `replace_staged_impact` (`SchemaChangeImpactReplaceQuery`): deletes the `staged` impact of the
+  branch with its step and records, and creates a `running` one linked to the staged schema change.
+  When the schema change given is not stored, is of another branch, or is not `staged`, it returns
+  `None` and writes nothing.
+- `complete_impact` (`SchemaChangeImpactCompleteQuery`): sets the impact to `done` with
+  `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores one step
+  (direction `direct`, position 0, no `at`, the status given, linked to the impact and to the staged
+  schema change), the migration records of the step with the status `planned` and their
+  `kind_counts`, and its validation records, each with at most
+  `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` failing nodes. Each record gets one cause edge from
+  the operation of the staged schema change at the position of each cause; a cause whose position is
+  not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
+  it stores them and no step.
+- `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
+- `set_impact_task_id` (`SchemaChangeImpactTaskQuery`): stores the ID of the task that calculates
+  the impact as `task_id`.
+- `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
+  change of a set by the ID of the schema change. A schema change has at most one impact: a staging
+  creates its impact on a new schema change, and a replacement locks the schema change and deletes
+  every `staged` impact of the branch before it creates one. `get_schema_change_impacts` raises
+  `ValueError` when it reads a second impact of one schema change.
+
+A new impact holds `calculated_at` (the time it was requested), `calculated_by`, the hash of no
+conflict resolution as `resolutions_hash`, no refusal, and no `task_id`.
+`invalid_operations` is JSON text, `[]` when none: each entry holds the `position` of the operation
+in the staged schema change, the `reason` (`element_removed`, `value_changed`, or `element_exists`),
+and `current_value`: `null` for `element_removed`; for `value_changed`, the value of the property, or
+the name and the namespace of the node for a rename of a node; for `element_exists`, the definition
+of the element. The impact stores no schema diff: the response of the staging returns it, and the
+migrations and validations of the impact, with their causes, describe what the change does.
+
+`complete_impact`, `fail_impact`, and `set_impact_task_id` write only to an impact that is `running`
+and still linked to a schema change, and return whether they wrote. Otherwise they write nothing: a
+calculation that ends after its staged schema change or its impact was replaced, or after another
+statement closed the impact, does not change the records.
+
+The statements of `stage_schema_change`, `discard_staged_schema_change`, `replace_staged_impact`,
+`complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a property on the
+impact, which takes the write lock of the vertex, and read the status or the steps of the impact
+only after that. Two statements on one impact therefore run one after the other, and the second
+reads what the first committed: a completion that waits behind a failure finds the impact `failed`
+and writes nothing, and a replacement that waits behind a completion deletes the step the completion
+created.
+
+A statement that writes to a staged schema change and to its impact (`stage_schema_change`,
+`discard_staged_schema_change`, `replace_staged_impact`, `complete_impact`) takes the write lock of
+the schema change first, then that of the impact, so two of them cannot each wait for the lock that
+the other holds. A staging and a discard match the schema change again by its ID after its lock,
+because a status read before the wait is not read again: a statement that waited behind one that
+set the schema change to `applied` then deletes nothing.
+
+`SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
+produces, with one rule for each status and one for every impact:
+
+- A `running` impact holds no `branched_from`, `schema_hash`, `invalid_operations`, `schema_error`
+  or `error`.
+- A `done` impact holds `branched_from` and `schema_hash`, and no `error`.
+- A `failed` impact holds `error`, and no `branched_from`, `schema_hash`, `invalid_operations` or
+  `schema_error`.
+- No impact holds `schema_error` together with `invalid_operations`.
+
+The serializer builds the impact that it reads through these rules, so a stored impact that breaks
+one cannot be read.
+
+`complete_impact` raises `ValueError` before any write when it is given a built impact together with
+invalid operations or a schema error, none of the three, a schema error together with invalid
+operations, or a built impact that does not hold exactly one step.

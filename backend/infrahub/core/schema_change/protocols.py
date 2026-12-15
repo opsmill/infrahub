@@ -13,7 +13,7 @@ if TYPE_CHECKING:
         TrackingId,
     )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch

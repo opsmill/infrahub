@@ -8,7 +8,7 @@ import pytest
 
 from infrahub import lock
 from infrahub.core.initialization import create_branch
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (

@@ -260,13 +260,14 @@ class SchemaMigration(BaseModel):
         ]
 
     async def count_changes(self, migration_input: MigrationInput, branch: Branch) -> tuple[MigrationKindCount, ...]:
-        """Return, per kind, the nodes that the migration would change and the values it would delete, without a write.
+        """Return, per kind, the nodes that the migration would change and the items it would delete, without a write.
 
-        A kind that several queries select gets the highest node count of them, because they select the same nodes,
-        and the sum of their deleted counts, because each query deletes other values. The counts hold for a migration
-        that runs on the data as it is: a migration that selects nodes by a kind or a name that an earlier migration
-        of the same schema change writes is counted before that write. The entries are ordered by kind, and a kind
-        with no node to change has no entry.
+        The deleted items are the nodes for a node removal, else their values or peers. A kind that several queries
+        select gets the highest node count of them, because they select the same nodes, and the sum of their deleted
+        counts, because each query deletes other items. The counts hold for a migration that runs on the data as it
+        is: a migration that selects nodes by a kind or a name that an earlier migration of the same schema change
+        writes is counted before that write. The entries are ordered by kind, and a kind with no node to change has no
+        entry.
         """
         node_counts: dict[str, int] = {}
         deleted_counts: dict[str, int] = {}

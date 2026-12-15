@@ -288,8 +288,8 @@ copies the legacy field into `parameters` before it builds the operations.
   statement that creates the records; no code calls it yet. The validation records of the final
   check of a merge belong to no schema change and have no edge. The `planned` migration records and
   the validation records of the impact of a staged schema change get their edges in the statement
-  that completes the impact
-  ([Schema Changes](schema-changes.md#the-staged-schema-change-and-its-impact)).
+  that completes the impact ([Staged Schema
+  Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)).
 - After `SchemaChangeRecorder.start` returns, `SchemaChangeApplicationRunner.run` logs
   `A migration of the schema change has no recorded cause` for each migration with no cause, with the
   branch, the ID of the schema change, the migration name and the schema path. A load that stores no

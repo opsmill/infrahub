@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.branch import Branch
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema_change.protocols import MigrationCounter, StepValidator
     from infrahub.core.schema_change.replay.planner import PlannedStep
