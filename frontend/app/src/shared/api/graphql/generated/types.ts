@@ -40767,7 +40767,7 @@ export const SchemaChangeMigrationCause = {
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
 /** Why the impact does not count a planned migration: it selects objects by what an earlier migration of the same schema change writes, and the impact counts every migration before any of them runs. */
 export const SchemaChangeMigrationCountUnknownReason = {
-  /** An earlier migration renames the attribute that this migration selects, on the same kind. */
+  /** An earlier migration renames an attribute of the kind of this migration: the attribute that this migration selects by its new name, the attribute whose previous name this migration selects, or any attribute when this migration updates the kind as a whole. */
   ATTRIBUTE_RENAMED: 'ATTRIBUTE_RENAMED',
   /** An earlier migration adds or removes the generic that this migration selects in the inherit_from of a kind, or changes the inherit_from of the kind that this migration updates. */
   INHERITANCE_CHANGED: 'INHERITANCE_CHANGED',
