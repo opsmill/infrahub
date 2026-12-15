@@ -41,9 +41,11 @@ the staged schema change; after the lock, it sends the event and submits the cal
 - `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
   submission raises, because the event tells that the schema change is stored. When the event
   cannot be sent, the error is logged and the calculation is still submitted.
-- When the submission raises, the request still answers `202`, with the ID of the staged schema
-  change and `task_id` null. The submitter logged the error and tried to set the impact to
-  `failed`, so the impact reports it.
+- When the submission raises and the submitter sets the impact to `failed`, the request still
+  answers `202`, with the ID of the staged schema change and `task_id` null, because the impact
+  reports the error. When setting the impact to `failed` raises too, the impact stays `running`
+  with no task and no error, so the request fails with the error of the submission (`500`); the
+  schema change stays staged.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
 with a `running` one and submits its calculation. It runs `BranchStatusChecker.check`, needs
@@ -55,9 +57,10 @@ Both requests submit the flow through
 always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises the error of the submission, which the
-  mutation returns and the staging request does not. When `fail_impact` raises too, that error is
-  logged, the caller still receives the error of the submission, and the impact stays `running`.
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and returns the error of the submission, with
+  whether the impact is left `running`. When `fail_impact` raises too, that error is logged and the
+  impact stays `running`. The mutation raises the error of the submission in both cases; the
+  staging request raises it only when the impact is left `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised.

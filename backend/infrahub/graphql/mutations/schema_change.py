@@ -12,6 +12,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_impact_calculation_submitter,
 )
+from infrahub.core.schema_change.staging.calculation_submitter import UnsubmittedCalculation
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
@@ -84,10 +85,12 @@ class SchemaChangeStagedImpactCalculate(Mutation):
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
 
         submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
-        workflow = await submitter.submit(
+        submission = await submitter.submit(
             branch_name=branch.name, impact_id=impact_id, context=graphql_context.get_context()
         )
-        return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
+        if isinstance(submission, UnsubmittedCalculation):
+            raise submission.error
+        return SchemaChangeStagedTaskResult(ok=True, task={"id": submission.task.id})
 
 
 class SchemaChangeStagedDiscard(Mutation):

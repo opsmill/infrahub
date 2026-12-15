@@ -30,6 +30,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     CandidateReadCall,
     FixedStagingCandidateReader,
     ImpactFailure,
+    ImpactStoreErrors,
     RecordingImpactStore,
     RecordingStagedSchemaChangeWriter,
 )
@@ -46,6 +47,7 @@ SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
+DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
@@ -98,7 +100,11 @@ class Staging:
         ]
 
 
-def build_staging(candidate: SchemaCandidate, events: MemoryInfrahubEvent | None = None) -> Staging:
+def build_staging(
+    candidate: SchemaCandidate,
+    events: MemoryInfrahubEvent | None = None,
+    store_errors: ImpactStoreErrors | None = None,
+) -> Staging:
     branch = Branch(name=BRANCH_NAME)
     impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     reader = FixedStagingCandidateReader(
@@ -109,7 +115,7 @@ def build_staging(candidate: SchemaCandidate, events: MemoryInfrahubEvent | None
     )
     events = MemoryInfrahubEvent() if events is None else events
     workflow = ContextRecordingWorkflow()
-    store = RecordingImpactStore(impact=impact, journal=[])
+    store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
     return Staging(
         stager=SchemaChangeStager(
             lock_registry=InfrahubLockRegistry(local_only=True),
@@ -201,6 +207,24 @@ async def test_stage_whose_submission_raises_returns_the_schema_change_without_a
     assert len(staging.writer.calls) == 1
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert staging.store.failures == [ImpactFailure(impact_id=staging.impact.uuid, error=NOT_STARTED_ERROR)]
+    assert staging.workflow.submit_calls == []
+
+
+async def test_stage_whose_submission_raises_raises_its_error_when_the_impact_cannot_be_set_to_failed(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    staging = build_staging(
+        candidate=candidate, store_errors=ImpactStoreErrors(failure=ConnectionError(DATABASE_ERROR))
+    )
+    staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+
+    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
+        await staging.run(schemas=[relabel_manufacturer()])
+
+    assert len(staging.writer.calls) == 1
+    assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
+    assert staging.store.failures == []
     assert staging.workflow.submit_calls == []
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema_change.staging.calculation_submitter import SubmittedCalculation
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
@@ -80,14 +81,16 @@ class SchemaChangeStager:
         """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
 
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
-        submitted. A submission that raises leaves the schema change staged, with an impact that the submitter tries
-        to set to failed, and the result then has no task.
+        submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
+        failed, the result has no task.
 
         Raises:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
                 no operation; nothing is staged.
             ValidationError: When the branch does not accept writes once the global schema lock is held.
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            Exception: The error of the submission when the impact could not be set to failed, so that it is still
+                running; the schema change stays staged.
 
         """
         async with self.lock_registry.global_schema_lock():
@@ -136,9 +139,10 @@ class SchemaChangeStager:
             log.exception("schema_stage_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
 
     async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> str | None:
-        try:
-            workflow = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
-        # The submitter logged the error, whatever the workflow adapter raised, and tried to set the impact to failed.
-        except Exception:  # noqa: BLE001
-            return None
-        return str(workflow.id)
+        submission = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
+        if isinstance(submission, SubmittedCalculation):
+            return str(submission.task.id)
+        # An impact left running would report neither a task nor an error, so the request must fail instead.
+        if submission.is_impact_left_running:
+            raise submission.error
+        return None

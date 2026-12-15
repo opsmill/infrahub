@@ -11,7 +11,11 @@ from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
-from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
+from infrahub.core.schema_change.staging.calculation_submitter import (
+    StagedImpactCalculationSubmitter,
+    SubmittedCalculation,
+    UnsubmittedCalculation,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
@@ -37,12 +41,8 @@ class Submission:
     store: RecordingImpactStore
     context: InfrahubContext
 
-    async def run(self) -> str:
-        """Submit the calculation, and return the ID of its task."""
-        workflow = await self.submitter.submit(
-            branch_name=BRANCH_NAME, impact_id=self.impact.uuid, context=self.context
-        )
-        return str(workflow.id)
+    async def run(self) -> SubmittedCalculation | UnsubmittedCalculation:
+        return await self.submitter.submit(branch_name=BRANCH_NAME, impact_id=self.impact.uuid, context=self.context)
 
 
 def build_submission(workflow: ContextRecordingWorkflow, store_errors: ImpactStoreErrors | None = None) -> Submission:
@@ -65,9 +65,10 @@ async def test_submission_returns_the_task_of_the_calculation_of_the_impact_and_
     workflow = ContextRecordingWorkflow()
     submission = build_submission(workflow=workflow)
 
-    task_id = await submission.run()
+    submitted = await submission.run()
 
-    assert [task_id] == workflow.task_ids
+    assert isinstance(submitted, SubmittedCalculation)
+    assert [str(submitted.task.id)] == workflow.task_ids
     assert [(call["workflow"], call["parameters"], call["tags"]) for call in workflow.submit_calls] == [
         (
             SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
@@ -79,28 +80,30 @@ async def test_submission_returns_the_task_of_the_calculation_of_the_impact_and_
     assert submission.store.failures == []
 
 
-async def test_submission_that_raises_sets_the_impact_to_failed_and_raises_its_error() -> None:
+async def test_submission_that_raises_sets_the_impact_to_failed_and_returns_its_error() -> None:
     workflow = ContextRecordingWorkflow()
-    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    error = RuntimeError(TASK_SERVER_ERROR)
+    workflow.failures.append(error)
     submission = build_submission(workflow=workflow)
 
-    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
-        await submission.run()
+    unsubmitted = await submission.run()
 
+    assert unsubmitted == UnsubmittedCalculation(error=error, is_impact_left_running=False)
     assert submission.store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
     assert workflow.submit_calls == []
 
 
-async def test_submission_that_raises_still_raises_its_error_when_the_impact_cannot_be_set_to_failed() -> None:
+async def test_submission_that_raises_tells_that_the_impact_is_left_running_when_it_cannot_be_set_to_failed() -> None:
     workflow = ContextRecordingWorkflow()
-    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    error = RuntimeError(TASK_SERVER_ERROR)
+    workflow.failures.append(error)
     submission = build_submission(
         workflow=workflow, store_errors=ImpactStoreErrors(failure=ConnectionError(DATABASE_ERROR))
     )
 
-    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
-        await submission.run()
+    unsubmitted = await submission.run()
 
+    assert unsubmitted == UnsubmittedCalculation(error=error, is_impact_left_running=True)
     assert submission.store.failures == []
 
 
