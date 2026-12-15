@@ -176,7 +176,7 @@ jobs:
 
   sync-docs:
     needs: check_release
-    # GitHub gives the Latest mark to the final release with the highest version, so a pre-release or a patch release for an older minor version does not replace the newer documentation.
+    # A pre-release or a patch release for an older minor version must not replace the newer documentation.
     if: needs.check_release.outputs.latest_tag == github.event.release.tag_name
     uses: ./.github/workflows/sync-docs.yml
     secrets: inherit
