@@ -9,7 +9,7 @@ import type {
 import { Link } from "@/shared/components/ui/link";
 
 import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
-import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 
 export const BRANCH_EVENTS_MAPPING: Record<string, (props: any) => ReactNode> = {
   "infrahub.branch.created": (props: BranchCreatedEvent) => (
@@ -49,13 +49,13 @@ export const BRANCH_EVENTS_MAPPING: Record<string, (props: any) => ReactNode> = 
 };
 
 export const BranchEventTitle = (props: any) => {
-  const { event, account_id } = props;
+  const { event, account_id, occurred_at } = props;
 
   return (
     <div className="flex w-full min-w-0 items-center gap-1 overflow-hidden text-sm">
       {account_id ? (
         <span className="max-w-50 shrink-0 truncate">
-          <NodeLabel id={account_id} kind="CoreAccount" />
+          <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
         </span>
       ) : (
         "-"

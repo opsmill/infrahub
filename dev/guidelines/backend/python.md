@@ -366,40 +366,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher
 conventions and result dataclasses are in [Query Pattern](../../knowledge/backend/query-pattern.md).
-
-### Several queries of the same shape: one query, then parallel, a loop last
-
-When the same query has to run for several inputs, choose in this order:
-
-1. **One query for all inputs.** Pass the inputs as one list parameter and let Cypher iterate over it (`UNWIND $ids`, `WHERE n.uuid IN $ids`, or one `CALL` subquery per input). Every query awaited on its own is a round trip to the database. Page the list when it has no upper bound.
-2. **Parallel, when independent queries cannot be merged and `db.is_transaction` is false.** Give each query its own session, because a session cannot serve two coroutines at once. Bound concurrent database work: sessions borrow connections from the pool as needed, rather than when created.
-3. **A query awaited inside a `for` loop, as the last resort.** It is right when a query needs the result of the one before it, or when the queries belong to one transaction: a transaction has one connection, and a new session does not read what the transaction has not committed.
-
-```python
-# ✅ Best - one query for all inputs
-query = await ItemsQuery.init(db=db, item_ids=item_ids)
-await query.execute(db=db)
-
-# ✅ Independent queries that cannot be merged
-if db.is_transaction:
-    results = []
-    for item_id in item_ids:
-        query = await ItemQuery.init(db=db, item_id=item_id)
-        await query.execute(db=db)
-        results.append(query.get_item())
-else:
-    semaphore = asyncio.Semaphore(MAX_PARALLEL_READS)
-
-    async def read(item_id: str) -> ItemResult:
-        async with semaphore, db.start_session(read_only=True) as session:
-            query = await ItemQuery.init(db=session, item_id=item_id)
-            await query.execute(db=session)
-            return query.get_item()
-
-    results = await asyncio.gather(*(read(item_id=item_id) for item_id in item_ids))
-```
-
-Check what an `await` in a loop does before changing it: an `async` function that only builds query text sends nothing to the database.
+When the same query or API request runs for several items, follow
+[Calls Made Once per Item](calls-per-item.md).
 
 ## Methods stay on the instance
 
@@ -437,11 +405,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.13+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 
