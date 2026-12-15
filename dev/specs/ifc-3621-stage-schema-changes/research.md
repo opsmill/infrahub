@@ -365,7 +365,9 @@ compares each stored operation with the branch's current schema, in memory:
 
 - `ELEMENT_REMOVED`: the kind, attribute or relationship that the operation changes or removes is
   not in the schema; for `node_add` and `element_add`, the kind that receives the element is not
-  in the schema. The current value is null.
+  in the schema; for `node_property` and `element_property`, the target has no property at the path
+  that the operation sets, for example a parameter of the previous kind of an attribute whose kind
+  the branch changed. The current value is null.
 - `VALUE_CHANGED`: for `node_property` and `element_property`, the current value of the property
   differs from the operation's `previous_value`; for `node_rename`, the current name differs. The
   current value is the JSON of the current value.

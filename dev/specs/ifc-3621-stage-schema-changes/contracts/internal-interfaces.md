@@ -53,6 +53,8 @@ properties and processes the schema once.
   The checker processes with the processor of its applier: the calculation's checker uses
   `SchemaBranchProcessor`, the view's checker `SavedSchemaProcessor`.
 - A `node_add` is never reported as `ELEMENT_REMOVED`: it has no kind that receives it.
+- A `node_property` or `element_property` whose property path the target does not have is
+  `ELEMENT_REMOVED`, with or without a `previous_value`, and is not applied.
 - A `node_rename` is `VALUE_CHANGED` when its `previous_value` is not the name and the namespace of
   the kind that the operation names.
 - A rename that leaves two attributes or relationships of a kind with the same name is reported as

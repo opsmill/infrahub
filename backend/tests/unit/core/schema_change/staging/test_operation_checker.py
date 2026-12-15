@@ -211,6 +211,51 @@ def test_operation_on_what_the_schema_no_longer_has_is_reported_as_removed(
     assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
 
 
+def with_attribute_kind(schema: SchemaBranch, *, kind: str, attribute: str, attribute_kind: str) -> SchemaBranch:
+    """Return a copy of the schema with the attribute of another kind, read back as the database stores it."""
+    branch_schema = schema.duplicate()
+    node = branch_schema.get(name=kind, duplicate=False)
+    definition = node.model_dump()
+    for attribute_definition in definition["attributes"]:
+        if attribute_definition["name"] == attribute:
+            attribute_definition["kind"] = attribute_kind
+    branch_schema.set(name=kind, schema=type(node).model_validate(definition))
+    return branch_schema
+
+
+@dataclass(frozen=True)
+class MissingPropertyCase:
+    name: str
+    operation: SchemaOperation
+
+
+MAX_WEIGHT_WITH_PREVIOUS = device_element_property(
+    section=ATTRIBUTES, name="weight", property_name="parameters.max_value", value=600, previous=None
+)
+MISSING_PROPERTY_CASES: list[MissingPropertyCase] = [
+    MissingPropertyCase(name="with_a_previous_value", operation=MAX_WEIGHT_WITH_PREVIOUS),
+    MissingPropertyCase(
+        name="without_a_previous_value",
+        operation=SchemaOperation.model_validate(
+            MAX_WEIGHT_WITH_PREVIOUS.model_dump(exclude_unset=True, exclude={"previous_value"})
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", MISSING_PROPERTY_CASES, ids=lambda case: case.name)
+def test_property_that_the_target_no_longer_has_after_a_kind_change_is_reported_as_removed(
+    equivalence_base_schema: SchemaBranch, case: MissingPropertyCase
+) -> None:
+    branch_schema = with_attribute_kind(
+        equivalence_base_schema, kind=TestKind.DEVICE, attribute="weight", attribute_kind="Text"
+    )
+
+    result = check(branch_schema, [DESCRIBE_SFP, case.operation, RELABEL_TAG])
+
+    assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
+
+
 def test_attribute_property_that_the_branch_changed_is_reported_with_the_value_of_the_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:

@@ -132,13 +132,14 @@ gives one entry of `invalid_operations`, with its position, a reason, and `curre
 
 | Reason | When | `current_value` |
 | --- | --- | --- |
-| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema | Null |
+| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema, or the target has no property at the path that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed | Null |
 | `value_changed` | The property, or the name of a kind that is renamed, differs from the previous value of the operation | The value in the schema |
 | `element_exists` | The kind, attribute, or relationship that the operation adds, or the new name of a kind, is in the schema | The definition of the element on the branch |
 
 A `value_changed` operation is still applied in memory, so the operations after it are compared
 with the schema that the staged schema change would produce. The two other reasons leave the schema
-as it is.
+as it is. The checker reads the property path on the target before it compares or applies the
+operation, so an operation that the applier cannot set gives an entry, not a `failed` impact.
 
 When every operation fits, the checker processes the resulting schema once
 (`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state
