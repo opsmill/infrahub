@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/constants.py
+  s_a35ddb2b8fd5df::t_58b57e4b2e52a7 47-49
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_a35ddb2b8fd5df::t_eb3558de4a40aa 8,46,138-139,148-181,183-184
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_a35ddb2b8fd5df::t_6fa9f8f8b633ee 17,295-316
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_a35ddb2b8fd5df::t_3f91ff96b00fa1 11,43,52,94-95,571-629,644-650
+dev/knowledge/backend/schema-change-staging.md
+  s_a35ddb2b8fd5df::t_e55d5c59b58b9e 43-45,78-81
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_ecbd2b665dcbe2::t_f2c073d7584c42 202-204
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_ecbd2b665dcbe2::t_ee4db0678d61cd 175,178-179,1039-1041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11814c805c4fa8430613368769c28008d97b391a",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_ecbd2b665dcbe2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98dc1ded-df58-48fe-8a21-6d114e94b3f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
