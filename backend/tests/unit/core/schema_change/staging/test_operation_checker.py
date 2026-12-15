@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -90,13 +91,13 @@ def build_checker() -> StagedOperationChecker:
     return StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
 
 
-def schema_with(schema: SchemaBranch, *operations: SchemaOperation) -> SchemaBranch:
+def schema_with(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> SchemaBranch:
     """Return the schema that a branch holds after these operations were applied to it."""
     applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
     return applier.apply(target_schema=schema, operations=operations, default_branch_schema=schema).schema
 
 
-def check(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> StagedOperationCheck:
+def check(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> StagedOperationCheck:
     return build_checker().check(branch_schema=schema, default_branch_schema=schema, operations=operations)
 
 
@@ -206,12 +207,12 @@ REMOVED_TARGET_CASES: list[RemovedTargetCase] = [
 def test_operation_on_what_the_schema_no_longer_has_is_reported_as_removed(
     equivalence_base_schema: SchemaBranch, case: RemovedTargetCase
 ) -> None:
-    result = check(equivalence_base_schema, [DESCRIBE_SFP, case.operation])
+    result = check(schema=equivalence_base_schema, operations=[DESCRIBE_SFP, case.operation])
 
     assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
 
 
-def with_attribute_kind(schema: SchemaBranch, *, kind: str, attribute: str, attribute_kind: str) -> SchemaBranch:
+def with_attribute_kind(*, schema: SchemaBranch, kind: str, attribute: str, attribute_kind: str) -> SchemaBranch:
     """Return a copy of the schema with the attribute of another kind, read back as the database stores it."""
     branch_schema = schema.duplicate()
     node = branch_schema.get(name=kind, duplicate=False)
@@ -248,10 +249,10 @@ def test_property_that_the_target_no_longer_has_after_a_kind_change_is_reported_
     equivalence_base_schema: SchemaBranch, case: MissingPropertyCase
 ) -> None:
     branch_schema = with_attribute_kind(
-        equivalence_base_schema, kind=TestKind.DEVICE, attribute="weight", attribute_kind="Text"
+        schema=equivalence_base_schema, kind=TestKind.DEVICE, attribute="weight", attribute_kind="Text"
     )
 
-    result = check(branch_schema, [DESCRIBE_SFP, case.operation, RELABEL_TAG])
+    result = check(schema=branch_schema, operations=[DESCRIBE_SFP, case.operation, RELABEL_TAG])
 
     assert result == StagedOperationCheck(problems=(removed(position=1),), schema_error=None)
 
@@ -260,12 +261,16 @@ def test_attribute_property_that_the_branch_changed_is_reported_with_the_value_o
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     branch_schema = schema_with(
-        equivalence_base_schema,
-        ADD_SERIAL,
-        device_element_property(section=ATTRIBUTES, name="serial", property_name="label", value="S/N", previous=None),
+        schema=equivalence_base_schema,
+        operations=[
+            ADD_SERIAL,
+            device_element_property(
+                section=ATTRIBUTES, name="serial", property_name="label", value="S/N", previous=None
+            ),
+        ],
     )
 
-    result = check(branch_schema, [DESCRIBE_SFP, RELABEL_SERIAL])
+    result = check(schema=branch_schema, operations=[DESCRIBE_SFP, RELABEL_SERIAL])
 
     assert result == StagedOperationCheck(problems=(changed(position=1, current_value="S/N"),), schema_error=None)
 
@@ -274,17 +279,19 @@ def test_kind_property_that_the_branch_changed_is_reported_with_the_value_of_the
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     branch_schema = schema_with(
-        equivalence_base_schema,
-        SchemaOperation(
-            operation_type=SchemaOperationType.NODE_PROPERTY,
-            kind=TestKind.TAG,
-            property_name="label",
-            value="Marker",
-            previous_value="Tag",
-        ),
+        schema=equivalence_base_schema,
+        operations=[
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_PROPERTY,
+                kind=TestKind.TAG,
+                property_name="label",
+                value="Marker",
+                previous_value="Tag",
+            )
+        ],
     )
 
-    result = check(branch_schema, [RELABEL_TAG])
+    result = check(schema=branch_schema, operations=[RELABEL_TAG])
 
     assert result == StagedOperationCheck(problems=(changed(position=0, current_value="Marker"),), schema_error=None)
 
@@ -292,7 +299,10 @@ def test_kind_property_that_the_branch_changed_is_reported_with_the_value_of_the
 def test_kind_rename_from_another_name_than_the_kind_has_is_reported_with_the_name_of_the_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    result = check(equivalence_base_schema, [rename_kind(kind=TestKind.TAG, name="Label", previous_name="Marker")])
+    result = check(
+        schema=equivalence_base_schema,
+        operations=[rename_kind(kind=TestKind.TAG, name="Label", previous_name="Marker")],
+    )
 
     assert result == StagedOperationCheck(
         problems=(changed(position=0, current_value={"name": "Tag", "namespace": "Testing"}),), schema_error=None
@@ -303,8 +313,8 @@ def test_every_operation_that_no_longer_fits_is_reported_at_its_position(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=MISSING_KIND),
             DESCRIBE_SFP,
             SchemaOperation(
@@ -326,8 +336,8 @@ def test_added_kind_that_the_schema_has_is_reported_with_the_definition_of_the_b
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(
                 operation_type=SchemaOperationType.NODE_ADD,
                 kind=TestKind.TAG,
@@ -372,7 +382,9 @@ def test_added_kind_that_the_schema_has_is_reported_with_the_definition_of_the_b
 def test_kind_renamed_to_a_name_that_the_schema_has_is_reported_with_the_definition_of_the_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    result = check(equivalence_base_schema, [rename_kind(kind=TestKind.TAG, name="Sfp", previous_name="Tag")])
+    result = check(
+        schema=equivalence_base_schema, operations=[rename_kind(kind=TestKind.TAG, name="Sfp", previous_name="Tag")]
+    )
 
     assert result.schema_error is None
     assert [(problem.position, problem.reason) for problem in result.problems] == [
@@ -488,7 +500,7 @@ EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
 def test_element_that_the_kind_has_is_reported_with_the_definition_of_the_branch(
     equivalence_base_schema: SchemaBranch, case: ExistingElementCase
 ) -> None:
-    result = check(equivalence_base_schema, [DESCRIBE_SFP, case.operation])
+    result = check(schema=equivalence_base_schema, operations=[DESCRIBE_SFP, case.operation])
 
     assert result.schema_error is None
     assert [(problem.position, problem.reason) for problem in result.problems] == [
@@ -504,8 +516,8 @@ def test_operation_that_an_earlier_operation_of_the_change_makes_valid_is_not_re
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             ADD_SERIAL,
             RELABEL_SERIAL,
             SchemaOperation(
@@ -539,8 +551,8 @@ def test_relationship_added_before_the_kind_it_points_to_is_not_reported(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(
                 operation_type=SchemaOperationType.ELEMENT_ADD,
                 kind=TestKind.TAG,
@@ -564,8 +576,8 @@ def test_operations_that_fit_a_schema_with_a_relationship_to_a_missing_kind_retu
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(
                 operation_type=SchemaOperationType.ELEMENT_ADD,
                 kind=TestKind.TAG,
@@ -585,8 +597,8 @@ def test_operations_that_fit_a_schema_with_an_order_on_a_missing_attribute_retur
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(
                 operation_type=SchemaOperationType.NODE_PROPERTY,
                 kind=TestKind.TAG,
@@ -607,8 +619,8 @@ def test_operations_that_fit_a_schema_with_an_optional_number_pool_return_the_er
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     result = check(
-        equivalence_base_schema,
-        [
+        schema=equivalence_base_schema,
+        operations=[
             SchemaOperation(
                 operation_type=SchemaOperationType.ELEMENT_ADD,
                 kind=TestKind.TAG,
@@ -641,10 +653,17 @@ def test_removal_of_a_generic_that_a_node_still_inherits_from_returns_the_error_
     )
 
 
+def test_check_that_holds_both_an_operation_that_no_longer_fits_and_a_schema_error_is_refused() -> None:
+    message = "The check of a staged schema change holds both operations that no longer fit and a schema error"
+
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        StagedOperationCheck(problems=(removed(position=1),), schema_error="Unable to find the schema 'TestingRack'")
+
+
 def test_check_leaves_the_schema_of_the_branch_unchanged(
     equivalence_base_schema: SchemaBranch, shared_schema_hashes_before_the_module: dict[str, str]
 ) -> None:
-    result = check(equivalence_base_schema, [ADD_SERIAL, RELABEL_TAG])
+    result = check(schema=equivalence_base_schema, operations=[ADD_SERIAL, RELABEL_TAG])
 
     assert result == NO_PROBLEM
     assert schema_content_hashes(equivalence_base_schema) == shared_schema_hashes_before_the_module

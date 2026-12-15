@@ -38,6 +38,18 @@ class StagedOperationCheck:
     schema_error: str | None
     """Why the schema that the operations produce is not valid; set only when every operation fits."""
 
+    def __post_init__(self) -> None:
+        """Refuse a schema error together with operations that no longer fit.
+
+        Raises:
+            ValueError: When the check holds both operations that no longer fit and a schema error.
+
+        """
+        if self.problems and self.schema_error is not None:
+            raise ValueError(
+                "The check of a staged schema change holds both operations that no longer fit and a schema error"
+            )
+
 
 class StagedOperationChecker(StagedOperationFitChecker):
     """Compares the stored operations of a staged schema change with the schema of its branch, in memory."""

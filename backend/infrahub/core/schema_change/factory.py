@@ -274,7 +274,6 @@ def build_staged_impact_calculator(
     return StagedImpactCalculator(
         impacts=build_schema_change_impact_repository(db=db),
         schema_changes=build_schema_change_repository(db=db),
-        branch_reader=build_stored_branch_reader(db=db),
         schema_reader=build_branch_schema_reader(
             db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),

@@ -228,6 +228,7 @@ def test_a_migration_that_selects_what_an_earlier_migration_writes_has_a_reason(
         migrations=migrations, previous_schema=equivalence_base_schema, new_schema=candidate.schema
     )
 
+    assert len(migrations) == len(case.expected)
     assert {
         f"{migration.migration_name} {migration.path.get_path()}": reason
         for migration, reason in zip(migrations, reasons, strict=True)

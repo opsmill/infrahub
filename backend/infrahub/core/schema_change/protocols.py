@@ -279,9 +279,16 @@ class BranchRegistrySchemaReader(Protocol):
 
 
 class BranchSchemaStateReader(Protocol):
-    """Reads the schema of a branch as the database holds it, with its hash."""
+    """Reads a branch and its schema as the database holds them, with the hash of the schema."""
 
-    async def read(self, *, branch: Branch) -> BranchSchemaState: ...
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
+        """Return the stored branch and its schema, with the hash of that schema.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
 
 
 class StagedOperationFitChecker(Protocol):

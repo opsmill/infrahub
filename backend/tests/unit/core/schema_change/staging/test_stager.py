@@ -20,7 +20,7 @@ from infrahub.core.schema_change.staging.calculation_submitter import StagedImpa
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager, SchemaStageResult, StagingCandidate
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
-from infrahub.exceptions import SchemaChangeWithoutOperationError
+from infrahub.exceptions import SchemaChangeWithoutOperationError, StagedImpactNotSubmittedError
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.event import FailingInfrahubEvent, HeldInfrahubEvent, MemoryInfrahubEvent
@@ -62,6 +62,10 @@ STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+LEFT_RUNNING_ERROR = (
+    f"The calculation of the impact {IMPACT_ID} of the schema change staged on the branch {BRANCH_NAME} was not "
+    "submitted, because its submission raised an error. The impact could not be set to failed and is still running."
+)
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
@@ -235,9 +239,11 @@ async def test_stage_whose_submission_raises_raises_its_error_when_the_impact_ca
     )
     staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
 
-    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
+    with pytest.raises(StagedImpactNotSubmittedError, match=rf"^{re.escape(LEFT_RUNNING_ERROR)}$") as raised:
         await staging.run(schemas=[relabel_manufacturer()])
 
+    assert raised.value.is_impact_left_running is True
+    assert str(raised.value.__cause__) == TASK_SERVER_ERROR
     assert len(staging.writer.calls) == 1
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert staging.store.failures == []

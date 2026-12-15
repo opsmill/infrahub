@@ -23,6 +23,8 @@ class BranchRegistryReloader(Protocol):
 class BranchSchemaState:
     """The schema of a branch as the database holds it."""
 
+    branch: Branch
+    """The branch as the database held it when its schema was read."""
     schema: SchemaBranch
     """A copy of the schema of the registry, which no reload changes."""
     schema_hash: str
@@ -44,8 +46,8 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
         self.lock_registry = lock_registry
         self.registry_reloader = registry_reloader
 
-    async def read(self, *, branch: Branch) -> BranchSchemaState:
-        """Return the schema of the branch, reloaded from the database when the registry holds another one.
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
+        """Return the stored branch and its schema, which is reloaded from the database when the registry holds another.
 
         The registry follows the database through a broadcast, and a worker that missed it holds an older schema.
         A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
@@ -57,8 +59,8 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
 
         """
         async with self.lock_registry.local_schema_lock():
-            schema = await self._reload_if_older(branch_name=branch.name)
-            return BranchSchemaState(schema=schema.duplicate(), schema_hash=schema.get_hash())
+            stored_branch, schema = await self._reload_if_older(branch_name=branch_name)
+            return BranchSchemaState(branch=stored_branch, schema=schema.duplicate(), schema_hash=schema.get_hash())
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.
@@ -75,12 +77,13 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
         if schema.get_hash() == stored_branch.active_schema_hash.main:
             return schema
         async with self.lock_registry.local_schema_lock():
-            return await self._reload_if_older(branch_name=branch_name)
+            _, schema = await self._reload_if_older(branch_name=branch_name)
+            return schema
 
-    async def _reload_if_older(self, branch_name: str) -> SchemaBranch:
+    async def _reload_if_older(self, branch_name: str) -> tuple[Branch, SchemaBranch]:
         stored_branch = await Branch.get_by_name(db=self.db, name=branch_name)
         schema = self.schema_manager.get_schema_branch(name=branch_name)
         if schema.get_hash() != stored_branch.active_schema_hash.main:
             await self.registry_reloader(db=self.db, branch=stored_branch)
             schema = self.schema_manager.get_schema_branch(name=branch_name)
-        return schema
+        return stored_branch, schema

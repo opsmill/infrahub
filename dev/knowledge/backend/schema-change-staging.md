@@ -67,10 +67,10 @@ Both requests submit the flow through
 always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and returns the error of the submission, with
-  whether the impact is left `running`. When `fail_impact` raises too, that error is logged and the
-  impact stays `running`. The mutation raises the error of the submission in both cases; the
-  staging request raises it only when the impact is left `running`.
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
+  the error of the submission, with whether the impact is left `running`. When `fail_impact` raises
+  too, that error is logged and the impact stays `running`. The mutation lets the error propagate in
+  both cases; the staging request raises it only when the impact is left `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised. The staging request runs the whole staging in one
@@ -97,10 +97,9 @@ change", without the branch, and its `branch_name` parameter names the branch.
   `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
   raises `ValueError` when a lock that exists in the process is asked for with another time to
   live or renewal. The time to live only releases the lock of a worker that stopped. An impact
-  that is `running` for longer than that time can still be running. An impact whose calculation
-  stopped before it could store its result is also left `running`: its worker stopped, the
-  calculation was cancelled, or `fail_impact` raised after the submission or a stage raised. A
-  recalculation replaces it and waits for the lock.
+  that is `running` for longer than that time can still be running. An impact stays `running`
+  whenever its calculation ends before it stores a result or a failure. A recalculation replaces
+  it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
@@ -116,11 +115,13 @@ change", without the branch, and its `branch_name` parameter names the branch.
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
   reader pairs the new schema with the older hash. It returns a copy of the schema
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
-  the schema of the registry in place while the calculation awaits its validations. A calculation
-  on a branch other than the default branch reads, and copies, the schema of both branches. The
-  impact stores the hash of the schema it used. `refresh_registry` runs the same check and
-  reload, takes the local schema lock only to reload, and returns the schema of the registry
-  without a copy, for a caller that does not await while it uses the schema.
+  the schema of the registry in place while the calculation awaits its validations. It also returns
+  the branch it read under that lock, and the calculation takes `branched_from` from it, so that
+  `branched_from` and the hash of the schema come from one read. A calculation on a branch other
+  than the default branch reads, and copies, the schema of both branches. The impact stores the
+  hash of the schema it used. `refresh_registry` runs the same check and reload, takes the local
+  schema lock only to reload, and returns the schema of the registry without a copy, for a caller
+  that does not await while it uses the schema.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
@@ -135,9 +136,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
 log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
-reading the branch and its schema, which also covers reading the staged schema change and storing
-the task, checking the operations, planning the schema change, running the validations, counting the
-migrations, or storing the impact (the `SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
+taking the lock of the branch, reading the branch and its schema, which also covers reading the
+staged schema change and storing the task, checking the operations, planning the schema change,
+running the validations, counting the migrations, or storing the impact (the
+`SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
 `core/schema_change/constants.py`, apart from the one of a calculation that did not start). The
 impact never stores the text of the exception, which can hold details of the database. When
 `fail_impact` itself raises, `calculate` raises that error and the impact stays `running`. A
@@ -166,9 +168,10 @@ that selects nodes by what a migration that runs before it (in an earlier phase 
 counted before that write, and its count would not be what applying the schema change changes.
 `staging/migration_dependency.py::MigrationCountDependencyDetector` finds these migrations from the
 migrations of the candidate and the schemas before and after it. `SchemaChangeImpactBuilder` does
-not count them: their record has no `kind_counts` entry and a `kind_counts_unknown_reason`, and
-GraphQL returns `kind_counts` as null with the reason. `SchemaChangeMigration` raises `ValueError`
-for a record that holds both an entry and a reason. The other migrations keep their counts. A
+not count them: their `PlannedMigration` holds `None` for `kind_counts` and a
+`kind_counts_unknown_reason`, their record has no `kind_counts` entry, and GraphQL returns
+`kind_counts` as null with the reason. `PlannedMigration` and `SchemaChangeMigration` raise
+`ValueError` for counts together with a reason. The other migrations keep their counts. A
 migration is not counted when a migration that runs before it:
 
 | Earlier migration | Later migration not counted | Reason |

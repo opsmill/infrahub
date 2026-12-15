@@ -5,7 +5,7 @@ from prefect.runtime import flow_run
 
 from infrahub import lock
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
-from infrahub.core import registry
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
 from infrahub.core.schema_change.factory import build_staged_impact_calculator
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator

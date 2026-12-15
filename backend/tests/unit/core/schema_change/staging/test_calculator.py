@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
@@ -39,17 +40,17 @@ from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpac
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
-from infrahub.lock import InfrahubLockRegistry
-from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
+from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
+from tests.helpers.lock import wait_until_waiting
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
 from tests.unit.core.schema_change.staging.helpers import (
-    READ_BRANCH,
     READ_SCHEMA,
     STORE_TASK_ID,
+    AcquireFailingLockRegistry,
     CandidateDroppingStepPlanner,
-    FixedBranchReader,
     FixedBranchSchemaReader,
     FixedStagedSchemaChangeReader,
     ImpactFailure,
@@ -85,10 +86,13 @@ TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
 BRANCH_SCHEMA_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
 DEFAULT_BRANCH_SCHEMA_HASH = "1c7e9a03d5b84f62a0e3b9d81f47c256"
 LOCK_TTL_SECONDS = 60
-NBR_EVENT_LOOP_TURNS = 10
+WAIT_TIMEOUT_SECONDS = 30
+CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
 ATTRIBUTE_ADD = "node.attribute.add"
 OPTIONAL_UPDATE = "attribute.optional.update"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+REDIS_ERROR = "Error 111 connecting to cache:6379. Connection refused."
+LOCK_ERROR = "The calculation failed while taking the lock of the branch. The log of its task holds the details."
 READ_ERROR = "The calculation failed while reading the branch and its schema. The log of its task holds the details."
 OPERATION_CHECK_ERROR = "The calculation failed while checking the operations. The log of its task holds the details."
 PLANNING_ERROR = "The calculation failed while planning the schema change. The log of its task holds the details."
@@ -229,15 +233,15 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         )
         if setup.schema_changes is None
         else setup.schema_changes,
-        branch_reader=FixedBranchReader(
-            branches=[branch, default_branch], journal=journal, error=setup.branch_read_error
-        ),
         schema_reader=FixedBranchSchemaReader(
             states={
-                BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
-                DEFAULT_BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=DEFAULT_BRANCH_SCHEMA_HASH),
+                BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+                DEFAULT_BRANCH_NAME: BranchSchemaState(
+                    branch=default_branch, schema=schema, schema_hash=DEFAULT_BRANCH_SCHEMA_HASH
+                ),
             },
             journal=journal,
+            error=setup.branch_read_error,
         ),
         operation_checker=operation_checker,
         planner=planner,
@@ -321,7 +325,7 @@ async def test_task_of_the_calculation_is_stored_before_the_branch_and_its_schem
     await calculation.run()
 
     assert calculation.store.task_ids == [TASK_ID]
-    assert calculation.journal == [STORE_TASK_ID, READ_BRANCH, READ_SCHEMA, READ_BRANCH, READ_SCHEMA]
+    assert calculation.journal == [STORE_TASK_ID, READ_SCHEMA, READ_SCHEMA]
 
 
 async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence_base_schema: SchemaBranch) -> None:
@@ -338,26 +342,33 @@ async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence
 async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
-    lock = calculation.lock_registry.get(
+    timeline = LockTimeline()
+    lock_registry = RecordingLockRegistry(timeline=timeline)
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup(lock_registry=lock_registry))
+    lock = lock_registry.get(
         name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
     )
 
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
         running = asyncio.create_task(calculation.run(), context=contextvars.Context())
-        for _ in range(NBR_EVENT_LOOP_TURNS):
-            await asyncio.sleep(0)
+        await wait_until_waiting(timeline=timeline, name=CALCULATION_LOCK_NAME)
         written_while_locked = (list(calculation.store.task_ids), list(calculation.journal))
-    outcome = await running
+    outcome = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
+    assert [event.action for event in timeline.events if event.name == CALCULATION_LOCK_NAME] == [
+        LockAction.WAIT,
+        LockAction.ACQUIRE,
+        LockAction.WAIT,
+        LockAction.RELEASE,
+        LockAction.ACQUIRE,
+        LockAction.RELEASE,
+    ]
     assert written_while_locked == ([], [])
     assert outcome.is_stored is True
     assert len(calculation.store.completions) == 1
-    assert await lock.locked() is False
 
 
-CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
 READING_THE_STAGED_CHANGE = "reading the staged schema change"
 
 
@@ -565,6 +576,65 @@ async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and
 
 
 @dataclass(frozen=True)
+class LockNotTakenCase:
+    name: str
+    lock_registry: InfrahubLockRegistry
+    logged: str
+    """A text of the exception that taking the lock raised, which the log holds and the impact does not."""
+
+    existing_lock: InfrahubLock | None = None
+    """A lock of the branch that the registry holds before the calculation asks for it; the registry keeps a lock only
+    while it is referenced."""
+
+
+def build_lock_exists_without_renewal_case() -> LockNotTakenCase:
+    lock_registry = InfrahubLockRegistry(local_only=True)
+    return LockNotTakenCase(
+        name="getting_a_lock_that_exists_without_renewal",
+        lock_registry=lock_registry,
+        existing_lock=lock_registry.get(
+            name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS
+        ),
+        logged=(
+            f"The lock {CALCULATION_LOCK_NAME} exists with the time to live {LOCK_TTL_SECONDS} and renew False, but "
+            f"was requested with the time to live {LOCK_TTL_SECONDS} and renew True"
+        ),
+    )
+
+
+LOCK_NOT_TAKEN_CASES: list[LockNotTakenCase] = [
+    build_lock_exists_without_renewal_case(),
+    LockNotTakenCase(
+        name="acquiring_the_lock",
+        lock_registry=AcquireFailingLockRegistry(error=RedisConnectionError(REDIS_ERROR)),
+        logged=REDIS_ERROR,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", LOCK_NOT_TAKEN_CASES, ids=lambda case: case.name)
+async def test_lock_that_cannot_be_taken_fails_the_impact_with_the_text_of_the_lock_and_logs_the_exception(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture, case: LockNotTakenCase
+) -> None:
+    calculation = build_calculation(
+        schema=equivalence_base_schema, setup=CalculationSetup(lock_registry=case.lock_registry)
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infrahub.tasks"):
+        outcome = await calculation.run()
+
+    assert (calculation.store.task_ids, calculation.store.completions, calculation.journal) == ([], [], [])
+    assert calculation.store.failures == [ImpactFailure(impact_id=calculation.impact.uuid, error=LOCK_ERROR)]
+    assert outcome == StagedImpactOutcome(is_stored=True, error=LOCK_ERROR)
+    (record,) = caplog.records
+    assert record.getMessage() == (
+        f"The calculation of the impact {calculation.impact.uuid} of the schema change staged on the branch "
+        f"{BRANCH_NAME} failed"
+    )
+    assert case.logged in caplog.text
+
+
+@dataclass(frozen=True)
 class FailureNotStoredCase:
     name: str
     setup: CalculationSetup
@@ -575,6 +645,13 @@ FAILURE_NOT_STORED_CASES: list[FailureNotStoredCase] = [
         name="after_a_stage_raised",
         setup=CalculationSetup(
             branch_read_error=RuntimeError("The branch could not be read"),
+            failure_error=RuntimeError(DATABASE_ERROR),
+        ),
+    ),
+    FailureNotStoredCase(
+        name="after_taking_the_lock_raised",
+        setup=CalculationSetup(
+            lock_registry=AcquireFailingLockRegistry(error=RedisConnectionError(REDIS_ERROR)),
             failure_error=RuntimeError(DATABASE_ERROR),
         ),
     ),
@@ -599,3 +676,62 @@ async def test_failure_that_cannot_be_stored_raises_and_releases_the_lock(
         name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
     )
     assert await lock.locked() is False
+
+
+@dataclass(frozen=True)
+class ImpossibleOutcomeCase:
+    name: str
+    invalid_operations: tuple[StagedOperationProblem, ...] = ()
+    schema_error: str | None = None
+    validations: tuple[ValidationOutcome, ...] = ()
+    error: str | None = None
+    message: str = ""
+
+
+ELEMENT_REMOVED = StagedOperationProblem(
+    position=1, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+)
+MISSING_RACK_ERROR = "Unable to find the schema 'TestingRack' in the registry"
+INVALID_AND_MORE_MESSAGE = (
+    "The outcome of a calculation holds invalid operations or a schema error together with validations, a step or "
+    "an error"
+)
+
+IMPOSSIBLE_OUTCOME_CASES: list[ImpossibleOutcomeCase] = [
+    ImpossibleOutcomeCase(
+        name="invalid_operations_and_a_schema_error",
+        invalid_operations=(ELEMENT_REMOVED,),
+        schema_error=MISSING_RACK_ERROR,
+        message="The outcome of a calculation holds both invalid operations and a schema error",
+    ),
+    ImpossibleOutcomeCase(
+        name="invalid_operations_and_validations",
+        invalid_operations=(ELEMENT_REMOVED,),
+        validations=(PART_NUMBER_FAILED,),
+        message=INVALID_AND_MORE_MESSAGE,
+    ),
+    ImpossibleOutcomeCase(
+        name="a_schema_error_and_an_error",
+        schema_error=MISSING_RACK_ERROR,
+        error=STORE_ERROR,
+        message=INVALID_AND_MORE_MESSAGE,
+    ),
+    ImpossibleOutcomeCase(
+        name="an_error_and_validations",
+        validations=(PART_NUMBER_FAILED,),
+        error=STORE_ERROR,
+        message="The outcome of a calculation holds both an error and validations",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", IMPOSSIBLE_OUTCOME_CASES, ids=lambda case: case.name)
+def test_outcome_with_the_fields_of_two_kinds_of_outcome_is_refused(case: ImpossibleOutcomeCase) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(case.message)}$"):
+        StagedImpactOutcome(
+            is_stored=True,
+            invalid_operations=case.invalid_operations,
+            schema_error=case.schema_error,
+            validations=case.validations,
+            error=case.error,
+        )
