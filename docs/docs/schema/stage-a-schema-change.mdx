@@ -158,6 +158,8 @@ query {
 
 The query needs an authenticated account. Infrahub refuses it for an anonymous user, also when anonymous read access is on.
 
+To read one schema change by its ID, such as the `schema_change_id` that the staging returned, replace `status: [STAGED]` with `ids: ["18a9c2f4-6d0b-7e31-9a52-c51ae276e246"]`. The query returns only the schema changes of the branch with one of these IDs. With both `ids` and `status`, a schema change must match both.
+
 ### Wait for the calculation
 
 Read `impact.status` to know whether the numbers are ready:
