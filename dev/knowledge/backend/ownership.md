@@ -1,6 +1,6 @@
 # Owners and Sources of Nodes
 
-> Part of: `dev/knowledge/backend/` | Related: [Database Schema](database-schema.md), [Diff Conflicts](diff-conflicts.md)
+> Part of: `dev/knowledge/backend/` | Related: [Database Schema](database-schema.md), [Diff Conflicts](diff-conflicts.md), [Owners and Sources in GraphQL](ownership-graphql.md)
 
 How Infrahub stores, writes and reads the owners and the sources of a node and of its fields. The code is in
 `backend/infrahub/core/ownership/`.
@@ -61,8 +61,7 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
   (`OwnershipRepository.read`).
 - A link has no owner. The save of a link writes no `HAS_OWNER` edge from its `Relationship` vertex, and an
-  `owner` given to a link (`_relation__owner`) has no effect. The GraphQL schema marks `_relation__owner` and
-  `properties { owner }` of a link as deprecated. The queries that read, diff, merge or delete a link do
+  `owner` given to a link (`_relation__owner`) has no effect. The queries that read, diff, merge or delete a link do
   not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m087`).
 - The `HAS_SOURCE` edge of a `Relationship` vertex (the source of one link) keeps one target and is not part of this
   model. The upgrade keeps it.
@@ -116,13 +115,15 @@ relationship.
   has no edge to copy. So the owner does not come back when the default branch removed it after the start of the
   branch.
 - The create of an IP address, an IP prefix or a repository writes the owners in the transaction of the create, as
-  the other creates do. The IPAM reconcile or the finalizer of the repository then saves the node again, and that save
-  replaces the changelog that the event of the mutation reads. So these mutations copy the owner and source changes of
-  the create to the changelog of that save (`copy_owner_changes` in `core/ownership/writer.py`).
+  the other creates do. The event of the mutation then reads another changelog, so these mutations copy the owner and
+  source changes of the create to it (`copy_owner_changes` in `core/ownership/writer.py`):
+  - The IPAM reconcile reads the node again, and the event reads the changelog of that copy.
+  - The finalizer of the repository saves the same node again, and that save replaces its changelog.
 - The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex. Two
   rules then apply:
   - A write of a list that a user gives also needs that edge to be active, so it skips a deleted owner. The checks
-    of Owner Kinds refuse a deleted owner, and a deleted source of an attribute, before the write.
+    of the owner kinds ([GraphQL](ownership-graphql.md)) refuse a deleted owner, and a deleted source of an
+    attribute, before the write.
   - A copy of a list that the graph stores keeps a deleted owner (`keep_deleted_owners`), because a deleted owner
     stays in the list. The object conversion (`store_owner_states`), the copy from an object template
     (`copy_from_template`) and the owner resolution of a merge (`DiffMerger._apply_owner_diff_resolutions`) use
@@ -201,17 +202,13 @@ relationship.
 
 The save of an attribute with a new `owner` property calls the same write with one owner, so it replaces all own
 owners of the attribute. A cleared `owner` property gives the inherit state. When the input of an attribute gives
-`owners` and `owner` together, the attribute ignores `owner` (`Attribute.__init__` and `Attribute.from_graphql`), so
+`owners` and `owner` together, the attribute ignores `owner` (`BaseAttribute.__init__` and `BaseAttribute.from_graphql`), so
 the mutation writes the owners once. The save of a new `source` property calls `NodeSourcesWriteQuery` with one
 source in the same way, so it replaces all sources of the attribute, and a cleared `source` property closes all of
 them. These saves call `OwnershipRepository.write`, not `OwnershipWriter`. When the input of an attribute gives
 `sources` and `source` together, the attribute ignores `source` in the same way.
 
-The `owners` and the `sources` that the input of a mutation gives next to the value of an attribute go through
-`OwnerInputParser` (`core/ownership/input.py`) and `OwnershipWriter`. The parser reads `sources: []` as no source and
-refuses `sources: null`. It refuses a `field_owners` or a `target_field_owners` entry for a field that the input
-already gives owners to: an earlier entry, `owners` next to the value, or the deprecated `owner`. After the write of the owners or the sources of an attribute, `OwnershipWriter` sets the
-`owner` or the `source` property of the attribute in memory, because the response of the mutation reads them there.
+The inputs of a mutation and their checks are in [Owners and Sources in GraphQL](ownership-graphql.md).
 
 - A profile that sets the value of an attribute sets its `source` property to the profile
   (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
@@ -224,11 +221,6 @@ already gives owners to: an earlier entry, `owners` next to the value, or the de
   an attribute and of a node on a branch counts the `to` time of a closed edge too, so such a clear changes it
   (`_updated_edges_filter` in `core/query/node.py`).
 
-The read of the `owner` property (`NodeListGetAttributeQuery`) gives the own owner of the attribute when it has
-exactly one. It gives nothing when the attribute has several owners, no owner, or a copy from an object template: a
-copy reads as inherit, so it is not an own owner. The read of the `source` property gives the source of the
-attribute when it has exactly one, and nothing when it has several sources or none.
-
 `Node.delete` closes the owner edges of the node, of its attributes and of its sets, and the edges to those sets, with
 `NodeOwnerEdgesCloseQuery`. The query closes the `HAS_SOURCE` edges of the node vertex and of its sets, but not of
 its attributes: the delete of an attribute (`AttributeDeleteQuery`) closes each source edge of the attribute. The query also closes each
@@ -240,27 +232,6 @@ of the branch-agnostic attributes closes them. This is one more write query for 
 The query reads no holder when the node, its attributes and its sets have no owner edge, no source
 edge and no template mark, and no `HAS_OWNER_SOURCE` edge ends at the node. This check reads the edges on all
 branches and at all times, so a closed edge also makes the query read the holders.
-
-## Owner Kinds
-
-- An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
-- A source in a `sources` input, of a node or of an attribute, is an account, an account group, a repository, a
-  resource pool, a profile or an object template (`NODE_SOURCE_RULE`). The deprecated `source` property of an
-  attribute can be a node of any kind, but it must be active (`SOURCE_RULE`).
-- The create and the update of a node check the `owner` property of each attribute before the first write
-  (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
-  also checks the `source` property of each attribute before the first write. The update checks only an owner or a
-  source that the database does not hold yet, so a node that was deleted later does not stop the update. An owner of
-  another kind, or an owner or a source that is not an active node, raises `ValidationError` with the path of the
-  attribute, for example `color.owner` or `name.source`. The save of one attribute checks its own new owner or
-  source too. The create of a node does not check a source.
-- An owner or a source of a holder that writes on the global branch (`HolderKey.is_branch_agnostic`) must be a node
-  that the branch of the request and the default branch both hold. The write query finds the node on the branch of
-  the request, and the global edge is visible on all branches. On another branch, the input parser, the update check
-  and the save of one attribute read the node on the default branch too. A node that only the branch holds raises
-  `ValidationError` with "not found on the default branch". The create of a node with the deprecated `source` does
-  not check this either.
-- A link has no owner, so no write checks an `owner` given to a link.
 
 ## Resolution
 
@@ -298,57 +269,10 @@ its copy from an object template, then the owners of its node (`OBJECT`, with th
 that a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template
 stores them.
 
-The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data loader
-for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the reference of
-the node that holds its link. Without `include_descendants`, that node is the node of the field, so the owners are read
-once for the field. With `include_descendants`, the owners are read for each node that holds a link. The relationship
-resolver starts the read of the owners of the field before it awaits a count or a read of the peers, so the fields of
-all the parent nodes share one batch. With `include_descendants`, it starts this read early only when the query selects
-`ownership` on the field, because the edges of the descendants hold other keys. A relationship of cardinality one that
-asks only for `ownership` and `sources` reads no peer. The `ancestors` and `descendants` fields of a hierarchical
-node share their GraphQL types with `children`, but they are not relationships and have no owners, so their
-`ownership` is always null.
-
-The GraphQL `sources` field of a node, of an attribute and of a relationship reads the stored sources with one data
-loader for the request (`StoredOwnershipLoader`). The loader reads the attributes only for the `sources` of an
-attribute. A field without sources, and `ancestors` and `descendants`, give an empty list. The relationship
-resolvers start the read of the sources of the field early with the same rules as for `ownership`.
-
-The `sources` of an attribute that a number pool tracks start with the pool, as the deprecated `source` does. The pool
-is not a stored source: the read of the node gives it from the `IS_RESERVED` edge of the pool
-(`MetadataOptions.TRACKING_POOL`), which a selection of `source` or `sources` on the attribute asks for. The
-`<attribute>__source__id` filter, the diff and the `<attribute>__sources` entries of the activity log read only the
-stored sources, so they do not show the pool. A client that writes back the `sources` it read stores the pool as a
-source. The pool code does not clear that source, so it stays after the pool releases the number. While the pool
-tracks the value, `sources` lists it once.
-
-A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
-any active source edge to a profile as that mark (`is_from_profile`). If no profile of the node sets the attribute,
-the profile applier of the next update resets the value to its default. The deprecated `source` input has the same
-effect.
-
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
 - A deleted owner stays in the list.
 - `state` is always what the item itself stores, whatever the origin of the owners that apply.
-
-## List Filters
-
-`NodeGetListQuery` applies three filters before the pagination, so the count and the pages agree:
-
-| Filter | Built by | Start of the Cypher |
-|---|---|---|
-| `node_metadata__owners__ids` | `OwnerFilter` (`core/ownership/filter.py`) | The given owners, then down to the nodes that inherit from them |
-| `node_metadata__owners__isnull` | `OwnerFilter` | Every node that takes a live owner. With `true`, the nodes of the kind that are not in that set |
-| `node_metadata__sources__ids` | `SourceFilter` (`core/ownership/sources.py`) | The given sources, or the nodes that the owner filter bound |
-
-- A list query with one of these filters has no index start and no `USING SCAN` hint, because the filter binds the
-  nodes first.
-- `OwnerFilter` gives each node the answer of the resolver: the same parent for each kind, the same depth limit and
-  the same order of profiles.
-- A deleted owner does not count: the owner filter needs an active `IS_PART_OF` edge of the owner. A deleted source
-  counts: the source filter checks only the source edge, as the `sources` field lists a deleted source with
-  `is_deleted: true`.
 
 ## Diff and Merge
 
@@ -510,15 +434,6 @@ the row of that branch, and a peer that another branch added shows in it too.
   changes between the start of the first diff and the end of the second diff, and the owner IDs end the same, the
   combined diff shows no change, while a full diff of the same time range shows an update. The merge copies the
   edges of the branch, not the values of the diff, so the merge result does not change.
-- An event stores the owners of an attribute as the `owner` or the `owners` property of the attribute, and its
-  sources as the `source` or the `sources` property, in its payload only. The activity log query
-  (`graphql/queries/event.py`) adds one `<attribute>__owners` entry to `attributes` for an owner property, and one
-  `<attribute>__sources` entry for a source property, with the display labels. It reads the single ID of the `owner`
-  or the `source` property as a list of one node. An event from before owner lists also holds these single
-  properties. An automation trigger cannot match these entries, because the event has no related resource for them.
-- The activity log reads the display labels of the owners and the sources on the branch of each event, with one read for
-  each branch. It reads them only when the query selects the `attributes` of the events. A source can exist on one
-  branch only. A global event, or an event of a deleted branch, reads them on the branch of the request.
 - The global edges of a `LineageSet` that a schema change hides never close. The retirement of branch-agnostic data
   (`core/query/agnostic_retention.py`) reads only `Attribute` and `Relationship` vertices.
 - A `HAS_OWNER_SOURCE` edge of the global branch stays open after the delete of a branch-aware object template.
@@ -573,7 +488,6 @@ the row of that branch, and a peer that another branch added shows in it too.
 | `core/ownership/queries.py` | The read query, the write query and the close query |
 | `core/ownership/repository.py` | `OwnershipRepository`: the reads and writes as one branch does them |
 | `core/ownership/resolver.py`, `resolution.py` | The owners that apply, and the node limit of the walk |
-| `core/ownership/filter.py` | `OwnerFilter`: the owner filters of a list query |
 | `core/ownership/sources.py` | `SourceFilter` and the source edges |
 | `core/ownership/input.py` | The kinds that can be an owner, and the checks of owner references |
 | `core/ownership/writer.py` | `OwnershipWriter`: the write of one holder of a saved node |
