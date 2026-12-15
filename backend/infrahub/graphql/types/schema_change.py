@@ -201,7 +201,7 @@ SchemaChangeImpactType = Enum.from_enum(
         description="What an impact describes.",
         values={
             SchemaChangeImpactTypeEnum.BEFORE_MERGE: (
-                "What a merge of the branch would run on the default branch. No query returns it yet."
+                "What a merge of the branch would run on the default branch. No query returns it."
             ),
             SchemaChangeImpactTypeEnum.STAGED: (
                 "The impact of the staged schema change of a branch on that branch's data."
@@ -675,7 +675,12 @@ class InfrahubSchemaChangeStep(ObjectType):
             )
         ),
         offset=Int(description="Number of validation records to skip. Minimum 0."),
-        constraint_name=String(),
+        constraint_name=String(
+            description=(
+                'Return only the validations of the constraint with this name, for example "attribute.optional.update". '
+                "The count then counts only those."
+            )
+        ),
         resolver=schema_change_step_validations_resolver,
     )
 

@@ -10069,6 +10069,9 @@ type InfrahubSchemaChangeStep {
   The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`.
   """
   validations(
+    """
+    Return only the validations of the constraint with this name, for example "attribute.optional.update". The count then counts only those.
+    """
     constraint_name: String
     """
     Number of validation records to return. Default 50, maximum 500, minimum 1.
@@ -29211,7 +29214,7 @@ enum SchemaChangeImpactStatus {
 """What an impact describes."""
 enum SchemaChangeImpactType {
   """
-  What a merge of the branch would run on the default branch. No query returns it yet.
+  What a merge of the branch would run on the default branch. No query returns it.
   """
   BEFORE_MERGE
   """
