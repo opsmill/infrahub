@@ -1,7 +1,7 @@
 import { constructPath, type overrideQueryParams } from "@/shared/api/rest/fetch";
 import { QSP } from "@/shared/config/qsp";
 
-export type BranchDetailsTab = "data" | "files" | "artifacts" | "schema" | "schema-changes";
+export type BranchDetailsTab = "data" | "files" | "artifacts" | "schema" | "schema-migrations";
 
 export function getBranchDetailsUrl(
   branchName: string,

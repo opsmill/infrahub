@@ -23,7 +23,7 @@ import {
   generateStepWire,
   generateSummaryWire,
 } from "../../../../tests/fake/schema-change";
-import { SchemaChangesPage } from "./schema-changes-page";
+import { SchemaMigrationsPage } from "./schema-migrations-page";
 
 vi.mock("@/entities/authentication/ui/auth-provider");
 vi.mock("@/entities/branches/ui/hooks/use-default-branch");
@@ -158,7 +158,7 @@ function mockHistory() {
   });
 }
 
-describe("SchemaChangesPage", () => {
+describe("SchemaMigrationsPage", () => {
   beforeEach(() => {
     mockAuthentication(true);
     vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
@@ -174,7 +174,7 @@ describe("SchemaChangesPage", () => {
     mockAuthentication(false);
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect
@@ -188,7 +188,7 @@ describe("SchemaChangesPage", () => {
     listApiMock.mockResolvedValue(generateSchemaChangesApiResult([]));
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect.element(component.getByText("No schema changes")).toBeVisible();
@@ -205,7 +205,7 @@ describe("SchemaChangesPage", () => {
     });
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect
@@ -222,7 +222,7 @@ describe("SchemaChangesPage", () => {
     mockHistory();
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     const history = component.getByRole("complementary", { name: "Schema changes of test-branch" });
@@ -244,7 +244,7 @@ describe("SchemaChangesPage", () => {
   test("selects a schema change in the URL when its row is pressed", async () => {
     // GIVEN
     mockHistory();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // WHEN
     await component
@@ -266,7 +266,7 @@ describe("SchemaChangesPage", () => {
   test("shows the schema diff and the first page of migrations of an expanded operation", async () => {
     // GIVEN
     mockHistory();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // WHEN
     await component.getByRole("button", { name: /LocationSite\.shortname/ }).click();
@@ -287,7 +287,7 @@ describe("SchemaChangesPage", () => {
   test("pages the migrations of an operation ten at a time", async () => {
     // GIVEN
     mockHistory();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     await component.getByRole("button", { name: /LocationSite\.shortname/ }).click();
     const pager = component.getByRole("navigation", {
       name: "Pages of the migrations of LocationSite.shortname",
@@ -372,7 +372,7 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect.element(component.getByText("Merge of branch-1 into main")).toBeVisible();
@@ -428,7 +428,7 @@ describe("SchemaChangesPage", () => {
             setCurrentBranch: () => {},
           }}
         >
-          <SchemaChangesPage />
+          <SchemaMigrationsPage />
         </BranchContext>
       );
     }
@@ -486,7 +486,7 @@ describe("SchemaChangesPage", () => {
             setCurrentBranch: () => {},
           }}
         >
-          <SchemaChangesPage />
+          <SchemaMigrationsPage />
         </BranchContext>
       );
     }
@@ -507,7 +507,7 @@ describe("SchemaChangesPage", () => {
     // GIVEN
     window.history.replaceState(null, "", "?schema_change=change-gone");
     mockHistory();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     await expect
       .element(component.getByText("This branch has no schema change with this ID."))
       .toBeVisible();
@@ -581,7 +581,7 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     const link = component.getByRole("link", { name: "Paris" });
@@ -595,7 +595,7 @@ describe("SchemaChangesPage", () => {
     mockHistory();
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     const summary = component.getByRole("region", {
@@ -618,7 +618,7 @@ describe("SchemaChangesPage", () => {
   test("moves to the group of operations that a count of the summary names", async () => {
     // GIVEN
     mockHistory();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // WHEN
     await component.getByRole("link", { name: "1 changed data" }).click();
@@ -675,7 +675,7 @@ describe("SchemaChangesPage", () => {
         })
       )
     );
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     const result = component.getByRole("list", { name: "Result of the schema change" });
     await expect.element(result).toMatchTextContent("Merge of branch-1 into main failed");
     await expect.element(result).toMatchTextContent("2 nodes have no shortname");
@@ -705,7 +705,7 @@ describe("SchemaChangesPage", () => {
           : generateDetailWire({ ...FAILED, steps: { count: 0, edges: [] } })
       )
     );
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     await expect.element(component.getByText("Follows revision 00001")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: /View the parent revision/ }))
@@ -745,13 +745,13 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect.element(component.getByText("Follows revision 00001 of main")).toBeVisible();
     const link = component.getByRole("link", { name: "00001" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
-    expect(href.pathname).toBe("/schema-changes");
+    expect(href.pathname).toBe("/schema-migrations");
     // The default branch is the one whose URL has no branch.
     expect(href.searchParams.get("branch")).toBeNull();
     expect(href.searchParams.get("schema_change")).toBe("change-on-main");
@@ -780,7 +780,7 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     const operations = component.getByRole("region", { name: "6 operations" });
@@ -833,7 +833,7 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect
@@ -861,7 +861,7 @@ describe("SchemaChangesPage", () => {
     );
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     await expect
@@ -878,7 +878,7 @@ describe("SchemaChangesPage", () => {
     // GIVEN
     mockHistory();
     operationsApiMock.mockRejectedValueOnce(new Error("Network error"));
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     await expect
       .element(component.getByText("Could not load the operations: Network error"))
       .toBeVisible();
@@ -895,7 +895,7 @@ describe("SchemaChangesPage", () => {
   test("moves to the older and then the newer schema change, and focuses its title", async () => {
     // GIVEN
     mockThreeChanges();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     const { pager, newer, older } = getPager(component);
     await expect.element(pager.getByText("1 / 3", { exact: true })).toBeVisible();
 
@@ -929,7 +929,7 @@ describe("SchemaChangesPage", () => {
     mockThreeChanges();
 
     // WHEN
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
 
     // THEN
     const { newer, older } = getPager(component);
@@ -956,7 +956,7 @@ describe("SchemaChangesPage", () => {
   test("moves with the ] and [ keys", async () => {
     // GIVEN
     mockThreeChanges();
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
 
     // WHEN
@@ -981,7 +981,7 @@ describe("SchemaChangesPage", () => {
     // GIVEN
     mockThreeChanges({ isPaged: true });
     window.history.replaceState(null, "", "?schema_change=change-1");
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     const { pager, older } = getPager(component);
     await expect.element(pager.getByText("2 / 51", { exact: true })).toBeVisible();
 
@@ -1000,7 +1000,7 @@ describe("SchemaChangesPage", () => {
     // GIVEN
     mockThreeChanges();
     window.history.replaceState(null, "", "?schema_change=change-1");
-    const component = await render(<SchemaChangesPage />);
+    const component = await render(<SchemaMigrationsPage />);
     const { newer, older } = getPager(component);
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
     const before = [newer, older].map((button) => ({

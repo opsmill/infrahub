@@ -17,7 +17,7 @@ function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaCha
 
   return (
     <ProposedChangeTab
-      to={getProposedChangeDetailsUrl(proposedChangeId, "schema-changes")}
+      to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
       label="Schema migrations"
       count={count}
       isCountLoading={isPending}
@@ -25,14 +25,14 @@ function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaCha
   );
 }
 
-export function SchemaChangesTab(props: SchemaChangesTabProps) {
+export function SchemaMigrationsTab(props: SchemaChangesTabProps) {
   const { isAuthenticated } = useAuth();
 
   // Only an authenticated user can read the schema changes, so the tab counts them for no one else.
   if (!isAuthenticated) {
     return (
       <ProposedChangeTab
-        to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-changes")}
+        to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-migrations")}
         label="Schema migrations"
       />
     );

@@ -7,7 +7,7 @@ import { ChecksTab } from "./checks-tab";
 import { DataTab } from "./data-tab";
 import { FilesTab } from "./files-tab";
 import { OverviewTab } from "./overview-tab";
-import { SchemaChangesTab } from "./schema-changes-tab";
+import { SchemaMigrationsTab } from "./schema-migrations-tab";
 import { SchemaTab } from "./schema-tab";
 import { TasksTab } from "./tasks-tab";
 
@@ -26,7 +26,7 @@ export function ProposedChangeTabs({ sourceBranch, proposedChangeId }: ProposedC
           <FilesTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
           <ArtifactsTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
           <SchemaTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
-          <SchemaChangesTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
+          <SchemaMigrationsTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
           <ChecksTab proposedChangeId={proposedChangeId} />
           <TasksTab proposedChangeId={proposedChangeId} />
         </Row>

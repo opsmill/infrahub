@@ -4,7 +4,7 @@ import { Link } from "@/shared/components/ui/link";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
 
-interface SchemaChangesTabContentProps {
+interface SchemaMigrationsTabContentProps {
   branchName: string;
   /** The tab that compares the schema of the branch with the default branch. */
   schemaDiffUrl: string;
@@ -12,11 +12,11 @@ interface SchemaChangesTabContentProps {
   includeStaged?: boolean;
 }
 
-export function SchemaChangesTabContent({
+export function SchemaMigrationsTabContent({
   branchName,
   schemaDiffUrl,
   includeStaged = true,
-}: SchemaChangesTabContentProps) {
+}: SchemaMigrationsTabContentProps) {
   const defaultBranch = useDefaultBranch();
 
   return (

@@ -78,7 +78,7 @@ describe("StagedSchemaChangeBanner", () => {
     await expect.element(banner).toMatchTextContent(BANNER_TEXT);
     const link = banner.getByRole("link", { name: "Review the staged schema" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
-    expect(href.pathname).toBe("/schema-changes");
+    expect(href.pathname).toBe("/schema-migrations");
     expect(href.searchParams.get("branch")).toBe("test-branch");
     expect(href.searchParams.get("schema_change")).toBe("staged-1");
   });

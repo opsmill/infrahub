@@ -138,7 +138,7 @@ class TestBranchDetailsNonDefaultBranch:
         await expect(admin_page).to_have_url(re.compile(rf"/branches/{NON_DEFAULT_BRANCH}/schema"))
 
         await tabs_nav.get_by_text("Schema migrations", exact=True).click()
-        await expect(admin_page).to_have_url(re.compile(rf"/branches/{NON_DEFAULT_BRANCH}/schema-changes"))
+        await expect(admin_page).to_have_url(re.compile(rf"/branches/{NON_DEFAULT_BRANCH}/schema-migrations"))
 
         # Going back to the Details tab (first tab) returns to the bare branch URL.
         await tabs_nav.get_by_text("Details").click()

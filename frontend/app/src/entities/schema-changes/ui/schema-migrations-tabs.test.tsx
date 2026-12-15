@@ -1,9 +1,9 @@
 import { Outlet, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { Component as BranchSchemaChangesTab } from "@/pages/branches/branch-details/schema-changes-tab";
+import { Component as BranchSchemaMigrationsTab } from "@/pages/branches/branch-details/schema-migrations-tab";
 import { Component as BranchSchemaTab } from "@/pages/branches/branch-details/schema-tab";
-import { Component as ProposedChangeSchemaChangesTab } from "@/pages/proposed-changes/proposed-change-details/schema-changes";
+import { Component as ProposedChangeSchemaMigrationsTab } from "@/pages/proposed-changes/proposed-change-details/schema-migrations";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
@@ -146,7 +146,7 @@ function renderBranchDetails(path: string) {
     <Routes>
       <Route path="/branches/:branchName" element={<BranchDetailsLayout />}>
         <Route path="schema" element={<BranchSchemaTab />} />
-        <Route path="schema-changes" element={<BranchSchemaChangesTab />} />
+        <Route path="schema-migrations" element={<BranchSchemaMigrationsTab />} />
       </Route>
     </Routes>
   );
@@ -175,7 +175,7 @@ function renderProposedChange(path: string) {
   return render(
     <Routes>
       <Route path="/proposed-changes/:proposedChangeId" element={<ProposedChangeLayout />}>
-        <Route path="schema-changes" element={<ProposedChangeSchemaChangesTab />} />
+        <Route path="schema-migrations" element={<ProposedChangeSchemaMigrationsTab />} />
       </Route>
     </Routes>
   );
@@ -223,7 +223,7 @@ describe("Schema migrations tab", () => {
       "Schema",
       "Schema migrations",
     ]);
-    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-migrations`);
     expect(listApiMock).toHaveBeenCalledWith(
       expect.objectContaining({ branchName: SOURCE_BRANCH })
     );
@@ -231,7 +231,7 @@ describe("Schema migrations tab", () => {
 
   test("keeps the selected schema change in the URL of the branch tab", async () => {
     // GIVEN
-    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-migrations`);
 
     // WHEN
     await component
@@ -243,7 +243,7 @@ describe("Schema migrations tab", () => {
     await expect
       .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
       .toBe("change-1");
-    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-migrations`);
     expect(detailApiMock).toHaveBeenCalledWith(
       expect.objectContaining({ branchName: SOURCE_BRANCH, schemaChangeId: "change-1" })
     );
@@ -252,7 +252,7 @@ describe("Schema migrations tab", () => {
   test("opens the schema change that the URL selects in the branch tab", async () => {
     // WHEN
     const component = await renderBranchDetails(
-      `/branches/${SOURCE_BRANCH}/schema-changes?schema_change=change-1`
+      `/branches/${SOURCE_BRANCH}/schema-migrations?schema_change=change-1`
     );
 
     // THEN
@@ -274,7 +274,7 @@ describe("Schema migrations tab", () => {
           : generateDetailWire({ ...OLDEST, branch: SOURCE_BRANCH })
       )
     );
-    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-migrations`);
 
     // WHEN
     await component.getByRole("link", { name: "00001" }).click();
@@ -283,13 +283,13 @@ describe("Schema migrations tab", () => {
     await expect
       .element(component.getByRole("heading", { name: "Add the kind InfraDevice" }))
       .toBeVisible();
-    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    expect(window.location.pathname).toBe(`/branches/${SOURCE_BRANCH}/schema-migrations`);
     expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
   });
 
   test("links to the Schema tab to compare the schema with the default branch", async () => {
     // GIVEN
-    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-migrations`);
 
     // WHEN
     await component.getByRole("link", { name: "Compare the schema with main" }).click();
@@ -301,7 +301,7 @@ describe("Schema migrations tab", () => {
 
   test("follows the Schema tab of a proposed change and counts the schema changes of its source branch", async () => {
     // WHEN
-    const component = await renderProposedChange("/proposed-changes/pc-1/schema-changes");
+    const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
@@ -323,7 +323,7 @@ describe("Schema migrations tab", () => {
     mockHistoryWithStaged();
 
     // WHEN
-    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-migrations`);
 
     // THEN
     const rows = component.getByRole("complementary").getByRole("button");
@@ -340,7 +340,7 @@ describe("Schema migrations tab", () => {
     mockHistoryWithStaged();
 
     // WHEN
-    const component = await renderProposedChange("/proposed-changes/pc-1/schema-changes");
+    const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
@@ -361,7 +361,7 @@ describe("Schema migrations tab", () => {
 
     // WHEN
     const component = await renderProposedChange(
-      "/proposed-changes/pc-1/schema-changes?schema_change=staged-1"
+      "/proposed-changes/pc-1/schema-migrations?schema_change=staged-1"
     );
 
     // THEN
@@ -390,7 +390,7 @@ describe("Schema migrations tab", () => {
     });
 
     // WHEN
-    const component = await renderProposedChange("/proposed-changes/pc-1/schema-changes");
+    const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
 
     // THEN
     await expect

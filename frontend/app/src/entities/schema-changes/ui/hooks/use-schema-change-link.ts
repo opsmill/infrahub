@@ -6,7 +6,7 @@ import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-bran
 import {
   getSchemaChangeUrl,
   SCHEMA_CHANGE_URL_KEY,
-} from "@/entities/schema-changes/ui/routing/schema-changes-urls";
+} from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 /**

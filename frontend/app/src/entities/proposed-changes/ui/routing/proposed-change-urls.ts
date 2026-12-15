@@ -5,7 +5,7 @@ export type ProposedChangeDetailsTab =
   | "files"
   | "artifacts"
   | "schema"
-  | "schema-changes"
+  | "schema-migrations"
   | "checks"
   | "tasks";
 

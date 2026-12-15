@@ -3,7 +3,7 @@ import { Card } from "@infrahub/ui";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
 
-export function SchemaChangesPage() {
+export function SchemaMigrationsPage() {
   const { currentBranch } = useCurrentBranch();
 
   return (

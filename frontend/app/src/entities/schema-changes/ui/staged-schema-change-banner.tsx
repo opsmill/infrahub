@@ -8,7 +8,7 @@ import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
-import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
+import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import {
   STATUS_TONE_SURFACE,
   STATUS_TONE_TEXT,
