@@ -72,7 +72,9 @@ change, its application, its step or its impact.
   record of an impact, one entry for each kind with the number of nodes the migration would change
   (`node_count`) and the number of items it would delete (`deleted_count`): the nodes for a node
   removal, else their values or peers. The entries are ordered by kind; `[]` for every other record.
-  A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`. [Staged Schema
+  A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`; no other
+  record holds a reason, and `SchemaChangeMigration` raises `ValueError` for a record that is not
+  `planned` and holds counts or a reason, and for a record that holds both. [Staged Schema
   Changes](schema-change-staging.md#the-counts-of-a-planned-migration) describes how the entries are
   counted and ordered, and which migrations are not counted.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
