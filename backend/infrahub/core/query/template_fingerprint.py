@@ -135,3 +135,20 @@ class TemplateFingerprintInsertMissingQuery(Query):
                 created=result.get_as_type("created", int),
                 skipped_branches=result.get_as_list_of_type("skipped_branches", str),
             )
+
+
+class TemplateFingerprintDeleteQuery(Query):
+    name = "template-fingerprint-delete"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, keys: list[dict[str, str]], **kwargs: Unpack[QueryInitKwargs]) -> None:
+        super().__init__(**kwargs)
+        self.params["keys"] = keys
+        self.add_to_query(
+            f"""
+            UNWIND $keys AS k
+            MATCH (f:{TEMPLATE_FINGERPRINT_LABEL} {{ family: k.family, branch: k.branch, kind: k.kind }})
+            DETACH DELETE f
+            """
+        )

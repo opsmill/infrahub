@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.query.template_fingerprint import (
+    TemplateFingerprintDeleteQuery,
     TemplateFingerprintGetByFamilyQuery,
     TemplateFingerprintInsertMissingQuery,
     TemplateFingerprintUpsertQuery,
@@ -76,3 +77,9 @@ class TemplateFingerprintRepository:
             created=sum(row.created for row in rows),
             skipped_branches=tuple(sorted(branch for row in rows for branch in row.skipped_branches)),
         )
+
+    async def delete(self, keys: list[FingerprintKey]) -> None:
+        if not keys:
+            return
+        query = TemplateFingerprintDeleteQuery(keys=[_key_params(key) for key in keys])
+        await query.execute(db=self.db)

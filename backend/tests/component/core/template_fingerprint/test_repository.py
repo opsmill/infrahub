@@ -221,12 +221,29 @@ async def test_insert_missing_creates_only_missing_records(db: InfrahubDatabase,
     )
 
 
+async def test_delete_removes_only_listed_keys(db: InfrahubDatabase, default_branch: Branch) -> None:
+    repository = TemplateFingerprintRepository(db=db)
+    await repository.upsert(
+        [
+            _record(LABEL, "main", "TestCar", "h1"),
+            _record(LABEL, "main", "TestPerson", "h2"),
+            _record(HFID, "main", "TestCar", "h3"),
+        ]
+    )
+
+    await repository.delete([FingerprintKey(family=LABEL, branch="main", kind="TestCar")])
+
+    assert await repository.get_by_family(LABEL) == [_record(LABEL, "main", "TestPerson", "h2")]
+    assert await repository.get_by_family(HFID) == [_record(HFID, "main", "TestCar", "h3")]
+
+
 async def test_writes_on_empty_list_send_no_query(db: InfrahubDatabase, default_branch: Branch) -> None:
     counting_db = CountingInfrahubDatabase.from_db(db=db)
     repository = TemplateFingerprintRepository(db=counting_db)
 
     skipped = await repository.upsert([])
     inserted = await repository.insert_missing([])
+    await repository.delete([])
 
     assert skipped == ()
     assert inserted == InsertMissingResult(created=0, skipped_branches=())
