@@ -232,11 +232,13 @@ The check follows these rules:
 
 ## Discarding
 
-The mutation `SchemaChangeStagedDiscard` calls
-`staging/discarder.py::StagedSchemaChangeDiscarder.discard`, which deletes the staged schema change
-of the branch and its impact in one statement
-(`SchemaChangeRepository.discard_staged_schema_change`), and raises
-`StagedSchemaChangeNotFoundError` when the statement deleted nothing.
+The mutation `SchemaChangeStagedDiscard` takes `schema_change_id`, the ID of the staged schema
+change that the user reviewed, and calls
+`staging/discarder.py::StagedSchemaChangeDiscarder.discard`. It deletes that schema change and its
+impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`) when it is still the
+staged one of the branch. When the statement deleted nothing, the discarder reads the staged schema
+change of the branch again to choose the error: `StagedSchemaChangeReplacedError` (409) when the
+branch stages another one, and `StagedSchemaChangeNotFoundError` otherwise.
 
 - It is allowed on a branch that needs a rebase, and while a merge runs or waits for its recovery,
   through the allowlists of [the GraphQL
@@ -247,9 +249,11 @@ of the branch and its impact in one statement
 - It is refused while an apply runs and after an apply stopped. The statement deletes nothing while
   the application of an apply is `running`, so the mutation reads the state of the apply before the
   statement, and again when the statement deleted nothing.
-- `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema change
-  that it deleted. An ID read before the statement could name another schema change, because a
-  staging can replace the staged schema change between the read and the statement.
+- The statement, not a read before it, checks that the schema change is the staged one of the
+  branch, because a staging can replace the staged schema change between the read and the
+  statement. Without the ID, a discard could delete a schema change that its user did not review.
+- `SchemaChangeDiscardedEvent` holds the ID of the request, which is the schema change that the
+  statement deleted.
 - A calculation that still runs stores nothing, because its writes match a `running` impact that is
   still linked to its schema change.
 
@@ -272,9 +276,11 @@ Change](schema-change-apply.md#the-records-of-an-apply).
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
 - `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
-  staged schema change of the branch with what a new staging deletes, and returns the ID of the
-  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
-  change, or when a `running` `apply` application holds a step of it.
+  schema change of the ID given with what a new staging deletes, when it is the staged schema change
+  of the branch, and returns whether it deleted it. It starts from the `uuid` of the schema change.
+  It deletes nothing when the schema change is not `staged` on that branch (another one replaced it,
+  it was applied, or it is staged on another branch), or when a `running` `apply` application holds
+  a step of it.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 

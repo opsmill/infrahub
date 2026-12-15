@@ -11220,11 +11220,23 @@ type Mutation {
   """
   Apply the staged schema change of the branch of the request. Returns the task of the apply.
   """
-  SchemaChangeStagedApply(context: ContextInput): SchemaChangeStagedTaskResult
+  SchemaChangeStagedApply(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when the branch stages another one.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedTaskResult
   """
   Delete the staged schema change of the branch of the request and its impact.
   """
-  SchemaChangeStagedDiscard(context: ContextInput): SchemaChangeStagedDiscardResult
+  SchemaChangeStagedDiscard(
+    context: ContextInput
+    """
+    The ID of the staged schema change that you reviewed. The request is refused when the branch stages another one.
+    """
+    schema_change_id: String!
+  ): SchemaChangeStagedDiscardResult
   """
   Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
   """

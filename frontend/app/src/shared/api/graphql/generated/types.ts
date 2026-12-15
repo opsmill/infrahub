@@ -22726,11 +22726,13 @@ export type MutationResolveDiffConflictArgs = {
 
 export type MutationSchemaChangeStagedApplyArgs = {
   context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
 };
 
 
 export type MutationSchemaChangeStagedDiscardArgs = {
   context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
 };
 
 

@@ -352,15 +352,15 @@ class SteppingClock:
 
 
 class RecordingDiscardStore(StagedSchemaChangeDiscardStore):
-    """Returns the ID it was built with for each discard, and keeps the branch of each one."""
+    """Returns whether it deletes, as it was built, for each discard, and keeps the branch and the ID of each one."""
 
-    def __init__(self, *, discarded_id: str | None) -> None:
-        self.discarded_id = discarded_id
-        self.branches: list[str] = []
+    def __init__(self, *, deletes: bool) -> None:
+        self.deletes = deletes
+        self.discards: list[tuple[str, str]] = []
 
-    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
-        self.branches.append(branch)
-        return self.discarded_id
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        self.discards.append((branch, schema_change_id))
+        return self.deletes
 
 
 class FixedImpactRecordKindReader(ImpactRecordKindReader):

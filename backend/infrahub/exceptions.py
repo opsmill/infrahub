@@ -604,6 +604,21 @@ class StagedSchemaChangeNotFoundError(Error):
         super().__init__(self.message)
 
 
+class StagedSchemaChangeReplacedError(Error):
+    """A request named a schema change that is not the one staged on its branch, so it would act on a change its user did not review."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str, schema_change_id: str) -> None:
+        self.branch_name = branch_name
+        self.schema_change_id = schema_change_id
+        self.message = (
+            f"The schema change '{schema_change_id}' is not the one staged on branch '{branch_name}'. "
+            "Read the staged schema change of the branch again, and review it before you apply or discard it."
+        )
+        super().__init__(self.message)
+
+
 class QueryError(Error):
     def __init__(self, query: str, params: dict, message: str = "Unable to execute the CYPHER query.") -> None:
         self.query = query

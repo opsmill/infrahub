@@ -428,12 +428,9 @@ class StagedApplyAnnouncer(Protocol):
 class StagedSchemaChangeDiscardStore(Protocol):
     """Deletes the schema change staged on a branch."""
 
-    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
-        """Delete the staged schema change of a branch, and return its ID.
+    async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
+        """Delete a schema change when it is the one staged on a branch, and return whether it was deleted.
 
-        Returns:
-            The ID of the deleted schema change; none when the branch holds none, or when an apply of it is running,
-            and then nothing is deleted.
-
+        Nothing is deleted when the branch stages another schema change or none, or when an apply of it is running.
         """
         ...

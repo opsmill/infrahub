@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from graphene import Boolean, Field, Mutation, ObjectType
+from graphene import Boolean, Field, Mutation, ObjectType, String
 
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.constants import GlobalPermissions
@@ -16,7 +16,7 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
-from infrahub.exceptions import StagedSchemaChangeNotFoundError
+from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data
@@ -103,8 +103,14 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
 
 
+REVIEWED_SCHEMA_CHANGE_DESCRIPTION = (
+    "The ID of the staged schema change that you reviewed. The request is refused when the branch stages another one."
+)
+
+
 class SchemaChangeStagedApply(Mutation):
     class Arguments:
+        schema_change_id = String(required=True, description=REVIEWED_SCHEMA_CHANGE_DESCRIPTION)
         context = ContextInput(required=False)
 
     Output = SchemaChangeStagedTaskResult
@@ -114,6 +120,7 @@ class SchemaChangeStagedApply(Mutation):
         cls,
         root: dict,  # noqa: ARG003
         info: GraphQLResolveInfo,
+        schema_change_id: str,
         context: ContextInput | None = None,
     ) -> SchemaChangeStagedTaskResult:
         graphql_context: GraphqlContext = info.context
@@ -131,17 +138,20 @@ class SchemaChangeStagedApply(Mutation):
         )
         if staged is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
+        if staged.schema_change.uuid != schema_change_id:
+            raise StagedSchemaChangeReplacedError(branch_name=branch.name, schema_change_id=schema_change_id)
 
         workflow = await service.workflow.submit_workflow(
             workflow=SCHEMA_CHANGE_STAGED_APPLY,
             context=graphql_context.get_context(),
-            parameters={"branch_name": branch.name, "schema_change_id": staged.schema_change.uuid},
+            parameters={"branch_name": branch.name, "schema_change_id": schema_change_id},
         )
         return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
 
 
 class SchemaChangeStagedDiscard(Mutation):
     class Arguments:
+        schema_change_id = String(required=True, description=REVIEWED_SCHEMA_CHANGE_DESCRIPTION)
         context = ContextInput(required=False)
 
     Output = SchemaChangeStagedDiscardResult
@@ -151,6 +161,7 @@ class SchemaChangeStagedDiscard(Mutation):
         cls,
         root: dict,  # noqa: ARG003
         info: GraphQLResolveInfo,
+        schema_change_id: str,
         context: ContextInput | None = None,
     ) -> SchemaChangeStagedDiscardResult:
         graphql_context: GraphqlContext = info.context
@@ -163,12 +174,12 @@ class SchemaChangeStagedDiscard(Mutation):
         discarder = build_staged_schema_change_discarder(
             db=graphql_context.db, cache=service.cache, worker_liveness=service.component
         )
-        discarded_id = await discarder.discard(branch_name=branch.name)
+        await discarder.discard(branch_name=branch.name, schema_change_id=schema_change_id)
 
         await graphql_context.active_service.event.send(
             event=SchemaChangeDiscardedEvent(
                 branch_name=branch.name,
-                schema_change_id=discarded_id,
+                schema_change_id=schema_change_id,
                 meta=EventMeta(
                     initiator_id=WORKER_IDENTITY,
                     request_id=get_log_data().get("request_id", ""),

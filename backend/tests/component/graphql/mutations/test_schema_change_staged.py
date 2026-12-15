@@ -65,8 +65,8 @@ mutation {
 }
 """
 APPLY = """
-mutation {
-    SchemaChangeStagedApply {
+mutation ($schema_change_id: String!) {
+    SchemaChangeStagedApply(schema_change_id: $schema_change_id) {
         ok
         task {
             id
@@ -75,8 +75,8 @@ mutation {
 }
 """
 DISCARD = """
-mutation {
-    SchemaChangeStagedDiscard {
+mutation ($schema_change_id: String!) {
+    SchemaChangeStagedDiscard(schema_change_id: $schema_change_id) {
         ok
     }
 }
@@ -91,6 +91,8 @@ EDIT_DEFAULT_BRANCH = GlobalPermission(
 NOT_STARTED_ERROR = "The calculation could not be started."
 STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
 STOPPED_WORKER_ID = "task-worker-stopped"
+NOT_STAGED_SCHEMA_CHANGE_ID = "0b6f2c1e-4d3a-4e5f-9a8b-7c6d5e4f3a2b"
+"""The schema change that a request names on a branch that stages none."""
 APPLY_STOPPED_ERROR = (
     "An apply of the schema change staged on branch '{branch}' stopped before it ended. "
     "Run 'infrahub recover apply {branch}' to roll it back."
@@ -191,7 +193,9 @@ class StagingEnvironment:
         )
         return impacts[schema_change_id]
 
-    async def run(self, query: str, *, branch_name: str, requester: Requester) -> MutationOutcome:
+    async def run(
+        self, query: str, *, branch_name: str, requester: Requester, variables: dict[str, str] | None = None
+    ) -> MutationOutcome:
         """Run a mutation as the GraphQL endpoint does: the permission checkers, then the branch status middleware."""
         self.workflow.reset()
         self.workflow.task_ids.clear()
@@ -236,7 +240,7 @@ class StagingEnvironment:
             source=query,
             context_value=gql_params.context,
             root_value=None,
-            variable_values={},
+            variable_values=variables or {},
             middleware=branch_status_middleware(document),
         )
         return MutationOutcome(data=result.data, errors=[error.message for error in result.errors or []])
@@ -293,13 +297,15 @@ class RefusalCase:
     staged: bool = True
     branch_state: BranchState = BranchState.OPEN
     apply_progress: ApplyProgress = ApplyProgress.NOT_STARTED
+    replaced: bool = False
+    """The request names the staged schema change that a new staging then replaced."""
 
     @property
     def branch_name(self) -> str:
         return f"refused-{self.name}"
 
-    def expected_message(self, branch_name: str) -> str:
-        return self.expected_error.format(branch=branch_name)
+    def expected_message(self, branch_name: str, schema_change_id: str) -> str:
+        return self.expected_error.format(branch=branch_name, schema_change_id=schema_change_id)
 
 
 WITHOUT_MANAGE_SCHEMA = RefusalCase(
@@ -317,6 +323,14 @@ AFTER_AN_APPLY_STOPPED = RefusalCase(
     name="after-an-apply-stopped", apply_progress=ApplyProgress.STOPPED, expected_error=APPLY_STOPPED_ERROR
 )
 """The state of an apply that refuses a request; the unit tests of the gate cover every state."""
+REPLACED = RefusalCase(
+    name="replaced",
+    replaced=True,
+    expected_error=(
+        "The schema change '{schema_change_id}' is not the one staged on branch '{branch}'. "
+        "Read the staged schema change of the branch again, and review it before you apply or discard it."
+    ),
+)
 
 BLOCKED_BRANCHES: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
@@ -341,21 +355,45 @@ BLOCKED_BRANCHES: list[RefusalCase] = [
 ]
 
 CALCULATE_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED]
-APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED]
-DISCARD_REFUSALS: list[RefusalCase] = [WITHOUT_MANAGE_SCHEMA, NO_STAGED_CHANGE, MERGED_BRANCH, AFTER_AN_APPLY_STOPPED]
+APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED, REPLACED]
+DISCARD_REFUSALS: list[RefusalCase] = [
+    WITHOUT_MANAGE_SCHEMA,
+    NO_STAGED_CHANGE,
+    MERGED_BRANCH,
+    AFTER_AN_APPLY_STOPPED,
+    REPLACED,
+]
 
 
-async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> str:
-    """Create the branch of a refusal case in its state, and return its name."""
+@dataclass(frozen=True)
+class PreparedRefusal:
+    branch_name: str
+    schema_change_id: str
+    """The schema change that the request names."""
+
+    @property
+    def variables(self) -> dict[str, str]:
+        return {"schema_change_id": self.schema_change_id}
+
+
+async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> PreparedRefusal:
+    """Create the branch of a refusal case in its state, and return its name with the schema change the request names."""
     if case.on_default_branch:
-        await environment.stage(branch_name=environment.default_branch.name)
-        return environment.default_branch.name
+        on_default_branch = await environment.stage(branch_name=environment.default_branch.name)
+        return PreparedRefusal(
+            branch_name=environment.default_branch.name, schema_change_id=on_default_branch.schema_change_id
+        )
     branch_name = f"{prefix}-{case.branch_name}"
     staged = await environment.create_branch(name=branch_name, staged=case.staged)
     if staged is not None:
+        if case.replaced:
+            await environment.stage(branch_name=branch_name)
         await environment.start_apply(staged=staged, branch_name=branch_name, progress=case.apply_progress)
     await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
-    return branch_name
+    return PreparedRefusal(
+        branch_name=branch_name,
+        schema_change_id=NOT_STAGED_SCHEMA_CHANGE_ID if staged is None else staged.schema_change_id,
+    )
 
 
 class TestSchemaChangeStagedImpactCalculate:
@@ -424,15 +462,17 @@ class TestSchemaChangeStagedImpactCalculate:
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CALCULATE_REFUSALS])
     @pytest.mark.usefixtures("apply_grace_period")
     async def test_calculation_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
-        branch_name = await prepare_refusal(environment=environment, case=case, prefix="calculate")
+        prepared = await prepare_refusal(environment=environment, case=case, prefix="calculate")
         before = await read_schema_change_records(db=environment.db)
 
         try:
-            outcome = await environment.run(CALCULATE, branch_name=branch_name, requester=case.requester)
+            outcome = await environment.run(CALCULATE, branch_name=prepared.branch_name, requester=case.requester)
         finally:
             await environment.end_merge()
 
-        assert outcome.errors == [case.expected_message(branch_name=branch_name)]
+        assert outcome.errors == [
+            case.expected_message(branch_name=prepared.branch_name, schema_change_id=prepared.schema_change_id)
+        ]
         assert environment.workflow.submit_calls == []
         assert await read_schema_change_records(db=environment.db) == before
 
@@ -446,7 +486,12 @@ class TestSchemaChangeStagedApply:
         assert staged is not None
         before = await read_schema_change_records(db=environment.db)
 
-        outcome = await environment.run(APPLY, branch_name=branch_name, requester=Requester.BRANCH_SCHEMA_OWNER)
+        outcome = await environment.run(
+            APPLY,
+            branch_name=branch_name,
+            requester=Requester.BRANCH_SCHEMA_OWNER,
+            variables={"schema_change_id": staged.schema_change_id},
+        )
 
         assert outcome.errors == []
         assert [(call["workflow"], call["parameters"]) for call in environment.workflow.submit_calls] == [
@@ -463,15 +508,19 @@ class TestSchemaChangeStagedApply:
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in APPLY_REFUSALS])
     @pytest.mark.usefixtures("apply_grace_period")
     async def test_apply_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
-        branch_name = await prepare_refusal(environment=environment, case=case, prefix="apply")
+        prepared = await prepare_refusal(environment=environment, case=case, prefix="apply")
         before = await read_schema_change_records(db=environment.db)
 
         try:
-            outcome = await environment.run(APPLY, branch_name=branch_name, requester=case.requester)
+            outcome = await environment.run(
+                APPLY, branch_name=prepared.branch_name, requester=case.requester, variables=prepared.variables
+            )
         finally:
             await environment.end_merge()
 
-        assert outcome.errors == [case.expected_message(branch_name=branch_name)]
+        assert outcome.errors == [
+            case.expected_message(branch_name=prepared.branch_name, schema_change_id=prepared.schema_change_id)
+        ]
         assert environment.workflow.submit_calls == []
         assert await read_schema_change_records(db=environment.db) == before
 
@@ -508,7 +557,12 @@ class TestSchemaChangeStagedDiscard:
         await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
 
         try:
-            outcome = await environment.run(DISCARD, branch_name=branch_name, requester=case.requester)
+            outcome = await environment.run(
+                DISCARD,
+                branch_name=branch_name,
+                requester=case.requester,
+                variables={"schema_change_id": staged.schema_change_id},
+            )
         finally:
             await environment.end_merge()
 
@@ -527,11 +581,15 @@ class TestSchemaChangeStagedDiscard:
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DISCARD_REFUSALS])
     @pytest.mark.usefixtures("apply_grace_period")
     async def test_discard_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:
-        branch_name = await prepare_refusal(environment=environment, case=case, prefix="discard")
+        prepared = await prepare_refusal(environment=environment, case=case, prefix="discard")
         before = await read_schema_change_records(db=environment.db)
 
-        outcome = await environment.run(DISCARD, branch_name=branch_name, requester=case.requester)
+        outcome = await environment.run(
+            DISCARD, branch_name=prepared.branch_name, requester=case.requester, variables=prepared.variables
+        )
 
-        assert outcome.errors == [case.expected_message(branch_name=branch_name)]
+        assert outcome.errors == [
+            case.expected_message(branch_name=prepared.branch_name, schema_change_id=prepared.schema_change_id)
+        ]
         assert environment.events.events == []
         assert await read_schema_change_records(db=environment.db) == before
