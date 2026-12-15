@@ -156,7 +156,8 @@ lists each node that the events name once:
   HFID of its changelog. A changelog display label of `n/a`, the placeholder for unresolved
   labels, becomes null.
 - A group member event lists the group and each member as updated, with no labels, since the
-  event holds only their ID and kind. Its `ancestors` are not listed. A relationship mutation
+  event holds only their ID and kind. A node event that names the same node gives the entry its
+  labels. Its `ancestors` are not listed. A relationship mutation
   passes the source changelog as a known changelog, so the source node keeps its labels.
 - When several events name one node, the action kept is deleted, then created, then updated.
 - Other events add nothing. The order is the order in which each node first appears.
