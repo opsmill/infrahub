@@ -281,15 +281,23 @@ class FixedBranchReader(BranchStateReader):
 
 
 class FixedBranchSchemaReader(BranchSchemaStateReader):
-    """Returns the schema and the hash it was built with for each branch, by name."""
+    """Returns the branch, the schema and the hash it was built with for each branch, by name.
 
-    def __init__(self, *, states: Mapping[str, BranchSchemaState], journal: list[str]) -> None:
+    With an error, it raises it instead.
+    """
+
+    def __init__(
+        self, *, states: Mapping[str, BranchSchemaState], journal: list[str], error: Exception | None = None
+    ) -> None:
         self.states = dict(states)
         self.journal = journal
+        self.error = error
 
-    async def read(self, *, branch: Branch) -> BranchSchemaState:
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
-        return self.states[branch.name]
+        if self.error is not None:
+            raise self.error
+        return self.states[branch_name]
 
 
 class AcquireFailingLock(InfrahubLock):

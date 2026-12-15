@@ -59,8 +59,12 @@ class TestBranchSchemaReader:
         cached_branch = registry.branch[default_branch_scope_class.name]
         reader = build_reader(db=db)
 
-        state = await reader.read(branch=default_branch_scope_class)
+        state = await reader.read(branch_name=default_branch_scope_class.name)
 
+        assert (state.branch.name, state.branch.active_schema_hash.main) == (
+            default_branch_scope_class.name,
+            stored_hash,
+        )
         assert state.schema_hash == stored_hash == registry_schema.get_hash() == state.schema.get_hash()
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is registry_schema
         assert registry.branch[default_branch_scope_class.name] is cached_branch
@@ -91,8 +95,9 @@ class TestBranchSchemaReader:
         assert widget_attribute_names(older_schema) == ["color", "name"]
         reader = build_reader(db=db)
 
-        state = await reader.read(branch=branch)
+        state = await reader.read(branch_name=branch.name)
 
+        assert (state.branch.name, state.branch.active_schema_hash.main) == (branch.name, stored_hash)
         assert widget_attribute_names(state.schema) == ["color", "finish", "name"]
         assert state.schema_hash == stored_hash == state.schema.get_hash()
         assert registry.schema.get_schema_branch(name=branch.name).get_hash() == stored_hash

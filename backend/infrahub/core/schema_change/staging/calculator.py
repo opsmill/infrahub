@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.protocols import (
         BranchSchemaStateReader,
-        BranchStateReader,
         SchemaChangeStepPlanner,
         StagedImpactStore,
         StagedOperationFitChecker,
@@ -111,7 +110,6 @@ class StagedImpactCalculator:
         *,
         impacts: StagedImpactStore,
         schema_changes: StagedSchemaChangeReader,
-        branch_reader: BranchStateReader,
         schema_reader: BranchSchemaStateReader,
         operation_checker: StagedOperationFitChecker,
         planner: SchemaChangeStepPlanner,
@@ -122,7 +120,6 @@ class StagedImpactCalculator:
     ) -> None:
         self.impacts = impacts
         self.schema_changes = schema_changes
-        self.branch_reader = branch_reader
         self.schema_reader = schema_reader
         self.operation_checker = operation_checker
         self.planner = planner
@@ -237,19 +234,17 @@ class StagedImpactCalculator:
 
     async def _read_branch(self, branch_name: str) -> _BranchReading:
         calculated_at = Timestamp()
-        branch = await self.branch_reader.get_branch(name=branch_name)
-        state = await self.schema_reader.read(branch=branch)
+        state = await self.schema_reader.read(branch_name=branch_name)
         default_branch_state = state
         if branch_name != self.default_branch_name:
-            default_branch = await self.branch_reader.get_branch(name=self.default_branch_name)
-            default_branch_state = await self.schema_reader.read(branch=default_branch)
+            default_branch_state = await self.schema_reader.read(branch_name=self.default_branch_name)
         return _BranchReading(
-            branch=branch,
+            branch=state.branch,
             schema=state.schema,
             default_branch_schema=default_branch_state.schema,
             facts=ImpactCalculationFacts(
                 calculated_at=calculated_at,
-                branched_from=Timestamp(branch.get_branched_from()),
+                branched_from=Timestamp(state.branch.get_branched_from()),
                 schema_hash=state.schema_hash,
             ),
         )

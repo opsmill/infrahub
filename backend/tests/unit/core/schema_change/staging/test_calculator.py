@@ -46,12 +46,10 @@ from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
 from tests.unit.core.schema_change.staging.helpers import (
-    READ_BRANCH,
     READ_SCHEMA,
     STORE_TASK_ID,
     AcquireFailingLockRegistry,
     CandidateDroppingStepPlanner,
-    FixedBranchReader,
     FixedBranchSchemaReader,
     FixedStagedSchemaChangeReader,
     ImpactFailure,
@@ -233,15 +231,15 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         )
         if setup.schema_changes is None
         else setup.schema_changes,
-        branch_reader=FixedBranchReader(
-            branches=[branch, default_branch], journal=journal, error=setup.branch_read_error
-        ),
         schema_reader=FixedBranchSchemaReader(
             states={
-                BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
-                DEFAULT_BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=DEFAULT_BRANCH_SCHEMA_HASH),
+                BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+                DEFAULT_BRANCH_NAME: BranchSchemaState(
+                    branch=default_branch, schema=schema, schema_hash=DEFAULT_BRANCH_SCHEMA_HASH
+                ),
             },
             journal=journal,
+            error=setup.branch_read_error,
         ),
         operation_checker=operation_checker,
         planner=planner,
@@ -325,7 +323,7 @@ async def test_task_of_the_calculation_is_stored_before_the_branch_and_its_schem
     await calculation.run()
 
     assert calculation.store.task_ids == [TASK_ID]
-    assert calculation.journal == [STORE_TASK_ID, READ_BRANCH, READ_SCHEMA, READ_BRANCH, READ_SCHEMA]
+    assert calculation.journal == [STORE_TASK_ID, READ_SCHEMA, READ_SCHEMA]
 
 
 async def test_calculation_leaves_the_schema_of_the_branch_unchanged(equivalence_base_schema: SchemaBranch) -> None:
