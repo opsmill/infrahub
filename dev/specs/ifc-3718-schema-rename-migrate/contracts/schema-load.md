@@ -84,12 +84,12 @@ file joined with `, ` as the existing endpoint does:
 
 | Case | Planned message |
 |------|-----------------|
-| `id` and `migrate` on one element | `<element>: 'id' and 'migrate' are both set, remove 'id'` |
+| `id` and a `migrate` list with entries on one element (`null` and `[]` are accepted) | `<element>: 'id' and 'migrate' are both set, remove 'id'` |
 | Node or generic entry with neither field | `<element>: a 'migrate' entry needs 'name' or 'namespace'` |
 | Entry equal to the element's own new name | `<element>: 'migrate' lists the element's own name '<name>'` |
 | Two elements list the same previous name | `<element>: '<previous>' is also listed in 'migrate' of '<other element>'` |
 | A name reused while listed in `migrate` | `<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name` |
-| `migrate` on an inherited attribute or relationship at node level, any value including `null` and `[]` | `<element>: '<field>' is inherited from '<generic>', set or clear 'migrate' on the generic` |
+| A `migrate` list with entries on an inherited attribute or relationship at node level (`null` and `[]` are accepted) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
 | `migrate` on an element with `state: absent` | `<element>: 'migrate' cannot be set on an element marked absent` |
 | A previous name that the load marks `state: absent` | `<element>: '<name>' is listed in 'migrate' of '<other element>' and has 'state: absent', remove one of them` |
 | Two files give different lists | `<element>: the files give different 'migrate' lists` |

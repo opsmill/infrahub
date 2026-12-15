@@ -21,7 +21,7 @@ resolves the renames and IDs of the files in this order, and any refusal is a `S
 
 - `SchemaRenameFileChecker` first checks the `migrate` blocks of the files on their own. It runs before
   the ID resolver, which would remove an `id` copied from another instance and hide the refusal of
-  an element that sets both `id` and `migrate`.
+  an element that sets both `id` and a `migrate` list with entries.
 - `SchemaRenameResolver` then looks up the previous names on the branch, and returns copies of the files
   with the `id` of each renamed element set, the IDs it set (`resolved_ids`) and the `renamed` and
   `migrate_not_found` warnings.

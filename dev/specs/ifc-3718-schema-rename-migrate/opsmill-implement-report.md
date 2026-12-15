@@ -101,6 +101,25 @@ The user decided both tasks on 2026-12-15.
   - The NumberPool line is removed from spec.md Out of Scope and from the bug tickets under
     Follow-ups, and the T069 text asks for one warning.
 
+## Decision on an empty `migrate` with an `id` or on an inherited field
+
+CI on pull request #12032 found that the file checker refused a schema read from
+`GET /api/schema` and loaded back. That read gives every element an `id` and `migrate: null`, and
+lists each node's inherited attributes and relationships. The checker counted the `null` as a
+stated `migrate`, so it refused the `id` on every element and the `migrate` on every inherited
+field. Seven functional and integration tests that load dumped schema models failed the same way.
+
+The user decided on 2026-12-15 that the two checks refuse only a list with entries:
+
+- `id` with `migrate: null` or `[]` is accepted.
+- `null` or `[]` on a node's inherited attribute or relationship is accepted and changes nothing.
+  This replaces the FR-008 refusal of any value. The message now reads "set 'migrate' on the
+  generic".
+
+FR-008, research.md, the error contract, the docs page and the knowledge docs say this.
+`test_load_schema.py::TestLoadSchemaAPI::test_schema_read_from_the_api_loads_back` loads a generic
+and a node read from the API. Without the change it fails with both refusals.
+
 ## Local test results
 
 All runs are on 2026-12-15. Integration and functional tests ran under testcontainers with

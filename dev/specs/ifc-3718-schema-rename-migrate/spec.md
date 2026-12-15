@@ -224,12 +224,17 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   - a kind or name is reused while another element still lists it in `migrate`. For attributes and
     relationships, this applies within the same node or generic only: an attribute `name` listed
     in `migrate` on one node does not block an attribute `name` on another node;
-  - an element sets both `id` and `migrate`. The error tells the user to remove `id`;
+  - an element sets both `id` and a `migrate` list with entries. The error tells the user to
+    remove `id`. A `null` or `[]` with `id` is accepted, because a schema read back from the API
+    carries both on every element. Decided on 2026-12-15 after CI found the refusal broke loads of
+    such schemas;
   - two elements list the same previous name (edge case 8);
   - an entry refers to the element's own new name, including a node or generic entry that sets
     neither field (edge case 9);
-  - `migrate` is set at node level on an inherited attribute or relationship, with any value,
-    including `null` or `[]`. The error names the generic, where the entries are set or cleared;
+  - `migrate` with entries is set at node level on an inherited attribute or relationship. The
+    error names the generic, where the entries are set. A `null` or `[]` there is accepted and
+    changes nothing, because a schema read back from the API carries it on every inherited field.
+    Decided on 2026-12-15, replacing the refusal of any value;
   - `migrate` is set on an element with `state: absent`;
   - an entry lists a previous name that the load marks `state: absent`, so the load would rename
     and remove the same element. For attributes and relationships, this applies within the same

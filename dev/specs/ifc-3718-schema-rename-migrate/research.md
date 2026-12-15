@@ -229,16 +229,17 @@ today, and pass the per-file results to `build_candidate_from_submitted_schemas`
 `build_candidate_from_submitted_schemas`, before the rename resolver and the ID resolver, and the
 function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refuses:
 
-- an element that sets both `id` and `migrate`; the message tells the user to remove `id`;
+- an element that sets both `id` and a `migrate` list with entries; the message tells the user
+  to remove `id`. A `null` or `[]` with `id` is accepted (changed on 2026-12-15, see spec FR-008);
 - a node or generic entry with neither `name` nor `namespace`, or an entry that resolves to the
   element's own new name;
 - two elements that list the same previous name (kinds across the load; field names within one
   owner kind);
 - a kind, or a field name within its owner kind, that one element takes while another element
   lists it in `migrate`;
-- a `migrate` key with any value, `null` and `[]` included, on a node's attribute or relationship
-  whose name one of the node's `inherit_from` generics defines; the message names the generic,
-  where the entries are set or cleared. A generic's fields are the fields its files list, plus the
+- a `migrate` list with entries on a node's attribute or relationship whose name one of the
+  node's `inherit_from` generics defines; the message names the generic, where the entries are
+  set. A `null` or `[]` there is accepted (changed on 2026-12-15, see spec FR-008). A generic's fields are the fields its files list, plus the
   fields the branch schema in memory holds for it, minus the fields its files mark `state: absent`,
   because a load keeps a stored field that the files leave out;
 - `migrate` set to a list or `[]` on an element with `state: absent`, read from the `SchemaRoot`.

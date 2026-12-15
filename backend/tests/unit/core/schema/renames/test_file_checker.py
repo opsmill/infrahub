@@ -101,6 +101,24 @@ def test_id_and_migrate_on_one_element_are_refused_when_the_id_is_not_on_the_bra
     assert errors == ["DcimDevice: 'id' and 'migrate' are both set, remove 'id'"]
 
 
+@pytest.mark.parametrize("migrate", [pytest.param(None, id="null"), pytest.param([], id="empty_list")])
+def test_id_with_an_empty_migrate_is_accepted(migrate: list[Any] | None) -> None:
+    errors = _check(
+        _file(
+            nodes=[
+                _node(
+                    id="stored-device",
+                    migrate=migrate,
+                    attributes=[_attribute(id="stored-hostname", migrate=migrate)],
+                    relationships=[_relationship(id="stored-site", migrate=migrate)],
+                )
+            ]
+        )
+    )
+
+    assert errors == []
+
+
 @dataclass(frozen=True)
 class EmptyEntryCase:
     name: str
@@ -308,8 +326,7 @@ class InheritedFieldCase:
 
 def _inherited_cases(field_name: str, build: Any) -> list[InheritedFieldCase]:
     expected = [
-        f"DcimDevice.{field_name}: '{field_name}' is inherited from 'InfraEndpoint', "
-        "set or clear 'migrate' on the generic"
+        f"DcimDevice.{field_name}: '{field_name}' is inherited from 'InfraEndpoint', set 'migrate' on the generic"
     ]
     return [
         InheritedFieldCase(
@@ -322,13 +339,13 @@ def _inherited_cases(field_name: str, build: Any) -> list[InheritedFieldCase]:
             name=f"{field_name}_null_generic_in_files",
             field=build(migrate=None),
             generic_in_files=True,
-            expected=expected,
+            expected=[],
         ),
         InheritedFieldCase(
             name=f"{field_name}_empty_list_generic_in_files",
             field=build(migrate=[]),
             generic_in_files=True,
-            expected=expected,
+            expected=[],
         ),
         InheritedFieldCase(
             name=f"{field_name}_list_generic_on_the_branch_only",
@@ -347,7 +364,7 @@ def _inherited_cases(field_name: str, build: Any) -> list[InheritedFieldCase]:
     ],
     ids=lambda test_case: test_case.name,
 )
-def test_migrate_on_an_inherited_field_at_node_level_is_refused(test_case: InheritedFieldCase) -> None:
+def test_migrate_with_entries_on_an_inherited_field_at_node_level_is_refused(test_case: InheritedFieldCase) -> None:
     is_attribute = "kind" in test_case.field
     node = _node(
         inherit_from=["InfraEndpoint"],
@@ -520,17 +537,14 @@ class StoredGenericFieldCase:
             name="relationship_left_out_of_the_generic_file",
             node_field=_relationship(name="site", migrate=[{"name": "location"}]),
             generic=_generic(attributes=[_attribute(name="hostname")]),
-            expected=[
-                "DcimDevice.site: 'site' is inherited from 'InfraEndpoint', set or clear 'migrate' on the generic"
-            ],
+            expected=["DcimDevice.site: 'site' is inherited from 'InfraEndpoint', set 'migrate' on the generic"],
         ),
         StoredGenericFieldCase(
             name="attribute_left_out_of_the_generic_file",
-            node_field=_attribute(name="hostname", migrate=None),
+            node_field=_attribute(name="hostname", migrate=[{"name": "name"}]),
             generic=_generic(attributes=[], relationships=[_relationship(name="site")]),
             expected=[
-                "DcimDevice.hostname: 'hostname' is inherited from 'InfraEndpoint', "
-                "set or clear 'migrate' on the generic"
+                "DcimDevice.hostname: 'hostname' is inherited from 'InfraEndpoint', set 'migrate' on the generic"
             ],
         ),
         StoredGenericFieldCase(

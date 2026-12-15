@@ -139,8 +139,11 @@ class SchemaRenameFileChecker:
         return elements
 
     def _id_and_migrate_errors(self, elements: Sequence[_Element]) -> list[str]:
+        # An empty list renames nothing, so a schema read back from the API, with an id and a null on every element, loads.
         return [
-            f"{element.name}: 'id' and 'migrate' are both set, remove 'id'" for element in elements if element.has_id
+            f"{element.name}: 'id' and 'migrate' are both set, remove 'id'"
+            for element in elements
+            if element.has_id and element.entries
         ]
 
     def _empty_entry_errors(self, elements: Sequence[_Element]) -> list[str]:
@@ -228,7 +231,7 @@ class SchemaRenameFileChecker:
             for node in schema.nodes:
                 for path_type, definition in _fields(node):
                     path = _field_path(path_type=path_type, kind=node.kind, field_name=definition.name)
-                    if state.stated_list(path=path, definition=definition) is None:
+                    if not state.stated_list(path=path, definition=definition):
                         continue
                     generic_kind = next(
                         (kind for kind in node.inherit_from if definition.name in fields_of(kind)), None
@@ -237,7 +240,7 @@ class SchemaRenameFileChecker:
                     if generic_kind is not None and name not in errors:
                         errors[name] = (
                             f"{name}: '{definition.name}' is inherited from '{generic_kind}', "
-                            "set or clear 'migrate' on the generic"
+                            "set 'migrate' on the generic"
                         )
         return list(errors.values())
 
