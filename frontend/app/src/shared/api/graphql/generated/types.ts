@@ -39460,6 +39460,7 @@ export type QueryInfrahubResourcePoolUtilizationArgs = {
 
 
 export type QueryInfrahubSchemaChangeArgs = {
+  ids?: InputMaybe<Array<Scalars['String']['input']>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   status?: InputMaybe<Array<SchemaChangeStatus>>;
