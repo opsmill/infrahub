@@ -2118,7 +2118,11 @@ USER_CHECK_RUN_ERRORS = (
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     await add_tags(
         branches=[model.branch_name],
-        nodes=[node_id for node_id in (model.check_instance_id, model.proposed_change) if node_id is not None],
+        nodes=[
+            node_id
+            for node_id in (model.check_instance_id, model.validation.proposed_change_id if model.validation else None)
+            if node_id is not None
+        ],
     )
 
     log = get_run_logger()
@@ -2126,9 +2130,9 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     client = get_client()
 
     stored_check_id: str | None = None
-    if model.validator_id is not None:
+    if model.validation is not None:
         stored_check_query = StoredUserCheckQuery(
-            validator_id=model.validator_id, name=model.name, check_instance_id=model.check_instance_id
+            validator_id=model.validation.validator_id, name=model.name, check_instance_id=model.check_instance_id
         )
         stored_check_id = stored_check_query.parse_response(
             response=await client.execute_graphql(
@@ -2222,7 +2226,7 @@ async def _store_user_check_outcome(
             check_instance.last_run_at.value = run_at
             await check_instance.save()
 
-    if model.validator_id is None:
+    if model.validation is None:
         return
 
     if stored_check_id:
@@ -2241,7 +2245,7 @@ async def _store_user_check_outcome(
                 "name": model.name,
                 "origin": model.repository_id,
                 "kind": "CheckDefinition",
-                "validator": model.validator_id,
+                "validator": model.validation.validator_id,
                 "created_at": run_at,
                 "message": message,
                 "conclusion": conclusion.value,

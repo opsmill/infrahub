@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub_sdk.protocols import CoreCheckDefinition, CoreStandardCheck, CoreUserValidator
-from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.checks.instances import CheckInstanceDefinition, CheckInstanceSet
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
@@ -34,7 +33,7 @@ from infrahub.core.regeneration.models import (
     RegenerationTrigger,
 )
 from infrahub.core.validators.checks_runner import complete_validator_as_failed, run_checks_until_drained
-from infrahub.git.models import UserCheckData
+from infrahub.git.models import UserCheckData, UserCheckValidation
 from infrahub.proposed_change.models import (
     RequestProposedChangeUserChecks,
     RequestUserCheckDefinitionCheck,
@@ -823,14 +822,12 @@ class UserCheckDefinitionValidation:
         repository = await load_repository_at_commit(
             client=self.client, repository_id=definition.repository_id, branch=model.source_branch
         )
-        validator_execution_id = str(UUIDT())
+        validation = UserCheckValidation(proposed_change_id=model.proposed_change, validator_id=validator_id)
         reasons = {decision.member_id: decision.reason for decision in decisions}
 
         def build(name: str, variables: dict, check_instance_id: str | None, reason: MemberRunReason) -> UserCheckData:
             return UserCheckData(
-                validator_id=validator_id,
-                validator_execution_id=validator_execution_id,
-                check_execution_id=str(UUIDT()),
+                validation=validation,
                 check_definition_id=definition.definition_id,
                 commit=repository.commit,
                 repository_id=repository.repository_id,
@@ -840,8 +837,6 @@ class UserCheckDefinitionValidation:
                 file_path=stored_definition.file_path.value,
                 class_name=stored_definition.class_name.value,
                 timeout=stored_definition.timeout.value,
-                proposed_change=model.proposed_change,
-                branch_diff=model.branch_diff,
                 name=name,
                 variables=variables,
                 check_instance_id=check_instance_id,

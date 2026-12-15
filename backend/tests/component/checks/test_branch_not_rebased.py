@@ -16,6 +16,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.regeneration.models import MemberRunReason, RegenerationReason
 from infrahub.core.registry import registry
+from infrahub.git.models import UserCheckValidation
 from infrahub.message_bus.types import ProposedChangeBranchDiff
 from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import RequestProposedChangeUserChecks
@@ -211,7 +212,12 @@ class TestProposedChangeOnBranchNotRebased(CheckInstanceStoreTestBase):
         assert sorted((run.name, run.check_instance_id, run.run_reason) for run in runs) == [
             (name, None, MemberRunReason.BRANCH_NOT_REBASED) for name in sorted(TAG_NAMES)
         ]
-        assert {run.validator_id for run in runs} == {proposed_change_dataset["validator_id"]}
+        assert {run.validation for run in runs} == {
+            UserCheckValidation(
+                proposed_change_id=proposed_change_dataset["proposed_change_id"],
+                validator_id=proposed_change_dataset["validator_id"],
+            )
+        }
         assert (
             await read_instances(db=db, branch=default_branch, definition_id=proposed_change_dataset["targeted_id"])
             == {}

@@ -28,7 +28,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.regeneration.models import MemberRunReason
 from infrahub.exceptions import RepositoryFileNotFoundError
-from infrahub.git.models import UserCheckData
+from infrahub.git.models import UserCheckData, UserCheckValidation
 from infrahub.git.tasks import run_user_check
 from infrahub.utils import get_fixtures_dir
 from infrahub.workflows.constants import WorkflowTag
@@ -377,7 +377,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
 
         conclusion = await run_user_check(
             model=UserCheckData(
-                validator_id=validator.id,
+                validation=UserCheckValidation(proposed_change_id=proposed_change.id, validator_id=validator.id),
                 check_definition_id=branch_data["targeted"],
                 commit=repository.commit.value,
                 repository_id=branch_data["repository"],
@@ -386,7 +386,6 @@ class TestCheckDefinitionRun(TestInfrahubApp):
                 branch_name=branch,
                 file_path="checks/car_owner_age.py",
                 class_name="Check",
-                proposed_change=proposed_change.id,
                 variables={"owner": "John"},
                 name="John",
                 timeout=10,
@@ -455,7 +454,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         ):
             await run_user_check(
                 model=UserCheckData(
-                    validator_id=validator.id,
+                    validation=UserCheckValidation(proposed_change_id=proposed_change.id, validator_id=validator.id),
                     check_definition_id=branch_data["targeted"],
                     commit=commit,
                     repository_id=branch_data["repository"],
@@ -464,7 +463,6 @@ class TestCheckDefinitionRun(TestInfrahubApp):
                     branch_name=branch,
                     file_path="checks/missing.py",
                     class_name="Check",
-                    proposed_change=proposed_change.id,
                     variables={"owner": "John"},
                     name="John",
                     timeout=10,

@@ -82,7 +82,7 @@ class CheckDefinitionRunner:
                 definition=definition, group_id=group_id, model=model, repository=repository
             )
 
-        counts_by_reason = dict(Counter(MemberRunReason(check.run_reason) for check in checks))
+        counts_by_reason = dict(Counter(check.run_reason for check in checks))
         self.log.info(f"{definition.name.value} on {model.branch}: {describe_counts(counts_by_reason)}")
         await self._execute(checks=checks)
         return CheckDefinitionRunSummary(counts_by_reason=counts_by_reason)

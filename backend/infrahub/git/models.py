@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from infrahub.context import InfrahubContext  # noqa: TC001
 from infrahub.core.node import Node  # noqa: TC001
 from infrahub.core.protocols import CoreReadOnlyRepository, CoreRepository  # noqa: TC001
+from infrahub.core.regeneration.models import MemberRunReason  # noqa: TC001
 from infrahub.git.writeback.models import PendingMerge  # noqa: TC001
-from infrahub.message_bus.types import ProposedChangeBranchDiff  # noqa: TC001
 
 
 class PushRejectionReason(StrEnum):
@@ -281,21 +281,20 @@ class GitDiffNamesOnlyResponse(BaseModel):
     files_removed: list[str] = Field(..., description="Files removed")
 
 
+class UserCheckValidation(BaseModel):
+    """The proposed change that a user check runs in, and the validator that stores its result."""
+
+    model_config = ConfigDict(frozen=True)
+
+    proposed_change_id: str = Field(..., description="The unique ID of the Proposed Change")
+    validator_id: str = Field(..., description="The id of the validator associated with this check")
+
+
 class UserCheckData(BaseModel):
     """Runs a check as defined within a CoreCheckDefinition within a repository."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    validator_id: str | None = Field(
-        default=None,
-        description="The id of the validator associated with this check, when it runs in a proposed change",
-    )
-    validator_execution_id: str | None = Field(
-        default=None, description="The id of current execution of the associated validator"
-    )
-    check_execution_id: str | None = Field(
-        default=None, description="The unique ID for the current execution of this check"
-    )
     check_definition_id: str = Field(..., description="The unique ID of the check definition")
     commit: str = Field(..., description="The commit to target")
     repository_id: str = Field(..., description="The unique ID of the Repository")
@@ -304,17 +303,16 @@ class UserCheckData(BaseModel):
     branch_name: str = Field(..., description="The branch where the check is run")
     file_path: str = Field(..., description="The path and filename of the check")
     class_name: str = Field(..., description="The name of the class containing the check")
-    proposed_change: str | None = Field(default=None, description="The unique ID of the Proposed Change")
+    validation: UserCheckValidation | None = Field(
+        default=None, description="The proposed change and validator that store the result, when it runs in one"
+    )
     variables: dict = Field(default_factory=dict, description="Input variables when running the check")
     name: str = Field(..., description="The name of the check")
-    branch_diff: ProposedChangeBranchDiff | None = Field(
-        default=None, description="The calculated diff between the two branches"
-    )
     timeout: int = Field(..., description="The timeout for the check")
     check_instance_id: str | None = Field(
         ..., description="The ID of the check instance that stores the outcome, none on a branch that is not rebased"
     )
-    run_reason: str = Field(..., description="Why the check runs, recorded in the task log")
+    run_reason: MemberRunReason = Field(..., description="Why the check runs, recorded in the task log")
 
 
 class TriggerRepositoryInternalChecks(BaseModel):
@@ -332,16 +330,9 @@ class TriggerRepositoryInternalChecks(BaseModel):
 class CheckRepositoryImportStatus(BaseModel):
     """Runs a check to validate that the objects of a repository were imported on the source branch."""
 
-    validator_id: str | None = Field(
-        default=None,
-        description="The id of the validator associated with this check, when it runs in a proposed change",
-    )
-    validator_execution_id: str | None = Field(
-        default=None, description="The id of current execution of the associated validator"
-    )
-    check_execution_id: str | None = Field(
-        default=None, description="The unique ID for the current execution of this check"
-    )
+    validator_id: str = Field(..., description="The id of the validator associated with this check")
+    validator_execution_id: str = Field(..., description="The id of current execution of the associated validator")
+    check_execution_id: str = Field(..., description="The unique ID for the current execution of this check")
     proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
     repository_id: str = Field(..., description="The unique ID of the Repository")
     repository_name: str = Field(..., description="The name of the Repository")
@@ -354,16 +345,9 @@ class CheckRepositoryImportStatus(BaseModel):
 class CheckRepositoryMergeConflicts(BaseModel):
     """Runs a check to validate if there are merge conflicts for a proposed change between two branches."""
 
-    validator_id: str | None = Field(
-        default=None,
-        description="The id of the validator associated with this check, when it runs in a proposed change",
-    )
-    validator_execution_id: str | None = Field(
-        default=None, description="The id of current execution of the associated validator"
-    )
-    check_execution_id: str | None = Field(
-        default=None, description="The unique ID for the current execution of this check"
-    )
+    validator_id: str = Field(..., description="The id of the validator associated with this check")
+    validator_execution_id: str = Field(..., description="The id of current execution of the associated validator")
+    check_execution_id: str = Field(..., description="The unique ID for the current execution of this check")
     proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
     repository_id: str = Field(..., description="The unique ID of the Repository")
     repository_name: str = Field(..., description="The name of the Repository")
