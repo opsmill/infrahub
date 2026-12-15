@@ -170,17 +170,18 @@ For 1.13 and later, set [`infrahub.licenseAgreement`](../../install-configure/in
 
 **Accept the Neo4j license agreement:**
 
-If you run the bundled Neo4j sub-chart, accept the Neo4j license agreement in the values file. With Helm, you set it in the values file, not with the `NEO4J_ACCEPT_LICENSE_AGREEMENT` environment variable:
+If you use bundled Neo4j, accept the Neo4j license agreement in `values-enterprise.yaml`. For 1.13 and later, use the same value for both Neo4j settings. This example uses a YAML anchor to enter the value once.
 
 ```yaml
+neo4jLicenseAgreement: &neo4jAgreement "yes"
 infrahub:
   neo4j:
     neo4j:
       edition: "enterprise"
-      acceptLicenseAgreement: "yes"
+      acceptLicenseAgreement: *neo4jAgreement
 ```
 
-Write the value as a quoted string (`"yes"`), because YAML reads an unquoted `yes` as a boolean. Keep both keys in `values-enterprise.yaml` so that the license acceptance is explicit and recorded in your own configuration. See [Accept the Neo4j software evaluation agreement](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) for the chart defaults.
+Write the value as a quoted string (`"yes"`), because YAML reads an unquoted `yes` as a boolean. For versions before 1.13, set only `infrahub.neo4j.neo4j.acceptLicenseAgreement` to `"yes"`. See [Accept the Neo4j software evaluation agreement](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) for the chart defaults.
 
 **Pin the Infrahub version:**
 
@@ -305,7 +306,7 @@ Review the dry-run output for:
 - Identical service names.
 - Image references showing `infrahub-enterprise:<version>`.
 - For 1.13 and later, `infrahub.licenseAgreement` set to your chosen value in `values-enterprise.yaml`.
-- `acceptLicenseAgreement: "yes"` under `infrahub.neo4j.neo4j` in `values-enterprise.yaml`, if you run the bundled Neo4j.
+- For bundled Neo4j, `infrahub.neo4j.neo4j.acceptLicenseAgreement` set to `"yes"` and, for 1.13 and later, `neo4jLicenseAgreement` set to the same value.
 
 </TabItem>
 </Tabs>

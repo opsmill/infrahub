@@ -34,7 +34,7 @@ Before starting, make sure you have:
 When you install Infrahub Enterprise with the bundled Neo4j, you set one value for each of two license agreements, as described in [Before you start](./enterprise.mdx#before-you-start). With your own Neo4j, you set only the value for the Infrahub license agreement:
 
 - **Infrahub license agreement:** for Infrahub Enterprise 1.13 and later, set `infrahub.licenseAgreement` in Step 3. Use `"eval"` for an evaluation or the value OpsMill provided for your contract.
-- **Neo4j license agreement:** do not set `acceptLicenseAgreement` under `infrahub.neo4j.neo4j`. The chart does not install Neo4j, and your own Neo4j license covers your instance.
+- **Neo4j license agreement:** omit `neo4jLicenseAgreement` and `infrahub.neo4j.neo4j.acceptLicenseAgreement`. The chart does not install Neo4j, and your own Neo4j license covers your instance.
 
 ## Create the Infrahub database and user in Neo4j
 

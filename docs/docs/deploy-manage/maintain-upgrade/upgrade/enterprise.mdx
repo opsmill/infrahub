@@ -71,7 +71,9 @@ You can do this with: `docker image prune -a`
 </TabItem>
 <TabItem value="helm" label="Helm">
 
-For upgrades to Infrahub Enterprise 1.13 or later, pass your [license values](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) explicitly. The Enterprise chart runs `infrahub-enterprise license check` once for the API server and once for the task workers before migrations or pod replacement. Keep Helm hooks enabled. Create any new Secrets and ConfigMaps the target workloads reference before the upgrade. Use new names for changed settings so the checks read the intended versions.
+For upgrades to Infrahub Enterprise 1.13 or later, pass your [license values](../../install-configure/install/enterprise.mdx#accept-the-infrahub-license-agreement) explicitly. If you use bundled Neo4j, set [both Neo4j settings](../../install-configure/install/enterprise.mdx#accept-the-neo4j-software-evaluation-agreement) to the same quoted value. An earlier chart may have set `acceptLicenseAgreement` to `"yes"` by default. The upgrade stops if `--reuse-values` carries that default forward without a matching `neo4jLicenseAgreement`.
+
+The Enterprise chart runs `infrahub-enterprise license check` once for the API server and once for the task workers before migrations or pod replacement. Keep Helm hooks enabled. Create any new Secrets and ConfigMaps the target workloads reference before the upgrade. Use new names for changed settings so the checks read the intended versions.
 
 If either check fails, inspect the failed Job's logs, correct the settings and retry the upgrade. Do not start a manual migration after a failed check.
 
