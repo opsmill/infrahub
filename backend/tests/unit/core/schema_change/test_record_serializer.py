@@ -1446,7 +1446,7 @@ class CausePositionsCase:
     message: str
 
 
-CAUSE_POSITIONS_CASES = [
+CAUSE_POSITIONS_CASES: list[CausePositionsCase] = [
     CausePositionsCase(
         name="positions_out_of_order",
         positions=(2, 0),
