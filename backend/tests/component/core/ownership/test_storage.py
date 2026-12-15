@@ -286,6 +286,29 @@ async def test_branch_removes_an_owner_that_the_default_branch_deleted_before_th
     await verify_graph(db=db, kinds=["TestPerson", InfrahubKind.ACCOUNTGROUP])
 
 
+async def test_write_keeps_an_owner_that_is_deleted_after_the_check(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    group_ids = await create_groups(db=db)
+    person = await _create_person(db=db, name="John")
+    group = await NodeManager.get_one(db=db, branch=default_branch, id=group_ids["security"], raise_on_error=True)
+    await group.delete(db=db)
+
+    await set_owners(
+        db=db,
+        branch=default_branch,
+        node_id=person.id,
+        owner_ids=_owner_ids(group_ids=group_ids, names=("dc-emea", "security")),
+    )
+
+    assert await _read(db=db, branch=default_branch, node_id=person.id) == StoredOwnerState(
+        owner_ids=_owner_ids(group_ids=group_ids, names=("dc-emea", "security"))
+    )
+
+
 async def test_delete_of_a_node_with_a_source_on_an_attribute_closes_the_sources_of_the_node(
     db: InfrahubDatabase,
     default_branch: Branch,

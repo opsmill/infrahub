@@ -119,15 +119,11 @@ relationship.
   source changes of the create to it (`copy_owner_changes` in `core/ownership/writer.py`):
   - The IPAM reconcile reads the node again, and the event reads the changelog of that copy.
   - The finalizer of the repository saves the same node again, and that save replaces its changelog.
-- The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex. Two
-  rules then apply:
-  - A write of a list that a user gives also needs that edge to be active, so it skips a deleted owner. The checks
-    of the owner kinds ([GraphQL](ownership-graphql.md)) refuse a deleted owner, and a deleted source of an
-    attribute, before the write.
-  - A copy of a list that the graph stores keeps a deleted owner (`keep_deleted_owners`), because a deleted owner
-    stays in the list. The object conversion (`store_owner_states`), the copy from an object template
-    (`copy_from_template`) and the owner resolution of a merge (`DiffMerger._apply_owner_diff_resolutions`) use
-    this rule.
+- The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex, also
+  when that edge is deleted. The checks of the owner kinds ([GraphQL](ownership-graphql.md)) refuse a deleted owner,
+  and a deleted source of an attribute, before the write. So a list that a user gives holds a deleted owner only when
+  a delete runs between the check and the write. The write keeps that owner, and the list shows it as deleted, as
+  after a later delete. A copy of a list that the graph stores keeps a deleted owner in the same way.
 - The query looks for the `LineageSet` with the same key on all branches and on each `Node` vertex of the UUID, and
   reuses it. So after a kind migration on one branch, the two branches write to the same set. It creates a set only
   for the first owner, the first "no owner" or the first source of the relationship. When the set goes back to
@@ -321,7 +317,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
   missing index when it starts, so they need no migration.
 - `OwnerDiffResolution` (`core/diff/merger/exclusion_plan.py`) is a holder whose owner conflict the branch side won.
   `DiffMerger._apply_owner_diff_resolutions` (`core/diff/merger/merger.py`) then writes the list of the branch on the
-  holder, with `keep_deleted_owners` and `skip_inactive`. When the node is not active on the target branch, the merge
+  holder, with `skip_inactive`. When the node is not active on the target branch, the merge
   skips the holder and logs a warning. For an attribute, this write records the user of the merge as the last change
   of the attribute. `DiffMergeMetadataQuery` runs after it and records the user of the change on the branch.
 

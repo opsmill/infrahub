@@ -34,8 +34,6 @@ class OwnerStatesWrite:
 
     owner_states: Mapping[HolderKey, StoredOwnerState]
     user_id: str
-    keep_deleted_owners: bool = True
-    """True for a copy of stored owner states, which keeps a deleted owner. False for the owners that a user gives."""
 
 
 class OwnershipWriter:
@@ -53,7 +51,6 @@ class OwnershipWriter:
         at: Timestamp,
         user_id: str,
         stored: Mapping[str, StoredNodeOwnership] | None = None,
-        keep_deleted_owners: bool = False,
     ) -> bool:
         """Store the state, and record the update in the audit metadata and in the changelog of the node.
 
@@ -67,7 +64,6 @@ class OwnershipWriter:
             user_id: The author of the write.
             stored: The states that the node stores, with the states of its attributes for the holder of an
                 attribute. Without it, the call reads them.
-            keep_deleted_owners: True to also write an owner that is deleted, for a copy of a stored state.
 
         Returns:
             False when the holder already stores this state. Nothing is written then.
@@ -89,7 +85,6 @@ class OwnershipWriter:
             write_branch=write_branch,
             at=at,
             user_id=user_id,
-            keep_deleted_owners=keep_deleted_owners,
         )
         await self.repository.record_node_update(node_id=node_id, write_branch=write_branch, at=at, user_id=user_id)
         await self._add_to_changelog(node=node, holder=holder, state=state, previous=previous)
@@ -126,7 +121,6 @@ class OwnershipWriter:
             write_branch=_write_branch(node=node, holder=holder),
             at=at,
             user_id=user_id,
-            keep_deleted_owners=True,
         )
         await self._add_to_changelog(node=node, holder=holder, state=state, previous=INHERIT)
 
@@ -173,15 +167,8 @@ async def store_owner_states(
     owner_states: Mapping[HolderKey, StoredOwnerState],
     user_id: str,
     at: Timestamp | None = None,
-    keep_deleted_owners: bool = True,
 ) -> None:
-    """Store owner states on a saved node. Give the transaction and the time of the save.
-
-    Args:
-        keep_deleted_owners: True for a copy of stored owner states, which keeps a deleted owner. False for the
-            owners that a user gives.
-
-    """
+    """Store owner states on a saved node. Give the transaction and the time of the save."""
     if not owner_states:
         return
     repository = OwnershipRepository(db=db, branch=branch, at=at)
@@ -198,7 +185,6 @@ async def store_owner_states(
             at=at,
             user_id=user_id,
             stored=stored,
-            keep_deleted_owners=keep_deleted_owners,
         )
 
 

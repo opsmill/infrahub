@@ -799,7 +799,6 @@ async def _do_create_node(
                 owner_states=owner_write.owner_states,
                 user_id=owner_write.user_id,
                 at=saved_at,
-                keep_deleted_owners=owner_write.keep_deleted_owners,
             )
 
         if object_template:

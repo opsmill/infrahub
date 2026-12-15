@@ -147,9 +147,7 @@ async def create_node_with_owners(
         branch=branch,
         schema=schema,
         user_id=user_id,
-        owner_write=OwnerStatesWrite(
-            owner_states=owner_states, user_id=owners_user_id or user_id, keep_deleted_owners=False
-        )
+        owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=owners_user_id or user_id)
         if owner_states
         else None,
     )
@@ -469,7 +467,6 @@ class InfrahubMutationMixin:
             owner_states=owner_states,
             user_id=graphql_context.assigned_user_id,
             at=at,
-            keep_deleted_owners=False,
         )
 
         return obj
