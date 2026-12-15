@@ -148,7 +148,14 @@ function mapToValidationPage(wire: StepWire["validations"]): Page<SchemaChangeVa
   return { count: wire.count, items: wire.edges.map(({ node }) => mapToValidation(node)) };
 }
 
-function mapToStep(node: StepWire): SchemaChangeStep {
+type ApplicationStepWire = StepWire & { application: NonNullable<StepWire["application"]> };
+
+// The API shares the step type with an impact, whose steps have no application; a schema change's own steps always name one.
+function isApplicationStep(node: StepWire): node is ApplicationStepWire {
+  return node.application !== null;
+}
+
+function mapToStep(node: ApplicationStepWire): SchemaChangeStep {
   return {
     id: node.id,
     direction: node.direction,
@@ -183,7 +190,10 @@ export function mapToSchemaChangeDetail(node: DetailWire): SchemaChangeDetail {
       : null,
     steps: {
       count: node.steps.count,
-      items: node.steps.edges.map(({ node: step }) => mapToStep(step)),
+      items: node.steps.edges
+        .map(({ node: step }) => step)
+        .filter(isApplicationStep)
+        .map(mapToStep),
     },
   };
 }

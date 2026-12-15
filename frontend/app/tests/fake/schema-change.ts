@@ -11,6 +11,7 @@ import type {
 type SummaryWire = SchemaChangesResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type StepWire = DetailWire["steps"]["edges"][number]["node"];
+type ApplicationStepWire = StepWire & { application: NonNullable<StepWire["application"]> };
 type OperationWire =
   SchemaChangeOperationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"]["edges"][number]["node"];
 type OperationMigrationEdgeWire =
@@ -64,7 +65,9 @@ export const generateSchemaChangesApiResult = (nodes: SummaryWire[], count = nod
   } satisfies SchemaChangesResponse,
 });
 
-export const generateStepWire = (overrides: Partial<StepWire> = {}): StepWire => ({
+export const generateStepWire = (
+  overrides: Partial<ApplicationStepWire> = {}
+): ApplicationStepWire => ({
   id: "step-1",
   direction: "DIRECT",
   status: "APPLIED",
