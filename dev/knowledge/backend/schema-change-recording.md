@@ -221,8 +221,8 @@ Merge](schema-change-merge.md#statuses-of-a-merge-application-and-its-steps). `s
 change, `planned` of a migration record, and the statuses of an impact (`running`, `done`, `failed`)
 are set by the writes in [Staged Schema
 Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact). The step
-of an impact stores the status that `complete_impact` is given, one of the step statuses of an
-impact (`passes`, `would_fail`, `conflict`, `not_checked`).
+of an impact stores `passes` when every validation of the step passed and `would_fail` otherwise;
+the impact builder sets it, and `complete_impact` writes it with the step.
 
 ## What can still leave a record `running`
 
