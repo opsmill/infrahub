@@ -217,7 +217,8 @@ record has no kind. The pages of migration and validation records (`list_migrati
 the causes are `SchemaItemCause` (`core/models.py`), the position of each operation with an edge to
 the record and the `cause` of the edge, in the order of the position. A record with no edge has no
 cause. The query of the page reads the causes after its `LIMIT`, so it reads those of the records of
-the page only. `core/schema_change/factory.py` builds the repositories and the reader.
+the page only, and orders them by `position` in Cypher; the serializer raises `ValueError` when the
+positions it reads are not in ascending order. `core/schema_change/factory.py` builds the repositories and the reader.
 
 ## What a rebase writes
 
