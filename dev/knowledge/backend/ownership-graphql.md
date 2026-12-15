@@ -40,6 +40,11 @@ attribute in memory, because the response of the mutation reads them there.
 
 ## Reads
 
+A branch and a repository branch status have no owners and no sources. Their edges keep the `InfrahubNodeMetadata`
+type of the nodes (`STATIC_EDGES_WITH_NODE_METADATA` in `graphql/manager.py`), because a released schema gives it to
+them. So on these edges, `ownership`, `target_ownership` and `target_field_ownership` are always null, and `sources` is
+always empty.
+
 The GraphQL `ownership` field of an attribute and of a relationship reads the owners of the field with one data loader
 for the request (`graphql/resolvers/ownership.py`). A relationship of cardinality many gives each edge the reference of
 the node that holds its link. Without `include_descendants`, that node is the node of the field, so the owners are read
