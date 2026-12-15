@@ -79,3 +79,33 @@ The pull request declares a non-unique RANGE index on `TemplateFingerprint(branc
 1. Decide in the review of PR A whether the `TemplateFingerprint(branch)` index stays.
 2. Decide in PR F whether the writes match the branch by its identity rather than by its name.
 3. Push the branch and open PR A on top of PR #12015, then start phase 2 (PR B) on a branch stacked on this one.
+
+# Implementation report: PR B — Branch cleanup
+
+- **Status**: DONE
+- **Branch**: `ifc-2167-b-branch-cleanup`, stacked on `ifc-2167-a-fingerprint-storage`
+- **Scope**: phase 2 (PR B) only, task T050
+
+## What the pull request does
+
+- The deletion query of one branch's records lives in this pull request, with the branch data deleter as its only caller: the deleter removes the records with the branch's other data.
+- The branch lock of the write queries (PR A) orders a fingerprint write with the deletion, so the position of the step does not matter; a delete that resumes after an interruption runs every step again.
+
+## Local-pass evidence
+
+Command, run from `backend/`: `uv run pytest tests/component/branch/test_template_fingerprint_cleanup.py -v`. Environment: Neo4j through testcontainers.
+
+| Test id | Type | Result |
+|---------|------|--------|
+| `test_delete_removes_only_the_records_of_the_deleted_branch` | component | `PASSED`; fails when the deleter does not run the fingerprint deletion |
+| `test_resumed_delete_removes_the_records_of_the_branch` | component | `PASSED`; fails when the deleter does not run the fingerprint deletion |
+
+The existing deletion tests `test_delete_by_branch.py` and `test_075_finish_deleting_branches.py` pass.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level. One finding, important: positioned as the first step of the deletion, the fingerprint delete could miss a write that read the branch as open and committed after it. Fixed by the branch lock of the write queries, in PR A.
+
+## Decisions for the review
+
+- The deleter runs the fingerprint deletion query itself, while it takes an injected collaborator for the schema change records. The maintainers choose the approach.
