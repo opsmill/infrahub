@@ -61,7 +61,7 @@ warnings in that order. The function then calls `from_schema_root` through
    candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
    [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then reads the stated kinds from the
    copy, so the copy must not have been processed yet (the builder raises a `ValueError` when
-   `SchemaBranch.is_processed` is true; `process()` sets that flag when it completes, copies keep it,
+   `SchemaBranch.is_processed` is true; `process()` sets that flag when it starts, because its steps change the kinds before validation can raise, copies and `to_dict_schema_object` keep it,
    and `load_schema()` clears it, even for a file with no kind; `set()` and `delete()` leave it as it is), processes it, diffs it against the branch
    schema, and keeps each path of that diff that the file states as an operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:

@@ -175,6 +175,7 @@ class SchemaBranchDict(TypedDict):
     profiles: dict[str, ProfileSchema]
     generics: dict[str, GenericSchema]
     templates: dict[str, TemplateSchema]
+    is_processed: bool
 
 
 profiles_rel_settings: dict[str, Any] = {
@@ -223,7 +224,7 @@ class SchemaBranch:
 
     @property
     def is_processed(self) -> bool:
-        """Whether `process()` has completed since a schema file was last loaded into this schema."""
+        """Whether `process()` has run since a schema file was last loaded into this schema, even if it raised."""
         return self._is_processed
 
     @classmethod
@@ -313,6 +314,7 @@ class SchemaBranch:
             "profiles": {name: self.get_profile(name, duplicate=duplicate) for name in self.profiles},
             "generics": {name: self.get_generic(name, duplicate=duplicate) for name in self.generics},
             "templates": {name: self.get_template(name, duplicate=duplicate) for name in self.templates},
+            "is_processed": self._is_processed,
         }
 
     def to_dict_api_schema_object(self) -> dict[str, list[dict]]:
@@ -343,7 +345,7 @@ class SchemaBranch:
 
                 cache[node_hash] = node
 
-        return cls(cache=cache, data=nodes, name=data["name"])
+        return cls(cache=cache, data=nodes, name=data["name"], is_processed=data.get("is_processed", False))
 
     def diff(self, other: SchemaBranch) -> SchemaDiff:
         # Identify the nodes or generics that have been added or removed
@@ -973,11 +975,12 @@ class SchemaBranch:
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
         schema alone otherwise. The records are in the order the steps ran.
         """
+        # The steps change the kinds in place before validation can raise, so a failed run still leaves derived values.
+        self._is_processed = True
         derivations = self.process_pre_validation()
         if validate_schema:
             derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
         derivations.extend(self.process_post_validation())
-        self._is_processed = True
         return derivations
 
     def process_pre_validation(self) -> list[SchemaDerivation]:
