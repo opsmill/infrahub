@@ -104,7 +104,7 @@ quickstart.md and the contracts state them too.
 
 **Purpose**: start from a current `develop` and a working test environment.
 
-- [ ] T001 Merge the latest `origin/develop` into `feat-selective-user-checks-ifc-3720` (merge, not
+- [X] T001 Merge the latest `origin/develop` into `feat-selective-user-checks-ifc-3720` (merge, not
   rebase), then confirm that `python_sdk` points at `origin/infrahub-develop` of
   `opsmill/infrahub-sdk-python` as `develop` does (`80d5153d` at the time of planning), and that
   `proposed_change/tasks.py::_wait_for_check_run` and `proposed_change/artifact_retry.py::ArtifactRunPlanner`

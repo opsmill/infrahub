@@ -50,9 +50,16 @@ Setup:
 
 ## Tasks not completed
 
+T001 is ticked. Setup step 1 did its work:
+
+- The merge of `origin/develop` changed nothing, because the branch already contained develop at `728d8d2fc6`.
+- `python_sdk` is on `origin/infrahub-develop`.
+- `_wait_for_check_run` (`proposed_change/tasks.py:1055`) and `ArtifactRunPlanner` (`proposed_change/artifact_retry.py:51`) are present on the base commit.
+
+On 2026-12-15, `origin/develop` was at `8df424268f`, 35 commits ahead of this branch. Merge it again before T105.
+
 Deferred by the owner. These are unticked and not blocked:
 
-- T001: done in setup step 1.
 - T103: manual quickstart scenarios on a development stack.
 - T104: the owner runs `/pre-ci`.
 - T105 and T106: pushing, opening pull requests, reviewing them and the merge order.
@@ -253,12 +260,13 @@ The count of the `git-repository-run-user-check` workflow in the usage telemetry
 
 ## Suggested next steps
 
-1. Run `/pre-ci` (T104). Only you can start it.
-2. Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack (T103).
-3. Decide on the deferred medium findings, in particular:
+1. Merge the current `origin/develop` into the branch and rerun the tests that the merge affects.
+2. Run `/pre-ci` (T104). Only you can start it.
+3. Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack (T103).
+4. Decide on the deferred medium findings, in particular:
    - the order of pipeline runs under the lock;
    - the cleanup on branches that are not rebased;
    - runs lost when an import fails after saving the fingerprint.
-4. Decide whether the disagreements change the spec documents or the code.
-5. Open the T024 follow-up ticket with the proposed text.
-6. Push the SDK branch and open its pull request, then the main pull request, in the merge order of T105 and T106.
+5. Decide whether the disagreements change the spec documents or the code.
+6. Open the T024 follow-up ticket with the proposed text.
+7. Push the SDK branch and open its pull request, then the main pull request, in the merge order of T105 and T106.
