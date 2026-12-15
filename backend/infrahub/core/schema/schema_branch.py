@@ -223,7 +223,7 @@ class SchemaBranch:
 
     @property
     def is_processed(self) -> bool:
-        """Whether `process()` has completed since a kind was last set or deleted."""
+        """Whether `process()` has completed since a schema file was last loaded into this schema."""
         return self._is_processed
 
     @classmethod
@@ -489,7 +489,6 @@ class SchemaBranch:
         The object will be stored in the internal cache based on its hash value.
         If a schema with the same name already exist, it will be replaced
         """
-        self._is_processed = False
         schema_hash = schema.get_hash()
         if schema_hash not in self._cache:
             self._cache[schema_hash] = schema
@@ -657,7 +656,6 @@ class SchemaBranch:
             raise SchemaNotFoundError(
                 branch_name=self.name, identifier=name, message=f"Unable to find the schema {name!r} in the registry"
             )
-        self._is_processed = False
 
     def _delete_generated_kinds(self, node_kind: str) -> None:
         """Generated profile and template schemas must not outlive the node they derive from."""
@@ -937,6 +935,7 @@ class SchemaBranch:
             ValidationError: When an incoming schema kind conflicts with an existing schema of a different node/generic type.
 
         """
+        self._is_processed = False
         # Reconcile deprecated attribute parameters before merging
         self._reconcile_legacy_attribute_parameters(schema)
 

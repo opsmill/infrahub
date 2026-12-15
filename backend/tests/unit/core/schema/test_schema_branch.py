@@ -96,24 +96,27 @@ def test_loading_a_schema_file_into_a_processed_schema_makes_it_unprocessed(
     assert not schema.is_processed
 
 
-def test_setting_a_kind_in_a_processed_schema_makes_it_unprocessed(car_person_schema_root: SchemaRoot) -> None:
+def test_loading_an_empty_schema_file_into_a_processed_schema_makes_it_unprocessed(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.load_schema(schema=SchemaRoot())
+
+    assert not schema.is_processed
+
+
+def test_setting_or_deleting_a_kind_keeps_a_processed_schema_processed(car_person_schema_root: SchemaRoot) -> None:
     schema = SchemaBranch(cache={}, name="main")
     schema.load_schema(schema=car_person_schema_root)
     schema.process()
 
     schema.set(name="TestCar", schema=schema.get(name="TestCar"))
-
-    assert not schema.is_processed
-
-
-def test_deleting_a_kind_from_a_processed_schema_makes_it_unprocessed(car_person_schema_root: SchemaRoot) -> None:
-    schema = SchemaBranch(cache={}, name="main")
-    schema.load_schema(schema=car_person_schema_root)
-    schema.process()
-
     schema.delete(name="TestCar")
 
-    assert not schema.is_processed
+    assert schema.is_processed
 
 
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:
