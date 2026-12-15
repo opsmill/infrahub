@@ -33,6 +33,7 @@ from tests.component.core.schema_change.helpers import (
     seed_impact_with_steps,
     stage_with_completed_impact,
 )
+from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
@@ -510,6 +511,7 @@ class TestSchemaChangeHistoryReader:
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
     ) -> None:
         applied_1 = seeded_history.on_branch(MAIN)[0]
+        await refresh_planner_statistics(db=db)
         list_query = await SchemaChangeListQuery.init(
             db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id], limit=10, offset=0
         )
@@ -517,6 +519,7 @@ class TestSchemaChangeHistoryReader:
 
         for query in (list_query, count_query):
             plan_operators = await explain_plan_operators(db=db, query=query)
+            operator_types = [operator.partition(": ")[0] for operator in plan_operators]
 
             uuid_seeks = [
                 operator
@@ -525,6 +528,11 @@ class TestSchemaChangeHistoryReader:
             ]
             assert len(uuid_seeks) == 1, plan_operators
             assert [operator for operator in plan_operators if "SchemaChange(branch)" in operator] == []
+            assert [
+                operator_type
+                for operator_type in operator_types
+                if operator_type.startswith(("AllNodesScan", "NodeByLabelScan"))
+            ] == [], plan_operators
 
     async def test_list_returns_the_schema_changes_of_the_branch_only(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory

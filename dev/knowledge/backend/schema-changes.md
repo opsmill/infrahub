@@ -580,10 +580,9 @@ returns only the schema changes with one of the IDs given: it combines with `sta
 change must match both, and with the pages and the `count`. An ID of a schema change of another
 branch returns nothing, and an empty list returns no schema change. With `ids`, the list and count
 queries start from the index on the `uuid` of the schema change and not from the one on its
-`branch`. A request that
-selects `edges` runs the list query and the count query, and a request that selects only `count`
-runs the count query alone. The nested fields are paged the same way, with a `count` of all their
-records:
+`branch`. A request that selects `edges` runs the list query and the count query, and a request that
+selects only `count` runs the count query alone. The nested fields are paged the same way, with a
+`count` of all their records:
 
 - `operations` of a schema change, by position: default 50, maximum 500;
 - `steps` of a schema change, its steps inside an application, by the `at` of the application, then
