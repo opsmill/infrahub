@@ -140,7 +140,8 @@ class ManyRelationshipResolver:
         # Extract the name of the fields in the GQL query
         fields = extract_graphql_fields(info=info)
         edges = fields.get("edges", {})
-        node_fields = edges.get("node", {})
+        # Without a selection of `node`, the read of the peers asks for no attribute: an empty selection reads them all.
+        node_fields = edges.get("node") or {"id": None}
         property_fields = edges.get("properties", {})
         metadata_fields = {
             "node_metadata": edges.get("node_metadata", {}),
