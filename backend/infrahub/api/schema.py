@@ -512,7 +512,7 @@ async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, bra
         raise ValidationError(input_value=str(err)) from err
 
 
-def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
+async def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
     return build_staged_schema_change_guard(db=db)
 
 
@@ -636,7 +636,7 @@ async def get_staged_impact_calculation_submitter(
     return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
 
 
-def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
+async def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
     service: InfrahubServices = request.app.state.service
     return build_staged_apply_gate(db=db, cache=service.cache, worker_liveness=service.component)
 
