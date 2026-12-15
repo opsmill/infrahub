@@ -1,0 +1,21 @@
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_768c87ba8b21e9::t_35764b6e86042c 17
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_768c87ba8b21e9::t_83caa0bd8b76d2 43,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b62d667ce7a44b2c8d10288698664434d93a18b",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
