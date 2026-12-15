@@ -19,7 +19,7 @@ from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.exceptions import StagedSchemaChangeNotFoundError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
-from infrahub.log import get_log_data
+from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from ..initialization import GraphqlContext
+
+log = get_logger()
 
 
 def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
@@ -117,17 +119,20 @@ class SchemaChangeStagedDiscard(Mutation):
         if discarded_id is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
 
-        await graphql_context.active_service.event.send(
-            event=SchemaChangeDiscardedEvent(
-                branch_name=branch.name,
-                schema_change_id=discarded_id,
-                meta=EventMeta(
-                    initiator_id=WORKER_IDENTITY,
-                    request_id=get_log_data().get("request_id", ""),
-                    account_id=graphql_context.active_account_session.account_id,
-                    branch=branch,
-                    context=graphql_context.to_event_context(),
-                ),
-            )
+        event = SchemaChangeDiscardedEvent(
+            branch_name=branch.name,
+            schema_change_id=discarded_id,
+            meta=EventMeta(
+                initiator_id=WORKER_IDENTITY,
+                request_id=get_log_data().get("request_id", ""),
+                account_id=graphql_context.active_account_session.account_id,
+                branch=branch,
+                context=graphql_context.to_event_context(),
+            ),
         )
+        try:
+            await graphql_context.active_service.event.send(event=event)
+        # The discard is written, so a failed send must not report it as failed: a retry would find nothing to discard.
+        except Exception:
+            log.exception("schema_change_discard_event_not_sent", branch=branch.name, schema_change_id=discarded_id)
         return SchemaChangeStagedDiscardResult(ok=True)

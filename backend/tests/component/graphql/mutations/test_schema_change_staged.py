@@ -31,7 +31,7 @@ from infrahub.graphql.middleware import branch_status_middleware
 from infrahub.services import InfrahubServices
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.cache import MemoryCache
-from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact
@@ -143,8 +143,13 @@ class StagingEnvironment:
         )
         return impacts[schema_change_id]
 
-    async def run(self, query: str, *, branch_name: str, requester: Requester) -> MutationOutcome:
-        """Run a mutation as the GraphQL endpoint does: the permission checkers, then the branch status middleware."""
+    async def run(
+        self, query: str, *, branch_name: str, requester: Requester, events: MemoryInfrahubEvent | None = None
+    ) -> MutationOutcome:
+        """Run a mutation as the GraphQL endpoint does: the permission checkers, then the branch status middleware.
+
+        The events go to `events` when given, otherwise to the events of the environment.
+        """
         self.workflow.reset()
         self.workflow.task_ids.clear()
         self.events.events.clear()
@@ -152,7 +157,11 @@ class StagingEnvironment:
         branch.update_schema_hash()
         account_session = self.sessions[requester]
         service = await InfrahubServices.new(
-            database=self.db, message_bus=BusRecorder(), cache=self.cache, event=self.events, workflow=self.workflow
+            database=self.db,
+            message_bus=BusRecorder(),
+            cache=self.cache,
+            event=self.events if events is None else events,
+            workflow=self.workflow,
         )
         gql_params = await prepare_graphql_params(
             db=self.db, branch=branch, service=service, account_session=account_session
@@ -419,6 +428,22 @@ class TestSchemaChangeStagedDiscard:
         assert event.get_payload() == {"branch_name": branch_name, "schema_change_id": staged.schema_change_id}
         assert event.meta.account_id == environment.sessions[case.requester].account_id
         assert event.meta.context.branch.name == branch_name
+
+    async def test_discard_whose_event_cannot_be_sent_still_succeeds(self, environment: StagingEnvironment) -> None:
+        branch_name = "discard-event-not-sent"
+        before = await read_schema_change_records(db=environment.db)
+        await environment.create_branch(name=branch_name)
+
+        outcome = await environment.run(
+            DISCARD,
+            branch_name=branch_name,
+            requester=Requester.BRANCH_SCHEMA_OWNER,
+            events=FailingInfrahubEvent(failing_kind=SchemaChangeDiscardedEvent),
+        )
+
+        assert outcome.errors == []
+        assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
+        assert await read_schema_change_records(db=environment.db) == before
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DISCARD_REFUSALS])
     async def test_discard_is_refused(self, environment: StagingEnvironment, case: RefusalCase) -> None:

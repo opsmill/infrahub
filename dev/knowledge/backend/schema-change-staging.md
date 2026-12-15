@@ -294,6 +294,8 @@ impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`),
 - `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema
   change that it deleted. An ID read before the statement could name another schema change,
   because a staging can replace the staged schema change between the read and the statement.
+  When the event cannot be sent, the error is logged and the mutation still returns `ok`,
+  because the discard is written and a retry would raise `StagedSchemaChangeNotFoundError`.
 - A calculation that still runs stores nothing, because its writes match a `running` impact
   that is still linked to its schema change.
 
