@@ -234,7 +234,6 @@ async def _merge_branch_for_proposed_change(
     proposed_change: InternalCoreProposedChange,
     source_branch: Branch,
     context: InfrahubContext,
-    force: bool,
 ) -> State | None:
     """Merge the proposed change's source branch.
 
@@ -246,9 +245,7 @@ async def _merge_branch_for_proposed_change(
     merge_succeeded = False
     proposed_change_id = proposed_change.get_id()
     try:
-        await merge_branch(
-            branch=source_branch.name, context=context, proposed_change_id=proposed_change_id, force=force
-        )
+        await merge_branch(branch=source_branch.name, context=context, proposed_change_id=proposed_change_id)
         merge_succeeded = True
         return None
     except MergeConstraintsViolatedError as exc:
@@ -299,7 +296,6 @@ async def merge_proposed_change(
     proposed_change_id: str,
     proposed_change_name: str,  # noqa: ARG001
     context: InfrahubContext,
-    force: bool = False,
 ) -> State:
     log = get_run_logger()
     await add_tags(nodes=[proposed_change_id])
@@ -367,7 +363,6 @@ async def merge_proposed_change(
             proposed_change=proposed_change,
             source_branch=source_branch,
             context=context,
-            force=force,
         )
         if merge_failure is not None:
             return merge_failure

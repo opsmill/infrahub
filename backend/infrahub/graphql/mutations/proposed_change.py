@@ -195,7 +195,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             source_branch = await Branch.get_by_name(db=graphql_context.db, name=obj.source_branch.value)
             if source_branch.status == BranchStatus.NEED_UPGRADE_REBASE:
                 raise ValidationError("The branch must be upgraded and rebased prior to merging the proposed change")
-            await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_update_to_merged(
+            await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
                 branch=source_branch.name
             )
 
@@ -219,7 +219,6 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
-                    "force": False,
                 },
                 priority=WorkflowPriority.HIGH,
             )
@@ -511,7 +510,6 @@ class ProposedChangeMerge(Mutation):
     class Arguments:
         data = ProposedChangeMergeInput(required=True)
         wait_until_completion = Boolean(required=False)
-        force = Boolean(required=False)
 
     ok = Boolean()
     task = Field(TaskInfo, required=False)
@@ -523,7 +521,6 @@ class ProposedChangeMerge(Mutation):
         info: GraphQLResolveInfo,
         data: dict[str, Any],
         wait_until_completion: bool = True,
-        force: bool = False,
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
         # The reason for doing so here is specifically that the proposed changes are of a branch agnostic kind
@@ -538,8 +535,8 @@ class ProposedChangeMerge(Mutation):
         state = ProposedChangeState(proposed_change.state.value.value)
         if state != ProposedChangeState.OPEN:
             raise ValidationError("Only proposed change in OPEN state can be merged")
-        await build_staged_schema_change_guard(db=graphql_context.db).refuse_unless_forced(
-            branch=proposed_change.source_branch.value, force=force
+        await build_staged_schema_change_guard(db=graphql_context.db).refuse_proposed_change_merge(
+            branch=proposed_change.source_branch.value
         )
 
         async with graphql_context.db.start_session() as db:
@@ -553,7 +550,6 @@ class ProposedChangeMerge(Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
-                    "force": force,
                 },
                 priority=WorkflowPriority.HIGH,
             )
@@ -564,7 +560,6 @@ class ProposedChangeMerge(Mutation):
                 parameters={
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
-                    "force": force,
                 },
                 priority=WorkflowPriority.HIGH,
             )

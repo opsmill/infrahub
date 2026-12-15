@@ -20896,7 +20896,6 @@ export type MutationBranchDeleteArgs = {
 export type MutationBranchMergeArgs = {
   context?: InputMaybe<ContextInput>;
   data: BranchNameInput;
-  force?: InputMaybe<Scalars['Boolean']['input']>;
   wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -22062,7 +22061,6 @@ export type MutationCoreProposedChangeDeleteArgs = {
 
 export type MutationCoreProposedChangeMergeArgs = {
   data: ProposedChangeMergeInput;
-  force?: InputMaybe<Scalars['Boolean']['input']>;
   wait_until_completion?: InputMaybe<Scalars['Boolean']['input']>;
 };
 

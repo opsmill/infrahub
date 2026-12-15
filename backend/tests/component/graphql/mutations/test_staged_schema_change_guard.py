@@ -41,10 +41,13 @@ REFUSAL = (
     "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
 )
-UPDATE_REFUSAL = (
+BRANCH_MERGE_REFUSAL = (
     "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard, or merge the proposed change with CoreProposedChangeMerge(force: true) or "
-    "BranchMerge(force: true)."
+    "SchemaChangeStagedDiscard before you merge the branch."
+)
+PROPOSED_CHANGE_MERGE_REFUSAL = (
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 KIND = "TestChoice"
 DROPDOWN_ATTRIBUTE = "temperature_scale"
@@ -53,15 +56,15 @@ STAGED_BRANCH = "staged-choices"
 UNSTAGED_BRANCH = "unstaged-choices"
 
 BRANCH_MERGE = """
-mutation($name: String!, $force: Boolean) {
-    BranchMerge(data: {name: $name}, force: $force) {
+mutation($name: String!) {
+    BranchMerge(data: {name: $name}) {
         ok
     }
 }
 """
 PROPOSED_CHANGE_MERGE_MUTATION = """
-mutation($id: String!, $force: Boolean) {
-    CoreProposedChangeMerge(data: {id: $id}, force: $force) {
+mutation($id: String!) {
+    CoreProposedChangeMerge(data: {id: $id}) {
         ok
     }
 }
@@ -191,37 +194,30 @@ class GuardEnvironment:
         )
         return MutationOutcome(data=result.data, errors=[error.message for error in result.errors or []])
 
-    async def merge(self, *, path: MergePath, target: MergeTarget, force: bool | None) -> MutationOutcome:
+    async def merge(self, *, path: MergePath, target: MergeTarget) -> MutationOutcome:
         match path:
             case MergePath.BRANCH_MERGE:
                 return await self.run(
-                    query=BRANCH_MERGE,
-                    branch_name=self.default_branch.name,
-                    variables={"name": target.branch_name, "force": force},
+                    query=BRANCH_MERGE, branch_name=self.default_branch.name, variables={"name": target.branch_name}
                 )
             case MergePath.PROPOSED_CHANGE_MERGE:
                 return await self.run(
                     query=PROPOSED_CHANGE_MERGE_MUTATION,
                     branch_name=self.default_branch.name,
-                    variables={"id": target.proposed_change_id, "force": force},
+                    variables={"id": target.proposed_change_id},
                 )
             case MergePath.PROPOSED_CHANGE_UPDATE:
-                assert force is None, "The update of a proposed change takes no force"
                 return await self.run(
                     query=PROPOSED_CHANGE_UPDATE_TO_MERGED,
                     branch_name=self.default_branch.name,
                     variables={"id": target.proposed_change_id},
                 )
 
-    def merge_calls(self, *, path: MergePath, target: MergeTarget, force: bool) -> list[dict[str, Any]]:
-        """Return the workflow calls that an accepted merge on `path` makes, which pass `force` on to the merge."""
+    def merge_calls(self, *, path: MergePath, target: MergeTarget) -> list[dict[str, Any]]:
+        """Return the workflow calls that an accepted merge on `path` makes."""
         if path == MergePath.BRANCH_MERGE:
             return [
-                {
-                    "kind": "execute",
-                    "workflow": BRANCH_MERGE_MUTATION,
-                    "parameters": {"branch": target.branch_name, "force": force},
-                }
+                {"kind": "execute", "workflow": BRANCH_MERGE_MUTATION, "parameters": {"branch": target.branch_name}}
             ]
         return [
             {
@@ -230,7 +226,6 @@ class GuardEnvironment:
                 "parameters": {
                     "proposed_change_id": target.proposed_change_id,
                     "proposed_change_name": target.proposed_change_name,
-                    "force": force,
                 },
             }
         ]
@@ -339,14 +334,12 @@ class TestStagedSchemaChangeGuard:
         return await environment.create_merge_target(branch_name=STAGED_BRANCH, name="pc-refused")
 
     @pytest.mark.parametrize("path", list(MergePath))
-    async def test_merge_is_refused_without_force_and_leaves_the_proposed_change_open(
+    async def test_merge_is_refused_and_leaves_the_proposed_change_open(
         self, environment: GuardEnvironment, staged_branch: str, refused_target: MergeTarget, path: MergePath
     ) -> None:
-        outcome = await environment.merge(
-            path=path, target=refused_target, force=None if path == MergePath.PROPOSED_CHANGE_UPDATE else False
-        )
+        outcome = await environment.merge(path=path, target=refused_target)
 
-        expected = UPDATE_REFUSAL if path == MergePath.PROPOSED_CHANGE_UPDATE else REFUSAL
+        expected = BRANCH_MERGE_REFUSAL if path == MergePath.BRANCH_MERGE else PROPOSED_CHANGE_MERGE_REFUSAL
         assert outcome.errors == [expected.format(branch=STAGED_BRANCH)]
         staged = await build_schema_change_repository(db=environment.db).get_staged_schema_change(branch=STAGED_BRANCH)
         assert staged is not None
@@ -359,33 +352,16 @@ class TestStagedSchemaChangeGuard:
         )
         assert await environment.read_staged_id(branch_name=STAGED_BRANCH) == staged_branch
 
-    @pytest.mark.parametrize("path", [MergePath.BRANCH_MERGE, MergePath.PROPOSED_CHANGE_MERGE])
-    async def test_merge_with_force_is_accepted_and_the_change_stays_staged(
-        self, environment: GuardEnvironment, staged_branch: str, refused_target: MergeTarget, path: MergePath
+    @pytest.mark.parametrize("path", list(MergePath))
+    async def test_merge_without_a_staged_change_is_accepted(
+        self, environment: GuardEnvironment, unstaged_branch: None, path: MergePath
     ) -> None:
-        target = (
-            refused_target
-            if path == MergePath.BRANCH_MERGE
-            else await environment.create_merge_target(branch_name=STAGED_BRANCH, name=f"pc-forced-{path.value}")
-        )
+        target = await environment.create_merge_target(branch_name=UNSTAGED_BRANCH, name=f"pc-unstaged-{path.value}")
 
-        outcome = await environment.merge(path=path, target=target, force=True)
+        outcome = await environment.merge(path=path, target=target)
 
         assert outcome.errors == []
-        assert environment.workflow.calls == environment.merge_calls(path=path, target=target, force=True)
-        assert await environment.read_staged_id(branch_name=STAGED_BRANCH) == staged_branch
-
-    async def test_update_to_merged_without_a_staged_change_is_accepted(
-        self, environment: GuardEnvironment, unstaged_branch: None
-    ) -> None:
-        target = await environment.create_merge_target(branch_name=UNSTAGED_BRANCH, name="pc-unstaged")
-
-        outcome = await environment.merge(path=MergePath.PROPOSED_CHANGE_UPDATE, target=target, force=None)
-
-        assert outcome.errors == []
-        assert environment.workflow.calls == environment.merge_calls(
-            path=MergePath.PROPOSED_CHANGE_UPDATE, target=target, force=False
-        )
+        assert environment.workflow.calls == environment.merge_calls(path=path, target=target)
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in LIST_CHANGE_CASES])
     async def test_list_change_is_refused_without_force_and_accepted_with_it(

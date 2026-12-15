@@ -40,7 +40,7 @@ BRANCH_NAME = "staged-after-the-request"
 USER_ID = "4f7c2d1e-0b3a-4c5d-8e9f-a1b2c3d4e5f6"
 REFUSAL = (
     "A schema change is staged on branch 'staged-after-the-request'. Apply it with SchemaChangeStagedApply or discard "
-    "it with SchemaChangeStagedDiscard, or retry with force set to true."
+    "it with SchemaChangeStagedDiscard before you merge the branch."
 )
 
 
@@ -51,7 +51,7 @@ class StagedBranch:
 
 
 class TestMergeFlowOfABranchWithAStagedSchemaChange:
-    """The refused merges run first and leave the branch open; the forced merge then merges it."""
+    """The refused merges run first and leave the branch open; the merge after the discard then merges it."""
 
     @pytest.fixture(scope="class")
     async def staged_branch(
@@ -82,7 +82,7 @@ class TestMergeFlowOfABranchWithAStagedSchemaChange:
     ) -> None:
         async with components_of_a_merge(db=db, dependency_provider=dependency_provider) as components:
             with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(REFUSAL)}$"):
-                await merge_branch(branch=BRANCH_NAME, context=self.context(staged_branch=staged_branch), force=False)
+                await merge_branch(branch=BRANCH_NAME, context=self.context(staged_branch=staged_branch))
 
         assert (await Branch.get_by_name(db=db, name=BRANCH_NAME)).status is BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=components.cache).get() is None
@@ -109,7 +109,6 @@ class TestMergeFlowOfABranchWithAStagedSchemaChange:
                 proposed_change_id=proposed_change.id,
                 proposed_change_name=proposed_change.name.value,
                 context=self.context(staged_branch=staged_branch),
-                force=False,
                 return_state=True,
             )
 
@@ -120,11 +119,14 @@ class TestMergeFlowOfABranchWithAStagedSchemaChange:
         assert await MergeWriteBlocker(cache=components.cache).get() is None
         assert await self.read_staged_id(db=db) == staged_branch.staged_id
 
-    async def test_forced_branch_merge_merges_the_branch_and_the_change_stays_staged(
+    async def test_branch_merge_after_the_discard_merges_the_branch(
         self, db: InfrahubDatabase, staged_branch: StagedBranch, dependency_provider: Provider
     ) -> None:
+        assert await build_schema_change_repository(db=db).discard_staged_schema_change(
+            branch=BRANCH_NAME, schema_change_id=staged_branch.staged_id
+        )
+
         async with components_of_a_merge(db=db, dependency_provider=dependency_provider):
-            await merge_branch(branch=BRANCH_NAME, context=self.context(staged_branch=staged_branch), force=True)
+            await merge_branch(branch=BRANCH_NAME, context=self.context(staged_branch=staged_branch))
 
         assert (await Branch.get_by_name(db=db, name=BRANCH_NAME)).status is BranchStatus.MERGED
-        assert await self.read_staged_id(db=db) == staged_branch.staged_id

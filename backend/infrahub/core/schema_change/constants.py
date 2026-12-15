@@ -53,17 +53,22 @@ SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
     "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
 )
-"""The refusal of a merge, a schema load or a dropdown or enum change of a branch that holds a staged schema change.
+"""The refusal of a schema load or a dropdown or enum change of a branch that holds a staged schema change.
 
 It names no detail of the staged schema change, which the refused user may not be allowed to view.
 """
 
-SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_UPDATE_REFUSED_ERROR = (
+SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR = (
     "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
-    "SchemaChangeStagedDiscard, or merge the proposed change with CoreProposedChangeMerge(force: true) or "
-    "BranchMerge(force: true)."
+    "SchemaChangeStagedDiscard before you merge the branch."
 )
-"""The refusal of the update of a proposed change to merged, which takes no force, while a schema change is staged."""
+"""The refusal of a merge of a branch that holds a staged schema change."""
+
+SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR = (
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
+    "SchemaChangeStagedDiscard before you merge the proposed change."
+)
+"""The refusal of a merge of a proposed change whose source branch holds a staged schema change."""
 
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"

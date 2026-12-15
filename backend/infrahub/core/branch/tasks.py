@@ -586,17 +586,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
 
 
 @flow(name="branch-merge", flow_run_name="Merge branch {branch} into main")
-async def merge_branch(
-    branch: str, context: InfrahubContext, proposed_change_id: str | None = None, force: bool = False
-) -> None:
+async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id: str | None = None) -> None:
     """Merge the branch into the default branch.
 
-    Args:
-        force: Whether to merge the branch even when a schema change is staged on it.
-
     Raises:
-        StagedSchemaChangeRefusedError: When a schema change is staged on the branch and `force` is false; the branch
-            stays open.
+        StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open.
 
     """
     log = get_run_logger()
@@ -622,7 +616,7 @@ async def merge_branch(
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
             # A schema change can be staged after the request checked the branch and before this flow took the lock.
-            await build_staged_schema_change_guard(db=db).refuse_unless_forced(branch=source_branch.name, force=force)
+            await build_staged_schema_change_guard(db=db).refuse_branch_merge(branch=source_branch.name)
 
             destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
             diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)

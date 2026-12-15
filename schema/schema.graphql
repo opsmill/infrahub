@@ -10526,7 +10526,7 @@ input MetadataOrderInput {
 type Mutation {
   BranchCreate(background_execution: Boolean @deprecated(reason: "Please use `wait_until_completion` instead"), context: ContextInput, data: BranchCreateInput!, wait_until_completion: Boolean): BranchCreate
   BranchDelete(context: ContextInput, data: BranchDeleteInput!, wait_until_completion: Boolean): BranchDelete
-  BranchMerge(context: ContextInput, data: BranchNameInput!, force: Boolean, wait_until_completion: Boolean): BranchMerge
+  BranchMerge(context: ContextInput, data: BranchNameInput!, wait_until_completion: Boolean): BranchMerge
   BranchRebase(context: ContextInput, data: BranchNameInput!, wait_until_completion: Boolean): BranchRebase
   BranchUpdate(context: ContextInput, data: BranchUpdateInput!): BranchUpdate
   BranchValidate(context: ContextInput, data: BranchNameInput!, wait_until_completion: Boolean): BranchValidate
@@ -10977,7 +10977,7 @@ type Mutation {
   CoreProposedChangeCreate(context: ContextInput, data: CoreProposedChangeCreateInput!): CoreProposedChangeCreate
   """Metadata related to a proposed change"""
   CoreProposedChangeDelete(context: ContextInput, data: DeleteInput!): CoreProposedChangeDelete
-  CoreProposedChangeMerge(data: ProposedChangeMergeInput!, force: Boolean, wait_until_completion: Boolean): ProposedChangeMerge
+  CoreProposedChangeMerge(data: ProposedChangeMergeInput!, wait_until_completion: Boolean): ProposedChangeMerge
   CoreProposedChangeReview(data: ProposedChangeReviewInput!): ProposedChangeReview
   CoreProposedChangeRunCheck(data: ProposedChangeRequestRunCheckInput!): ProposedChangeRequestRunCheck
   """Metadata related to a proposed change"""
