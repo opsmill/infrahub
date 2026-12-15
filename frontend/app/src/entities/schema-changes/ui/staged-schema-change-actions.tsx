@@ -1,5 +1,6 @@
 import { Button, Tooltip } from "@infrahub/ui";
-import { type ReactElement, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactElement, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -15,6 +16,11 @@ import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use
 import { useApplyStagedSchemaChange } from "@/entities/schema-changes/ui/queries/apply-staged-schema-change.mutation";
 import { useCalculateStagedSchemaChangeImpact } from "@/entities/schema-changes/ui/queries/calculate-staged-schema-change-impact.mutation";
 import { useDiscardStagedSchemaChange } from "@/entities/schema-changes/ui/queries/discard-staged-schema-change.mutation";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
+import {
+  STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
+  STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,
+} from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
 const APPLYING_REASON = "The staged schema is being applied.";
 
@@ -98,6 +104,32 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
   );
 }
 
+function getProgressMark(change: SchemaChangeDetail, state: StagedState): string {
+  return `${state} ${change.impact?.calculated_at ?? ""}`;
+}
+
+/** Reads the staged schema change again until the task that a request started has changed it. */
+function useRefreshUntilStarted(mark: string) {
+  const queryClient = useQueryClient();
+  const [requestedFrom, setRequestedFrom] = useState<string | null>(null);
+  const isWaiting = requestedFrom !== null && requestedFrom === mark;
+
+  useEffect(() => {
+    if (!isWaiting) return;
+    const refresh = setInterval(
+      () => queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all }),
+      STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS
+    );
+    const giveUp = setTimeout(() => setRequestedFrom(null), STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS);
+    return () => {
+      clearInterval(refresh);
+      clearTimeout(giveUp);
+    };
+  }, [isWaiting, queryClient]);
+
+  return () => setRequestedFrom(mark);
+}
+
 interface StagedSchemaChangeActionsProps {
   change: SchemaChangeDetail;
   state: StagedState;
@@ -117,6 +149,7 @@ export function StagedSchemaChangeActions({
   const recalculate = useCalculateStagedSchemaChangeImpact();
   const discard = useDiscardStagedSchemaChange();
   const location = { branchName: change.branch, schemaChangeId: change.id };
+  const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
 
   const applyReason = denial ?? APPLY_BLOCKED_REASON[state] ?? null;
   const recalculateReason = denial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
@@ -126,6 +159,7 @@ export function StagedSchemaChangeActions({
     apply.mutate(location, {
       onSuccess: () => {
         setConfirm(null);
+        waitForStart();
         notify(ALERT_TYPES.SUCCESS, `Applying the staged schema to ${change.branch}`);
       },
       onError: (error) => {
@@ -138,7 +172,10 @@ export function StagedSchemaChangeActions({
     recalculate.mutate(
       { branchName: change.branch },
       {
-        onSuccess: () => notify(ALERT_TYPES.SUCCESS, "Calculating the impact again"),
+        onSuccess: () => {
+          waitForStart();
+          notify(ALERT_TYPES.SUCCESS, "Calculating the impact again");
+        },
         onError: (error) =>
           notify(ALERT_TYPES.ERROR, `Could not recalculate the impact: ${error.message}`),
       }

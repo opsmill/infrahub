@@ -22,3 +22,6 @@ export const SCHEMA_CHANGE_APPLY_PROGRESS_LIMIT = 500;
 
 // How often a staged schema change is read again while its impact is calculated or it is applied, because no event reports the end.
 export const STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS = 3000;
+
+// The task that a request starts takes a moment to record its work, so the page reads the staged schema change again until it does, for at most this long.
+export const STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS = 60_000;
