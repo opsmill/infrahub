@@ -58,20 +58,15 @@ from infrahub.core.schema_change.candidate import SchemaCandidateBuilder  # noqa
 from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_application_runner,
-    build_schema_change_repository,
-    build_staged_impact_calculation_submitter,
+    build_schema_change_stager,
 )
-from infrahub.core.schema_change.repository import SchemaChangeRepository  # noqa: TC001
-from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter  # noqa: TC001
+from infrahub.core.schema_change.staging.stager import SchemaChangeStager, StagingCandidate
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
-from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
     SchemaValidateMigrationData,
     SchemaValidatorPathResponseData,
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
-from infrahub.events import EventMeta
-from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.exceptions import BranchStatusError, ValidationError
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
@@ -80,7 +75,6 @@ from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
 from infrahub.schema.load_applier import SchemaLoadApplier
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
-from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
 from infrahub.workflows.constants import WorkflowPriority
 
@@ -90,10 +84,12 @@ if TYPE_CHECKING:
 
     from infrahub.auth.session import AccountSession
     from infrahub.context import InfrahubContext
+    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
+    from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
@@ -205,7 +201,11 @@ class SchemaStageResponse(BaseModel):
         ..., description="The ID of the staged schema change; null when the files change nothing on the branch"
     )
     task_id: str | None = Field(
-        ..., description="The ID of the task that calculates the impact; null when the files change nothing"
+        ...,
+        description=(
+            "The ID of the task that calculates the impact; null when the files change nothing, or when the "
+            "calculation could not be started, which the impact of the staged schema change then reports"
+        ),
     )
     diff: SchemaDiff = Field(..., description="The modifications to the schema that the staged schema change holds")
     warnings: list[SchemaWarning] = Field(
@@ -614,14 +614,82 @@ async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
     return build_schema_candidate_builder()
 
 
-async def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
-    return build_schema_change_repository(db=db)
+class StoredBranchStagingCandidateReader:
+    """Reads a branch as stored, refuses it when it does not accept writes, and builds the candidate of schema files."""
+
+    def __init__(
+        self,
+        *,
+        db: InfrahubDatabase,
+        candidate_builder: SchemaCandidateBuilder,
+        schema_manager: SchemaManager,
+        branch_status_checker: BranchStatusChecker,
+        default_branch_name: str,
+    ) -> None:
+        self.db = db
+        self.candidate_builder = candidate_builder
+        self.schema_manager = schema_manager
+        self.branch_status_checker = branch_status_checker
+        self.default_branch_name = default_branch_name
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+
+        Raises:
+            ValidationError: When the branch does not accept writes.
+            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
+
+        """
+        branch = await Branch.get_by_name(db=self.db, name=branch_name)
+        await _refuse_blocked_branch(branch_status_checker=self.branch_status_checker, branch=branch)
+        submitted = await build_candidate_from_submitted_schemas(
+            db=self.db,
+            candidate_builder=self.candidate_builder,
+            branch_schema=self.schema_manager.get_schema_branch(name=branch.name),
+            default_branch_schema=self.schema_manager.get_schema_branch(name=self.default_branch_name),
+            schemas=schemas,
+            clears=clears,
+        )
+        return StagingCandidate(
+            branch=branch,
+            candidate=submitted.candidate,
+            warnings=[*submitted.id_warnings, *submitted.candidate.warnings],
+        )
 
 
-async def get_staged_impact_calculation_submitter(
-    request: Request, db: InfrahubDatabase = Depends(get_db)
-) -> StagedImpactCalculationSubmitter:
-    return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
+async def get_staging_event_service(request: Request) -> InfrahubEventService:
+    service: InfrahubServices = request.app.state.service
+    return service.event
+
+
+async def get_schema_change_stager(
+    request: Request,
+    db: InfrahubDatabase = Depends(get_db),
+    candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
+    event_service: InfrahubEventService = Depends(get_staging_event_service),
+) -> SchemaChangeStager:
+    service: InfrahubServices = request.app.state.service
+    return build_schema_change_stager(
+        db=db,
+        lock_registry=lock.registry,
+        candidate_reader=StoredBranchStagingCandidateReader(
+            db=db,
+            candidate_builder=candidate_builder,
+            schema_manager=registry.schema,
+            branch_status_checker=BranchStatusChecker(
+                db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)
+            ),
+            default_branch_name=registry.default_branch,
+        ),
+        event_service=event_service,
+        workflow=service.workflow,
+    )
 
 
 @router.post("/stage", status_code=202)
@@ -633,9 +701,7 @@ async def stage_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
-    candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
-    repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
-    submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
+    stager: SchemaChangeStager = Depends(get_schema_change_stager),
 ) -> SchemaStageResponse:
     service: InfrahubServices = request.app.state.service
     branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
@@ -654,66 +720,21 @@ async def stage_schema(
             ),
         )
 
-    clears_reader = SchemaFieldClearsReader()
     log.info("schema_stage_request", branch=branch.name)
-
-    files = read_submitted_schema_files(schemas=schemas, clears_reader=clears_reader)
-    warnings = list(files.warnings)
-
-    async with lock.registry.global_schema_lock():
-        # The branch may have changed while this request waited for the lock, so it is read again and used from here on.
-        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
-        await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
-
-        submitted = await build_candidate_from_submitted_schemas(
-            db=db,
-            candidate_builder=candidate_builder,
-            branch_schema=registry.schema.get_schema_branch(name=branch.name),
-            default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
-            schemas=files.schemas,
-            clears=files.clears,
-        )
-        candidate = submitted.candidate
-        diff = candidate.validation.diff
-        warnings += submitted.id_warnings
-        warnings += candidate.warnings
-
-        if not diff.all:
-            return SchemaStageResponse(schema_change_id=None, task_id=None, diff=diff, warnings=warnings)
-
-        if not candidate.operations:
-            # A schema change needs an operation, and staging must not fail because its operations missed a change.
-            log.warning(
-                "Staging no schema change for files whose changes gave no operation",
-                branch=stored_branch.name,
-                diff=diff.all,
-            )
-            return SchemaStageResponse(schema_change_id=None, task_id=None, diff=diff, warnings=warnings)
-
-        staged = await repository.stage_schema_change(
-            branch=stored_branch.name,
-            operations=candidate.operations,
-            at=Timestamp(),
-            user_id=account_session.account_id,
-        )
-
-    # The event tells that the schema change is stored, so it is sent whether or not the calculation then starts.
-    await service.event.send(
-        event=SchemaChangeStagedEvent(
-            branch_name=stored_branch.name,
-            schema_change_id=staged.schema_change_id,
-            meta=EventMeta(
-                initiator_id=WORKER_IDENTITY,
-                request_id=get_log_data().get("request_id", ""),
-                account_id=account_session.account_id,
-                branch=stored_branch,
-                context=context.to_event_context(),
-            ),
-        )
+    files = read_submitted_schema_files(schemas=schemas, clears_reader=SchemaFieldClearsReader())
+    result = await stager.stage(
+        branch_name=branch.name,
+        schemas=files.schemas,
+        clears=files.clears,
+        account_id=account_session.account_id,
+        context=context,
+        request_id=get_log_data().get("request_id", ""),
     )
-    workflow = await submitter.submit(branch_name=stored_branch.name, impact_id=staged.impact_id, context=context)
     return SchemaStageResponse(
-        schema_change_id=staged.schema_change_id, task_id=str(workflow.id), diff=diff, warnings=warnings
+        schema_change_id=result.schema_change_id,
+        task_id=result.task_id,
+        diff=result.diff,
+        warnings=[*files.warnings, *result.warnings],
     )
 
 

@@ -76,15 +76,16 @@ Infrahub compares the files with the schema of the branch, stores the difference
 | Field | Content |
 | --- | --- |
 | `schema_change_id` | ID of the staged schema change. `null` when the files change nothing on the branch |
-| `task_id` | ID of the task that calculates the impact. `null` when the files change nothing on the branch |
+| `task_id` | ID of the task that calculates the impact. `null` when the files change nothing on the branch, or when Infrahub could not start the calculation: see `FAILED` in [Wait for the calculation](#wait-for-the-calculation) |
 | `diff` | Kinds, attributes, and relationships that the files add, change, or remove |
 | `warnings` | Warnings about the files, the same ones a schema load returns |
 
-Infrahub applies three rules to a staging request:
+Infrahub applies four rules to a staging request:
 
 - **Staging again replaces the staged schema change.** When the branch already holds a staged schema change, Infrahub deletes it with its impact and stores the new one.
 - **Files that change nothing store nothing.** When the files are equal to the schema of the branch, both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
 - **Infrahub refuses files that are not valid.** It answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
+- **Infrahub refuses changes from which it builds no operation.** This is an error in Infrahub, not in the files. It answers with HTTP 422 and an error that asks you to report it, stores nothing, and keeps the staged schema change that the branch holds.
 
 :::danger Staging again deletes the staged schema change
 

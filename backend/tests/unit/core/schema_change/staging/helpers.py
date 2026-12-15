@@ -14,6 +14,8 @@ from infrahub.core.schema_change.protocols import (
     StagedImpactStore,
     StagedOperationFitChecker,
     StagedSchemaChangeReader,
+    StagedSchemaChangeWriter,
+    StagingCandidateReader,
     StepValidator,
 )
 
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeStepDirection
     from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
@@ -31,10 +35,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
 
 
@@ -264,6 +269,49 @@ class PausingStagedSchemaChangeReader(StagedSchemaChangeReader):
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         await self.pause()
         return None
+
+
+@dataclass(frozen=True)
+class StagingCall:
+    branch: str
+    operations: tuple[SchemaOperation, ...]
+    at: Timestamp
+    user_id: str
+
+
+class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
+    """Returns the staged schema change it was built with for each staging, and keeps each staging."""
+
+    def __init__(self, *, staged: StagedSchemaChange) -> None:
+        self.staged = staged
+        self.calls: list[StagingCall] = []
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
+        return self.staged
+
+
+@dataclass(frozen=True)
+class CandidateReadCall:
+    branch_name: str
+    schemas: tuple[SchemaRoot, ...]
+    clears: SchemaFieldClears
+
+
+class FixedStagingCandidateReader(StagingCandidateReader):
+    """Returns the reading it was built with for each read, and keeps each read."""
+
+    def __init__(self, *, reading: StagingCandidate) -> None:
+        self.reading = reading
+        self.calls: list[CandidateReadCall] = []
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        self.calls.append(CandidateReadCall(branch_name=branch_name, schemas=tuple(schemas), clears=clears))
+        return self.reading
 
 
 class FixedImpactRecordKindReader(ImpactRecordKindReader):

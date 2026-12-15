@@ -13,7 +13,11 @@ in `backend/infrahub/core/schema_change/staging/`.
 
 `POST /api/schema/stage` (`api/schema.py::stage_schema`) takes the files of a schema load and
 answers `202` with the ID of the staged schema change, the ID of the task that calculates the
-impact, the schema diff, and the warnings.
+impact, the schema diff, and the warnings. The route checks the branch and the permissions and
+reads the files; `staging/stager.py::SchemaChangeStager`, which the route resolves with
+`Depends(get_schema_change_stager)`, does the rest. Under the global schema lock, it reads the
+branch and builds the candidate (`api/schema.py::StoredBranchStagingCandidateReader`) and stores
+the staged schema change; after the lock, it sends the event and submits the calculation.
 
 - The operations are built as a load builds them. The request reads the files and builds the
   candidate schema over the schema of the branch with the same functions as `POST /api/schema/load`
@@ -25,14 +29,20 @@ impact, the schema diff, and the warnings.
   global schema lock and again under it, on the branch read from the database, because the branch
   can change while the request waits for the lock. The request needs `manage_schema`, and
   `edit_default_branch` on the default branch.
-- Files that change nothing store nothing. When the diff is empty, or when its changes give no
-  operation, the staged schema change that the branch holds stays, no event is sent, and
-  `schema_change_id` and `task_id` are null.
+- Files that change nothing store nothing. When the diff is empty, the staged schema change that
+  the branch holds stays, no event is sent, and `schema_change_id` and `task_id` are null.
+- Files whose changes give no operation are refused. When the diff is not empty and the candidate
+  has no operation, the request fails with `SchemaChangeWithoutOperationError` (422), whose message
+  says that this is an error in Infrahub to report. Nothing is staged, the staged schema change
+  that the branch holds stays, and no event is sent.
 - Staging replaces the staged schema change of the branch, with its impact, in the statement
   that creates the new one (`SchemaChangeRepository.stage_schema_change`), under the global schema
   lock.
 - `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
   submission raises, because the event tells that the schema change is stored.
+- When the submission raises, the request still answers `202`, with the ID of the staged schema
+  change and `task_id` null. The submitter logged the error and tried to set the impact to
+  `failed`, so the impact reports it.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
 with a `running` one and submits its calculation. It runs `BranchStatusChecker.check`, needs
@@ -44,9 +54,9 @@ Both requests submit the flow through
 always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises the error of the submission. When
-  `fail_impact` raises too, that error is logged, the caller still receives the error of the
-  submission, and the impact stays `running`.
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises the error of the submission, which the
+  mutation returns and the staging request does not. When `fail_impact` raises too, that error is
+  logged, the caller still receives the error of the submission, and the impact stays `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised.

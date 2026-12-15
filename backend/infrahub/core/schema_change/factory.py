@@ -54,6 +54,7 @@ from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpac
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
+from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
@@ -63,6 +64,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import (
         BranchDiffReader,
         MigrationCounter,
+        StagingCandidateReader,
         StepValidator,
         StoredSchemaReader,
     )
@@ -70,6 +72,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
+    from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
 
@@ -279,3 +282,20 @@ def build_staged_impact_calculation_submitter(
     db: InfrahubDatabase, workflow: InfrahubWorkflow
 ) -> StagedImpactCalculationSubmitter:
     return StagedImpactCalculationSubmitter(workflow=workflow, impacts=build_schema_change_impact_repository(db=db))
+
+
+def build_schema_change_stager(
+    *,
+    db: InfrahubDatabase,
+    lock_registry: InfrahubLockRegistry,
+    candidate_reader: StagingCandidateReader,
+    event_service: InfrahubEventService,
+    workflow: InfrahubWorkflow,
+) -> SchemaChangeStager:
+    return SchemaChangeStager(
+        lock_registry=lock_registry,
+        candidate_reader=candidate_reader,
+        schema_changes=build_schema_change_repository(db=db),
+        event_service=event_service,
+        submitter=build_staged_impact_calculation_submitter(db=db, workflow=workflow),
+    )

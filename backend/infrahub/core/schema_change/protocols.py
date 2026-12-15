@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
@@ -33,10 +35,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
 
 
@@ -155,6 +158,32 @@ class StagedSchemaChangeReader(Protocol):
 
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         """Return the staged schema change of a branch with its operations in their stored order, or none."""
+        ...
+
+
+class StagedSchemaChangeWriter(Protocol):
+    """Stores the schema change staged on a branch, in place of the one the branch holds."""
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        """Store a staged schema change with its operations and a running impact, and return their IDs."""
+        ...
+
+
+class StagingCandidateReader(Protocol):
+    """Reads a branch that accepts writes and builds the candidate of submitted schema files over its schema."""
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+
+        Raises:
+            ValidationError: When the branch does not accept writes.
+            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+
+        """
         ...
 
 
