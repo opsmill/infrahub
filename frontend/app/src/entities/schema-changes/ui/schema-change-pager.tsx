@@ -142,7 +142,8 @@ export function SchemaChangePager({
       moveTo(target.change.id);
     } else if (target.kind === "next-page" && !isFetchingNextPage) {
       const loaded = await loadNextPage();
-      const next = loaded[loaded.findIndex((change) => change.id === selectedId) + 1];
+      const loadedIndex = loaded.findIndex((change) => change.id === selectedId);
+      const next = loadedIndex >= 0 ? loaded[loadedIndex + 1] : undefined;
       if (next) moveTo(next.id);
     }
   };
