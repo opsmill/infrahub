@@ -15,7 +15,6 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
-    SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -798,9 +797,9 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "True when an object of a kind that a migration or validation of this impact names, or of a kind that "
             "inherits from it, was created, changed or deleted after the calculation on this branch or on the global "
             "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
-            "while the calculation runs or when it failed, and null when none of the first "
-            f"{SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT:,} graph edges that any branch wrote or ended after the "
-            "calculation changes an object of these kinds and more edges were written or ended."
+            "while the calculation runs or when it failed. The changes made on every branch after the calculation "
+            "are read up to a limit, so null also when none of the changes read changes an object of these kinds "
+            "and more changes were made after the calculation."
         ),
         resolver=schema_change_impact_data_changed_resolver,
     )

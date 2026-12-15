@@ -18797,7 +18797,7 @@ export type InfrahubSchemaChangeImpact = {
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed, and null when none of the first 200,000 graph edges that any branch wrote or ended after the calculation changes an object of these kinds and more edges were written or ended. */
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
   /** The stage at which the calculation failed. The log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;

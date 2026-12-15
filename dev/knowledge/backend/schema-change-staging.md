@@ -203,12 +203,14 @@ The check follows these rules:
   default branch.
 - `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
   three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
-  otherwise seeks the edges that started before the time. Each read is ordered by the indexed
-  time, so the edges read first are the oldest of their type. It keeps the edges of the branch and
-  of `-global-`, in a filter of its own so that the planner does not expand the edges of other
-  branches, maps each edge to its node (either end of an edge of the node vertex, or the node of
-  the attribute or relationship that a property edge starts from), keeps a node that has one of
-  the kinds as a label predicate in the pattern, and stops at the first match.
+  otherwise seeks the edges that started before the time. The reads have no order, and the result
+  needs none: an edge read that changed such a node is a real change, and a false result needs every
+  changed edge to be read, which the second read below checks, so which edges are read decides only
+  between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
+  so that the planner does not expand the edges of other branches, maps each edge to its node
+  (either end of an edge of the node vertex, or the node of the attribute or relationship that a
+  property edge starts from), keeps a node that has one of the kinds as a label predicate in the
+  pattern, and stops at the first match.
 - The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
   the query reads the edges that every branch wrote after the calculation. It reads at most
   `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
@@ -216,9 +218,7 @@ The check follows these rules:
   `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
   than the limit, to tell; that read does not map the edges, and took about half the time of the
   first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
-  leads to at most two nodes. The reads run in the order of the edge types, so a change that writes
-  only an edge of a later type, such as an attribute update (`HAS_VALUE`), is read after the
-  changed edges of every earlier type.
+  leads to at most two nodes.
 - A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
   with many nodes it reads all of them before a node that a branch created, because the label index
   is ordered by the internal ID; and it expands every edge of each node, which a kind with many
