@@ -1,0 +1,1 @@
+Fixed an intermittent database error, `Index cursor cannot have transaction state with values and without values simultaneously`, that Neo4j Enterprise could return when adding or removing an enum or dropdown option of an attribute.

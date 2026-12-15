@@ -48,6 +48,35 @@ WITH n, r ORDER BY r.branch_level DESC, r.from DESC
 WITH n, head(collect(r)) AS latest_edge
 ```
 
+## What the pipelined runtime fails after a write in the same transaction
+
+Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not keep the first row of an `ORDER BY` on one indexed property with `LIMIT`: keep it with `head(collect())`. On the pipelined runtime, Neo4j fails the query with `Index cursor cannot have transaction state with values and without values simultaneously` when all of these hold:
+
+- the transaction holds uncommitted writes that the index of the `ORDER BY` property covers
+- Neo4j reads the rows in the order of that index, and the `LIMIT` ends the read before it reaches every uncommitted entry
+- a later step of the same query seeks an exact value in an index of the same kind, node or relationship
+
+```cypher
+// ❌ fails when Neo4j reads IS_RELATED(from) in index order
+MATCH (n)-[r:IS_RELATED]->(rel)
+WHERE %(branch_filter)s
+WITH n, rel, r
+ORDER BY r.from DESC
+LIMIT 1
+// ✅ reads every row, then keeps the first one
+MATCH (n)-[r:IS_RELATED]->(rel)
+WHERE %(branch_filter)s
+WITH n, rel, r
+ORDER BY r.from DESC
+WITH n, rel, head(collect(r)) AS r
+```
+
+- A passing test does not show that a query is safe. The planner reads an index in order only with some statistics, and Neo4j samples index statistics in the background: the query fails when they describe an earlier state of the database, such as the empty database that a test starts from.
+- An `ORDER BY` whose first key has no index is not affected, because Neo4j then reads every row before the `LIMIT`. The election `ORDER BY r.branch_level DESC, r.from DESC, r.status ASC` of [Query Pattern](query-pattern.md#branch-aware-edge-resolution) is such an order.
+- The slotted runtime runs the same query without the error. Neo4j Community does not have the pipelined runtime.
+
+Reproduced on Neo4j 2025.10.1, 2026.05.0, 2026.10.1 and 2026.11.0 Enterprise. `NodeListGetRelationshipsQuery` (`backend/infrahub/core/query/node.py`) keeps the latest edge with `head(collect())` for this reason.
+
 ## Run tests on the parallel runtime locally
 
 Load a pytest plugin from outside the repository, so that no file of the repository changes. Save it as `/tmp/parallel-runtime-plugin/parallel_runtime.py`:
