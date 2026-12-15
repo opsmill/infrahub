@@ -236,8 +236,10 @@ change that the user reviewed, and calls
 `staging/discarder.py::StagedSchemaChangeDiscarder.discard`. It deletes that schema change and its
 impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`) when it is still the
 staged one of the branch. When the statement deleted nothing, the discarder reads the staged schema
-change of the branch again to choose the error: `StagedSchemaChangeReplacedError` (409) when the
-branch stages another one, and `StagedSchemaChangeNotFoundError` otherwise.
+change of the branch again to choose the error: `StagedSchemaChangeNotFoundError` when the branch
+stages none, `StagedSchemaChangeReplacedError` (409) when it stages another one, and the refusal of
+a running apply when it still stages the same one, because then an apply of it was `running` when
+the statement ran and ended, refused or failed, before the second read.
 
 - It is allowed on a branch that needs a rebase, and while a merge runs or waits for its recovery,
   through the allowlists of [the GraphQL
