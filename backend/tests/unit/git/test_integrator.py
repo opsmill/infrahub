@@ -16,6 +16,7 @@ from infrahub_sdk.schema.repository import (
     InfrahubRepositoryArtifactDefinitionConfig,
     InfrahubWatchConfig,
 )
+from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from typing_extensions import Self
 
 from infrahub.core.constants import ContentType, RepositoryObjects
@@ -26,7 +27,9 @@ from infrahub.git.integrator import (
     ImportProgress,
     ImportSummaryStep,
     InfrahubRepositoryIntegrator,
+    SchemaLoadLogLine,
     collect_artifact_definitions,
+    schema_load_log_lines,
     schema_load_warning_line,
     serialize_artifact_content,
     validate_jinja2_transform_against_schema,
@@ -432,3 +435,66 @@ def test_schema_load_warning_line_accepts_a_warning_of_an_unknown_type() -> None
 
     assert warning.type == "future_type"
     assert schema_load_warning_line(warning=warning) == "schema load: a newer server warns (TestingWidget)"
+
+
+def test_schema_load_log_lines_log_a_rename_as_information_and_other_warnings_as_warnings() -> None:
+    warnings = [
+        SchemaWarning.model_validate(
+            {"type": "renamed", "kinds": [{"kind": "DcimDevice"}], "message": "Renamed from 'InfraDevice'"}
+        ),
+        SchemaWarning.model_validate(
+            {"type": "migrate_not_found", "kinds": [{"kind": "DcimRack"}], "message": "No previous name was found"}
+        ),
+    ]
+
+    assert schema_load_log_lines(warnings=warnings, validation_warnings=[]) == [
+        SchemaLoadLogLine(level=logging.INFO, message="schema load: Renamed from 'InfraDevice' (DcimDevice)"),
+        SchemaLoadLogLine(level=logging.WARNING, message="schema load: No previous name was found (DcimRack)"),
+    ]
+
+
+def test_schema_load_log_lines_log_a_warning_of_an_unknown_type() -> None:
+    warnings = [
+        SchemaWarning.model_validate(
+            {"type": "future_type", "kinds": [{"kind": "TestingWidget"}], "message": "a newer server warns"}
+        )
+    ]
+
+    assert schema_load_log_lines(warnings=warnings, validation_warnings=[]) == [
+        SchemaLoadLogLine(level=logging.WARNING, message="schema load: a newer server warns (TestingWidget)")
+    ]
+
+
+def test_schema_load_log_lines_leave_out_the_read_only_field_warnings_already_logged() -> None:
+    validation_warnings = [
+        SchemaValidationWarningDetail(
+            field="nodes[0].attributes[0].inherited",
+            name="inherited",
+            kind="DcimDevice",
+            element="hostname",
+            message="'inherited' is read-only",
+        )
+    ]
+    warnings = [
+        SchemaWarning.model_validate(
+            {
+                "type": "deprecation",
+                "kinds": [{"kind": "DcimDevice", "field": "hostname"}],
+                "message": "'inherited' is a read-only field, the submitted value is ignored",
+            }
+        ),
+        SchemaWarning.model_validate(
+            {
+                "type": "future_type",
+                "kinds": [],
+                "message": "'inherited' is a read-only field, the submitted value is ignored",
+            }
+        ),
+    ]
+
+    assert schema_load_log_lines(warnings=warnings, validation_warnings=validation_warnings) == [
+        SchemaLoadLogLine(
+            level=logging.WARNING,
+            message="schema load: 'inherited' is a read-only field, the submitted value is ignored",
+        )
+    ]
