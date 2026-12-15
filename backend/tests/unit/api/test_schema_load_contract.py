@@ -495,3 +495,22 @@ def test_dropdown_choice_state_reaches_the_internal_schema() -> None:
         ("tier_3", HashableModelState.PRESENT),
     ]
     assert loaded.contract_warnings == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param([{"namespace": "Infra"}], id="list"),
+        pytest.param([], id="empty_list"),
+        pytest.param(None, id="null"),
+    ],
+)
+def test_migrate_on_a_node_extension_is_rejected(value: list[dict[str, str]] | None) -> None:
+    payload = {"version": "1.0", "extensions": {"nodes": [{"kind": "BuiltinTag", "migrate": value}]}}
+
+    with pytest.raises(PydanticValidationError, match=r"^1 validation error for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("extensions", "nodes", 0, "migrate"), value, "Unknown field, it is not part of the schema")
+    ]

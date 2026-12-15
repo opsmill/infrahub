@@ -545,3 +545,17 @@ def test_read_records_nothing_for_an_absent_migrate(test_case: MigrateHolderCase
     assert test_case.path not in clears.values_set
     assert clears.clears == ()
     assert clears.ignored == ()
+
+
+def test_read_files_keeps_a_null_of_one_file_that_a_later_file_overrides_with_a_list() -> None:
+    migrate_path = _attribute_path("hostname", "migrate")
+    earlier = _device_file(attributes=[{"name": "hostname", "kind": "Text", "migrate": None}])
+    later = _device_file(attributes=[{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}]}])
+
+    per_file = SchemaFieldClearsReader().read_files(payloads=[earlier, later])
+
+    assert [(file_clears.clears, file_clears.values_set) for file_clears in per_file] == [
+        ((migrate_path,), frozenset()),
+        ((), frozenset({migrate_path})),
+    ]
+    assert _read(earlier, later).clears == ()
