@@ -1,4 +1,5 @@
 import {
+  SchemaChangeApplicationStatus,
   type SchemaChangeApplicationType,
   SchemaChangeStepStatus,
 } from "@/shared/api/graphql/generated/types";
@@ -33,23 +34,28 @@ export function getRunningStep(steps: SchemaChangeStep[]): SchemaChangeStep | nu
   return steps.find((step) => step.status === SchemaChangeStepStatus.RUNNING) ?? null;
 }
 
-/** The branches whose data the steps ran on, in the order of the steps. */
-export function getDataBranches(steps: SchemaChangeStep[]): string[] {
-  return [
-    ...new Set(
-      steps
-        .filter((step) => !NOT_RUN_STATUSES.has(step.status))
-        .map((step) => step.application.branch)
-    ),
-  ];
+/**
+ * Whether the step changed the schema of its branch: it ran, and its load, merge or rebase applied.
+ * A refused, failed or rolled back merge left the data as it was, so it does not count.
+ */
+function isAppliedStep(step: SchemaChangeStep): boolean {
+  return (
+    !NOT_RUN_STATUSES.has(step.status) &&
+    step.application.status === SchemaChangeApplicationStatus.APPLIED
+  );
 }
 
-/** How many loads, merges and rebases hold the steps, in the order each type first appears. */
+/** The branches whose data the applied steps ran on, in the order of the steps. */
+export function getDataBranches(steps: SchemaChangeStep[]): string[] {
+  return [...new Set(steps.filter(isAppliedStep).map((step) => step.application.branch))];
+}
+
+/** How many applied loads, merges and rebases hold the steps, in the order each type first appears. */
 export function countApplicationsByType(
   steps: SchemaChangeStep[]
 ): Array<{ type: SchemaChangeApplicationType; count: number }> {
   const counts = new Map<SchemaChangeApplicationType, number>();
-  for (const step of steps) {
+  for (const step of steps.filter(isAppliedStep)) {
     counts.set(step.application.type, (counts.get(step.application.type) ?? 0) + 1);
   }
   return [...counts].map(([type, count]) => ({ type, count }));

@@ -155,6 +155,35 @@ describe("countApplicationsByType", () => {
   });
 });
 
+describe("an application that did not change the schema", () => {
+  test("is neither counted nor named as a branch whose data the schema change ran on", () => {
+    // GIVEN
+    const steps = [
+      stepWith({ application: { branch: "branch-1" } }),
+      stepWith({
+        status: "NOT_REACHED",
+        application: { branch: "main", type: "MERGE", status: "REFUSED" },
+      }),
+      stepWith({
+        status: "ROLLED_BACK",
+        application: { branch: "main", type: "MERGE", status: "ROLLED_BACK" },
+      }),
+      stepWith({
+        status: "FAILED",
+        application: { branch: "main", type: "MERGE", status: "FAILED" },
+      }),
+    ];
+
+    // WHEN
+    const branches = getDataBranches(steps);
+    const counts = countApplicationsByType(steps);
+
+    // THEN
+    expect(branches).toEqual(["branch-1"]);
+    expect(counts).toEqual([{ type: "LOAD", count: 1 }]);
+  });
+});
+
 describe("countStepMigrations", () => {
   test("adds up the migrations of every step", () => {
     // GIVEN

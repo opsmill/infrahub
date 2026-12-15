@@ -14,6 +14,10 @@ import type {
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import {
+  getMigrationErrors,
+  getUnrepeatedErrors,
+} from "@/entities/schema-changes/domain/rules/attempt-errors";
+import {
   countFinalCheckFailingObjects,
   countStepsByStatus,
   findRevisionMergeStep,
@@ -151,6 +155,9 @@ export function MergeAttemptDetails({
     ? application.steps.items
     : application.steps.items.slice(0, STEPS_SHOWN);
   const failedMigrations = failedStep ? getNotAppliedMigrations(failedStep.migrations.items) : [];
+  const failedStepErrors = failedStep
+    ? getUnrepeatedErrors([failedStep.error], getMigrationErrors(failedStep.migrations.items))
+    : [];
   const findListed = (version: number | null, id: string | undefined) =>
     changes.find((change) => change.id === id || (version !== null && change.version === version));
 
@@ -170,7 +177,15 @@ export function MergeAttemptDetails({
             className="text-foreground-muted text-xs"
           />
         </span>
-        {application.error && <AttemptError>{application.error}</AttemptError>}
+        {getUnrepeatedErrors(
+          [application.error],
+          application.steps.items.flatMap((step) => [
+            step.error,
+            ...getMigrationErrors(step.migrations.items),
+          ])
+        ).map((error) => (
+          <AttemptError key={error}>{error}</AttemptError>
+        ))}
         {place === "BEFORE_FIRST_WRITE" && (
           <span className="text-foreground-muted text-xs">
             Infrahub does not store the failing objects of a merge refused before its first write.
@@ -245,14 +260,17 @@ export function MergeAttemptDetails({
         </section>
       )}
 
-      {failedStep && failedMigrations.length > 0 && (
+      {failedStep && (failedMigrations.length > 0 || failedStepErrors.length > 0) && (
         <section aria-labelledby="merge-attempt-failed" className="flex flex-col gap-1.5">
           <h3 id="merge-attempt-failed" className="font-medium">
             The step that failed
             {failedStep.schema_change?.version != null &&
               `: ${formatSchemaChangeVersion(failedStep.schema_change.version)}`}
           </h3>
-          <NotAppliedMigrations migrations={failedMigrations} />
+          {failedStepErrors.map((error) => (
+            <AttemptError key={error}>{error}</AttemptError>
+          ))}
+          {failedMigrations.length > 0 && <NotAppliedMigrations migrations={failedMigrations} />}
         </section>
       )}
 

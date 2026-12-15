@@ -210,6 +210,8 @@ describe("the attempts that did not change the schema", () => {
     await expect
       .element(dialog.getByText("The location of the devices could not be added"))
       .toBeVisible();
+    // The step repeats the error of the merge, so the error shows once, under the step that failed.
+    expect(dialog.getByText(/^Failed to merge branch 'add-location'/).elements()).toHaveLength(1);
   });
 
   test("shows a refused apply in the staged card, with its failing objects in the current impact", async () => {
@@ -246,6 +248,11 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
     await expect.element(screen.getByText("Apply failed")).toBeVisible();
     await expect.element(screen.getByText("2 migrations: 1 failed, 1 rolled back")).toBeVisible();
+    // The failed migration shows the error that the apply repeats, so it shows once.
+    const summary = screen.getByRole("list", { name: "Result of the schema change" });
+    expect(
+      summary.getByText(/^Pool LocationRack.slot_number has no free number left/).elements()
+    ).toHaveLength(1);
     await expect
       .element(screen.getByText(/^Its failing objects are no longer stored/))
       .toBeVisible();

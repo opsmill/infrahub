@@ -4,6 +4,10 @@ import { pluralize } from "@/shared/utils/string";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getApplyAttempts } from "@/entities/schema-changes/domain/rules/apply-attempts";
 import {
+  getMigrationErrors,
+  getUnrepeatedErrors,
+} from "@/entities/schema-changes/domain/rules/attempt-errors";
+import {
   AttemptError,
   AttemptStatusText,
   NotAppliedMigrations,
@@ -40,7 +44,13 @@ export function ApplyAttemptsRow({ change }: { change: SchemaChangeDetail }) {
                   className="text-foreground-muted text-xs"
                 />
               </span>
-              {attempt.error && <AttemptError isRaw>{attempt.error}</AttemptError>}
+              {getUnrepeatedErrors([attempt.error], getMigrationErrors(attempt.migrations)).map(
+                (error) => (
+                  <AttemptError key={error} isRaw>
+                    {error}
+                  </AttemptError>
+                )
+              )}
               {attempt.failing_objects === "CURRENT_IMPACT" && (
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground-muted text-xs">
                   <span>The impact that refused it is the current one and lists its objects.</span>

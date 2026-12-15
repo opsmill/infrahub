@@ -11,6 +11,10 @@ import type {
   Page,
   SchemaChangeStep,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import {
+  getMigrationErrors,
+  getUnrepeatedErrors,
+} from "@/entities/schema-changes/domain/rules/attempt-errors";
 import { getOperationTitle } from "@/entities/schema-changes/domain/rules/schema-operation";
 import { useGetSchemaChangeStepMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-step-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
@@ -104,6 +108,7 @@ function StepCard({
 }) {
   const { application } = step;
   const isMerge = application.type === SchemaChangeApplicationType.MERGE;
+  const migrationErrors = getMigrationErrors(step.migrations.items);
 
   return (
     <li
@@ -127,12 +132,16 @@ function StepCard({
           </span>
         </div>
         <p className="text-foreground-muted text-sm">{getDirectionLabel(step.direction)}</p>
-        {step.error && <p className="text-danger text-sm">{step.error}</p>}
-        {application.error && application.error !== step.error && (
-          <p className="text-danger text-sm">
-            {formatEnumValue(application.status)}: {application.error}
+        {getUnrepeatedErrors([step.error], migrationErrors).map((error) => (
+          <p key={error} className="text-danger text-sm">
+            {error}
           </p>
-        )}
+        ))}
+        {getUnrepeatedErrors([application.error], [step.error, ...migrationErrors]).map((error) => (
+          <p key={error} className="text-danger text-sm">
+            {formatEnumValue(application.status)}: {error}
+          </p>
+        ))}
       </div>
 
       {step.left_out_operations.length > 0 && (
