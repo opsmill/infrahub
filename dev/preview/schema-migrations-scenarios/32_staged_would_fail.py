@@ -7,7 +7,7 @@ schema = only(export_schema(BRANCH), "LocationSite", "LocationRack", "InfraDevic
 find_attr(schema, "LocationSite", "city")["optional"] = False  # 3 sites have no city
 find_attr(schema, "LocationRack", "asset_tag")["optional"] = False  # most racks have no asset tag
 find_attr(schema, "InfraDevice", "type")["unique"] = True  # every device type is shared
-find_attr(schema, "LocationSite", "address")["description"] = "Postal address of the site"
+find_attr(schema, "LocationSite", "contact")["description"] = "Person to call at the site"
 stage(BRANCH, schema)
 wait_impact(BRANCH)
 summarize_staged(BRANCH)

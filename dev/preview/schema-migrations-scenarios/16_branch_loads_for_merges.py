@@ -15,11 +15,11 @@ def partial(schema: dict, *kinds: str) -> dict:
 # sc-left-out: change two attributes, then remove them and add one; main removes the same two attributes later.
 schema = main_schema()
 find_attr(schema, "LocationRack", "facility_id")["label"] = "Facility reference"
-find_attr(schema, "LocationSite", "contact")["description"] = "Person to call on site"
+find_attr(schema, "LocationSite", "address")["description"] = "Postal address used for deliveries"
 print("sc-left-out load 1")
 load("sc-left-out", partial(schema, "LocationRack", "LocationSite"))
 find_attr(schema, "LocationRack", "facility_id")["state"] = "absent"
-find_attr(schema, "LocationSite", "contact")["state"] = "absent"
+find_attr(schema, "LocationSite", "address")["state"] = "absent"
 add_attr(
     schema,
     "LocationSite",

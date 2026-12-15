@@ -117,6 +117,30 @@ def create(kind: str, data: dict[str, Any], branch: str = "main") -> str:
     return gql(mutation, {"data": data}, branch=branch)["data"][f"{kind}Create"]["object"]["id"]
 
 
+def get_or_create(kind: str, name: str, data: dict[str, Any] | None = None, branch: str = "main") -> str:
+    """Return the ID of the node of the kind with this name, creating it only when no such node exists yet."""
+    body = gql(
+        f"query($name: String!) {{ {kind}(name__value: $name) {{ edges {{ node {{ id }} }} }} }}",
+        {"name": name},
+        branch=branch,
+    )
+    edges = body["data"][kind]["edges"]
+    if edges:
+        print(f"  {kind} {name} exists")
+        return edges[0]["node"]["id"]
+    return create(kind, {"name": {"value": name}, **(data or {})}, branch=branch)
+
+
+def schema_diff(branch: str, schemas: dict[str, Any] | list[dict[str, Any]]) -> dict[str, Any]:
+    """Return what loading the schemas would add, change and remove on the branch (POST /api/schema/check)."""
+    if isinstance(schemas, dict):
+        schemas = [schemas]
+    response = post_with_retry("/api/schema/check", params={"branch": branch}, json={"schemas": schemas})
+    if response.status_code >= 300:
+        raise RuntimeError(response.text)
+    return response.json()["diff"]
+
+
 def update(kind: str, data: dict[str, Any], branch: str = "main") -> None:
     mutation = f"mutation($data: {kind}UpdateInput!) {{ {kind}Update(data: $data) {{ ok }} }}"
     gql(mutation, {"data": data}, branch=branch)

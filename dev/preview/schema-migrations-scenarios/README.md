@@ -9,7 +9,7 @@ instance, with one branch for each case the schema migrations views must show.
 
 ## Load the scenarios
 
-Run the loader from the repository root against an instance that holds no data yet:
+Run the loader from the repository root against an instance that holds no data yet, or only Infrahub's demo data:
 
 ```bash
 INFRAHUB_ADDRESS=https://<preview> INFRAHUB_API_TOKEN=<token> ./dev/preview/schema-migrations-scenarios/load.sh
@@ -33,6 +33,20 @@ stopped it and Infrahub did not record the load.
 
 Run the loader once per instance. The scripts create nodes and schema changes without checking for
 earlier runs, so a second run adds duplicates or fails.
+
+### On an instance with the demo data
+
+- When main already holds `models/base`, `00_load_base.py` loads nothing.
+- The seed reuses the continents, countries, organizations and tags whose names already exist, and puts
+  racks and devices only into the 12 sites it creates.
+- The demo data is not changed on main or on the demo branches, with these exceptions:
+  - The merges of `sc-left-out` and `sc-merged` add attributes and change labels and descriptions of
+    kinds that the demo nodes use. Main removes `LocationSite.address`, which no demo site holds a value for.
+  - On the branch `sc-merge-refused`, every device without a description gets one, the demo devices
+    included, because a unique attribute counts empty values as duplicates. The merge of that branch is
+    refused, so main keeps the demo devices unchanged.
+- Validations and migrations on sites and devices also count the demo sites and devices, so their counts
+  of nodes and failing nodes are higher than on an empty instance.
 
 ## Branches to open
 

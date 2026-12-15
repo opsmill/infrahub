@@ -1,16 +1,19 @@
-"""Seed main with locations, racks, devices and organizations so migrations touch real nodes."""
+"""Seed main with locations, racks, devices and organizations so migrations touch real nodes.
 
-from lib import create, ids_by_name
+Continents, countries, organizations and tags that already exist, such as those of the demo data, are reused, and racks
+and devices go only into the sites created here.
+"""
+
+from lib import create, get_or_create, ids_by_name
 
 BRANCH = "main"
 
-for name in ["Europe", "North America"]:
-    create("LocationContinent", {"name": {"value": name}})
-continents = ids_by_name("LocationContinent")
+continents = {name: get_or_create("LocationContinent", name) for name in ["Europe", "North America"]}
 countries = {"France": "Europe", "Germany": "Europe", "United States": "North America", "Canada": "North America"}
-for name, continent in countries.items():
-    create("LocationCountry", {"name": {"value": name}, "parent": {"id": continents[continent]}})
-country_ids = ids_by_name("LocationCountry")
+country_ids = {
+    name: get_or_create("LocationCountry", name, {"parent": {"id": continents[continent]}})
+    for name, continent in countries.items()
+}
 
 sites = [
     ("par1", "France", "Paris", "1 rue de Rivoli"),
@@ -26,14 +29,14 @@ sites = [
     ("mtl1", "Canada", "Montreal", None),
     ("van1", "Canada", None, None),
 ]
+site_ids: dict[str, str] = {}
 for name, country, city, address in sites:
     data = {"name": {"value": name}, "parent": {"id": country_ids[country]}}
     if city:
         data["city"] = {"value": city}
     if address:
         data["address"] = {"value": address}
-    create("LocationSite", data)
-site_ids = ids_by_name("LocationSite")
+    site_ids[name] = create("LocationSite", data)
 
 rack_number = 0
 for site_name, site_id in sorted(site_ids.items()):
@@ -75,9 +78,9 @@ for kind, names in {
     "OrganizationTenant": ["Acme", "Globex", "Initech"],
 }.items():
     for name in names:
-        create(kind, {"name": {"value": name}})
+        get_or_create(kind, name)
 
 for name in ["blue", "red", "green", "prod", "lab"]:
-    create("BuiltinTag", {"name": {"value": name}})
+    get_or_create("BuiltinTag", name)
 
 print("seeded", {k: len(ids_by_name(k)) for k in ["LocationSite", "LocationRack", "InfraDevice", "OrganizationTenant"]})

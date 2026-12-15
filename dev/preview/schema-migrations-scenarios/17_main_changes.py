@@ -1,6 +1,8 @@
 """Changes on main after the branches exist, for the merge scenarios.
 
-- sc-left-out: main removes LocationRack.facility_id and LocationSite.contact, which the branch changed then removed.
+- sc-left-out: main removes LocationRack.facility_id and LocationSite.address, which the branch changed then removed.
+  LocationSite.address rather than contact, because the demo data holds a contact on every site and none of them
+  may lose it.
 - sc-merge-refused: main creates two devices whose description duplicates one that the branch made unique.
 - sc-merge-rolled-back: main sets inventory_code INV-900 on a rack, then renames inventory_code to inventory_ref.
 """
@@ -34,12 +36,12 @@ update("LocationRack", {"id": racks["van1-r3"], "inventory_code": {"value": "INV
 
 schema = main_schema()
 find_attr(schema, "LocationRack", "facility_id")["state"] = "absent"
-find_attr(schema, "LocationSite", "contact")["state"] = "absent"
-print("main load: remove facility_id and contact")
+find_attr(schema, "LocationSite", "address")["state"] = "absent"
+print("main load: remove facility_id and address")
 load("main", partial(schema, "LocationRack", "LocationSite"))
 
 ids = schema_ids("main")
-for kind, name in [("LocationRack", "facility_id"), ("LocationSite", "contact")]:
+for kind, name in [("LocationRack", "facility_id"), ("LocationSite", "address")]:
     node = next(n for n in schema["nodes"] if n["namespace"] + n["name"] == kind)
     node["attributes"] = [a for a in node["attributes"] if a["name"] != name]
 inventory = find_attr(schema, "LocationRack", "inventory_code")
