@@ -241,7 +241,9 @@ A new impact holds `calculated_at` (the time it was requested), `calculated_by`,
 conflict resolution as `resolutions_hash`, and no refusal. No statement sets `task_id`.
 `invalid_operations` is JSON text, `[]` when none: each entry holds the `position` of the operation
 in the staged schema change, the `reason` (`element_removed`, `value_changed`, or `element_exists`),
-and `current_value`. The impact stores no schema diff: the migrations and validations of the impact,
+and `current_value`: `null` for `element_removed`; for `value_changed`, the value of the property, or
+the name and the namespace of the node for a rename of a node; for `element_exists`, the definition
+of the element. The impact stores no schema diff: the migrations and validations of the impact,
 with their causes, describe what the change does.
 
 `complete_impact` and `fail_impact` write only to an impact that is `running` and still linked to a

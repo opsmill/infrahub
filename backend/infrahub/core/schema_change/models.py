@@ -206,7 +206,11 @@ class StagedOperationProblem:
 
     reason: SchemaChangeInvalidOperationReason
     current_value: JsonValue
-    """What the branch holds now: `None` for an element that was removed, and the definition of the element for one that exists."""
+    """What the branch holds now, by reason.
+
+    `None` for `element_removed`; for `value_changed`, the value of the property, or the name and the namespace of the
+    node for a rename of a node; for `element_exists`, the definition of the element.
+    """
 
 
 @dataclass(frozen=True)
