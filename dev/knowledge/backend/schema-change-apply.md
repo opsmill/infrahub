@@ -182,7 +182,8 @@ An apply is an application of type `apply` with one `direct` step, linked to the
 change. The update writes the migration records of the step as a load does, each with an edge to
 the operations of the staged schema change that caused it, so `causes` of a migration and
 `migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)).
-`SchemaChangeRepository` writes and reads them:
+`SchemaChangeRepository` writes and reads them, with the `Query` classes of
+`core/schema_change/queries/staged_apply.py`:
 
 - `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
   type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
