@@ -611,6 +611,7 @@ def test_removal_of_a_generic_that_a_node_still_inherits_from_returns_the_error_
             "'TestingSlot' has been removed but is still referenced in 'TestingPowerSlot.inherit_from'; keep it or "
             "remove the inherit_from reference"
         ),
+        schema=None,
     )
 
 
