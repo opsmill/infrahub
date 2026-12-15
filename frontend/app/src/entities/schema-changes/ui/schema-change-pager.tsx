@@ -1,7 +1,10 @@
-import { Button, Tooltip } from "@infrahub/ui";
+import { Tooltip } from "@infrahub/ui";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { Button as AriaButton } from "react-aria-components";
 
 import { Icon } from "@/shared/components/display/icon";
+import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
@@ -10,10 +13,12 @@ import { getSchemaChangeLabel } from "@/entities/schema-changes/domain/rules/sch
 const NEWER_SCHEMA_CHANGE_KEY = "[";
 const OLDER_SCHEMA_CHANGE_KEY = "]";
 
+const POSITION_SEPARATOR = " / ";
+
 type Side = "newer" | "older";
 
 const SIDE_WORD: Record<Side, string> = { newer: "Newer", older: "Older" };
-const SIDE_ICON: Record<Side, string> = { newer: "mdi:arrow-up", older: "mdi:arrow-down" };
+const SIDE_ICON: Record<Side, string> = { newer: "mdi:chevron-up", older: "mdi:chevron-down" };
 const SIDE_KEY: Record<Side, string> = {
   newer: NEWER_SCHEMA_CHANGE_KEY,
   older: OLDER_SCHEMA_CHANGE_KEY,
@@ -44,41 +49,43 @@ function SideButton({
   isBusy: boolean;
   onMove: () => void;
 }) {
-  const word = SIDE_WORD[side];
   const key = SIDE_KEY[side];
   const description =
     target.kind === "change"
       ? getSchemaChangeLabel(target.change)
       : target.kind === "next-page"
-        ? "Loads the next older schema changes"
+        ? "Load the next older schema changes"
         : target.reason;
+  const label = `${SIDE_WORD[side]}: ${description}`;
+  const isUnavailable = target.kind === "none" || isBusy;
 
   return (
     <Tooltip
       message={
-        <span className="flex max-w-72 flex-col gap-0.5">
-          <span>{description}</span>
+        <span className="flex max-w-72 items-baseline gap-2">
+          <span>{label}</span>
           {target.kind !== "none" && (
-            <span className="text-stone-300">
-              Shortcut <kbd className="rounded border border-stone-500 px-1 font-mono">{key}</kbd>
-            </span>
+            <kbd className="shrink-0 rounded border border-stone-500 px-1 font-mono">{key}</kbd>
           )}
         </span>
       }
     >
-      <Button
-        variant="outline"
-        size="sm"
-        // A fixed width and a fixed label keep the other button and the position where they are after a move.
-        className="w-24 justify-center"
-        isDisabledAndFocusable={target.kind === "none" || isBusy}
-        aria-label={`${word}: ${description}`}
+      {/* Pending keeps the button focusable and hoverable, so its tooltip still says why it does nothing. */}
+      <AriaButton
+        aria-label={label}
         aria-keyshortcuts={key}
+        isPending={isUnavailable}
         onPress={onMove}
+        className={classNames(
+          focusVisibleStyle,
+          // The pseudo-element makes a 40 by 40 target without reaching the other button.
+          "relative flex size-7 items-center justify-center rounded-md text-foreground transition-colors duration-150 ease-out before:absolute before:-inset-1.5",
+          "data-hovered:bg-neutral-100 dark:data-hovered:bg-white/10",
+          "data-pending:cursor-default data-pending:bg-transparent data-pending:text-foreground-muted"
+        )}
       >
-        <Icon icon={SIDE_ICON[side]} aria-hidden="true" />
-        {word}
-      </Button>
+        <Icon icon={SIDE_ICON[side]} aria-hidden="true" className="size-4" />
+      </AriaButton>
     </Tooltip>
   );
 }
@@ -131,7 +138,7 @@ export function SchemaChangePager({
         };
 
   const moveTo = (schemaChangeId: string) => {
-    // Keeps the buttons in view, so the reader lands on the title of the schema change below them.
+    // Keeps the buttons in view, so the reader lands on the title of the schema change beside them.
     navRef.current?.scrollIntoView({ block: "nearest" });
     onMove(schemaChangeId);
   };
@@ -160,15 +167,23 @@ export function SchemaChangePager({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const countText = formatNumberDisplay(count);
+
   return (
     <nav
       ref={navRef}
       aria-label="Newer and older schema changes"
-      className="flex items-center gap-2"
+      className="flex h-7 items-center rounded-md border"
     >
       <SideButton side="newer" target={newerTarget} isBusy={false} onMove={() => move("newer")} />
-      <span className="min-w-24 text-center text-foreground-muted text-sm tabular-nums">
-        {isListed ? formatNumberDisplay(index + 1) : "–"} of {formatNumberDisplay(count)}
+      <span
+        className="px-1 text-center text-foreground-muted text-xs tabular-nums"
+        // As wide as the largest position, so the position never moves the buttons.
+        style={{ minWidth: `${2 * countText.length + POSITION_SEPARATOR.length}ch` }}
+      >
+        {isListed ? formatNumberDisplay(index + 1) : "–"}
+        {POSITION_SEPARATOR}
+        {countText}
       </span>
       <SideButton
         side="older"

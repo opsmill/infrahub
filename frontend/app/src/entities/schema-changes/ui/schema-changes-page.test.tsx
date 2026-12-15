@@ -890,14 +890,14 @@ describe("SchemaChangesPage", () => {
     mockThreeChanges();
     const component = await render(<SchemaChangesPage />);
     const { pager, newer, older } = getPager(component);
-    await expect.element(pager.getByText("1 of 3", { exact: true })).toBeVisible();
+    await expect.element(pager.getByText("1 / 3", { exact: true })).toBeVisible();
 
     // WHEN
     await older.click();
 
     // THEN
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toHaveFocus();
-    await expect.element(pager.getByText("2 of 3", { exact: true })).toBeVisible();
+    await expect.element(pager.getByText("2 / 3", { exact: true })).toBeVisible();
     // The URL updates after the render.
     await expect
       .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
@@ -911,7 +911,7 @@ describe("SchemaChangesPage", () => {
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toHaveFocus();
-    await expect.element(pager.getByText("1 of 3", { exact: true })).toBeVisible();
+    await expect.element(pager.getByText("1 / 3", { exact: true })).toBeVisible();
     await expect
       .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
       .toBe("change-2");
@@ -976,14 +976,14 @@ describe("SchemaChangesPage", () => {
     window.history.replaceState(null, "", "?schema_change=change-1");
     const component = await render(<SchemaChangesPage />);
     const { pager, older } = getPager(component);
-    await expect.element(pager.getByText("2 of 51", { exact: true })).toBeVisible();
+    await expect.element(pager.getByText("2 / 51", { exact: true })).toBeVisible();
 
     // WHEN
     await older.click();
 
     // THEN
     await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
-    await expect.element(pager.getByText("3 of 51", { exact: true })).toBeVisible();
+    await expect.element(pager.getByText("3 / 51", { exact: true })).toBeVisible();
     expect(listApiMock).toHaveBeenCalledWith(
       expect.objectContaining({ limit: HISTORY_PAGE_SIZE, offset: HISTORY_PAGE_SIZE })
     );

@@ -103,28 +103,30 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto px-4 py-4 sm:px-8">
-        <SchemaChangePager
-          branchName={branchName}
-          changes={changes}
-          selectedId={schemaChangeId}
-          count={count}
-          hasNextPage={hasNextPage}
-          isFetchingNextPage={isFetchingNextPage}
-          loadNextPage={async () => {
-            const result = await fetchNextPage({ cancelRefetch: false });
-            return getLoadedSchemaChanges(result.data?.pages ?? []);
-          }}
-          onMove={(id) => {
-            setMovedToId(id);
-            setSelectedId(id);
-          }}
-        />
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
           onShowNewest={showNewest}
           onSelect={select}
           isTitleFocused={movedToId === schemaChangeId}
+          navigation={
+            <SchemaChangePager
+              branchName={branchName}
+              changes={changes}
+              selectedId={schemaChangeId}
+              count={count}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              loadNextPage={async () => {
+                const result = await fetchNextPage({ cancelRefetch: false });
+                return getLoadedSchemaChanges(result.data?.pages ?? []);
+              }}
+              onMove={(id) => {
+                setMovedToId(id);
+                setSelectedId(id);
+              }}
+            />
+          }
         />
       </article>
     </div>

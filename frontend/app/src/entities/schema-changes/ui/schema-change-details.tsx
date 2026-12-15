@@ -1,7 +1,6 @@
 import { Button } from "@infrahub/ui";
+import type { ReactNode } from "react";
 
-import { Col } from "@/shared/components/container";
-import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
@@ -11,7 +10,10 @@ import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-sch
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangeOperations } from "@/entities/schema-changes/ui/schema-change-operations";
 import { SchemaChangeSteps } from "@/entities/schema-changes/ui/schema-change-steps";
-import { SchemaChangeSummary } from "@/entities/schema-changes/ui/schema-change-summary";
+import {
+  SchemaChangeSummary,
+  SchemaChangeSummaryFrame,
+} from "@/entities/schema-changes/ui/schema-change-summary";
 
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
@@ -19,6 +21,8 @@ interface SchemaChangeDetailsProps {
   onSelect: (schemaChangeId: string) => void;
   /** Whether the title takes the focus once the schema change shows, as after a move to it. */
   isTitleFocused: boolean;
+  /** The control that moves to the newer or the older schema change, which every state shows. */
+  navigation: ReactNode;
 }
 
 export function SchemaChangeDetails({
@@ -26,23 +30,30 @@ export function SchemaChangeDetails({
   onShowNewest,
   onSelect,
   isTitleFocused,
+  navigation,
 }: SchemaChangeDetailsProps) {
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
 
   if (isPending) {
-    return <LoadingIndicator message="Loading the schema change..." className="p-6" />;
+    return (
+      <SchemaChangeSummaryFrame
+        navigation={navigation}
+        header={
+          <LoadingIndicator message="Loading the schema change..." className="justify-start" />
+        }
+      />
+    );
   }
 
   if (error instanceof SchemaChangeNotFoundError) {
     return (
-      <ErrorScreen
-        message={
-          <Col className="items-center gap-2 text-sm">
-            This branch has no schema change with this ID.
-            <Button variant="outline" size="xs" onPress={onShowNewest}>
-              View the newest schema change
-            </Button>
-          </Col>
+      <SchemaChangeSummaryFrame
+        navigation={navigation}
+        header={<span className="text-sm">This branch has no schema change with this ID.</span>}
+        meta={
+          <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
+            View the newest schema change
+          </Button>
         }
       />
     );
@@ -50,9 +61,14 @@ export function SchemaChangeDetails({
 
   if (error) {
     return (
-      <SchemaChangeLoadFailed
-        message={`Could not load the schema change: ${error.message}`}
-        onRetry={refetch}
+      <SchemaChangeSummaryFrame
+        navigation={navigation}
+        meta={
+          <SchemaChangeLoadFailed
+            message={`Could not load the schema change: ${error.message}`}
+            onRetry={refetch}
+          />
+        }
       />
     );
   }
@@ -66,6 +82,7 @@ export function SchemaChangeDetails({
         onSelect={onSelect}
         failedValidationPaths={failedValidationPaths}
         isTitleFocused={isTitleFocused}
+        navigation={navigation}
       />
       <SchemaChangeOperations
         schemaChangeId={change.id}

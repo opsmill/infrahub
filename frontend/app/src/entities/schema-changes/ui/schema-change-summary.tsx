@@ -363,6 +363,45 @@ function SummaryActions({
   );
 }
 
+interface SchemaChangeSummaryFrameProps {
+  /** The control that moves to the newer or the older schema change. */
+  navigation: ReactNode;
+  /** The first line, before the control. */
+  header?: ReactNode;
+  /** The lines under the first line. */
+  meta?: ReactNode;
+  children?: ReactNode;
+  labelledBy?: string;
+}
+
+/**
+ * The card of the summary. The control ends its first line in every state, so it stays in place
+ * while the next schema change loads.
+ */
+export function SchemaChangeSummaryFrame({
+  navigation,
+  header,
+  meta,
+  children,
+  labelledBy,
+}: SchemaChangeSummaryFrameProps) {
+  return (
+    <section
+      aria-labelledby={labelledBy}
+      className="flex flex-col overflow-hidden rounded-lg border bg-content"
+    >
+      <div className="flex flex-col gap-2 p-4 sm:p-5">
+        <div className="flex min-h-7 items-center gap-3">
+          {header}
+          <div className="ml-auto shrink-0">{navigation}</div>
+        </div>
+        {meta}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 interface SchemaChangeSummaryProps {
   change: SchemaChangeDetail;
   onSelect: (schemaChangeId: string) => void;
@@ -370,6 +409,7 @@ interface SchemaChangeSummaryProps {
   failedValidationPaths: string[];
   /** Whether the title takes the focus when the summary shows. */
   isTitleFocused: boolean;
+  navigation: ReactNode;
 }
 
 export function SchemaChangeSummary({
@@ -377,6 +417,7 @@ export function SchemaChangeSummary({
   onSelect,
   failedValidationPaths,
   isTitleFocused,
+  navigation,
 }: SchemaChangeSummaryProps) {
   const { icon, tone } = getStatusLook(change.status);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -385,51 +426,63 @@ export function SchemaChangeSummary({
     if (isTitleFocused) titleRef.current?.focus({ preventScroll: true });
   }, [isTitleFocused]);
 
+  const title = getSchemaChangeTitle(change);
+
   return (
-    <section
-      aria-labelledby="schema-change-title"
-      className="flex flex-col overflow-hidden rounded-lg border bg-content"
-    >
-      <div className="flex flex-col gap-2 p-4 sm:p-5">
-        <div className="flex items-start gap-3">
+    <SchemaChangeSummaryFrame
+      labelledBy="schema-change-title"
+      navigation={navigation}
+      header={
+        <>
           {change.version !== null && (
-            <span className="mt-0.5 shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs dark:bg-neutral-200 dark:text-neutral-900">
+            <span className="shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs dark:bg-neutral-200 dark:text-neutral-900">
               <span className="sr-only">Revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>
           )}
+          {/* One line, so a long title never pushes the control at the end of the line. */}
           <h2
             ref={titleRef}
             id="schema-change-title"
             tabIndex={-1}
-            className="min-w-0 grow text-balance font-semibold text-lg leading-snug outline-none"
+            title={title}
+            className="min-w-0 grow truncate font-semibold text-lg leading-snug outline-none"
           >
-            {getSchemaChangeTitle(change)}
+            {title}
           </h2>
-          <Badge variant={STATUS_BADGE[tone]} className="mt-0.5 shrink-0 gap-1">
+          <Badge variant={STATUS_BADGE[tone]} className="shrink-0 gap-1">
             <Icon icon={icon} aria-hidden="true" />
             {formatEnumValue(change.status)}
           </Badge>
-        </div>
-        <div className="flex min-w-0 items-center gap-0.5 text-foreground-muted text-xs">
-          <span className="break-all font-mono">{change.name}</span>
-          <CopyToClipboardButton data={change.name} aria-label="Copy the schema change name" />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-muted text-xs">
-          <span className="inline-flex items-center gap-1">
-            Created
-            <DateDisplay date={change.created_at} fullTimestamp containerClassName="inline-flex" />
-          </span>
-          <span>Source: {getSourceLabel(change.source)}</span>
-          {change.parent && <ParentRevision change={change} parent={change.parent} />}
-        </div>
-      </div>
+        </>
+      }
+      meta={
+        <>
+          <div className="flex min-w-0 items-center gap-0.5 text-foreground-muted text-xs">
+            <span className="break-all font-mono">{change.name}</span>
+            <CopyToClipboardButton data={change.name} aria-label="Copy the schema change name" />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-muted text-xs">
+            <span className="inline-flex items-center gap-1">
+              Created
+              <DateDisplay
+                date={change.created_at}
+                fullTimestamp
+                containerClassName="inline-flex"
+              />
+            </span>
+            <span>Source: {getSourceLabel(change.source)}</span>
+            {change.parent && <ParentRevision change={change} parent={change.parent} />}
+          </div>
+        </>
+      }
+    >
       <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
         <StatusRow change={change} />
         <DataRow change={change} />
         <CountsRow change={change} failedValidationPaths={failedValidationPaths} />
       </ul>
       <SummaryActions change={change} onSelect={onSelect} />
-    </section>
+    </SchemaChangeSummaryFrame>
   );
 }
