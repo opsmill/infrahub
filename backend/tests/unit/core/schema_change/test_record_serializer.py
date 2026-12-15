@@ -1339,7 +1339,7 @@ PLANNED_MIGRATION_KIND_COUNTS = (
 )
 
 
-def test_planned_migration_stores_its_counts_in_the_order_given_and_reads_them_back() -> None:
+def test_planned_migration_stores_its_counts_as_json_text_and_reads_them_back() -> None:
     serializer = SchemaChangeRecordSerializer()
     expected: dict[str, CypherValue] = {**PLANNED_MIGRATION_PROPERTIES, "kind_counts": PLANNED_MIGRATION_KIND_COUNTS}
 

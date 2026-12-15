@@ -4,12 +4,15 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
+    SchemaChangeMigrationStatus,
 )
-from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
+from infrahub.core.schema_change.models import SchemaChangeImpact, SchemaChangeMigration, StagedOperationProblem
 
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
@@ -200,3 +203,58 @@ IMPOSSIBLE_IMPACT_CASES = [
 def test_impact_with_fields_that_no_write_of_its_status_produces_is_refused(test_case: ImpossibleImpactCase) -> None:
     with pytest.raises(ValueError, match=test_case.message):
         _build_impact(test_case=test_case)
+
+
+def _build_planned_migration(kind_counts: tuple[MigrationKindCount, ...]) -> SchemaChangeMigration:
+    return SchemaChangeMigration(
+        uuid="06a4d1c2-7b3e-4f5a-9c8d-2e1f0a9b8c7d",
+        position=0,
+        migration_name="attribute.unique.update",
+        path_type=SchemaPathType.ATTRIBUTE,
+        schema_kind="DcimDevice",
+        field_name="serial",
+        property_name="unique",
+        status=SchemaChangeMigrationStatus.PLANNED,
+        created_at="2026-11-18T10:00:00.000000Z",
+        updated_at="2026-11-18T10:00:00.000000Z",
+        kind_counts=kind_counts,
+    )
+
+
+def test_migration_with_counts_in_increasing_order_of_kind_is_built() -> None:
+    kind_counts = (
+        MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+        MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
+    )
+
+    assert _build_planned_migration(kind_counts=kind_counts).kind_counts == kind_counts
+
+
+@dataclass(frozen=True)
+class UnorderedKindCountsCase:
+    name: str
+    kind_counts: tuple[MigrationKindCount, ...]
+
+
+UNORDERED_KIND_COUNTS_CASES: list[UnorderedKindCountsCase] = [
+    UnorderedKindCountsCase(
+        name="counts_in_decreasing_order_of_kind",
+        kind_counts=(
+            MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
+            MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+        ),
+    ),
+    UnorderedKindCountsCase(
+        name="kind_counted_twice",
+        kind_counts=(
+            MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+            MigrationKindCount(kind="ProfileDcimDevice", node_count=2, deleted_count=2),
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNORDERED_KIND_COUNTS_CASES])
+def test_migration_with_counts_not_in_increasing_order_of_kind_is_refused(test_case: UnorderedKindCountsCase) -> None:
+    with pytest.raises(ValueError, match=r"^The counts by kind of a SchemaChangeMigration are not ordered by kind$"):
+        _build_planned_migration(kind_counts=test_case.kind_counts)

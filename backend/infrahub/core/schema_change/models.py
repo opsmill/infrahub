@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -151,6 +152,10 @@ class SchemaChangeMigration:
     errors: tuple[str, ...] = ()
     kind_counts: tuple[MigrationKindCount, ...] = ()
     """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
+
+    def __post_init__(self) -> None:
+        if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(self.kind_counts)):
+            raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
 
 
 @dataclass(frozen=True)

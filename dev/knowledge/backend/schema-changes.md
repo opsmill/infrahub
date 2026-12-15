@@ -77,8 +77,9 @@ change, its application, its step or its impact.
   therefore counted before that write: when a schema change renames a kind and removes an attribute
   of it, the removal is counted on the new kind, which no node has yet, and has no entry. Each
   query of the migration returns its entries ordered by kind in Cypher, and `count_changes` sorts
-  the entries it merges from several queries. The serializer stores the entries in the order given
-  and raises `ValueError` when it reads entries that are not ordered by kind, each kind once.
+  the entries it merges from several queries. `SchemaChangeMigration` raises `ValueError` when its
+  entries are not in strictly increasing order of kind, so a record with a repeated or unordered kind
+  can be neither built nor read.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker

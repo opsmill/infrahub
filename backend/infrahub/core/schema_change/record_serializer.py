@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import json
 from typing import TYPE_CHECKING, TypedDict
 
@@ -353,7 +352,7 @@ class SchemaChangeRecordSerializer:
 
         Raises:
             ValueError: When a property is missing or holds a value of another type, or when the counts by kind
-                cannot be read.
+                cannot be read or are not ordered by kind with each kind once.
 
         """
         reader = _PropertyReader(record=SchemaChangeMigration.__name__, properties=properties)
@@ -374,7 +373,7 @@ class SchemaChangeRecordSerializer:
         )
 
     def kind_counts_to_text(self, kind_counts: Sequence[MigrationKindCount]) -> str:
-        """Build the JSON text that a migration record stores for its counts, in the order given."""
+        """Build the JSON text that a migration record stores for its counts, in the order of the record."""
         return json.dumps(
             [
                 {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
@@ -383,20 +382,16 @@ class SchemaChangeRecordSerializer:
         )
 
     def kind_counts_from_text(self, text: str) -> tuple[MigrationKindCount, ...]:
-        """Build the counts of a migration record from the JSON text that it stores, ordered by kind.
+        """Build the counts of a migration record from the JSON text that it stores, in the order stored.
 
         Raises:
-            ValueError: When the text is not a JSON list of entries that each hold a kind and two counts, or when the
-                entries are not ordered by kind with each kind once.
+            ValueError: When the text is not a JSON list of entries that each hold a kind and two counts.
 
         """
         entries: JsonValue = json.loads(text)
         if not isinstance(entries, list):
             raise ValueError("The counts by kind of a SchemaChangeMigration are not a list")
-        kind_counts = tuple(_read_kind_count(entry=entry) for entry in entries)
-        if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(kind_counts)):
-            raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
-        return kind_counts
+        return tuple(_read_kind_count(entry=entry) for entry in entries)
 
     def validation_to_properties(self, record: SchemaChangeValidation) -> RecordProperties:
         return _without_unset(
