@@ -396,9 +396,9 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   schema vertices out of the graph merge (`dev/knowledge/backend/schema-change-merge.md`). A
   `migrate` change reaches the default branch as the property operation of the load that made it.
   The design doc notes that replaying a property replaces its whole value, so FR-015 holds only
-  because the diff still reports the conflict on the schema vertex: a merge without a proposed
-  change refuses every conflict, and `ConflictDecider` refuses the merge of a proposed change until
-  it selects a branch for the conflict. The FR-015 test confirms this.
+  because the diff still reports the conflict on the schema vertex: `ConflictDecider` refuses a
+  merge until a proposed change selects a branch for the conflict, so a merge without a proposed
+  change is refused. The FR-015 test confirms this.
 - **The recorded schema change history does not replace `migrate`**, because the history is not in
   the schema file. Export reads the stored entries, not the history.
 - **Information messages go into a list named `warnings`.** The design doc (D6) accepted this.
@@ -417,7 +417,6 @@ These limitations of renaming by `id` apply to `migrate` unchanged:
 - A rename and a constraint change in one load are not validated against the data
   (`backend/infrahub/core/validators/attribute/optional.py::AttributeOptionalUpdateValidatorQuery`
   matches the attribute by its new name).
-- A NumberPool keeps pointing to the previous attribute name.
 - A rename on a generic does not migrate the profiles of the nodes that inherit it
   (`backend/tests/unit/core/schema_change/test_applier_known_bugs.py::test_a_rename_on_a_generic_migrates_the_profiles_of_the_inheriting_kinds`).
 - A relationship rename on a generic does not reach the nodes that inherit it
@@ -444,8 +443,6 @@ Also out of scope:
   - D13: option B, the loaded list replaces the stored list.
 - **Bug tickets**:
   - Constraint checks run against the new name before the rename migration.
-  - A NumberPool keeps the previous attribute name. Check first whether Infrahub 1.12 already
-    handles it.
 - **Deprecating `id` for renames**: a ticket that records Baptiste's position from the solution
   overview and the check of other uses of `id` that it needs.
 - **INFP-725 and the solution overview**: update them with the decisions in this spec.

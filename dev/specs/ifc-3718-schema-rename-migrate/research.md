@@ -302,9 +302,13 @@ on nodes and generics alike.
 
 The `migrate` list is a `List` attribute of the stored schema vertex, so two branches that change
 it differently still give a conflict in the branch's diff. A merge without a proposed change
-refuses every conflict of the diff (`RefuseEveryConflictGate`). The merge of a proposed change
-refuses unresolved conflicts (`RefuseUnresolvedConflictGate`), and
-`replay/deciders/conflict.py::ConflictDecider` applies the operation of the branch that the
-proposed change selected for the property. Either way the lists are not combined. The FR-015 test
-in `schema_lifecycle` changes the list on the default branch and on a branch, merges without a
-proposed change, and asserts the refusal for the conflict.
+is refused by the merge plan: `replay/deciders/conflict.py::ConflictDecider` finds no branch
+selected for the conflict on the property and refuses the schema change, before
+`RefuseEveryConflictGate` runs. The refusal names the schema change, the property and the first
+element it changes: "Schema change '<name>' (version <n>): The conflict on the property 'migrate'
+of the kind '<kind>' is not resolved. Select the branch to keep for this conflict in a proposed
+change, and merge the proposed change." In the merge of a proposed change, `ConflictDecider`
+applies the operation of the branch that the proposed change selected for the property. Either
+way the lists are not combined. The FR-015 test in `schema_lifecycle` changes the list on the
+default branch and on a branch, merges without a proposed change, and asserts this refusal and
+that the default branch keeps its own lists.
