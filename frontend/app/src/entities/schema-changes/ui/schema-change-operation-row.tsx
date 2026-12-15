@@ -127,6 +127,8 @@ export function SchemaChangeOperationRow({
 }: SchemaChangeOperationRowProps) {
   const panelId = `schema-change-operation-${operation.position}`;
   const migrationCount = operation.migration_count;
+  // The effect at the end of the row already counts the migrations, except a failure or a planned effect.
+  const isMigrationCountApart = tense === "PLANNED" || effect === "FAILED";
   const onMain = onMainLocation
     ? getOperationOnMain(onMainLocation.step, operation.position)
     : null;
@@ -154,7 +156,9 @@ export function SchemaChangeOperationRow({
           <span className="break-words">{getOperationTitle(operation)}</span>
           <span className="text-foreground-muted text-xs">
             <span className="wrap-anywhere font-mono">{getOperationPath(operation)}</span>
-            {migrationCount > 0 && <> · {pluralize(migrationCount, "migration")}</>}
+            {isMigrationCountApart && migrationCount > 0 && (
+              <> · {pluralize(migrationCount, "migration")}</>
+            )}
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
