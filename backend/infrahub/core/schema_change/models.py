@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 
@@ -285,6 +285,8 @@ class SchemaChangeImpact:
                     raise ValueError(
                         "A failed impact holds no branched_from, schema hash, invalid operations or schema error"
                     )
+            case _:
+                assert_never(self.status)
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 

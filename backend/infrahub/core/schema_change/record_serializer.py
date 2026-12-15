@@ -462,8 +462,8 @@ class SchemaChangeRecordSerializer:
         """Build an impact from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type, or when the invalid operations
-                cannot be read.
+            ValueError: When a property is missing or holds a value of another type, when the invalid operations
+                cannot be read, or when the fields do not fit the status of the impact.
 
         """
         reader = _PropertyReader(record=SchemaChangeImpact.__name__, properties=properties)
