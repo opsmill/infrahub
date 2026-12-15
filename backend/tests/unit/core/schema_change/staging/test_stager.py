@@ -22,7 +22,7 @@ from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.exceptions import SchemaChangeWithoutOperationError
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
-from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
@@ -98,7 +98,7 @@ class Staging:
         ]
 
 
-def build_staging(candidate: SchemaCandidate) -> Staging:
+def build_staging(candidate: SchemaCandidate, events: MemoryInfrahubEvent | None = None) -> Staging:
     branch = Branch(name=BRANCH_NAME)
     impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     reader = FixedStagingCandidateReader(
@@ -107,7 +107,7 @@ def build_staging(candidate: SchemaCandidate) -> Staging:
     writer = RecordingStagedSchemaChangeWriter(
         staged=StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid)
     )
-    events = MemoryInfrahubEvent()
+    events = MemoryInfrahubEvent() if events is None else events
     workflow = ContextRecordingWorkflow()
     store = RecordingImpactStore(impact=impact, journal=[])
     return Staging(
@@ -202,3 +202,25 @@ async def test_stage_whose_submission_raises_returns_the_schema_change_without_a
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert staging.store.failures == [ImpactFailure(impact_id=staging.impact.uuid, error=NOT_STARTED_ERROR)]
     assert staging.workflow.submit_calls == []
+
+
+async def test_stage_whose_event_cannot_be_sent_still_submits_its_calculation(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    staging = build_staging(candidate=candidate, events=FailingInfrahubEvent(failing_kind=SchemaChangeStagedEvent))
+
+    result = await staging.run(schemas=[relabel_manufacturer()])
+
+    assert result == SchemaStageResult(
+        schema_change_id=SCHEMA_CHANGE_ID,
+        task_id=staging.workflow.task_ids[0],
+        diff=candidate.validation.diff,
+        warnings=[CANDIDATE_WARNING],
+    )
+    assert len(staging.writer.calls) == 1
+    assert staging.staged_events() == []
+    assert [(call["workflow"], call["parameters"]) for call in staging.workflow.submit_calls] == [
+        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})
+    ]
+    assert staging.store.failures == []

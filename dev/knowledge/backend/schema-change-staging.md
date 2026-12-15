@@ -39,7 +39,8 @@ the staged schema change; after the lock, it sends the event and submits the cal
   that creates the new one (`SchemaChangeRepository.stage_schema_change`), under the global schema
   lock.
 - `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
-  submission raises, because the event tells that the schema change is stored.
+  submission raises, because the event tells that the schema change is stored. When the event
+  cannot be sent, the error is logged and the calculation is still submitted.
 - When the submission raises, the request still answers `202`, with the ID of the staged schema
   change and `task_id` null. The submitter logged the error and tried to set the impact to
   `failed`, so the impact reports it.

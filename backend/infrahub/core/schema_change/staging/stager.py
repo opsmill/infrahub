@@ -79,8 +79,9 @@ class SchemaChangeStager:
     ) -> SchemaStageResult:
         """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
 
-        Files that change nothing stage nothing. A submission that raises leaves the schema change staged, with an
-        impact that the submitter tries to set to failed, and the result then has no task.
+        Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
+        submitted. A submission that raises leaves the schema change staged, with an impact that the submitter tries
+        to set to failed, and the result then has no task.
 
         Raises:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
@@ -102,24 +103,37 @@ class SchemaChangeStager:
                 branch=reading.branch.name, operations=candidate.operations, at=Timestamp(), user_id=account_id
             )
 
-        # The event tells that the schema change is stored, so it is sent whether or not the calculation then starts.
-        await self.event_service.send(
-            event=SchemaChangeStagedEvent(
-                branch_name=reading.branch.name,
-                schema_change_id=staged.schema_change_id,
-                meta=EventMeta(
-                    initiator_id=WORKER_IDENTITY,
-                    request_id=request_id,
-                    account_id=account_id,
-                    branch=reading.branch,
-                    context=context.to_event_context(),
-                ),
-            )
+        await self._send_staged_event(
+            branch=reading.branch,
+            schema_change_id=staged.schema_change_id,
+            account_id=account_id,
+            context=context,
+            request_id=request_id,
         )
         task_id = await self._submit(branch_name=reading.branch.name, impact_id=staged.impact_id, context=context)
         return SchemaStageResult(
             schema_change_id=staged.schema_change_id, task_id=task_id, diff=diff, warnings=reading.warnings
         )
+
+    async def _send_staged_event(
+        self, branch: Branch, schema_change_id: str, account_id: str, context: InfrahubContext, request_id: str
+    ) -> None:
+        event = SchemaChangeStagedEvent(
+            branch_name=branch.name,
+            schema_change_id=schema_change_id,
+            meta=EventMeta(
+                initiator_id=WORKER_IDENTITY,
+                request_id=request_id,
+                account_id=account_id,
+                branch=branch,
+                context=context.to_event_context(),
+            ),
+        )
+        try:
+            await self.event_service.send(event=event)
+        # The schema change is stored, so a failed send must not stop its calculation from being submitted.
+        except Exception:
+            log.exception("schema_stage_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
 
     async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> str | None:
         try:
