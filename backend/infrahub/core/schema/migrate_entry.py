@@ -7,7 +7,8 @@ class KindMigrateEntry(BaseModel):
     """A previous name or namespace of a node or generic, matched against the stored schema at load time."""
 
     # A load replaces the stored list with the one in the file, which a mergeable model would not do.
-    model_config = ConfigDict(frozen=True)
+    # An unknown key, such as a misspelt field, would otherwise be dropped and the rename looked up under the wrong name.
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str | None = Field(
         default=None, description="Previous name of the node or generic; defaults to the current name when not set."
@@ -26,7 +27,7 @@ class KindMigrateEntry(BaseModel):
 class ElementMigrateEntry(BaseModel):
     """A previous name of an attribute or relationship, matched against the stored schema at load time."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: str = Field(description="Previous name of the attribute or relationship.")
 

@@ -514,3 +514,25 @@ def test_migrate_on_a_node_extension_is_rejected(value: list[dict[str, str]] | N
     assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
         (("extensions", "nodes", 0, "migrate"), value, "Unknown field, it is not part of the schema")
     ]
+
+
+def test_unknown_key_in_a_migrate_entry_is_rejected() -> None:
+    payload = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "namespace": "Dcim",
+                "name": "Device",
+                "migrate": [{"namspace": "Infra"}],
+                "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name", "nmae": "label"}]}],
+            }
+        ],
+    }
+
+    with pytest.raises(PydanticValidationError, match=r"^2 validation errors for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("nodes", 0, "attributes", 0, "migrate", 0, "nmae"), "label", "Unknown field, it is not part of the schema"),
+        (("nodes", 0, "migrate", 0, "namspace"), "Infra", "Unknown field, it is not part of the schema"),
+    ]

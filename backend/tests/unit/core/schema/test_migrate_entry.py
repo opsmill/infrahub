@@ -67,3 +67,39 @@ def test_element_migrate_entries_sort_by_name() -> None:
 def test_element_migrate_entry_requires_name() -> None:
     with pytest.raises(ValidationError, match=r"name\n  Field required"):
         ElementMigrateEntry.model_validate({})
+
+
+@dataclass
+class UnknownEntryKeyTestCase:
+    name: str
+    entry_class: type[KindMigrateEntry | ElementMigrateEntry]
+    data: dict[str, str]
+    unknown_key: str
+
+
+UNKNOWN_ENTRY_KEY_TEST_CASES: list[UnknownEntryKeyTestCase] = [
+    UnknownEntryKeyTestCase(
+        name="kind_entry",
+        entry_class=KindMigrateEntry,
+        data={"name": "Device", "namspace": "Infra"},
+        unknown_key="namspace",
+    ),
+    UnknownEntryKeyTestCase(
+        name="element_entry",
+        entry_class=ElementMigrateEntry,
+        data={"name": "hostname", "nmae": "label"},
+        unknown_key="nmae",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNKNOWN_ENTRY_KEY_TEST_CASES])
+def test_migrate_entry_refuses_an_unknown_key(test_case: UnknownEntryKeyTestCase) -> None:
+    with pytest.raises(
+        ValidationError, match=rf"{test_case.unknown_key}\n  Extra inputs are not permitted"
+    ) as exc_info:
+        test_case.entry_class.model_validate(test_case.data)
+
+    assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
+        ((test_case.unknown_key,), test_case.data[test_case.unknown_key], "Extra inputs are not permitted")
+    ]
