@@ -166,16 +166,3 @@ export const STAGED_STATE_LOOK: Record<StagedState, StatusLook> = {
   WOULD_FAIL: FAILED_LOOK,
   READY: { icon: "mdi:check-circle-outline", tone: "success" },
 };
-
-/** The state of a staged schema change in a few words, the same on every page. */
-export const STAGED_STATE_HEADLINE: Record<StagedState, string> = {
-  APPLYING: "Applying to the branch",
-  APPLY_FAILED: "The apply failed and was rolled back",
-  NOT_CALCULATED: "The impact is not calculated",
-  CALCULATING: "Calculating the impact on data",
-  IMPACT_FAILED: "The impact could not be calculated",
-  INVALID: "The staged schema is invalid",
-  OUT_OF_DATE: "The impact is out of date",
-  WOULD_FAIL: "Applying would fail",
-  READY: "Ready to apply",
-};

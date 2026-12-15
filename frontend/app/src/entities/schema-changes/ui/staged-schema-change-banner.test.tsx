@@ -75,7 +75,7 @@ describe("StagedSchemaChangeBanner", () => {
 
     // THEN
     const banner = component.getByRole("status");
-    await expect.element(banner).toMatchTextContent(`${BANNER_TEXT} Applying would fail.`);
+    await expect.element(banner).toMatchTextContent(BANNER_TEXT);
     const link = banner.getByRole("link", { name: "Review the staged schema" });
     const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
     expect(href.pathname).toBe("/schema-changes");
@@ -83,7 +83,7 @@ describe("StagedSchemaChangeBanner", () => {
     expect(href.searchParams.get("schema_change")).toBe("staged-1");
   });
 
-  test("says the same words for the state of the staged schema on every page", async () => {
+  test("says only that a schema is staged, whatever its impact", async () => {
     // GIVEN
     mockPermissions(["manage_schema"]);
     mockStaged("PASSES");
@@ -92,9 +92,7 @@ describe("StagedSchemaChangeBanner", () => {
     const component = await render(<StagedSchemaChangeBanner />);
 
     // THEN
-    await expect
-      .element(component.getByRole("status"))
-      .toMatchTextContent(`${BANNER_TEXT} Ready to apply.`);
+    await expect.element(component.getByRole("status")).toMatchTextContent(BANNER_TEXT);
   });
 
   test("shows nothing when the branch stages no schema", async () => {
