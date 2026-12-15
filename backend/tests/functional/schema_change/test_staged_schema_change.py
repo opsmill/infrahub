@@ -1290,12 +1290,14 @@ class TestApplyStagedSchemaChange(TestStagedSchemaChangeBase):
             nodes=[CARD_WITH_SERIAL_LABEL, RACK_WITHOUT_SLOTS],
         )
         assert response.status_code == 202
-        await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
+        staged = await read_one_staged(client=client, branch_name=SERIAL_BRANCH)
         headers = {"X-INFRAHUB-KEY": api_admin_token}
         staged_schema = await test_client.get(f"/api/schema?branch={SERIAL_BRANCH}&staged=true", headers=headers)
         assert staged_schema.status_code == 200
         cached_before_the_apply = get_staged_schema_cache().get(branch=SERIAL_BRANCH)
-        apply = await request_apply(client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH)
+        apply = await request_apply(
+            client=client, workflow_local=workflow_local, branch_name=SERIAL_BRANCH, schema_change_id=staged["id"]
+        )
 
         await workflow_local.run(apply)
 
