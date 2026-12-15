@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -27,6 +27,7 @@ from tests.component.core.schema_change.helpers import (
     NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
     NO_RESOLUTION_HASH,
     STAGING_USER_ID,
+    WAITING_WRITE_DEADLINE_SECONDS,
     build_built_impact,
     seed_impact_with_steps,
     stage_with_completed_impact,
@@ -41,7 +42,7 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable, Coroutine
 
     from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -612,7 +613,7 @@ async def test_failure_that_waits_for_a_completion_of_the_same_impact_writes_not
                 )
             )
             await wait_for_a_blocked_transaction(db=db)
-        failed = await waiting
+        failed = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
 
     impact = await build_schema_change_impact_repository(db=db).get_impact(impact_id=staged.impact_id)
     assert (completed, failed) == (True, False)
@@ -640,7 +641,7 @@ async def test_completion_that_waits_for_a_failure_of_the_same_impact_writes_not
                 )
             )
             await wait_for_a_blocked_transaction(db=db)
-        completed = await waiting
+        completed = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
 
     records = await read_schema_change_records(db=db)
     assert (failed, completed) == (True, False)
@@ -671,7 +672,7 @@ async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_i
                 )
             )
             await wait_for_a_blocked_transaction(db=db)
-        new_impact_id = await waiting
+        new_impact_id = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
 
     records = await read_schema_change_records(db=db)
     assert completed is True
@@ -702,7 +703,7 @@ async def test_staging_again_that_waits_for_the_completion_of_the_impact_deletes
             )
             waiting = asyncio.create_task(_stage(db=waiting_db))
             await wait_for_a_blocked_transaction(db=db)
-        staged_again = await waiting
+        staged_again = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
 
     records = await read_schema_change_records(db=db)
     assert completed is True
@@ -719,11 +720,11 @@ async def test_staging_again_that_waits_for_the_completion_of_the_impact_deletes
 @dataclass(frozen=True)
 class WaitingWriteCase:
     name: str
-    write: Callable[[SchemaChangeImpactRepository, StagedSchemaChange], Awaitable[bool]]
+    write: Callable[[SchemaChangeImpactRepository, StagedSchemaChange], Coroutine[Any, Any, bool]]
     """The write of the impact of the first staged schema change that waits behind the second staging."""
 
 
-WAITING_WRITE_CASES = [
+WAITING_WRITE_CASES: list[WaitingWriteCase] = [
     WaitingWriteCase(
         name="completion",
         write=lambda repository, staged: repository.complete_impact(
@@ -748,7 +749,7 @@ async def test_write_of_an_impact_that_waits_for_a_staging_that_deletes_the_impa
             staged_again = await _stage(db=staging_db)
             waiting = asyncio.create_task(test_case.write(build_schema_change_impact_repository(db=waiting_db), staged))
             await wait_for_a_blocked_transaction(db=db)
-        written = await waiting
+        written = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
 
     records = await read_schema_change_records(db=db)
     assert written is False

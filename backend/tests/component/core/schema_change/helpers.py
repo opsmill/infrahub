@@ -730,6 +730,8 @@ async def seed_apply_of_staged_schema_change(*, db: InfrahubDatabase, branch: st
 
 BLOCKED_TRANSACTION_MAX_POLLS = 200
 BLOCKED_TRANSACTION_POLL_SECONDS = 0.05
+WAITING_WRITE_DEADLINE_SECONDS = 30
+"""How long a write that waited for a lock may take to end once the transaction holding the lock ended."""
 
 
 async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:

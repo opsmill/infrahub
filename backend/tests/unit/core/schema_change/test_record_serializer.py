@@ -290,7 +290,7 @@ class OperationPositionsCase:
     message: str
 
 
-OPERATION_POSITIONS_CASES = [
+OPERATION_POSITIONS_CASES: list[OperationPositionsCase] = [
     OperationPositionsCase(
         name="positions_out_of_order",
         positions=(1, 0),

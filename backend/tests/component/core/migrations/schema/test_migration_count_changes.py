@@ -500,7 +500,7 @@ class CountCase:
     migration_class: type[SchemaMigration]
 
 
-COUNT_CASES = [
+COUNT_CASES: list[CountCase] = [
     CountCase(name="test_node_remove_counts_each_node_once_across_its_queries", migration_class=NodeRemoveMigration),
     CountCase(
         name="test_attribute_add_counts_the_nodes_that_get_the_attribute", migration_class=NodeAttributeAddMigration

@@ -43,9 +43,9 @@ class ImpactFieldsCase:
     error: str | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ImpossibleImpactCase(ImpactFieldsCase):
-    message: str = ""
+    message: str
 
 
 def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
@@ -66,7 +66,7 @@ def _build_impact(test_case: ImpactFieldsCase) -> SchemaChangeImpact:
     )
 
 
-POSSIBLE_IMPACT_CASES = [
+POSSIBLE_IMPACT_CASES: list[ImpactFieldsCase] = [
     ImpactFieldsCase(name="running_with_no_field_of_a_calculation", status=SchemaChangeImpactStatus.RUNNING),
     ImpactFieldsCase(
         name="done_with_a_built_impact",
