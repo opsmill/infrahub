@@ -198,7 +198,8 @@ schema until the recurring refresh (`tasks/recurring.py`). The impact would then
 older schema while storing the current hash, and `out_of_date` would read false.
 `core/schema_change/staging/branch_schema_reader.py::BranchSchemaReader.read(branch)` reads the
 branch's stored `schema_hash`, compares it with the registry's hash, refreshes the branch from the
-database when they differ, and returns the schema with the hash of that schema. The refresh runs
+database when they differ, and returns a copy of the schema (`SchemaBranch.duplicate`) with the
+hash of that schema, because a later refresh changes the registry's schema in place. The refresh runs
 under `local_schema_lock()` and calls `tasks/registry.py::reload_branch_registry`, the steps that
 `update_branch_registry` runs for a new hash: it loads the schema, replaces the cached branch and
 builds the GraphQL schema, so no reader pairs the new schema with the older cached hash. The calculation (step 3), the apply (R9) and the staged schema view (R14)

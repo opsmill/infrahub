@@ -57,7 +57,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
-  reader pairs the new schema with the older hash. The impact stores the hash of the schema it used.
+  reader pairs the new schema with the older hash. It returns a copy of the schema
+  (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
+  the schema of the registry in place while the calculation awaits its validations. A calculation
+  on a branch other than the default branch reads, and copies, the schema of both branches. The
+  impact stores the hash of the schema it used.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict

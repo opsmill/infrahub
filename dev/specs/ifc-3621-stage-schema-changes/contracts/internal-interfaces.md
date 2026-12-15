@@ -242,7 +242,9 @@ the schema in the registry and, when they differ, calls `registry_reloader`, whi
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load.
+hash read before the load. The schema returned is a copy (`SchemaBranch.duplicate`), made under the
+lock, because a later refresh of the registry changes the registry's schema in place while the
+calculation awaits its validations.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 
