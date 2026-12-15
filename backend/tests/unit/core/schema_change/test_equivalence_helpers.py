@@ -3,7 +3,8 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.constants import HashableModelState
-from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
@@ -12,10 +13,60 @@ from tests.unit.core.schema_change.helpers import (
     assert_same_load_result,
     base_node_definition,
     build_base_schema_root,
+    build_core_generics_schema_root,
     build_direct_load_result,
+    build_processed_schema,
     summarize_load_result,
     validate_candidate_schema,
 )
+
+
+def _hashes_of_the_base_kinds(schema: SchemaBranch, base_schema_root: SchemaRoot) -> dict[str, str]:
+    """Return the hash of each kind of the base schema file and of each profile and template made for one."""
+    base_kinds = [node.kind for node in (*base_schema_root.generics, *base_schema_root.nodes)]
+    names = {
+        name
+        for kind in base_kinds
+        for name in (kind, get_profile_kind(kind), get_object_template_kind(kind))
+        if schema.has(name=name)
+    }
+    return {name: schema.get(name=name, duplicate=False).get_hash() for name in names}
+
+
+def test_base_kinds_get_the_definitions_that_the_whole_core_schema_gives_them() -> None:
+    base_schema_root = build_base_schema_root()
+    base_schema_root.generate_uuid()
+
+    with_the_core_generics = build_processed_schema(
+        [SchemaRoot(**internal_schema), build_core_generics_schema_root(), base_schema_root.duplicate()]
+    )
+    with_the_whole_core_schema = build_processed_schema(
+        [SchemaRoot(**internal_schema), SchemaRoot(**core_models), base_schema_root.duplicate()]
+    )
+
+    base_kinds = _hashes_of_the_base_kinds(with_the_core_generics, base_schema_root)
+    assert sorted(base_kinds) == [
+        "ProfileTestingDevice",
+        "ProfileTestingInterface",
+        "ProfileTestingInterfaceHolder",
+        "ProfileTestingPhysicalInterface",
+        "ProfileTestingSfp",
+        "ProfileTestingVirtualInterface",
+        "TemplateTestingDevice",
+        "TemplateTestingInterface",
+        "TemplateTestingInterfaceHolder",
+        "TemplateTestingPhysicalInterface",
+        "TemplateTestingSfp",
+        "TemplateTestingVirtualInterface",
+        "TestingDevice",
+        "TestingInterface",
+        "TestingInterfaceHolder",
+        "TestingPhysicalInterface",
+        "TestingSfp",
+        "TestingTag",
+        "TestingVirtualInterface",
+    ]
+    assert base_kinds == _hashes_of_the_base_kinds(with_the_whole_core_schema, base_schema_root)
 
 
 def test_direct_load_of_the_base_schema_file_changes_nothing(equivalence_base_schema: SchemaBranch) -> None:

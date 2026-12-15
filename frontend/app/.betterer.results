@@ -156,9 +156,6 @@ exports[`fix ts error`] = {
       [68, 39, 4, "tsc: Parameter \'edge\' implicitly has an \'any\' type.", "2087414470"],
       [68, 45, 5, "tsc: Parameter \'index\' implicitly has an \'any\' type.", "178792571"]
     ],
-    "src/entities/tasks/ui/task-items.tsx:4290812131": [
-      [185, 35, 4, "tsc: Type \'null; }; state: { display: any; }; related_nodes: { display: Element; }; progress: { display: number | null; }; updated_at: { display: Element; }; }; }[] | null; }; workflow: { display: string | { link: string; values: { title: { display: string; }; branch: { display: string\' is not assignable to type \'tRow[]\'.\\n  Type \'null; }; state: { display: any; }; related_nodes: { display: React.JSX.Element; }; progress: { display: number | null; }; updated_at: { display: React.JSX.Element; }; }; } | null; }; workflow: { display: string | { link: string; values: { title: { display: string; }; branch: { display: string\' is not assignable to type \'tRow\'.\\n    Types of property \'values\' are incompatible.\\n      Type \'null; }; state: { display: any; }; related_nodes: { display: React.JSX.Element; }; progress: { display: number | null; }; updated_at: { display: React.JSX.Element; }; } | null; }; workflow: { display: string | { title: { display: string; }; branch: { display: string\' is not assignable to type \'Record<string, number | string | tRowValue>\'.\\n        Property \'title\' is incompatible with index signature.\\n          Type \'{ display: string; }\' is not assignable to type \'string | number | tRowValue\'.\\n            Property \'value\' is missing in type \'{ display: string; }\' but required in type \'tRowValue\'.", "2088305148"]
-    ],
     "src/entities/tasks/ui/tasks-homepage/task-homepage-state.tsx:1862644440": [
       [20, 59, 6, "tsc: Type \'string[]\' is not assignable to type \'\\"CANCELLED\\" | \\"CANCELLING\\" | \\"COMPLETED\\" | \\"CRASHED\\" | \\"PAUSED\\" | \\"PENDING\\" | \\"RUNNING\\" | \\"SCHEDULED\\" | (\\"FAILED\\" | null)[]\'.\\n  Type \'string\' is not assignable to type \'\\"CANCELLED\\" | \\"CANCELLING\\" | \\"COMPLETED\\" | \\"CRASHED\\" | \\"FAILED\\" | \\"PAUSED\\" | \\"PENDING\\" | \\"RUNNING\\" | \\"SCHEDULED\\" | null\'.", "2141064033"]
     ],
@@ -278,9 +275,9 @@ exports[`fix ts error`] = {
       [107, 54, 2, "tsc: Property \'id\' does not exist on type \'Node | PoolValue\'.\\n  Property \'id\' does not exist on type \'PoolValue\'.", "5861160"],
       [155, 23, 5, "tsc: Argument of type \'NodeCore\' is not assignable to parameter of type \'Node | PoolValue | null\'.\\n  Type \'NodeCore\' is not assignable to type \'Node\'.\\n    Types of property \'display_label\' are incompatible.\\n      Type \'null | string | undefined\' is not assignable to type \'string\'.\\n        Type \'undefined\' is not assignable to type \'string\'.", "189936718"]
     ],
-    "src/shared/components/table/table.tsx:3565150288": [
-      [67, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"],
-      [73, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"]
+    "src/shared/components/table/table.tsx:2429793615": [
+      [70, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"],
+      [76, 40, 23, "tsc: Argument of type \'number | string | tRowValue | undefined\' is not assignable to parameter of type \'number | string | tRowValue\'.\\n  Type \'undefined\' is not assignable to type \'number | string | tRowValue\'.", "1426455104"]
     ],
     "src/shared/components/ui/alert.tsx:1540020858": [
       [15, 12, 11, "tsc: This syntax is not allowed when \'erasableSyntaxOnly\' is enabled.", "2602525471"]

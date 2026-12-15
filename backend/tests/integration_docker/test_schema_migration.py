@@ -33,11 +33,12 @@ query {
             }
           }
         }
-        applications {
+        steps {
           count
           edges {
             node {
               status
+              application { status }
               migrations { count edges { node { migration_name schema_kind status } } }
             }
           }
@@ -153,12 +154,13 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                             }
                         ]
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
                                     "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
                                     "migrations": {
                                         "count": 1,
                                         "edges": [
@@ -201,9 +203,17 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                             },
                         ]
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
-                        "edges": [{"node": {"status": "APPLIED", "migrations": {"count": 0, "edges": []}}}],
+                        "edges": [
+                            {
+                                "node": {
+                                    "status": "APPLIED",
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            }
+                        ],
                     },
                 }
             },

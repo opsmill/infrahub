@@ -12,14 +12,17 @@ from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.initialization import initialize_registry
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer, RecoveryOutcome, RecoveryReport
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.locks.cleaner import StaleLockCleaner
 from infrahub.workers.dependencies import get_cache, get_component, set_component_type
@@ -101,6 +104,8 @@ async def recover_cmd(
 
         cache = await get_cache()
         component = await get_component()
+        merge_applications = build_merge_application_repository(db=db)
+        application_closer = MergeApplicationCloser(merge_applications=merge_applications)
         merge_write_blocker = MergeWriteBlocker(cache=cache)
         default_branch = await Branch.get_by_name(db=db, name=registry.default_branch)
 
@@ -121,6 +126,8 @@ async def recover_cmd(
             merge_write_blocker=merge_write_blocker,
             default_branch=default_branch,
             grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+            merge_applications=merge_applications,
+            application_closer=application_closer,
         )
         recoverer = MergeFailureRecoverer(
             db=db,
@@ -129,9 +136,13 @@ async def recover_cmd(
             default_branch=default_branch,
             cache=cache,
             rollbacker=GraphRollbacker(db=db),
-            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=schema_manager),
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
+            ),
             lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
             diff_locker=DiffLocker(),
+            merge_applications=merge_applications,
+            application_closer=application_closer,
         )
 
         preview = await recoverer.preview(force=force, branch_name=branch)

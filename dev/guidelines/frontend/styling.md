@@ -117,7 +117,9 @@ Two things about the config are worth knowing before you change it:
   codebase's dominant helper at ~270 call sites, so it is listed along with the other helpers
   actually in use here — plus `tv`, because `packages/ui` is built on `tailwind-variants` and it
   is the one name likely to arrive later. Add a helper when you introduce it, rather than carrying
-  names the tree does not use.
+  names the tree does not use. Add it also to `useSortedClasses` in `frontend/biome.jsonc`, which
+  keeps a second list (it also covers `cn` from `packages/ui`): a helper missing there has its
+  classes checked but never sorted.
 
 Prefer, in order: an on-scale utility (`min-w-33`) → an existing token (`text-xxs`, `bg-accent`) →
 a new token in `theme.css` → a suppression. Reach for a suppression last, and only for one of these:

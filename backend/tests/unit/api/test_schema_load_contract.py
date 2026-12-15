@@ -283,14 +283,29 @@ def test_root_read_only_fields_cover_the_read_api_response() -> None:
     assert set(SchemaReadAPI.model_fields) - set(InfrahubSchemaWrite.model_fields) == read_only
 
 
-def test_unknown_field_is_rejected_naming_the_field() -> None:
+@dataclass(frozen=True)
+class UnknownFieldCase:
+    name: str
+    field_name: str
+    value: Any
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        UnknownFieldCase(name="value", field_name="inheritd", value=True),
+        UnknownFieldCase(name="null", field_name="defualt_value", value=None),
+    ],
+    ids=lambda case: case.name,
+)
+def test_unknown_field_is_rejected_naming_the_field(case: UnknownFieldCase) -> None:
     payload = {
         "version": "1.0",
         "nodes": [
             {
                 "namespace": "Test",
                 "name": "Widget",
-                "attributes": [{"name": "field_one", "kind": "Text", "inheritd": True}],
+                "attributes": [{"name": "field_one", "kind": "Text", case.field_name: case.value}],
             }
         ],
     }
@@ -299,7 +314,7 @@ def test_unknown_field_is_rejected_naming_the_field() -> None:
         SchemaLoadAPI.model_validate(payload)
 
     assert [(error["loc"], error["input"], error["msg"]) for error in exc_info.value.errors()] == [
-        (("nodes", 0, "attributes", 0, "inheritd"), True, "Unknown field, it is not part of the schema")
+        (("nodes", 0, "attributes", 0, case.field_name), case.value, "Unknown field, it is not part of the schema")
     ]
 
 
@@ -346,10 +361,25 @@ def test_computed_attribute_survives_its_discriminated_union() -> None:
     ]
 
 
-def test_out_of_enum_attribute_kind_is_rejected_naming_the_value() -> None:
+@dataclass(frozen=True)
+class InvalidKindCase:
+    name: str
+    kind: str | None
+    tag: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        InvalidKindCase(name="out_of_enum", kind="NotAKind", tag="NotAKind"),
+        InvalidKindCase(name="null", kind=None, tag="None"),
+    ],
+    ids=lambda case: case.name,
+)
+def test_invalid_attribute_kind_is_rejected_naming_the_value(case: InvalidKindCase) -> None:
     payload = {
         "version": "1.0",
-        "nodes": [{"namespace": "Test", "name": "Widget", "attributes": [{"name": "field_one", "kind": "NotAKind"}]}],
+        "nodes": [{"namespace": "Test", "name": "Widget", "attributes": [{"name": "field_one", "kind": case.kind}]}],
     }
 
     with pytest.raises(PydanticValidationError, match=r"^1 validation error for SchemaLoadAPI") as exc_info:
@@ -359,9 +389,9 @@ def test_out_of_enum_attribute_kind_is_rejected_naming_the_value() -> None:
     assert len(errors) == 1, errors
     # The invalid kind fails the attribute discriminator, so the location stops at the attribute.
     assert errors[0]["loc"] == ("nodes", 0, "attributes", 0)
-    assert errors[0]["input"] == {"name": "field_one", "kind": "NotAKind"}
+    assert errors[0]["input"] == {"name": "field_one", "kind": case.kind}
     assert errors[0]["msg"].startswith(
-        "Input tag 'NotAKind' found using 'kind' does not match any of the expected tags:"
+        f"Input tag '{case.tag}' found using 'kind' does not match any of the expected tags:"
     )
 
 

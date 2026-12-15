@@ -4,7 +4,7 @@ import { AccountEventLayout } from "@/entities/events/ui/account-events/account-
 
 export const AccountLoggedOutEventTitle = (props: AccountLoggedOutEventType) => {
   return (
-    <AccountEventLayout accountId={props.account_id}>
+    <AccountEventLayout accountId={props.account_id} occurredAt={props.occurred_at}>
       <span className="whitespace-nowrap text-foreground-muted">logged out</span>
     </AccountEventLayout>
   );

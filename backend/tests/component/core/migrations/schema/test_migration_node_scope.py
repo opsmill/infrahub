@@ -15,7 +15,13 @@ import pytest
 from prefect.utilities.annotations import quote
 
 from infrahub.core import registry
-from infrahub.core.constants import BranchSupportType, HashableModelState, InfrahubKind, SchemaPathType
+from infrahub.core.constants import (
+    GLOBAL_BRANCH_NAME,
+    BranchSupportType,
+    HashableModelState,
+    InfrahubKind,
+    SchemaPathType,
+)
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.migrations.schema.attribute_kind_update import (
@@ -47,6 +53,7 @@ from infrahub.core.migrations.schema.node_remove import (
     NodeRemoveMigrationQueryIn,
     NodeRemoveMigrationQueryOut,
 )
+from infrahub.core.migrations.schema.node_scope import CreatedNodesScope
 from infrahub.core.migrations.schema.node_uniqueness_constraints_update import NodeUniquenessConstraintsUpdateMigration
 from infrahub.core.migrations.schema.tasks import schema_path_migrate
 from infrahub.core.migrations.shared import MigrationInput
@@ -58,6 +65,7 @@ from infrahub.core.schema.attribute_parameters import NumberPoolParameters
 from infrahub.core.schema.definitions.core.template import core_object_component_template
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
+from tests.component.core.migrations.schema.schema_load_helpers import load_schema_change
 from tests.component.core.migrations.schema.selection_dataset import (
     BEACON_KIND,
     GADGET_KIND,
@@ -150,7 +158,7 @@ def _node_remove(db: InfrahubDatabase, branch: Branch) -> PreparedMigration:
 
 
 def _relationship_remove(db: InfrahubDatabase, branch: Branch) -> PreparedMigration:
-    migration, query_params = build_relationship_remove_params(db, branch, WIDGET_KIND, "gadget")
+    migration, query_params = build_relationship_remove_params(branch, WIDGET_KIND, "gadget")
     return PreparedMigration(
         migration=migration,
         queries=[NodeRelationshipRemoveMigrationQuery],
@@ -373,7 +381,13 @@ async def _run_on_nodes(
     )
     counted = await count_query.count_changes(db=db)
     result = await prepared.migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset(node_ids)), branch=branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(node_ids),
+            new_schema_branch=registry.schema.get_schema_branch(name=branch.name),
+        ),
+        branch=branch,
     )
     assert result.errors == []
     assert counted == expected_counts
@@ -583,7 +597,11 @@ async def test_attribute_remove_on_a_generic_skips_the_kind_that_redefines_it(
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration, "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"}))},
+        init_kwargs={
+            "migration": migration,
+            "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
+            "new_schema_branch": car_data.schema,
+        },
         branch=default_branch,
         expected={"TestGazCar": 1},
         population=CAR_KINDS,
@@ -602,7 +620,11 @@ async def test_attribute_remove_on_a_generic_changes_the_nodes_in_the_set_of_eac
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration, "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"}))},
+        init_kwargs={
+            "migration": migration,
+            "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
+            "new_schema_branch": car_data.schema,
+        },
         branch=default_branch,
         expected={"TestElectricCar": 1, "TestGazCar": 1},
         population=CAR_KINDS,
@@ -745,7 +767,13 @@ async def test_number_pool_attribute_add_allocates_numbers_to_the_nodes_in_the_s
     at = Timestamp()
     scope_ids = _ids(servers, {"server-0", "server-2"}) | {UNKNOWN_NODE_ID}
     result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset(scope_ids)), branch=default_branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(scope_ids),
+            new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name),
+        ),
+        branch=default_branch,
     )
     assert result.errors == []
 
@@ -770,7 +798,13 @@ async def test_number_pool_attribute_add_on_an_empty_set_allocates_no_number(
 
     at = Timestamp()
     result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset()), branch=default_branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(),
+            new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name),
+        ),
+        branch=default_branch,
     )
     assert result.errors == []
     assert result.nbr_migrations_executed == 0
@@ -902,3 +936,90 @@ async def test_profile_and_template_migration_changes_only_the_nodes_in_the_set(
     )
 
     await verify_graph(db=db, kinds=WIDGET_POPULATION)
+
+
+# ---------------------------------------------------------------------------
+# A window of created nodes given to the migrations of one schema change
+# ---------------------------------------------------------------------------
+
+LOCAL_CAR_KIND = "TestCar"
+AWARE_PERSON_KIND = "TestPerson"
+
+
+def _add_mileage_nickname_and_age(schema: SchemaBranch) -> None:
+    """Add an attribute to the branch-local car kind, and a branch-local and a branch-aware one to the person kind."""
+    car = schema.get(name=LOCAL_CAR_KIND)
+    car.attributes.append(AttributeSchema(name="mileage", kind="Number", optional=True))
+    schema.set(name=LOCAL_CAR_KIND, schema=car)
+    person = schema.get(name=AWARE_PERSON_KIND)
+    person.attributes.append(
+        AttributeSchema(name="nickname", kind="Text", optional=True, branch=BranchSupportType.LOCAL)
+    )
+    person.attributes.append(AttributeSchema(name="age", kind="Number", optional=True, branch=BranchSupportType.AWARE))
+    schema.set(name=AWARE_PERSON_KIND, schema=person)
+
+
+async def _holders_on_default_branch(db: InfrahubDatabase, default_branch: Branch, attribute_name: str) -> set[str]:
+    """Return the nodes that hold an active attribute of this name written on the default branch."""
+    query = """
+    MATCH (n:Node)-[r:HAS_ATTRIBUTE]->(a:Attribute {name: $attribute_name})
+    WHERE r.branch = $branch AND r.status = "active" AND r.to IS NULL
+    RETURN collect(DISTINCT n.uuid) AS node_ids
+    """
+    results = await db.execute_query(
+        query=query, params={"attribute_name": attribute_name, "branch": default_branch.name}
+    )
+    return set(results[0]["node_ids"])
+
+
+async def _create_person_and_car(
+    db: InfrahubDatabase, branch: Branch, person_name: str, car_name: str
+) -> dict[str, str]:
+    person = await Node.init(db=db, schema=AWARE_PERSON_KIND, branch=branch)
+    await person.new(db=db, name=person_name, height=180)
+    await person.save(db=db)
+    car = await Node.init(db=db, schema=LOCAL_CAR_KIND, branch=branch)
+    await car.new(db=db, name=car_name, owner=person)
+    await car.save(db=db)
+    return {person_name: person.get_id(), car_name: car.get_id()}
+
+
+async def test_window_scope_runs_only_the_migrations_of_branch_local_data_on_every_node(
+    db: InfrahubDatabase, default_branch: Branch, car_person_schema_branch_local: SchemaBranch
+) -> None:
+    node_ids = await _create_person_and_car(db=db, branch=default_branch, person_name="john", car_name="accord")
+    window_start = Timestamp()
+    node_ids |= await _create_person_and_car(db=db, branch=default_branch, person_name="jane", car_name="civic")
+    window_end = Timestamp()
+    node_ids |= await _create_person_and_car(db=db, branch=default_branch, person_name="jim", car_name="prius")
+
+    at = await load_schema_change(
+        db=db,
+        branch=default_branch,
+        change_schema=_add_mileage_nickname_and_age,
+        expected_migration_names=["node.attribute.add", "node.attribute.add", "node.attribute.add"],
+        node_scope=CreatedNodesScope(
+            branches=[default_branch.name, GLOBAL_BRANCH_NAME], created_from=window_start, created_to=window_end
+        ),
+    )
+
+    every_car = _ids_by_name(node_ids, {"accord", "civic", "prius"})
+    every_person = _ids_by_name(node_ids, {"john", "jane", "jim"})
+    assert await _holders_on_default_branch(db=db, default_branch=default_branch, attribute_name="mileage") == every_car
+    assert (
+        await _holders_on_default_branch(db=db, default_branch=default_branch, attribute_name="nickname")
+        == every_person
+    )
+    assert await _holders_on_default_branch(db=db, default_branch=default_branch, attribute_name="age") == {
+        node_ids["jane"]
+    }
+    assert await changed_node_ids(db=db, kinds=[LOCAL_CAR_KIND, AWARE_PERSON_KIND], at=at) == {
+        LOCAL_CAR_KIND: every_car,
+        AWARE_PERSON_KIND: every_person,
+    }
+
+    await verify_graph(db=db, kinds=[LOCAL_CAR_KIND, AWARE_PERSON_KIND])
+
+
+def _ids_by_name(node_ids: dict[str, str], names: set[str]) -> set[str]:
+    return {node_ids[name] for name in names}

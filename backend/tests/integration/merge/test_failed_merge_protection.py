@@ -46,8 +46,20 @@ class TestFailedMergeProtection(TestInfrahubApp):
         await load_schema(db, schema=CAR_SCHEMA)
 
     @pytest.fixture
+    async def unrelated_branch(self, initial_dataset: None, client: InfrahubClient) -> str:
+        """A branch created before the merge fails, because a failed merge refuses the creation of a branch."""
+        name = "failed_merge_unrelated"
+        await client.branch.create(branch_name=name)
+        return name
+
+    @pytest.fixture
     async def failed_merge_source(
-        self, initial_dataset: None, client: InfrahubClient, db: InfrahubDatabase, service: InfrahubServices
+        self,
+        initial_dataset: None,
+        unrelated_branch: str,
+        client: InfrahubClient,
+        db: InfrahubDatabase,
+        service: InfrahubServices,
     ) -> AsyncGenerator[str]:
         """A source branch flipped to MERGE_FAILED with the write-protection key held.
 
@@ -70,10 +82,14 @@ class TestFailedMergeProtection(TestInfrahubApp):
         await backend_branch.save(db=db)
 
     async def test_failed_merge_blocks_with_recovery_code(
-        self, failed_merge_source: str, client: InfrahubClient, db: InfrahubDatabase, service: InfrahubServices
+        self,
+        failed_merge_source: str,
+        unrelated_branch: str,
+        client: InfrahubClient,
+        db: InfrahubDatabase,
+        service: InfrahubServices,
     ) -> None:
         source_name = failed_merge_source
-        await client.branch.create(branch_name="failed_merge_unrelated")
         merge_write_blocker = MergeWriteBlocker(cache=service.cache)
 
         # Target gate: the default branch is rejected with the recovery code, not the transient one.
@@ -89,10 +105,13 @@ class TestFailedMergeProtection(TestInfrahubApp):
         _assert_recovery_error(source_exc.value, branch_name=source_name, merging_branch=source_name)
 
         # An unrelated branch stays writable.
-        unrelated_node = await client.create(
-            kind="TestingPerson", name="failed unrelated", branch="failed_merge_unrelated"
-        )
+        unrelated_node = await client.create(kind="TestingPerson", name="failed unrelated", branch=unrelated_branch)
         await unrelated_node.save()
+
+        # A branch cannot be created until the failed merge is recovered.
+        with pytest.raises(GraphQLError) as create_exc:
+            await client.branch.create(branch_name="failed_merge_created_after")
+        _assert_recovery_error(create_exc.value, branch_name="failed_merge_created_after", merging_branch=source_name)
 
         # Protection survives a restart/cache flush: a scan restores the key from the durable
         # MERGE_FAILED status, and the default branch stays blocked with the recovery code.

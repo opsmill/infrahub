@@ -218,7 +218,7 @@ async def test_attribute_remove_generic_with_override(
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration},
+        init_kwargs={"migration": migration, "new_schema_branch": schema},
         branch=default_branch,
         expected={"TestGazCar": 1},
         population=["TestElectricCar", "TestGazCar"],
@@ -558,7 +558,7 @@ async def test_relationship_remove(
     db: InfrahubDatabase, default_branch: Branch, selection_dataset: SelectionDataset, case: RelationshipCase
 ) -> None:
     branch = get_branch(selection_dataset, default_branch, case.branch_name)
-    migration, query_params = build_relationship_remove_params(db, branch, case.node_kind, case.relationship_name)
+    migration, query_params = build_relationship_remove_params(branch, case.node_kind, case.relationship_name)
     await assert_count_matches_write(
         db=db,
         queries=[NodeRelationshipRemoveMigrationQuery],

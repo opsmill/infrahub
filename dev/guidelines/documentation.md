@@ -145,7 +145,7 @@ agents with a job to finish.
 
 ```bash
 # Linting & Validation
-uv run invoke docs.lint          # Run all linters (Vale + markdownlint)
+uv run invoke docs.lint          # Run all linters (Vale + rumdl)
 
 # Development
 uv run invoke docs.build         # Build documentation site
