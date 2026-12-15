@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from graphene import Boolean, Field, Mutation, ObjectType, String
+from graphene import Boolean, Field, InputObjectType, Mutation, ObjectType, String
 
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.constants import GlobalPermissions
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
     build_staged_apply_gate,
@@ -17,8 +18,14 @@ from infrahub.core.schema_change.staging.staged_schema_cache_registry import get
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
-from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
+from infrahub.exceptions import (
+    AuthorizationError,
+    StagedSchemaChangeNotFoundError,
+    StagedSchemaChangeReplacedError,
+    ValidationError,
+)
 from infrahub.graphql.context import apply_external_context
+from infrahub.graphql.static_before_merge.scenarios import STATIC_BEFORE_MERGE_TASK_ID, select_before_merge_scenario
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data
 from infrahub.permissions import define_global_permission_from_branch
@@ -194,3 +201,43 @@ class SchemaChangeStagedDiscard(Mutation):
             )
         )
         return SchemaChangeStagedDiscardResult(ok=True)
+
+
+class SchemaChangeBeforeMergeResultCalculateInput(InputObjectType):
+    branch = String(
+        required=True, description="Name of the branch that would be merged. The default branch is refused."
+    )
+
+
+class SchemaChangeBeforeMergeResultCalculate(Mutation):
+    class Arguments:
+        data = SchemaChangeBeforeMergeResultCalculateInput(required=True)
+
+    ok = Boolean(required=True)
+    started = Boolean(
+        required=True,
+        description=(
+            "True when this request started a calculation. False when a calculation was already scheduled or running "
+            "for the branch, or when the branch is merging; `task` is then that task."
+        ),
+    )
+    task = Field(
+        TaskInfo, required=False, description="Null only when the branch is merging and no task of the merge was found."
+    )
+
+    @classmethod
+    async def mutate(
+        cls,
+        root: dict,  # noqa: ARG003
+        info: GraphQLResolveInfo,
+        data: SchemaChangeBeforeMergeResultCalculateInput,
+    ) -> SchemaChangeBeforeMergeResultCalculate:
+        graphql_context: GraphqlContext = info.context
+        if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
+            raise AuthorizationError("Authentication is required to perform this operation")
+        branch_name = str(data.branch)
+        if branch_name == registry.default_branch:
+            raise ValidationError("The default branch has no before-merge result.")
+        scenario = select_before_merge_scenario(branch_name=branch_name, default_branch=registry.default_branch)
+        running = scenario is not None and scenario.calculation_running
+        return cls(ok=True, started=not running, task={"id": STATIC_BEFORE_MERGE_TASK_ID})

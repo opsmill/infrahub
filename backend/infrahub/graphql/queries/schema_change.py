@@ -13,17 +13,24 @@ from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
     build_schema_change_application_node,
+    build_schema_change_impact_node,
     build_schema_change_node,
     validate_page_arguments,
 )
-from infrahub.graphql.types.schema_change import InfrahubSchemaChangeApplication, InfrahubSchemaChanges
+from infrahub.graphql.static_before_merge.loaders import StaticSchemaChangeLoaders
+from infrahub.graphql.static_before_merge.scenarios import select_before_merge_scenario
+from infrahub.graphql.types.schema_change import (
+    InfrahubSchemaChangeApplication,
+    InfrahubSchemaChangeImpact,
+    InfrahubSchemaChanges,
+)
 from infrahub.graphql.types.schema_change import SchemaChangeStatus as SchemaChangeStatusType
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from infrahub.graphql.initialization import GraphqlContext
-    from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue
+    from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue, SchemaChangeImpactNodeValue
 
 
 async def infrahub_schema_change_resolver(
@@ -143,5 +150,51 @@ InfrahubSchemaChangeMergeApplication = Field(
         "account."
     ),
     resolver=infrahub_schema_change_merge_application_resolver,
+    required=False,
+)
+
+
+async def infrahub_schema_change_before_merge_result_resolver(
+    root: dict,  # noqa: ARG001
+    info: GraphQLResolveInfo,
+) -> SchemaChangeImpactNodeValue | None:
+    """Resolve the example before-merge result that the name of the branch of the request picks.
+
+    Raises:
+        AuthorizationError: When the request has no authenticated account.
+
+    """
+    graphql_context: GraphqlContext = info.context
+    if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
+        raise AuthorizationError("Authentication is required to perform this operation")
+
+    scenario = select_before_merge_scenario(
+        branch_name=graphql_context.branch.name, default_branch=registry.default_branch
+    )
+    if scenario is None:
+        return None
+    loaders = StaticSchemaChangeLoaders(records=scenario.records)
+    merge_application = (
+        build_schema_change_application_node(
+            application=scenario.merge_application, loaders=loaders, default_branch=registry.default_branch
+        )
+        if scenario.merge_application is not None
+        else None
+    )
+    return build_schema_change_impact_node(
+        impact=scenario.impact,
+        loaders=loaders,
+        merge_application=merge_application,
+        fixed_out_of_date=None if scenario.calculation_running else scenario.out_of_date,
+    )
+
+
+InfrahubSchemaChangeBeforeMergeResult = Field(
+    InfrahubSchemaChangeImpact,
+    description=(
+        "Retrieve the stored before-merge result of the branch of the request. Null when none is stored. Requires an "
+        "authenticated account. This build returns example results, picked by a keyword in the branch name."
+    ),
+    resolver=infrahub_schema_change_before_merge_result_resolver,
     required=False,
 )
