@@ -31,9 +31,9 @@ const APPLY_BLOCKED_REASON: Partial<Record<StagedState, string>> = {
   WOULD_FAIL: "Fix the nodes that would fail, then recalculate the impact.",
 };
 
+// A calculation whose task stopped leaves the impact running, so the user can always start one again.
 const RECALCULATE_BLOCKED_REASON: Partial<Record<StagedState, string>> = {
   APPLYING: APPLYING_REASON,
-  CALCULATING: "Infrahub is calculating the impact.",
 };
 
 const DISCARD_BLOCKED_REASON: Partial<Record<StagedState, string>> = {

@@ -344,6 +344,22 @@ describe("the staged schema change", () => {
     }
   });
 
+  test("keeps Recalculate impact available while the impact is calculated, in case its task stopped", async () => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: impactWith({ status: "RUNNING" }) }));
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /Recalculate impact/ }))
+      .not.toHaveAttribute("aria-disabled");
+    await expect
+      .element(component.getByRole("button", { name: /Apply to the branch/ }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
   test.each<[string, Partial<DetailWire>, string]>([
     [
       "would fail",
