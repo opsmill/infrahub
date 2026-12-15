@@ -231,10 +231,10 @@ The SDK integration suite starts a released Infrahub image, so SDK integration t
 
 ### SDK repository
 
-- [ ] T038 [P] Update `python_sdk/docs/docs/python-sdk/guides/create_update_delete.mdx`: `report_changes` on `save`, `create`, `update` and `delete`, `SaveResult`, `DeleteResult`, `outcome` and `affected_nodes`, with the FR-014 points: minimum server version Infrahub 1.13.0; no size limit on the list; no guaranteed order; changes made later by asynchronous work are not reported (computed attributes, display labels and HFIDs recalculated on related nodes, profile refreshes); a save of a node with no local changes still sends the node to the server; the known limitations in [spec.md](spec.md). Covers: FR-014.
-- [ ] T039 [P] Update `python_sdk/docs/docs/python-sdk/guides/batch.mdx`: pass `report_changes=True` through `InfrahubBatch.add` and read each `(node, SaveResult)` from `execute()`. Covers: FR-013, FR-014.
-- [ ] T040 Regenerate the SDK reference, including `python_sdk/docs/docs/python-sdk/sdk_ref/infrahub_sdk/node/node.mdx`, with `uv run invoke docs-generate` in `python_sdk/`; then run `uv run invoke lint-docs` and `uv run invoke docs-validate`. Covers: FR-014.
-- [ ] T041 [P] Add a towncrier fragment `python_sdk/changelog/+report-changes.added.md` that says, in plain words for SDK users, that `save`, `create`, `update` and `delete` accept `report_changes=True` and then return what the mutation changed, and that this needs Infrahub 1.13.0 or later.
+- [X] T038 [P] Update `python_sdk/docs/docs/python-sdk/guides/create_update_delete.mdx`: `report_changes` on `save`, `create`, `update` and `delete`, `SaveResult`, `DeleteResult`, `outcome` and `affected_nodes`, with the FR-014 points: minimum server version Infrahub 1.13.0; no size limit on the list; no guaranteed order; changes made later by asynchronous work are not reported (computed attributes, display labels and HFIDs recalculated on related nodes, profile refreshes); a save of a node with no local changes still sends the node to the server; the known limitations in [spec.md](spec.md). Covers: FR-014.
+- [X] T039 [P] Update `python_sdk/docs/docs/python-sdk/guides/batch.mdx`: pass `report_changes=True` through `InfrahubBatch.add` and read each `(node, SaveResult)` from `execute()`. Covers: FR-013, FR-014.
+- [X] T040 Regenerate the SDK reference, including `python_sdk/docs/docs/python-sdk/sdk_ref/infrahub_sdk/node/node.mdx`, with `uv run invoke docs-generate` in `python_sdk/`; then run `uv run invoke lint-docs` and `uv run invoke docs-validate`. Covers: FR-014.
+- [X] T041 [P] Add a towncrier fragment `python_sdk/changelog/+report-changes.added.md` that says, in plain words for SDK users, that `save`, `create`, `update` and `delete` accept `report_changes=True` and then return what the mutation changed, and that this needs Infrahub 1.13.0 or later.
 
 ### Infrahub repository
 
