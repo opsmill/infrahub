@@ -50,7 +50,7 @@ Add the record model, Cypher queries, repository and repository tests. Include t
   - `upsert`, `insert_missing` and `delete` on an empty list send no query.
 - [X] T007 Create the Query classes in `backend/infrahub/core/query/template_fingerprint.py`, one per repository method, following `backend/infrahub/core/query/preference.py`. Build the Cypher text in `__init__`, bind every value as a parameter, name the `TemplateFingerprint` label in every query, and return results through a frozen `*QueryResult` dataclass `get_data()`. Query shapes, quoted from `contracts/fingerprint-store.md`:
   - get: `MATCH (f:TemplateFingerprint {family: $family}) RETURN f.branch, f.kind, f.fingerprint`;
-  - upsert: `UNWIND $records AS r OPTIONAL MATCH (b:Branch {name: r.branch})` + the branch write lock and status check of `contracts/fingerprint-store.md`, then `MERGE (f:TemplateFingerprint {family: r.family, branch: r.branch, kind: r.kind}) ON CREATE SET f.uuid = r.uuid SET f.fingerprint = r.fingerprint`;
+  - upsert: `UNWIND $records AS r OPTIONAL MATCH (b:Branch {name: r.branch}) WITH r, b ORDER BY r.branch, r.kind` + the branch write lock and status check of `contracts/fingerprint-store.md`, then `MERGE (f:TemplateFingerprint {family: r.family, branch: r.branch, kind: r.kind}) ON CREATE SET f.uuid = r.uuid SET f.fingerprint = r.fingerprint`;
   - insert missing: the same `MATCH` on `Branch` and `MERGE`, with `ON CREATE SET f.uuid = r.uuid, f.fingerprint = r.fingerprint` only, returning the number of created vertices;
   - delete: `UNWIND $keys AS k MATCH (f:TemplateFingerprint {family: k.family, branch: k.branch, kind: k.kind}) DETACH DELETE f`;
   - delete branch: `MATCH (f:TemplateFingerprint {branch: $branch}) DETACH DELETE f` (depends on T004)

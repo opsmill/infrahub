@@ -28,10 +28,9 @@ def _key_params(key: FingerprintKey) -> dict[str, str]:
 def _record_params(records: list[RecordedFingerprint]) -> list[dict[str, Any]]:
     # One entry per key, so that both writes keep the last record of a key: the insert query keeps the first one it sees.
     unique = {record.key: record for record in records}
-    # Sorted by branch, so that concurrent writes lock the Branch vertices in one order and cannot deadlock.
     return [
         {**_key_params(record.key), "fingerprint": record.fingerprint, "uuid": str(UUIDT())}
-        for record in sorted(unique.values(), key=lambda record: (record.key.branch, record.key.kind))
+        for record in unique.values()
     ]
 
 

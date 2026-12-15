@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.initialization import create_branch
@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 LABEL = TemplateFamily.DISPLAY_LABEL_JINJA2
 HFID = TemplateFamily.HUMAN_FRIENDLY_ID
+BLOCKED_WAIT_TIMEOUT_SECONDS = 10
+BLOCKED_POLL_INTERVAL_SECONDS = 0.05
 
 
 def _record(family: TemplateFamily, branch: str, kind: str, fingerprint: str) -> RecordedFingerprint:
@@ -194,6 +196,56 @@ async def test_concurrent_writes_lock_branches_in_one_order(db: InfrahubDatabase
         _record(HFID, "branch1", "TestCar", "h2"),
         _record(HFID, "branch2", "TestCar", "h2"),
         _record(HFID, "main", "TestCar", "h2"),
+    ]
+
+
+async def _wait_for_blocked_transactions(db: InfrahubDatabase, count: int, unless_done: asyncio.Task[Any]) -> None:
+    """Return once `count` transactions wait on a lock, or once `unless_done` has finished."""
+    async with asyncio.timeout(BLOCKED_WAIT_TIMEOUT_SECONDS):
+        while not unless_done.done():
+            results = await db.execute_query(
+                query="SHOW TRANSACTIONS YIELD status WHERE status STARTS WITH 'Blocked' RETURN count(*) AS blocked"
+            )
+            if results[0]["blocked"] >= count:
+                return
+            await asyncio.sleep(BLOCKED_POLL_INTERVAL_SECONDS)
+
+
+async def test_write_locks_branches_in_name_order_whatever_the_input_order(
+    db: InfrahubDatabase, default_branch: Branch
+) -> None:
+    await create_branch(branch_name="branch1", db=db)
+    await create_branch(branch_name="branch2", db=db)
+    lock_query = "MATCH (b:Branch { name: $name }) SET b._test_lock = TRUE REMOVE b._test_lock"
+
+    async with (
+        db.start_session() as holder_session,
+        db.start_session() as writer_session,
+        db.start_session() as probe_session,
+    ):
+        repository = TemplateFingerprintRepository(db=writer_session)
+        async with holder_session.start_transaction() as holder:
+            await holder.execute_query(query=lock_query, params={"name": "branch2"})
+            write = asyncio.create_task(
+                repository.upsert(
+                    [_record(LABEL, "branch2", "TestCar", "h1"), _record(LABEL, "branch1", "TestCar", "h1")]
+                )
+            )
+            await _wait_for_blocked_transactions(db, count=1, unless_done=write)
+            write_blocked = not write.done()
+            probe = asyncio.create_task(probe_session.execute_query(query=lock_query, params={"name": "branch1"}))
+            await _wait_for_blocked_transactions(db, count=2, unless_done=probe)
+            probe_blocked = not probe.done()
+        skipped = await write
+        await probe
+
+    assert write_blocked
+    # The probe waits only if the blocked write already holds branch1, so it locked branch1 before branch2.
+    assert probe_blocked
+    assert skipped == ()
+    assert await TemplateFingerprintRepository(db=db).get_by_family(LABEL) == [
+        _record(LABEL, "branch1", "TestCar", "h1"),
+        _record(LABEL, "branch2", "TestCar", "h1"),
     ]
 
 
