@@ -276,7 +276,7 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         branch=OTHER_BRANCH,
         kind="TestDevice",
         filters={OWNERS_IDS_FILTER: ["dc-emea"]},
-        expected=("device-a", "device-b"),
+        expected=("device-a",),
     ),
     FilterTestCase(
         name="branch_set_no_owner_above_nodes_that_inherit",
@@ -389,9 +389,11 @@ class TestOwnerFilter:
         await nodes["deleted-group"].delete(db=db)
 
         other_branch = await create_branch(branch_name=OTHER_BRANCH, db=db)
-        device = await NodeManager.get_one(db=db, branch=other_branch, id=ids["device-a"], raise_on_error=True)
-        await device.rack.update(db=db, data=nodes["rack-own-owners"])
-        await device.save(db=db)
+        # The two devices swap racks, so the owners of the old rack of each device differ from those of its new rack.
+        for device_name, rack_name in (("device-a", "rack-own-owners"), ("device-b", "rack-a")):
+            device = await NodeManager.get_one(db=db, branch=other_branch, id=ids[device_name], raise_on_error=True)
+            await device.rack.update(db=db, data=nodes[rack_name])
+            await device.save(db=db)
         await set_owners(db=db, branch=other_branch, node_id=ids["tenant-a"], owner_ids=(ids["security"],))
         await set_owners(db=db, branch=other_branch, node_id=ids["rack-no-owner"], owner_ids=None)
         await set_owners(db=db, branch=other_branch, node_id=ids["site-0"], owner_ids=())
