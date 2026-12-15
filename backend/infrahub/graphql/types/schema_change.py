@@ -15,7 +15,6 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
-    SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
@@ -51,7 +50,6 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_impact_out_of_date_resolver,
     schema_change_impact_resolver,
     schema_change_impact_steps_resolver,
-    schema_change_migration_causes_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
@@ -59,7 +57,6 @@ from infrahub.graphql.resolvers.schema_change import (
     schema_change_step_schema_change_resolver,
     schema_change_step_validations_resolver,
     schema_change_steps_resolver,
-    schema_change_validation_causes_resolver,
     schema_change_validation_failing_nodes_resolver,
 )
 
@@ -255,7 +252,9 @@ SchemaChangeMigrationCountUnknownReason = Enum.from_enum(
                 "generic that this migration selects."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.ATTRIBUTE_RENAMED: (
-                "An earlier migration renames the attribute that this migration selects, on the same kind."
+                "An earlier migration renames an attribute of the kind of this migration: the attribute that this "
+                "migration selects by its new name, the attribute whose previous name this migration selects, or "
+                "any attribute when this migration updates the kind as a whole."
             ),
             SchemaChangeMigrationCountUnknownReasonEnum.INHERITANCE_CHANGED: (
                 "An earlier migration adds or removes the generic that this migration selects in the inherit_from of "
@@ -420,7 +419,6 @@ class InfrahubSchemaChangeMigration(ObjectType):
             "The operations of the schema change of the step that caused the migration, in the order of their "
             "position. Empty when no cause is recorded."
         ),
-        resolver=schema_change_migration_causes_resolver,
     )
 
 
@@ -568,7 +566,6 @@ class InfrahubSchemaChangeValidation(ObjectType):
             "The operations of the schema change of the step that caused the validation, in the order of their "
             "position. Empty when no cause is recorded, and for a validation of the final check of a merge."
         ),
-        resolver=schema_change_validation_causes_resolver,
     )
     failing_nodes = Field(
         InfrahubSchemaChangeFailingNodes,
@@ -802,9 +799,9 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "True when an object of a kind that a migration or validation of this impact names, or of a kind that "
             "inherits from it, was created, changed or deleted after the calculation on this branch or on the global "
             "branch. A change to a peer of another kind is not read, although a constraint can involve it. Null "
-            "while the calculation runs or when it failed, and null when none of the first "
-            f"{SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT:,} graph edges that any branch wrote or ended after the "
-            "calculation changes an object of these kinds and more edges were written or ended."
+            "while the calculation runs or when it failed. The changes made on every branch after the calculation "
+            "are read up to a limit, so null also when none of the changes read changes an object of these kinds "
+            "and more changes were made after the calculation."
         ),
         resolver=schema_change_impact_data_changed_resolver,
     )
@@ -821,13 +818,6 @@ class InfrahubSchemaChangeImpact(ObjectType):
         description=(
             "When every operation fits, the error of the schema they produce when that schema is not valid. The "
             "staged schema change cannot be applied while it is set."
-        ),
-    )
-    diff = GenericScalar(
-        required=False,
-        description=(
-            "The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when "
-            "the staged schema change is invalid."
         ),
     )
     steps = Field(

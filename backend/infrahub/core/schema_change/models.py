@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
     from infrahub.core.migrations.shared import MigrationKindCount
-    from infrahub.core.models import SchemaDiff
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
@@ -255,9 +255,6 @@ class SchemaChangeImpact:
     schema_hash: str | None = None
     """The hash of the schema of the branch at the calculation; not set while the calculation runs."""
 
-    schema_diff: SchemaDiff | None = None
-    """What the schema changes change in the schema; not set while the calculation runs, when it failed, or when an operation is invalid."""
-
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     """One entry for each operation that no longer fits the schema of the branch."""
 
@@ -266,13 +263,9 @@ class SchemaChangeImpact:
 
     def __post_init__(self) -> None:
         if self.status is SchemaChangeImpactStatus.RUNNING and (
-            self.branched_from is not None or self.schema_hash is not None or self.schema_diff is not None
+            self.branched_from is not None or self.schema_hash is not None
         ):
-            raise ValueError("A running impact holds no branched_from, no schema hash and no schema diff")
-        if self.status is SchemaChangeImpactStatus.FAILED and self.schema_diff is not None:
-            raise ValueError("A failed impact holds no schema diff")
-        if self.schema_diff is not None and (self.invalid_operations or self.schema_error is not None):
-            raise ValueError("An impact holds no schema diff together with invalid operations or a schema error")
+            raise ValueError("A running impact holds no branched_from and no schema hash")
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 
@@ -293,8 +286,28 @@ class SchemaChangeImpact:
 
 
 @dataclass(frozen=True)
+class CausedMigration:
+    """A migration record with the operations that caused it, as a page of records returns it."""
+
+    migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
+
+@dataclass(frozen=True)
+class CausedValidation:
+    """A validation record without its failing nodes, with the operations that caused it, as a page returns it."""
+
+    validation: SchemaChangeValidationSummary
+    causes: tuple[SchemaItemCause, ...]
+    """In the order of the position of the operation; empty when no operation caused the record."""
+
+
+@dataclass(frozen=True)
 class SchemaOperationMigrationLink:
     """One migration record that an operation caused, with whether the operation stated or derived its value."""
 
     cause: SchemaOperationCause
     migration: SchemaChangeMigration
+    causes: tuple[SchemaItemCause, ...]
+    """Every operation that caused the migration record, this one included, in the order of their position."""

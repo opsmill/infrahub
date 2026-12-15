@@ -143,6 +143,12 @@ DELETED_NOTHING_CASES: list[DeletedNothingCase] = [
         message=APPLY_RUNNING,
     ),
     DeletedNothingCase(
+        name="an_apply_that_ended_refused_or_failed_before_the_second_read",
+        second_read=build_staged(running_apply_started_at=None),
+        error=StagedSchemaChangeApplyUnfinishedError,
+        message=APPLY_RUNNING,
+    ),
+    DeletedNothingCase(
         name="a_staged_change_that_is_gone",
         second_read=None,
         error=StagedSchemaChangeNotFoundError,

@@ -340,9 +340,9 @@ async def read_merge_application(
         step_ids=[step["id"] for step in step_nodes], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
     )
     nbr_nodes_by_migration = {
-        migration.uuid: migration.nbr_migrations_executed
+        caused.migration.uuid: caused.migration.nbr_migrations_executed
         for page in migration_pages.values()
-        for migration in page.migrations
+        for caused in page.migrations
     }
 
     steps: list[MergeStep] = []

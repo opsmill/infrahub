@@ -381,7 +381,21 @@ class PreparedRefusal:
 
 
 async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, prefix: str) -> PreparedRefusal:
-    """Create the branch of a refusal case in its state, and return its name with the schema change the request names."""
+    """Create the branch of a refusal case in its state, and return its name with the schema change the request names.
+
+    Raises:
+        ValueError: When the case sets a state that its branch cannot take, which the case would then ignore.
+
+    """
+    if case.on_default_branch and (
+        not case.staged
+        or case.branch_state != BranchState.OPEN
+        or case.apply_progress != ApplyProgress.NOT_STARTED
+        or case.replaced
+    ):
+        raise ValueError(f"The case {case.name} on the default branch sets a state that only another branch takes")
+    if not case.staged and (case.apply_progress != ApplyProgress.NOT_STARTED or case.replaced):
+        raise ValueError(f"The case {case.name} sets an apply or a replacement of a schema change it does not stage")
     if case.on_default_branch:
         on_default_branch = await environment.stage(branch_name=environment.default_branch.name)
         return PreparedRefusal(

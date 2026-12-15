@@ -11,6 +11,7 @@ import pytest
 from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
 from infrahub.core.schema_change.factory import (
     build_schema_change_history_reader,
@@ -56,7 +57,7 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.schema_change.models import SchemaChangeMigration
+    from infrahub.core.schema_change.models import CausedMigration
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
     from tests.adapters.workflow import HeldWorkflow, HoldingWorkflowExecution
@@ -171,7 +172,6 @@ query {
           out_of_date
           invalid_operations { position reason current_value }
           schema_error
-          diff
           data_changed
           steps {
             edges {
@@ -300,7 +300,6 @@ def impact_without_step(
         "out_of_date": False,
         "invalid_operations": invalid_operations or [],
         "schema_error": schema_error,
-        "diff": None,
         "data_changed": False,
         "steps": {"edges": []},
     }
@@ -464,8 +463,8 @@ def planned_node_counts(staged: dict[str, Any]) -> list[tuple[str, list[tuple[st
     )
 
 
-async def read_applied_migrations(*, db: InfrahubDatabase, schema_change_id: str) -> list[SchemaChangeMigration]:
-    """Return the migration records of the apply that applied a schema change."""
+async def read_applied_migrations(*, db: InfrahubDatabase, schema_change_id: str) -> list[CausedMigration]:
+    """Return the migration records of the apply that applied a schema change, each with its causes."""
     applications = (await read_applications_with_migrations(db=db, schema_change_ids=[schema_change_id]))[
         schema_change_id
     ]
@@ -475,14 +474,17 @@ async def read_applied_migrations(*, db: InfrahubDatabase, schema_change_id: str
         if (application.application.application_type, application.application.status)
         == (SchemaChangeApplicationType.APPLY, SchemaChangeApplicationStatus.APPLIED)
     ]
-    return applied.migrations
+    pages = await build_schema_change_history_reader(db=db).list_migrations(
+        step_ids=[step.uuid for step in applied.steps], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
+    )
+    return [caused for step in applied.steps for caused in pages[step.uuid].migrations]
 
 
 async def applied_node_counts(*, db: InfrahubDatabase, schema_change_id: str) -> list[tuple[str, str, int | None]]:
     """Return the name, the kind and the number of nodes changed of each migration record of the apply that applied a schema change."""
     return sorted(
-        (migration.migration_name, migration.schema_kind, migration.nbr_migrations_executed)
-        for migration in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
+        (caused.migration.migration_name, caused.migration.schema_kind, caused.migration.nbr_migrations_executed)
+        for caused in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
     )
 
 
@@ -490,16 +492,12 @@ async def applied_migration_causes(
     *, db: InfrahubDatabase, schema_change_id: str
 ) -> list[tuple[str, list[tuple[int, SchemaOperationCause]]]]:
     """Return the name of each migration record of the apply of a schema change, with the operations that caused it."""
-    migrations = await read_applied_migrations(db=db, schema_change_id=schema_change_id)
-    causes = await build_schema_change_history_reader(db=db).list_migration_causes(
-        migration_ids=[migration.uuid for migration in migrations]
-    )
     return sorted(
         (
-            migration.migration_name,
-            [(cause.operation_position, cause.cause) for cause in causes.get(migration.uuid, ())],
+            caused.migration.migration_name,
+            [(cause.operation_position, cause.cause) for cause in caused.causes],
         )
-        for migration in migrations
+        for caused in await read_applied_migrations(db=db, schema_change_id=schema_change_id)
     )
 
 
@@ -641,7 +639,6 @@ class TestStagedSchemaChange(TestStagedSchemaChangeBase):
                 "out_of_date": False,
                 "invalid_operations": [],
                 "schema_error": None,
-                "diff": staged_serial.diff,
                 "data_changed": False,
                 "steps": {
                     "edges": [
@@ -790,7 +787,6 @@ class TestStagedSchemaChange(TestStagedSchemaChangeBase):
                 "out_of_date": False,
                 "invalid_operations": [],
                 "schema_error": None,
-                "diff": card_attributes_diff(added=[], changed={SERIAL_ATTRIBUTE: ["label"]}),
                 "data_changed": False,
                 "steps": {
                     "edges": [
@@ -841,7 +837,11 @@ class TestStagedSchemaChange(TestStagedSchemaChangeBase):
         assert calculated["id"] == staged["id"]
         assert calculated["impact"]["id"] == staged["impact"]["id"]
         assert calculated["impact"]["status"] == "DONE"
-        assert calculated["impact"]["diff"] == card_attributes_diff(added=[ASSET_TAG_ATTRIBUTE], changed={})
+        assert [
+            (migration["node"]["migration_name"], migration["node"]["path"])
+            for step in calculated["impact"]["steps"]["edges"]
+            for migration in step["node"]["migrations"]["edges"]
+        ] == [("node.attribute.add", f"schema/{CARD_KIND}/{ASSET_TAG_ATTRIBUTE}")]
         assert await impacts.get_impact(impact_id=recalculated_impact_id) is None
 
     async def test_discard_deletes_the_staged_change_and_its_impact_and_sends_one_event(

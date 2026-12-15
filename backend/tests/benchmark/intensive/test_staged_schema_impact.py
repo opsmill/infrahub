@@ -70,7 +70,10 @@ DATA_CHANGE_KIND_COUNT = 4
 DATA_CHANGE_ATTRIBUTE_COUNT = 20
 DATA_CHANGE_RELATIONSHIP_COUNT = 1
 DATA_CHANGE_SAMPLE_NODES = 10
-DATA_CHANGE_OTHER_BRANCH_EDGES = (50_000, 150_000)
+DATA_CHANGE_OTHER_BRANCH_EDGES = (
+    SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT // 4,
+    3 * SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT // 4,
+)
 """How many edges another branch has written before each read, on nodes of a kind that the impact does not name.
 
 Both are below the limit of the check, so the check reads every edge and finds no change.
@@ -583,7 +586,7 @@ class TestBenchmarkStagedDataChangedRead(StagedDataChangesReadBenchmark):
         with capsys.disabled():
             print("\nRead of data_changed")
             print(report_line(name=f"after {written} edges written by another branch", seconds=seconds))
-        assert written >= edges
+        assert edges <= written <= SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
         assert data_changed is False
 
     def test_read_after_a_write_of_the_branch_of_the_impact(

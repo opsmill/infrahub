@@ -69,6 +69,21 @@ DEPENDENCY_CASES: list[DependencyCase] = [
         },
     ),
     DependencyCase(
+        name="attribute_rename_then_attribute_add_under_the_previous_name",
+        operations=[
+            rename_element(kind=TestKind.SFP, section=ATTRIBUTES, name="part_number", new_name="part_code"),
+            add_element(
+                kind=TestKind.SFP,
+                section=ATTRIBUTES,
+                definition={"name": "part_number", "kind": "Text", "optional": True},
+            ),
+        ],
+        expected={
+            f"attribute.name.update schema/{TestKind.SFP}/part_code/name": None,
+            f"node.attribute.add schema/{TestKind.SFP}/part_number": ATTRIBUTE_RENAMED,
+        },
+    ),
+    DependencyCase(
         name="inherit_from_update_then_attribute_add_on_the_added_generic",
         operations=[
             set_kind_property(kind=TestKind.TAG, property_name="inherit_from", value=[TestKind.INTERFACE_HOLDER]),

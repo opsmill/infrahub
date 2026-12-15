@@ -32,7 +32,9 @@ from tests.component.core.schema_change.helpers import (
     seed_application_with_steps,
     seed_impact_with_steps,
     stage_with_completed_impact,
+    store_failed_apply,
 )
+from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
@@ -49,8 +51,6 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.history_reader import (
         SchemaChangeHistoryPage,
@@ -117,11 +117,8 @@ def _describe_links(page: SchemaOperationMigrationPage) -> tuple[int, list[tuple
     ]
 
 
-def _describe_causes(causes: Mapping[str, tuple[SchemaItemCause, ...]]) -> dict[str, list[tuple[int, str]]]:
-    return {
-        record_id: [(cause.operation_position, cause.cause.value) for cause in record_causes]
-        for record_id, record_causes in causes.items()
-    }
+def _describe_causes(causes: tuple[SchemaItemCause, ...]) -> list[tuple[int, str]]:
+    return [(cause.operation_position, cause.cause.value) for cause in causes]
 
 
 @pytest.fixture(scope="class")
@@ -520,6 +517,7 @@ class TestSchemaChangeHistoryReader:
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
     ) -> None:
         applied_1 = seeded_history.on_branch(MAIN)[0]
+        await refresh_planner_statistics(db=db)
         list_query = await SchemaChangeListQuery.init(
             db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id], limit=10, offset=0
         )
@@ -527,6 +525,7 @@ class TestSchemaChangeHistoryReader:
 
         for query in (list_query, count_query):
             plan_operators = await explain_plan_operators(db=db, query=query)
+            operator_types = [operator.partition(": ")[0] for operator in plan_operators]
 
             uuid_seeks = [
                 operator
@@ -535,6 +534,11 @@ class TestSchemaChangeHistoryReader:
             ]
             assert len(uuid_seeks) == 1, plan_operators
             assert [operator for operator in plan_operators if "SchemaChange(branch)" in operator] == []
+            assert [
+                operator_type
+                for operator_type in operator_types
+                if operator_type.startswith(("AllNodesScan", "NodeByLabelScan"))
+            ] == [], plan_operators
 
     async def test_list_returns_the_schema_changes_of_the_branch_only(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
@@ -890,14 +894,14 @@ class TestSchemaChangeHistoryReader:
         ) -> tuple[int, list[tuple[int, str, str | None, str, int | None, list[str]]]]:
             return page.count, [
                 (
-                    migration.position,
-                    migration.migration_name,
-                    migration.field_name,
-                    migration.status.value,
-                    migration.nbr_migrations_executed,
-                    list(migration.errors),
+                    caused.migration.position,
+                    caused.migration.migration_name,
+                    caused.migration.field_name,
+                    caused.migration.status.value,
+                    caused.migration.nbr_migrations_executed,
+                    list(caused.migration.errors),
                 )
-                for migration in page.migrations
+                for caused in page.migrations
             ]
 
         assert len(steps_without_migration) == 2
@@ -988,7 +992,7 @@ class TestSchemaChangeHistoryReader:
         }
         assert pages[first_operation].links[1].migration.uuid == pages[third_operation].links[0].migration.uuid
 
-    async def test_causes_of_the_migration_records_of_a_load_come_from_one_call_in_the_order_of_the_operations(
+    async def test_migration_records_of_a_load_come_with_their_causes_in_the_order_of_the_operations(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
     ) -> None:
         applied_1, failed, *_ = seeded_history.on_branch(MAIN)
@@ -997,20 +1001,13 @@ class TestSchemaChangeHistoryReader:
             await read_load_step_id(db=db, application_id=applied_1.application_id),
             await read_load_step_id(db=db, application_id=failed.application_id),
         ]
-        pages = await reader.list_migrations(step_ids=step_ids, limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0)
-        applied_records, failed_records = (
-            [record.uuid for record in pages[step_id].migrations] for step_id in step_ids
-        )
 
-        causes = await reader.list_migration_causes(
-            migration_ids=[*applied_records, *failed_records, UNKNOWN_VALIDATION_ID]
-        )
+        pages = await reader.list_migrations(step_ids=step_ids, limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0)
 
         expected = [[(0, "stated")], [(0, "derived"), (2, "stated")], [(0, "stated")]]
-        assert _describe_causes(causes=causes) == {
-            **dict(zip(applied_records, expected, strict=True)),
-            **dict(zip(failed_records, expected, strict=True)),
-        }
+        assert [
+            [_describe_causes(causes=caused.causes) for caused in pages[step_id].migrations] for step_id in step_ids
+        ] == [expected, expected]
 
     async def test_migration_records_of_an_operation_leave_out_the_records_of_an_impact_that_is_not_the_impact_of_its_schema_change(
         self,
@@ -1211,13 +1208,13 @@ def _describe_validations(
 ) -> tuple[int, list[tuple[int, str | None, str, str | None, int]]]:
     return page.count, [
         (
-            validation.position,
-            validation.field_name,
-            validation.result.value,
-            validation.error,
-            validation.failing_nodes_total,
+            caused.validation.position,
+            caused.validation.field_name,
+            caused.validation.result.value,
+            caused.validation.error,
+            caused.validation.failing_nodes_total,
         )
-        for validation in page.validations
+        for caused in page.validations
     ]
 
 
@@ -1245,12 +1242,11 @@ class TestSchemaChangeValidationReader:
             first_step.id: (3, []),
             second_step.id: (0, []),
         }
-        assert [validation.uuid for validation in first_pages[first_step.id].validations] == (
-            first_step.validation_ids[:2]
-        )
+        validations = [caused.validation for caused in first_pages[first_step.id].validations]
+        assert [validation.uuid for validation in validations] == first_step.validation_ids[:2]
         assert [
             (validation.constraint_name, validation.path_type.value, validation.schema_kind, validation.property_name)
-            for validation in first_pages[first_step.id].validations
+            for validation in validations
         ] == [("attribute.optional.update", "attribute", "TestCar", "optional")] * 2
 
     async def test_validations_of_an_application_are_the_ones_that_hang_from_it_directly(
@@ -1280,7 +1276,9 @@ class TestSchemaChangeValidationReader:
             merge.id: (4, [(3, "final_3", "passed", None, 0)]),
             other_merge.id: (1, []),
         }
-        assert [validation.uuid for validation in first_pages[merge.id].validations] == merge.final_validation_ids[:3]
+        assert [caused.validation.uuid for caused in first_pages[merge.id].validations] == merge.final_validation_ids[
+            :3
+        ]
 
     async def test_failing_nodes_of_each_validation_come_from_one_call_with_their_total_and_their_details(
         self, db: InfrahubDatabase, merges_with_validations: MergesWithValidations
@@ -1308,16 +1306,19 @@ class TestSchemaChangeValidationReader:
             failed_of_merge: (1, (SEEDED_FAILING_NODE_ID,), (SEEDED_FAILING_NODE_DETAIL,)),
         }
 
-    async def test_causes_of_the_validation_records_of_a_step_come_from_one_call_and_a_record_without_cause_has_no_key(
+    async def test_validation_records_of_a_step_come_with_their_causes_and_a_record_without_cause_has_none(
         self, db: InfrahubDatabase, merges_with_validations: MergesWithValidations
     ) -> None:
-        failed_of_step, passed_of_step, error_of_step = merges_with_validations.merge.steps[0].validation_ids
+        first_step = merges_with_validations.merge.steps[0]
 
-        causes = await build_schema_change_history_reader(db=db).list_validation_causes(
-            validation_ids=[failed_of_step, passed_of_step, error_of_step, UNKNOWN_VALIDATION_ID]
+        pages = await build_schema_change_history_reader(db=db).list_validations(
+            step_ids=[first_step.id], limit=10, offset=0
         )
 
-        assert _describe_causes(causes=causes) == {passed_of_step: [(0, "derived")]}
+        assert [
+            (caused.validation.uuid, _describe_causes(causes=caused.causes))
+            for caused in pages[first_step.id].validations
+        ] == list(zip(first_step.validation_ids, [[], [(0, "derived")], []], strict=True))
 
 
 @dataclass(frozen=True)
@@ -1357,8 +1358,13 @@ def _describe_impact_steps(
 
 def _describe_constraints(page: SchemaChangeValidationPage) -> tuple[int, list[tuple[int, str, str | None, str]]]:
     return page.count, [
-        (validation.position, validation.constraint_name, validation.field_name, validation.result.value)
-        for validation in page.validations
+        (
+            caused.validation.position,
+            caused.validation.constraint_name,
+            caused.validation.field_name,
+            caused.validation.result.value,
+        )
+        for caused in page.validations
     ]
 
 
@@ -1475,33 +1481,56 @@ class TestSchemaChangeImpactReader:
         (step,) = steps[staged.impact_id].steps
         migrations = await reader.list_migrations(step_ids=[step.uuid], limit=2, offset=0)
         assert [pages[keys[0]].links[0].migration.uuid, pages[keys[1]].links[0].migration.uuid] == [
-            record.uuid for record in migrations[step.uuid].migrations
+            caused.migration.uuid for caused in migrations[step.uuid].migrations
+        ]
+        assert [_describe_causes(causes=pages[key].links[0].causes) for key in keys] == [
+            [(0, "stated"), (2, "derived")],
+            [(1, "stated")],
+            [(0, "stated"), (2, "derived")],
         ]
 
-    async def test_causes_of_the_records_of_an_impact_come_in_the_order_of_the_operations_with_one_call_for_each_type(
+    async def test_records_of_an_impact_come_with_their_causes_in_the_order_of_the_operations(
         self, db: InfrahubDatabase, staged_changes_with_impacts: StagedChangesWithImpacts
     ) -> None:
         staged = staged_changes_with_impacts.staged
         reader = build_schema_change_history_reader(db=db)
         steps = await reader.list_impact_steps(impact_ids=[staged.impact_id], limit=1, offset=0)
         (step,) = steps[staged.impact_id].steps
+
         migrations = await reader.list_migrations(step_ids=[step.uuid], limit=10, offset=0)
         validations = await reader.list_validations(step_ids=[step.uuid], limit=10, offset=0)
-        color_addition, name_kind_update = (record.uuid for record in migrations[step.uuid].migrations)
-        optional_validation, kind_validation = (record.uuid for record in validations[step.uuid].validations)
 
-        migration_causes = await reader.list_migration_causes(
-            migration_ids=[color_addition, name_kind_update, optional_validation]
-        )
-        validation_causes = await reader.list_validation_causes(
-            validation_ids=[optional_validation, kind_validation, color_addition]
-        )
+        assert [
+            (caused.migration.field_name, _describe_causes(causes=caused.causes))
+            for caused in migrations[step.uuid].migrations
+        ] == [("color", [(0, "stated"), (2, "derived")]), ("name", [(1, "stated")])]
+        assert [
+            (caused.validation.constraint_name, _describe_causes(causes=caused.causes))
+            for caused in validations[step.uuid].validations
+        ] == [
+            ("attribute.optional.update", [(0, "stated")]),
+            ("attribute.kind.update", [(1, "derived"), (2, "stated")]),
+        ]
 
-        assert _describe_causes(causes=migration_causes) == {
-            color_addition: [(0, "stated"), (2, "derived")],
-            name_kind_update: [(1, "stated")],
-        }
-        assert _describe_causes(causes=validation_causes) == {
-            optional_validation: [(0, "stated")],
-            kind_validation: [(1, "derived"), (2, "stated")],
-        }
+
+async def test_migrations_of_an_operation_list_the_records_of_its_applications_then_those_of_its_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await stage_with_completed_impact(
+        db=db,
+        branch=BRANCH_WITH_CHANGES,
+        operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS),
+    )
+    await store_failed_apply(db=db, branch=BRANCH_WITH_CHANGES, schema_change_id=staged.schema_change_id)
+    key = SchemaOperationKey(schema_change_id=staged.schema_change_id, position=0)
+    reader = build_schema_change_history_reader(db=db)
+
+    whole_page = await reader.list_operation_migrations(operations=[key], limit=10, offset=0)
+    first_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=0)
+    second_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=1)
+
+    applied_record = ("color", "node.attribute.add", 0, "cancelled", "stated")
+    planned_record = ("color", "node.attribute.add", 0, "planned", "stated")
+    assert _describe_links(whole_page[key]) == (2, [applied_record, planned_record])
+    assert _describe_links(first_page[key]) == (2, [applied_record])
+    assert _describe_links(second_page[key]) == (2, [planned_record])

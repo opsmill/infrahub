@@ -35,8 +35,6 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
 )
 from infrahub.core.schema_change.history_reader import (
-    SchemaChangeMigrationCausesQuery,
-    SchemaChangeValidationCausesQuery,
     SchemaOperationMigrationPageQuery,
 )
 from infrahub.core.schema_change.models import StagedOperationProblem
@@ -54,7 +52,6 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.merge.helpers import delete_branch
 from tests.component.core.schema_change.failing_node_helpers import create_named_node, create_viewer
 from tests.component.core.schema_change.helpers import (
-    BUILT_IMPACT_SCHEMA_DIFF,
     STAGING_USER_ID,
     StepSeed,
     ValidationRecordSeed,
@@ -133,8 +130,8 @@ query($limit: Int, $offset: Int, $status: [SchemaChangeStatus!]) {
 """
 
 SCHEMA_CHANGES_BY_ID_QUERY = """
-query($ids: [String!], $status: [SchemaChangeStatus!], $limit: Int, $offset: Int) {
-  InfrahubSchemaChange(ids: $ids, status: $status, limit: $limit, offset: $offset) {
+query($ids: [String!]) {
+  InfrahubSchemaChange(ids: $ids) {
     count
     edges { node { id } }
   }
@@ -817,44 +814,32 @@ class TestSchemaChangeHistoryQuery:
         assert (failed_only["count"], [edge["node"]["id"] for edge in failed_only["edges"]]) == (1, [failed.id])
         assert (no_status["count"], no_status["edges"]) == (0, [])
 
-    async def test_ids_filter_returns_the_schema_changes_of_the_branch_with_those_ids(
+    async def test_ids_filter_returns_the_schema_changes_with_those_ids_and_their_count(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         session_admin_scope_class: AccountSession,
         seeded_query_history: SeededQueryHistory,
     ) -> None:
-        history = seeded_query_history.history
-        applied_1, failed, applied_2 = history.on_branch(default_branch_scope_class.name)
-        branch_change_3, _ = history.on_branch(BRANCH_WITH_CHANGES)
+        applied_1, _, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
 
-        async def query(variables: dict[str, Any]) -> tuple[int, list[str]]:
-            data = await self._query_data(
-                db=db,
-                branch=default_branch_scope_class,
-                account_session=session_admin_scope_class,
-                query=SCHEMA_CHANGES_BY_ID_QUERY,
-                variables=variables,
-            )
-            return data["count"], [edge["node"]["id"] for edge in data["edges"]]
-
-        by_id = await query({"ids": [applied_1.id, applied_2.id, branch_change_3.id]})
-        by_id_and_status = await query({"ids": [applied_1.id, failed.id], "status": ["FAILED"]})
-        second_page = await query({"ids": [applied_1.id, failed.id, applied_2.id], "limit": 1, "offset": 1})
-        no_id = await query({"ids": []})
+        by_id = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=SCHEMA_CHANGES_BY_ID_QUERY,
+            variables={"ids": [applied_1.id, applied_2.id]},
+        )
         count_only = await self._query_data(
             db=db,
             branch=default_branch_scope_class,
             account_session=session_admin_scope_class,
             query=SCHEMA_CHANGE_COUNT_BY_ID_QUERY,
-            variables={"ids": [applied_1.id, branch_change_3.id]},
+            variables={"ids": [applied_1.id, applied_2.id]},
         )
 
-        assert by_id == (2, [applied_2.id, applied_1.id])
-        assert by_id_and_status == (1, [failed.id])
-        assert second_page == (3, [failed.id])
-        assert no_id == (0, [])
-        assert count_only == {"count": 1}
+        assert (by_id["count"], [edge["node"]["id"] for edge in by_id["edges"]]) == (2, [applied_2.id, applied_1.id])
+        assert count_only == {"count": 2}
 
     async def test_schema_change_fields_have_the_values_of_the_contract(
         self,
@@ -1603,6 +1588,22 @@ class TestSchemaChangeHistoryQuery:
             query=OPERATION_MIGRATION_COUNT_QUERY,
         )
         nbr_page_queries_with_count_only = counting_db.count_for(name=SchemaOperationMigrationPageQuery.name)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+        )
+        queries_with_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
 
         def counts(data: dict[str, Any]) -> dict[str, dict[int, int]]:
             return {
@@ -1627,6 +1628,7 @@ class TestSchemaChangeHistoryQuery:
         }
         assert counts(data=count_data) == counts(data=edges_data)
         assert (nbr_page_queries_with_edges, nbr_page_queries_with_count_only) == (1, 1)
+        assert queries_with_causes == queries_without_causes
 
 
 MERGED_BRANCH = "branch-with-failing-nodes"
@@ -2973,17 +2975,6 @@ STAGED_KIND_COUNTS = [
     {"kind": "ProfileTestingTag", "node_count": 3, "deleted_count": 3},
     {"kind": TAG_KIND, "node_count": 12, "deleted_count": 0},
 ]
-STAGED_SCHEMA_DIFF = {
-    "added": {},
-    "changed": {
-        "TestCar": {
-            "added": {},
-            "changed": {"attributes": {"added": {}, "changed": {"color": None}, "removed": {}}},
-            "removed": {},
-        }
-    },
-    "removed": {},
-}
 VIEWER_OF_TAGS = "viewer-of-tags"
 VIEWER_OF_ACCOUNTS = "viewer-of-accounts"
 
@@ -3010,7 +3001,6 @@ query {
           out_of_date
           invalid_operations { position reason current_value }
           schema_error
-          diff
           data_changed
           steps { count }
         }
@@ -3232,7 +3222,6 @@ def _impact_without_step(**values: Any) -> dict[str, Any]:
         "error": None,
         "invalid_operations": [],
         "schema_error": None,
-        "diff": None,
         "steps": {"count": 0},
         **values,
     }
@@ -3435,7 +3424,6 @@ class TestStagedSchemaChangeQuery:
                         ),
                     ),
                 ),
-                schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
             ),
             facts=staged_facts,
             invalid_operations=(),
@@ -3512,7 +3500,6 @@ class TestStagedSchemaChangeQuery:
                         ),
                     ),
                 ),
-                schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
             ),
             facts=renamed_kind_facts,
             invalid_operations=(),
@@ -3602,7 +3589,6 @@ class TestStagedSchemaChangeQuery:
                                 "out_of_date": False,
                                 "invalid_operations": [],
                                 "schema_error": None,
-                                "diff": STAGED_SCHEMA_DIFF,
                                 "data_changed": True,
                                 "steps": {"count": 1},
                             },
@@ -3763,10 +3749,17 @@ class TestStagedSchemaChangeQuery:
             {"node": {"position": 2, "migrations": {"count": 0, "edges": []}}},
         ]
 
-    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_from_one_query_for_each_type(
+    async def test_causes_of_the_migrations_and_validations_of_an_impact_come_with_their_pages(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
     ) -> None:
         counting_db = CountingInfrahubDatabase.from_db(db=db)
+        await self._staged_node(
+            db=counting_db,
+            seeded=seeded_staged_changes,
+            query=STAGED_IMPACT_CAUSES_QUERY.replace("causes { position cause }", ""),
+        )
+        queries_without_causes = dict(counting_db.query_counts)
+        counting_db.reset_counts()
 
         node = await self._staged_node(db=counting_db, seeded=seeded_staged_changes, query=STAGED_IMPACT_CAUSES_QUERY)
 
@@ -3792,10 +3785,7 @@ class TestStagedSchemaChangeQuery:
                 ]
             },
         }
-        assert (
-            counting_db.count_for(name=SchemaChangeMigrationCausesQuery.name),
-            counting_db.count_for(name=SchemaChangeValidationCausesQuery.name),
-        ) == (1, 1)
+        assert dict(counting_db.query_counts) == queries_without_causes
 
     async def test_steps_of_an_impact_come_in_pages_with_their_count(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
@@ -3869,7 +3859,7 @@ class TestStagedSchemaChangeQuery:
         }
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPACT_WITHOUT_STEP_CASES])
-    async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step_and_no_diff(
+    async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, case: ImpactWithoutStepCase
     ) -> None:
         seeded = seeded_staged_changes

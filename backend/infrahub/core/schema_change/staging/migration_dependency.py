@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.constants import (
     SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
@@ -49,6 +49,8 @@ class _AttributeRename:
     sort_key: MigrationSortKey
     kind: str
     field_name: str
+    previous_name: str | None
+    """A later migration on this name selects nodes whose attribute of that name the rename has moved away."""
 
 
 type _EarlierWrite = _KindWrite | _AttributeRename
@@ -106,7 +108,16 @@ class MigrationCountDependencyDetector:
             schema_path=path, previous_schema=previous_schema, new_schema=new_schema
         )
         if migration_class is AttributeNameUpdateMigration and path.field_name is not None:
-            return _AttributeRename(sort_key=sort_key, kind=path.schema_kind, field_name=path.field_name)
+            return _AttributeRename(
+                sort_key=sort_key,
+                kind=path.schema_kind,
+                field_name=path.field_name,
+                previous_name=_previous_attribute_name(
+                    previous_node=previous_node,
+                    new_node=new_schema.get(name=path.schema_kind, duplicate=False),
+                    field_name=path.field_name,
+                ),
+            )
         if migration_class is NodeKindUpdateMigration:
             previous_generics = _generics(previous_node)
             new_generics = _generics(new_schema.get(name=path.schema_kind, duplicate=False))
@@ -164,9 +175,15 @@ class MigrationCountDependencyDetector:
                     if (
                         later_phase
                         and write.kind == path.schema_kind
-                        and (path.path_type == SchemaPathType.NODE or path.field_name == write.field_name)
+                        and (
+                            path.path_type == SchemaPathType.NODE
+                            or path.field_name == write.field_name
+                            or (write.previous_name is not None and path.field_name == write.previous_name)
+                        )
                     ):
                         return SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED
+                case _:
+                    assert_never(write)
         return None
 
     def _removed_relationship_peer(
@@ -181,6 +198,22 @@ class MigrationCountDependencyDetector:
             return None
         relationship = previous_node.get_relationship_or_none(name=migration.path.field_name)
         return relationship.peer if relationship is not None else None
+
+
+def _previous_attribute_name(
+    previous_node: MainSchemaTypes | None, new_node: MainSchemaTypes, field_name: str
+) -> str | None:
+    new_attribute = new_node.get_attribute_or_none(name=field_name)
+    if previous_node is None or new_attribute is None:
+        return None
+    # An inherited attribute holds no ID of its own, only the ID of the attribute of its generic.
+    attribute_id = new_attribute.id or new_attribute.source_attribute_id
+    if attribute_id is None:
+        return None
+    for attribute in previous_node.attributes:
+        if attribute.id == attribute_id or (attribute.inherited and attribute.source_attribute_id == attribute_id):
+            return attribute.name
+    return None
 
 
 def _generics(node: MainSchemaTypes | None) -> frozenset[str]:

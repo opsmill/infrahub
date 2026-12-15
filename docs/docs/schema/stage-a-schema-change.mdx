@@ -253,7 +253,7 @@ Infrahub calculates the impact once, and the branch can change afterwards. Read 
 
 `data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-Infrahub reads the changes made after the calculation on every branch, as edges of its graph: a change to one object writes or ends several edges. It reads at most 200,000 edges and stops at the first one that changes an object of these kinds. When none of the edges it read changes such an object and more edges were written or ended after the calculation, `data_changed` is `null`.
+Infrahub reads a limited number of the changes made after the calculation on every branch, and stops at the first one that changes an object of these kinds. When none of the changes it read changes such an object and more changes were made after the calculation, `data_changed` is `null`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
 
@@ -379,17 +379,24 @@ Infrahub refuses the mutation before it starts a task in these cases:
 - The branch holds no staged schema change.
 - The schema change of `schema_change_id` is no longer the one staged on the branch, for example because another user staged a new schema file after you reviewed the impact. [Read the staged schema change](#view-the-impact) again, and review it before you apply it.
 
+A new staging can also replace the staged schema change after Infrahub accepts the mutation and before the task starts the apply. The task then fails with this error, and the branch keeps the new staged schema change:
+
+```text
+The schema change staged on branch '<branch>' was replaced after the apply was requested. Read the staged schema change of the branch again, and review it before you apply it.
+```
+
 ### Read the result of the apply
 
-Infrahub refuses the apply when the impact that it calculates holds an operation that no longer fits the schema, a `schema_error`, a change that Infrahub refuses to plan, or a validation that did not pass. The task ends in one of three ways:
+Infrahub refuses the apply when the impact that it calculates holds an operation that no longer fits the schema, a `schema_error`, a change that Infrahub refuses to plan, or a validation that did not pass. The task ends in one of four ways:
 
 | Result | The task | The schema change | The branch |
 | --- | --- | --- | --- |
 | Applied | Completes | `APPLIED`, with the next version of the branch, the one that `expected_version` returned, and an `impact` of `null` | Has the new schema, and holds no staged schema change |
 | Refused | Fails with the reason for the refusal | Stays `STAGED`, with the impact that the apply calculated | Has not changed |
 | Failed | Fails with the error | Stays `STAGED`, with the impact that the apply calculated | Has not changed: Infrahub rolled back its schema and its data |
+| Refused because a new staging replaced the schema change | Fails with the error `The schema change staged on branch '<branch>' was replaced after the apply was requested.` | Deleted by the new staging: the branch holds the new staged schema change | Has not changed |
 
-Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. Query the steps to read the reason:
+Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses because a new staging replaced the schema change: read that error in the task list. Query the steps to read the reason:
 
 ```graphql
 query {
@@ -545,7 +552,7 @@ Then [view its impact](#view-the-impact), and apply or discard it.
 
 - **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
   - `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
-  - `ATTRIBUTE_RENAMED`: the staged schema change renames the attribute of the migration.
+  - `ATTRIBUTE_RENAMED`: the staged schema change renames an attribute of the kind of the migration: the attribute of the migration, the attribute whose previous name the migration uses, or any attribute when the migration changes the kind as a whole.
   - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.
   - `KIND_REMOVED`: the staged schema change removes a kind that inherits from the generic of the migration, or that is the peer of the relationship that the migration removes.
 - **One staged schema change for each branch.** To add a change to a staged schema change, stage one file that holds both changes.

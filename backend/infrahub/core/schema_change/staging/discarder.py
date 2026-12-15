@@ -28,7 +28,7 @@ class StagedSchemaChangeDiscarder:
 
         Raises:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
-                its worker.
+                its worker, or when the statement found an apply running that ended before the change was read again.
             StagedSchemaChangeNotFoundError: When the branch holds no staged schema change.
             StagedSchemaChangeReplacedError: When the branch stages another schema change.
 
@@ -39,6 +39,9 @@ class StagedSchemaChangeDiscarder:
             return
         # The statement also deletes nothing when an apply started after the first read.
         staged = await self.gate.refuse_unfinished_apply(branch_name=branch_name)
-        if staged is not None and staged.schema_change.uuid != schema_change_id:
+        if staged is None:
+            raise StagedSchemaChangeNotFoundError(branch_name=branch_name)
+        if staged.schema_change.uuid != schema_change_id:
             raise StagedSchemaChangeReplacedError(branch_name=branch_name, schema_change_id=schema_change_id)
-        raise StagedSchemaChangeNotFoundError(branch_name=branch_name)
+        # The same change is still staged, so the statement found an apply of it that ended before this read.
+        await self.gate.refuse_apply_found_running(branch_name=branch_name)

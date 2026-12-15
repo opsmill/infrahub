@@ -276,9 +276,9 @@ async def read_applications_with_migrations(
                 application=application,
                 steps=step_pages[application.uuid].steps,
                 migrations=[
-                    migration
+                    caused.migration
                     for step in step_pages[application.uuid].steps
-                    for migration in migration_pages[step.uuid].migrations
+                    for caused in migration_pages[step.uuid].migrations
                 ],
             )
             for application in listed
