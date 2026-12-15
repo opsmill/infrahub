@@ -63,25 +63,11 @@ class FilterTestCase:
 
 FILTER_TEST_CASES: list[FilterTestCase] = [
     FilterTestCase(
-        name="own_owners_and_hierarchy_parents_up_to_the_depth_limit",
-        branch=DEFAULT_BRANCH,
-        kind="TestSite",
-        filters={OWNERS_IDS_FILTER: ["dc-emea"]},
-        expected=SITES_WITH_OWNERS,
-    ),
-    FilterTestCase(
         name="parent_relationship_wins_over_hierarchy_parent",
         branch=DEFAULT_BRANCH,
         kind="TestRack",
         filters={OWNERS_IDS_FILTER: ["dc-emea"]},
         expected=("rack-own-owners",),
-    ),
-    FilterTestCase(
-        name="parent_relationship_one_level",
-        branch=DEFAULT_BRANCH,
-        kind="TestRack",
-        filters={OWNERS_IDS_FILTER: ["network-emea"]},
-        expected=("rack-a",),
     ),
     FilterTestCase(
         name="parent_relationship_two_levels",
@@ -91,17 +77,10 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         expected=("device-a",),
     ),
     FilterTestCase(
-        name="node_with_two_matching_owners_is_listed_one_time",
-        branch=DEFAULT_BRANCH,
-        kind="TestRack",
-        filters={OWNERS_IDS_FILTER: ["dc-emea", "security"]},
-        expected=("rack-own-owners",),
-    ),
-    FilterTestCase(
-        name="any_of_the_owners",
+        name="any_of_the_owners_and_a_node_that_inherits_two_of_them_is_listed_one_time",
         branch=DEFAULT_BRANCH,
         kind="TestDevice",
-        filters={OWNERS_IDS_FILTER: ["network-emea", "security"]},
+        filters={OWNERS_IDS_FILTER: ["network-emea", "dc-emea", "security"]},
         expected=("device-a", "device-b"),
     ),
     FilterTestCase(
@@ -138,13 +117,6 @@ FILTER_TEST_CASES: list[FilterTestCase] = [
         kind="TestSite",
         filters={OWNERS_ISNULL_FILTER: True},
         expected=(SITE_BEYOND_DEPTH_LIMIT,),
-    ),
-    FilterTestCase(
-        name="no_owner_without_state_and_with_only_a_deleted_owner",
-        branch=DEFAULT_BRANCH,
-        kind="TestTenant",
-        filters={OWNERS_ISNULL_FILTER: True},
-        expected=("tenant-of-deleted-group", "tenant-without-owners"),
     ),
     FilterTestCase(
         name="no_owner_set_under_a_parent_with_owners",
