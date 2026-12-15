@@ -72,8 +72,8 @@ PART_NUMBER_OPTIONAL_PATH = SchemaPath(
     property_name="optional",
 )
 WEIGHT_COUNTS = (
-    MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=12),
     MigrationKindCount(kind=f"Template{TestKind.DEVICE}", node_count=2, deleted_count=1),
+    MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=12),
 )
 SERIAL_COUNTS = (MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=0),)
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"

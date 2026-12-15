@@ -3370,8 +3370,8 @@ class TestStagedSchemaChangeQuery:
                             PlannedMigration(
                                 migration=attribute_migration(kind=TAG_KIND, causes=[stated_cause(position=0)]),
                                 kind_counts=(
-                                    MigrationKindCount(kind=TAG_KIND, node_count=12, deleted_count=0),
                                     MigrationKindCount(kind="ProfileTestingTag", node_count=3, deleted_count=3),
+                                    MigrationKindCount(kind=TAG_KIND, node_count=12, deleted_count=0),
                                 ),
                             ),
                             PlannedMigration(
