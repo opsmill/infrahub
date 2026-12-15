@@ -125,7 +125,7 @@ function SchemaChangesHistory({
         </InfiniteScroll>
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
-      <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto px-4 py-4 sm:px-8">
+      <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto p-4 sm:p-6">
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
