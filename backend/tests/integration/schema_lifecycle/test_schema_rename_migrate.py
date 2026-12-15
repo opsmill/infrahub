@@ -125,6 +125,10 @@ class TestSchemaMigrateAttributeUpgrade(TestSchemaLifecycleBase):
         counts_after = await count_migrate_attributes(db=db)
         assert counts_after == {kind: (holders, holders) for kind, (holders, _) in counts_before.items()}
 
+        second_run = await Migration086.init().execute(migration_input=MigrationInput(db=db))
+        assert second_run.errors == []
+        assert await count_migrate_attributes(db=db) == counts_after
+
         stored_schema = await registry.schema.load_schema_from_db(db=db, branch=registry.default_branch)
         animal = stored_schema.get_generic(name="TestingAnimal")
         dog = stored_schema.get_node(name="TestingDog")
