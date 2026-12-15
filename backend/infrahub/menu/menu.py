@@ -189,7 +189,7 @@ default_menu = [
             MenuItemDefinition(
                 namespace="Builtin",
                 name="SchemaChanges",
-                label="Schema Changes",
+                label="Schema Migrations",
                 path="/schema-changes",
                 icon="mdi:file-clock-outline",
                 protected=True,

@@ -52,7 +52,7 @@ function Banner({ branchName }: { branchName: string }) {
   );
 }
 
-/** Tells a user who can manage the schema, on every page, only that the current branch has a staged schema; its state is on the Schema changes page. */
+/** Tells a user who can manage the schema, on every page, only that the current branch has a staged schema; its state is on the Schema migrations page. */
 export function StagedSchemaChangeBanner() {
   const { isAuthenticated } = useAuth();
   const { currentBranch } = useCurrentBranch();

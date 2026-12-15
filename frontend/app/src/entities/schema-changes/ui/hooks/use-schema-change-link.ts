@@ -11,7 +11,7 @@ import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-
 
 /**
  * A link to a schema change: in the open view when it belongs to the view's branch, so a tab stays
- * open, or else on the Schema Changes page of its branch.
+ * open, or else on the Schema migrations page of its branch.
  */
 export function useSchemaChangeLink(schemaChangeId: string, branchName: string): string {
   const { pathname } = useLocation();
