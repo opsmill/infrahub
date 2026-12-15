@@ -96,8 +96,8 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
         </li>
       </ul>
       <p>
-        The schema and data of <span className="break-all font-mono">{change.branch}</span> do not
-        change. To stage it again, load the schema file with{" "}
+        The schema and data of <span className="wrap-anywhere font-mono">{change.branch}</span> do
+        not change. To stage it again, load the schema file with{" "}
         <code className="whitespace-nowrap font-mono">--stage</code>.
       </p>
     </div>

@@ -228,7 +228,12 @@ export function StagedStatusRow({
 
 function CalculatedAt({ date }: { date: string }) {
   return (
-    <DateDisplay date={date} fullTimestamp containerClassName="inline-flex" className="text-sm" />
+    <DateDisplay
+      date={date}
+      fullTimestamp
+      containerClassName="inline-flex"
+      className="text-sm tabular-nums"
+    />
   );
 }
 

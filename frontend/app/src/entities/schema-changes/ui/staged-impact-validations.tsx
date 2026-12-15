@@ -18,7 +18,7 @@ export function StagedImpactValidations({ impact, branchName }: StagedImpactVali
       id={IMPACT_VALIDATIONS_ID}
       tabIndex={-1}
       aria-labelledby="schema-change-impact-validations-title"
-      className="flex scroll-mt-4 flex-col gap-3 outline-none"
+      className="flex scroll-mt-4 flex-col gap-4 outline-none"
     >
       <div className="flex flex-col gap-1">
         <h2 id="schema-change-impact-validations-title" className="font-semibold text-base">

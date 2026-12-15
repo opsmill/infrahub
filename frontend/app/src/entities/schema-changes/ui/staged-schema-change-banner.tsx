@@ -1,5 +1,6 @@
 import { LinkButton } from "@infrahub/ui";
 
+import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
@@ -10,11 +11,13 @@ import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import {
+  getStatusLook,
   STATUS_TONE_SURFACE,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
 
-const STAGED_ICON = "mdi:file-clock-outline";
+// The icon of the Staged status, so the banner and the schema change it leads to look the same.
+const STAGED_ICON = getStatusLook(SchemaChangeStatus.STAGED).icon;
 
 function Banner({ branchName }: { branchName: string }) {
   const { canManage } = useCanManageStagedSchema(branchName);
@@ -37,7 +40,7 @@ function Banner({ branchName }: { branchName: string }) {
         className={classNames("size-4 shrink-0", STATUS_TONE_TEXT.info)}
       />
       <span className="min-w-0 grow">
-        The branch <span className="break-all font-semibold">{branchName}</span> has a staged
+        The branch <span className="wrap-anywhere font-semibold">{branchName}</span> has a staged
         schema.
       </span>
       <LinkButton
