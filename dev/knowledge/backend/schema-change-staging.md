@@ -54,7 +54,10 @@ the lock, it sends the event and submits the calculation.
   schema change stays staged.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
-with a `running` one and submits its calculation. It runs `BranchStatusChecker.check`, needs
+with a `running` one and submits its calculation. It is in none of the allowlists of [the GraphQL
+middleware](branch-status.md#1-graphql-middleware-catch-all), so the middleware refuses it on a
+branch that needs a rebase, a merged branch, and while a merge runs or waits for its recovery, with
+the messages of `BranchStatusChecker`; the mutation runs no branch check of its own. It needs
 `manage_schema`, and `edit_default_branch` on the default branch (`DefaultBranchPermissionChecker`
 refuses every mutation there without it), and raises `StagedSchemaChangeNotFoundError` (404) when
 the branch holds no staged schema change.
@@ -231,8 +234,8 @@ them.
   (`SchemaChangeImpactRepository.get_schema_change_impacts`). It returns the stored fields, and
   `steps` by position (default 10, maximum 50), whose migrations, validations, and failing nodes
   resolve as those of a step of an application.
-- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
-  read with no lock. The branch is read from the database, because the version of a branch with no
+- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the schema
+  change, read with no lock. The branch is read from the database, because the version of a branch with no
   applied schema change depends on its `branched_from`, which a rebase on another worker changes.
 - `out_of_date` and `data_changed` are calculated at each read, from the branch as it is then
   ([Fields calculated when the impact is read](#fields-calculated-when-the-impact-is-read)).
