@@ -267,7 +267,8 @@ class SchemaChangeRepository:
         """Return the staged schema change of a branch with its operations in their stored order, or none.
 
         Raises:
-            ValueError: When a stored record cannot be read.
+            ValueError: When a stored record cannot be read, or when the positions of the operations are not 0 to the
+                number of operations minus 1.
 
         """
         query = SchemaChangeStagedQuery(branch_name=branch)
@@ -275,13 +276,12 @@ class SchemaChangeRepository:
         stored = query.get_data()
         if stored is None:
             return None
-        operations = sorted(
-            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
-            key=lambda operation: operation.position,
-        )
+        schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
         return StagedSchemaChangeState(
-            schema_change=self.serializer.schema_change_from_properties(properties=stored.schema_change),
-            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+            schema_change=schema_change,
+            operations=self.serializer.operations_from_properties(
+                schema_change_id=schema_change.uuid, properties=stored.operations
+            ),
             running_apply_started_at=Timestamp(stored.running_apply_at)
             if stored.running_apply_at is not None
             else None,
@@ -429,7 +429,8 @@ class SchemaChangeRepository:
         Every range is read in one query, and each branch of a range has an entry.
 
         Raises:
-            ValueError: When two ranges name the same branch, or when a stored record cannot be read.
+            ValueError: When two ranges name the same branch, when a stored record cannot be read, or when the positions
+                of the operations of a schema change are not 0 to the number of its operations minus 1.
 
         """
         branches = [applied_range.branch for applied_range in ranges]
@@ -473,16 +474,14 @@ class SchemaChangeRepository:
         schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
         if schema_change.version is None:
             raise ValueError(f"The applied schema change {schema_change.uuid} has no version")
-        operations = sorted(
-            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
-            key=lambda operation: operation.position,
-        )
         return StoredSchemaChange(
             schema_change_id=schema_change.uuid,
             version=schema_change.version,
             summary=schema_change.summary,
             source=schema_change.source,
-            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+            operations=self.serializer.operations_from_properties(
+                schema_change_id=schema_change.uuid, properties=stored.operations
+            ),
         )
 
     async def move_operation_names(

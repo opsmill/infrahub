@@ -220,6 +220,14 @@ command calls them yet.
 - `get_staged_schema_change` (`SchemaChangeStagedQuery`): the staged schema change of a branch with
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.
+  When two stagings ran at the same time and the branch holds two staged schema changes, it reads
+  the one with the latest `created_at`, then the highest `uuid`; the index on `SchemaChange(branch)`
+  finds the staged schema changes of the branch, and no index on `created_at` is needed to order
+  them.
+
+The query orders the operations by `position` in Cypher, and the serializer raises `ValueError`
+when the positions it reads are not 0 to the number of operations minus 1, in order.
+`SchemaChangeAppliedListQuery` orders the operations of each applied schema change the same way.
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 

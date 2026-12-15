@@ -110,7 +110,8 @@ class SchemaChangeAppliedListQuery(Query):
     """Return, for each range of a branch and applied times, its applied schema changes with their operations.
 
     Each row also holds the highest applied version of the branch, which the range does not bound. A range gives one
-    row even when the branch has no applied schema change. The schema changes and their operations come in no order.
+    row even when the branch has no applied schema change. The schema changes come in no order, and the operations of
+    each in the order of their position.
     """
 
     name = "schema-change-applied-list"
@@ -144,6 +145,8 @@ class SchemaChangeAppliedListQuery(Query):
                 )
             CALL (schema_change) {
                 MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+                WITH operation
+                ORDER BY operation.position
                 RETURN collect(operation {.*}) AS operations
             }
             RETURN collect({schema_change: schema_change {.*}, operations: operations}) AS schema_changes

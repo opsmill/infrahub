@@ -180,6 +180,25 @@ class SchemaChangeRecordSerializer:
             created_by=created_by,
         )
 
+    def operations_from_properties(
+        self, schema_change_id: str, properties: Sequence[Mapping[str, CypherValue]]
+    ) -> tuple[SchemaOperation, ...]:
+        """Build the operations of a schema change from the properties of their vertices, given in the order of position.
+
+        Raises:
+            ValueError: When a property is missing or holds a value of another type, or when the positions are not 0 to
+                the number of operations minus 1, in order.
+
+        """
+        records = [self.operation_from_properties(properties=item) for item in properties]
+        positions = [record.position for record in records]
+        if positions != list(range(len(records))):
+            raise ValueError(
+                f"The operations of the schema change {schema_change_id} are at the positions {positions}, "
+                f"not 0 to {len(records) - 1} in order"
+            )
+        return tuple(self.record_to_operation(record=record) for record in records)
+
     def record_to_operation(self, record: SchemaChangeOperation) -> SchemaOperation:
         """Build the operation of a record, setting `value` and `previous_value` only when the record holds them."""
         fields: dict[str, JsonValue] = {"operation_type": record.operation_type.value, "kind": record.kind}

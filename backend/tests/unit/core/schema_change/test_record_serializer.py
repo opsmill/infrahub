@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -246,6 +247,85 @@ def test_node_add_operation_keeps_its_node_type_and_has_no_section_property() ->
     }
     assert serializer.operation_to_properties(record=record) == expected
     assert serializer.record_to_operation(record=serializer.operation_from_properties(properties=expected)) == operation
+
+
+def _removal_properties(position: int, element_name: str) -> dict[str, CypherValue]:
+    return {
+        "uuid": UUID,
+        "position": position,
+        "operation_type": "element_remove",
+        "kind": "TestCar",
+        "section": "attributes",
+        "element_name": element_name,
+        "created_at": CREATED_AT,
+        "created_by": USER_ID,
+    }
+
+
+def _removal(element_name: str) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_REMOVE,
+        kind="TestCar",
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name=element_name,
+    )
+
+
+def test_operations_of_a_schema_change_are_read_in_the_order_of_their_positions() -> None:
+    operations = SchemaChangeRecordSerializer().operations_from_properties(
+        schema_change_id=UUID,
+        properties=[
+            _removal_properties(position=0, element_name="color"),
+            _removal_properties(position=1, element_name="name"),
+        ],
+    )
+
+    assert operations == (_removal(element_name="color"), _removal(element_name="name"))
+
+
+@dataclass(frozen=True)
+class OperationPositionsCase:
+    name: str
+    positions: tuple[int, ...]
+    message: str
+
+
+OPERATION_POSITIONS_CASES = [
+    OperationPositionsCase(
+        name="positions_out_of_order",
+        positions=(1, 0),
+        message=f"The operations of the schema change {UUID} are at the positions [1, 0], not 0 to 1 in order",
+    ),
+    OperationPositionsCase(
+        name="position_missing",
+        positions=(0, 2),
+        message=f"The operations of the schema change {UUID} are at the positions [0, 2], not 0 to 1 in order",
+    ),
+    OperationPositionsCase(
+        name="position_repeated",
+        positions=(0, 0),
+        message=f"The operations of the schema change {UUID} are at the positions [0, 0], not 0 to 1 in order",
+    ),
+    OperationPositionsCase(
+        name="first_position_is_not_0",
+        positions=(1,),
+        message=f"The operations of the schema change {UUID} are at the positions [1], not 0 to 0 in order",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OPERATION_POSITIONS_CASES])
+def test_operations_of_a_schema_change_that_are_not_at_the_positions_0_to_their_number_in_order_raise(
+    test_case: OperationPositionsCase,
+) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(test_case.message)}$"):
+        SchemaChangeRecordSerializer().operations_from_properties(
+            schema_change_id=UUID,
+            properties=[
+                _removal_properties(position=position, element_name=f"field{index}")
+                for index, position in enumerate(test_case.positions)
+            ],
+        )
 
 
 @dataclass(frozen=True)
