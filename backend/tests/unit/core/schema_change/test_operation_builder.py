@@ -187,6 +187,20 @@ def test_building_the_operations_processes_the_laid_over_copy_and_leaves_the_bra
     assert equivalence_base_schema.get_hash() == branch_hash
 
 
+def test_building_the_operations_of_a_processed_laid_over_schema_raises_an_error(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    laid_over = LaidOverSchema.lay_over(
+        branch_schema=equivalence_base_schema, schema_root=_add_attribute_to_generic(equivalence_base_schema)
+    )
+    laid_over.schema.process(default_branch_schema=equivalence_base_schema)
+
+    with pytest.raises(ValueError, match="already been processed"):
+        SchemaOperationBuilder().build(
+            laid_over=laid_over, default_branch_schema=equivalence_base_schema, cleared=frozenset()
+        )
+
+
 def test_turning_on_generate_profile_gives_no_operation_on_a_profile_kind(
     equivalence_base_schema: SchemaBranch,
 ) -> None:

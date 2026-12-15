@@ -60,7 +60,9 @@ warnings in that order. The function then calls `from_schema_root` through
    and sets `optional` from the file or, for an existing attribute, from the stored value; the
    candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
    [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then reads the stated kinds from the
-   copy, so the copy must not have been processed yet, processes it, diffs it against the branch
+   copy, so the copy must not have been processed yet (the builder raises a `ValueError` when
+   `SchemaBranch.is_processed` is true; `process()` sets that flag when it completes, copies keep it,
+   and `set()` and `delete()`, which every load of a schema file goes through, clear it), processes it, diffs it against the branch
    schema, and keeps each path of that diff that the file states as an operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
    a field that no file states stays unset and gives no operation. The operation builder counts

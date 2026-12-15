@@ -58,6 +58,64 @@ def test_duplicate_with_own_cache_reads_its_kinds_after_the_original_cache_is_pu
     assert "TestBike" not in original.nodes
 
 
+def test_a_schema_is_processed_only_after_process_completes(car_person_schema_root: SchemaRoot) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    assert not schema.is_processed
+
+    schema.process()
+
+    assert schema.is_processed
+
+
+def test_a_copy_of_a_schema_keeps_whether_it_is_processed(car_person_schema_root: SchemaRoot) -> None:
+    unprocessed = SchemaBranch(cache={}, name="main")
+    unprocessed.load_schema(schema=car_person_schema_root)
+    processed = unprocessed.duplicate()
+    processed.process()
+
+    assert not unprocessed.duplicate().is_processed
+    assert not unprocessed.duplicate_with_own_cache(name="main").is_processed
+    assert processed.duplicate().is_processed
+    assert processed.duplicate_with_own_cache(name="main").is_processed
+
+
+def test_loading_a_schema_file_into_a_processed_schema_makes_it_unprocessed(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.load_schema(
+        schema=SchemaRoot(
+            nodes=[{"name": "Bike", "namespace": "Test", "attributes": [{"name": "name", "kind": "Text"}]}]
+        )
+    )
+
+    assert not schema.is_processed
+
+
+def test_setting_a_kind_in_a_processed_schema_makes_it_unprocessed(car_person_schema_root: SchemaRoot) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.set(name="TestCar", schema=schema.get(name="TestCar"))
+
+    assert not schema.is_processed
+
+
+def test_deleting_a_kind_from_a_processed_schema_makes_it_unprocessed(car_person_schema_root: SchemaRoot) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    schema.process()
+
+    schema.delete(name="TestCar")
+
+    assert not schema.is_processed
+
+
 def test_validate_names_rejects_double_underscore_in_attribute_name() -> None:
     schema = SchemaBranch(cache={}, name="test")
     schema.load_schema(
