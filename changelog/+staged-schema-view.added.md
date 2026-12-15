@@ -1,1 +1,0 @@
-Added `staged=true` to `GET /api/schema`, `GET /api/schema/summary` and `GET /api/schema/{schema_kind}`, to read the schema that the schema change staged on a branch would produce before you apply it.
