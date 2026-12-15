@@ -1575,7 +1575,7 @@ export interface components {
             restricted_namespaces?: string[] | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
@@ -1697,7 +1697,7 @@ export interface components {
             restricted_namespaces?: string[] | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
@@ -1817,7 +1817,7 @@ export interface components {
             restricted_namespaces?: string[] | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
@@ -2707,7 +2707,7 @@ export interface components {
             children?: string | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryRead"][] | null;
             /** Kind */
@@ -2839,7 +2839,7 @@ export interface components {
             children?: string | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };
@@ -2969,7 +2969,7 @@ export interface components {
             children?: string | null;
             /**
              * Migrate
-             * @description Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.
+             * @description Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one.
              */
             migrate?: components["schemas"]["KindMigrateEntryWrite"][] | null;
         };

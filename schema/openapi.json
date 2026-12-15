@@ -5068,7 +5068,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     },
                     "kind": {
                         "type": "string",
@@ -5386,7 +5386,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     }
                 },
                 "type": "object",
@@ -5698,7 +5698,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     }
                 },
                 "type": "object",
@@ -7616,7 +7616,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     },
                     "kind": {
                         "type": "string",
@@ -7951,7 +7951,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     }
                 },
                 "type": "object",
@@ -8280,7 +8280,7 @@
                             }
                         ],
                         "title": "Migrate",
-                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                        "description": "Previous names or namespaces of the node or generic; a schema load renames the matching stored node or generic to this one."
                     }
                 },
                 "type": "object",

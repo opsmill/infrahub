@@ -1,1 +1,1 @@
-Added the `renamed` and `migrate_not_found` messages to the schema load response, which an earlier Python SDK fails to read after Infrahub has already applied the load, so upgrade `infrahubctl` and the Python SDK together with Infrahub.
+Upgrade `infrahubctl` and the Python SDK together with Infrahub. The schema load response can now contain `renamed` and `migrate_not_found` messages, which an earlier Python SDK fails to read after Infrahub has already applied the load.

@@ -191,9 +191,12 @@ The load refuses a `migrate` block in these cases, before it changes anything:
 - An attribute or a relationship is defined under `extensions`. Set `migrate` on the definition of the node or generic.
 - The element has `state: absent` and a list of entries, including an empty list.
 - An entry of a node or a generic has neither `name` nor `namespace`.
+- An entry has an empty `name` or `namespace`, or one that a node, a namespace, an attribute or a relationship cannot have, such as `device` as the previous name of a node or `Host Name` as the previous name of an attribute.
 - An entry names the element's own new name, a restricted namespace such as `Core`, or a previous name that another element of the load also lists.
 - Another element of the load uses a name that an entry lists as a previous name.
 - Two files of the load give the element different lists. A `null` and an empty list count as the same list.
+
+For a previous name that another element lists or uses, a node or a generic is compared with the other nodes and generics of the load, and an attribute or a relationship only with the attributes and relationships of the same node or generic. Two nodes can each list `name` as the previous name of one of their attributes.
 
 ### What the load does with each element
 
