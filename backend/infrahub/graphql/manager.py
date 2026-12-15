@@ -104,11 +104,11 @@ if TYPE_CHECKING:
 
 
 STATIC_EDGES_WITH_NODE_METADATA = (InfrahubBranchEdge, InfrahubRepositoryBranchStatusEdge)
+"""Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
 ATTRIBUTE_OWNERSHIP_DESCRIPTION = "Owners of this field of the node, own or inherited"
 RELATIONSHIP_OWNERSHIP_DESCRIPTION = (
     "Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners"
 )
-"""Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
 ATTRIBUTE_SOURCES_DESCRIPTION = (
     "Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored"
     " source, so a write of `sources` does not remove it. A deleted source has is_deleted: true"
