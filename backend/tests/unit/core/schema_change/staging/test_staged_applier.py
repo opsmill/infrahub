@@ -423,7 +423,9 @@ async def wait_for_the_locks(apply: Apply) -> None:
 
 
 async def assert_every_lock_released(apply: Apply) -> None:
-    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    impact_lock = apply.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     apply_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
     schema_lock = apply.lock_registry.get(name=GLOBAL_SCHEMA_LOCK)
     assert (await impact_lock.locked(), await apply_lock.locked(), await schema_lock.locked()) == (False, False, False)
@@ -930,7 +932,9 @@ async def test_apply_is_refused_and_records_and_updates_nothing_for(
 async def test_apply_waits_for_the_apply_lock_of_its_branch(equivalence_base_schema: SchemaBranch) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     apply.executor.released.set()
-    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    impact_lock = apply.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
 
     async with lock:
@@ -949,7 +953,9 @@ async def test_apply_waits_for_the_schema_lock_while_it_holds_the_impact_and_app
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
     apply.executor.released.set()
-    impact_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    impact_lock = apply.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     apply_lock = apply.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
 
     async with apply.lock_registry.global_schema_lock():

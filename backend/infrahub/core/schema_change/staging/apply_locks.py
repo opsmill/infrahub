@@ -19,7 +19,8 @@ class StagedApplyLocks:
 
     A calculation of the impact holds the impact lock of the branch, then waits for the schema lock of its worker. The
     apply takes the impact lock first, so it never holds the schema lock while it waits for the impact lock, and the
-    calculation that the apply runs inline enters the impact lock again.
+    calculation that the apply runs inline enters the impact lock again. The apply asks for the impact lock with the
+    time to live and the renewal of a calculation, because the registry refuses one lock asked for with two.
     """
 
     def __init__(self, *, lock_registry: InfrahubLockRegistry, impact_lock_ttl_seconds: int) -> None:
@@ -30,7 +31,10 @@ class StagedApplyLocks:
     async def hold(self, *, branch_name: str) -> AsyncIterator[None]:
         """Hold the impact lock of the branch, then its apply lock, then the global schema lock, until the block ends."""
         impact_lock = self.lock_registry.get(
-            name=branch_name, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=self.impact_lock_ttl_seconds
+            name=branch_name,
+            namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+            ttl=self.impact_lock_ttl_seconds,
+            renew=True,
         )
         apply_lock = self.lock_registry.get(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
         async with impact_lock, apply_lock, self.lock_registry.global_schema_lock():

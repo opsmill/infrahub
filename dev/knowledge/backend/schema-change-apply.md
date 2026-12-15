@@ -87,12 +87,12 @@ task with that error.
   a schema load from changing the schema of the branch between the calculation and the update.
 - The apply lock has no time to live, because the worker that holds it is what shows whether an
   apply still runs or whether its worker stopped (`staging/apply_state.py::StagedApplyStateReader`).
-  The impact lock has the time to live of a calculation,
-  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`. On a Redis lock, an apply that runs for longer
-  loses the impact lock: a calculation that another worker submitted before the apply can then take
-  it, but it stores nothing because the apply replaced its impact, and staging and recalculation are
-  refused while the apply runs. The release of the expired lock logs `Lock expired before it could
-  be released`. A local lock has no time to live.
+  The apply asks for the impact lock with the time to live and the renewal of a calculation
+  (`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, `renew=True`), because the lock registry raises
+  `ValueError` when one lock is asked for with another time to live or renewal. A Redis lock is
+  renewed while the apply holds it ([the lock of a
+  calculation](schema-change-staging.md#how-the-impact-is-calculated)), so its time to live only
+  releases the lock of a worker that stopped. A local lock has no time to live.
 
 ## Refusals while an apply runs or after it stopped
 
