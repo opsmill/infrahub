@@ -140,10 +140,24 @@ that branch selects by.
 
 ## The repository and the reader
 
-`repository.py::SchemaChangeRepository` writes the records of a load and of a rebase, reads the
-versions and the applied schema changes, and deletes the records of a branch, with the `Query`
-classes of the same module. `merge_application_repository.py::MergeApplicationRepository` writes and
-reads those of a merge ([Schema Changes at Merge](schema-change-merge.md)).
+`repository.py::SchemaChangeRepository` writes the records of a load, of a staging and of a rebase,
+reads the versions, the applied and the staged schema changes, and deletes the records of a branch.
+Its `Query` classes are in the `queries/` package, one module for each subject:
+
+- `queries/load.py`: the schema change of a load with its operations, its application and its step,
+  and their final status;
+- `queries/migration.py`: the migration records of a step and their status;
+- `queries/applied.py`: the reads of the applied schema changes of a branch, the highest version
+  included;
+- `queries/rebase.py`: the writes of a rebase, the names in the operations and the `upgrade` schema
+  changes that replace the loads of a branch;
+- `queries/staged.py`: the staged schema change of a branch;
+- `queries/branch_deletion.py`: the deletion of the records of a branch;
+- `queries/properties.py`: reads the properties of a record from a column of a result.
+
+`merge_application_repository.py::MergeApplicationRepository` writes and reads the records of a merge
+([Schema Changes at Merge](schema-change-merge.md)), with the `Query` classes of its own module, as
+`history_reader.py`, `impact_repository.py` and `kind_node_change_repository.py` do.
 
 - `SchemaChangeCreateQuery`: a schema change, its operations, and one application of type `load` with
   one `direct` step, in one statement.
