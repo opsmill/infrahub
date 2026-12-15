@@ -40,6 +40,8 @@ class StagingCandidate:
 
 @dataclass(frozen=True)
 class SchemaStageResult:
+    """The schema change that a staging stored and the task of its calculation, with the diff and warnings of the files."""
+
     schema_change_id: str | None
     """The ID of the staged schema change; none when the files change nothing on the branch."""
 
@@ -89,6 +91,10 @@ class SchemaChangeStager:
                 no operation; nothing is staged.
             ValidationError: When the branch does not accept writes once the global schema lock is held.
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
             Exception: The error of the submission when the impact could not be set to failed, so that it is still
                 running; the schema change stays staged.
 

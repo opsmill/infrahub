@@ -182,6 +182,10 @@ class StagingCandidateReader(Protocol):
         Raises:
             ValidationError: When the branch does not accept writes.
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
 
         """
         ...
