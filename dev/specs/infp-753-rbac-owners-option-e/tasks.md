@@ -484,7 +484,7 @@ The pull requests follow the layers, not the phases. Each pull request holds one
 - **3. Permissions**
   - Permission layer: T081 to T104, T147
   - Account group tree: T124 to T130
-- **4. Sources from profiles and object templates (FR-054, release 1.13)**: T169 to T177. Decided on 2026-12-11.
+- **4. Sources from profiles and object templates (FR-054, release 1.13)**: T169 to T177, T187. Decided on 2026-12-11.
 - **5. Object files**: T139 to T143. Moved out of pull request 3 on 2026-12-07 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-07: scope of pull request 3"). It needs the pull request on the SDK repository and the pull request of the relationship input (T161 to T164).
 - **The relationship input as an object, after the pull request on the SDK repository**: T161 to T164. Moved out of pull request 2 on 2026-12-14 (spec, "Session 2026-12-14").
 - **Sources that attributes and relationships inherit from their node (FR-055)**: T179 to T184, after T178. The pull request and the release are not decided.
@@ -591,6 +591,7 @@ The decision of 2026-12-10 (spec, "Session 2026-12-10", FR-054) has no code yet.
 - [ ] T175 [PR 4] Refresh the nodes of a profile when the sources that it gives change, in backend/infrahub/profiles/gather.py and backend/infrahub/profiles/models.py. Today the refresh trigger matches only the attributes and relationships of the profile schema, and a change of the owners that a profile gives shows under a reserved name such as `node_metadata__target_owners`, which the trigger does not match. Write a test, per FR-054, PD-16 (missing)
 - [ ] T176 [PR 4] Check the diff, the conflicts, the merge and the rebase of the `HAS_SOURCE` edges from the target `LineageSet` of a profile or an object template, as for the owners that they give. `HOLDER_LIST_EDGES` in backend/infrahub/core/ownership/constants.py already holds `HAS_SOURCE`, but nobody checked this case. Write one scenario for each merge and rebase case, per FR-054, FR-029, FR-030 (missing)
 - [ ] T177 [PR 4] Write component tests through GraphQL for user story 4, scenarios 7 and 8, and for the check of FR-054: remove the profile from the device, and the `description` of the device holds no source, per FR-054 (missing)
+- [ ] T187 [PR 4] Decide what happens to a source that a user gives next to the profile in the `sources` of an attribute whose value the profile sets, then apply the decision in backend/infrahub/profiles/node_applier.py and backend/infrahub/core/attribute.py. Example: profile P sets `serial`, and a client writes `serial: {sources: [P, A]}`. Today the next update of the node writes `[P]`, because `_apply_profile_to_attribute` compares the single `source` with the profile, and the profile refresh runs the same applier. A change of the value by hand clears the whole list. So A is lost in both cases. PD-12 and PD-18 clear the list that the profile gives, but they do not say what happens to a source that the user gives. The rule of T173 compares the whole list with the list that the profile gives, so it also drops A. A probe test in the review of pull request 2 showed both losses on 2026-12-15. Write component tests, per FR-035, FR-054, PD-12, PD-18 (missing)
 
 ## Phase 15: Sources that attributes and relationships inherit from their node
 
