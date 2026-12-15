@@ -121,9 +121,9 @@ relationship.
   - The finalizer of the repository saves the same node again, and that save replaces its changelog.
 - The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex, also
   when that edge is deleted. The checks of the owner kinds ([GraphQL](ownership-graphql.md)) refuse a deleted owner,
-  and a deleted source of an attribute, before the write. So a list that a user gives holds a deleted owner only when
-  a delete runs between the check and the write. The write keeps that owner, and the list shows it as deleted, as
-  after a later delete. A copy of a list that the graph stores keeps a deleted owner in the same way.
+  and a deleted source of an attribute, that the holder does not store yet. So a new deleted owner reaches the write
+  only when a delete runs between the check and the write. The write keeps that owner, and the list shows it as
+  deleted, as after a later delete. A copy of a list that the graph stores keeps a deleted owner in the same way.
 - The query looks for the `LineageSet` with the same key on all branches and on each `Node` vertex of the UUID, and
   reuses it. So after a kind migration on one branch, the two branches write to the same set. It creates a set only
   for the first owner, the first "no owner" or the first source of the relationship. When the set goes back to

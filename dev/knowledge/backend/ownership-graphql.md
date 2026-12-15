@@ -12,9 +12,9 @@ The `owners` and the `sources` that the input of a mutation gives next to the va
 refuses `sources: null`. It refuses a `field_owners` or a `target_field_owners` entry for a field that the input
 already gives owners to: an earlier entry, `owners` next to the value, or the deprecated `owner`. On an update, the
 parser does not check an ID that the holder already stores (`GivenOwners.stored_ids`), so a client can send back the
-deleted owners or sources that it read. After the write of
-the owners or the sources of an attribute, `OwnershipWriter` sets the `owner` or the `source` property of the
-attribute in memory, because the response of the mutation reads them there.
+deleted owners or sources that it read. After the write of the owners or the sources of an attribute,
+`OwnershipWriter` sets the `owner` or the `source` property of the attribute in memory, because the response of the
+mutation reads them there.
 
 ## Input Checks
 
