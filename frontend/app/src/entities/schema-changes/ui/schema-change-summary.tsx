@@ -6,10 +6,14 @@ import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipb
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge, type BadgeProps } from "@/shared/components/ui/badge";
+import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  SchemaChangeDetail,
+  SchemaChangeParent,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import {
   formatSchemaChangeVersion,
   getSchemaChangeTitle,
@@ -23,7 +27,9 @@ import {
   hasFailingNodes,
 } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 import { groupOperationsByEffect } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
+import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
 import {
   EFFECT_DOT,
   formatEnumValue,
@@ -296,6 +302,36 @@ function isParentOnBranch(change: SchemaChangeDetail): boolean {
   return change.parent?.branch === change.branch;
 }
 
+/** The revision that the schema change follows, as a link when it belongs to another branch, which this page does not list. */
+function ParentRevision({
+  change,
+  parent,
+}: {
+  change: SchemaChangeDetail;
+  parent: SchemaChangeParent;
+}) {
+  const branchParam = useBranchQueryParam(parent.branch);
+  const version = formatSchemaChangeVersion(parent.version);
+
+  if (isParentOnBranch(change)) {
+    return (
+      <span>
+        Follows revision <span className="font-mono">{version}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span>
+      Follows revision{" "}
+      <Link to={getSchemaChangeUrl(parent.id, branchParam)} className="font-mono">
+        {version}
+      </Link>{" "}
+      of <span className="break-all font-mono">{parent.branch}</span>
+    </span>
+  );
+}
+
 function SummaryActions({
   change,
   onSelect,
@@ -374,18 +410,7 @@ export function SchemaChangeSummary({
             <DateDisplay date={change.created_at} fullTimestamp containerClassName="inline-flex" />
           </span>
           <span>Source: {getSourceLabel(change.source)}</span>
-          {change.parent && (
-            <span>
-              Follows revision{" "}
-              <span className="font-mono">{formatSchemaChangeVersion(change.parent.version)}</span>
-              {!isParentOnBranch(change) && (
-                <>
-                  {" "}
-                  of <span className="break-all font-mono">{change.parent.branch}</span>
-                </>
-              )}
-            </span>
-          )}
+          {change.parent && <ParentRevision change={change} parent={change.parent} />}
         </div>
       </div>
       <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">

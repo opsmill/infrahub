@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -451,6 +452,56 @@ describe("SchemaChangesPage", () => {
       .toBeNull();
   });
 
+  test("opens the parent revision of another branch on that branch", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", "?branch=branch-a");
+    mockHistory();
+    listApiMock.mockImplementation(async ({ branchName }) =>
+      generateSchemaChangesApiResult(branchName === "branch-b" ? [OLDEST] : [NEWEST, FAILED])
+    );
+    detailApiMock.mockImplementation(async ({ branchName, schemaChangeId }) => {
+      if (branchName === "branch-b") {
+        return generateSchemaChangeApiResult(
+          schemaChangeId === "change-0"
+            ? generateDetailWire({ ...OLDEST, branch: "branch-b" })
+            : null
+        );
+      }
+      return generateSchemaChangeApiResult(
+        generateDetailWire({
+          ...NEWEST,
+          branch: "branch-a",
+          parent: { id: "change-0", name: "00001_infradevice_add", branch: "branch-b", version: 1 },
+        })
+      );
+    });
+    // The app reads the current branch from the URL.
+    function PageOnUrlBranch() {
+      const [searchParams] = useSearchParams();
+      return (
+        <BranchContext
+          value={{
+            currentBranch: generateBranch({ name: searchParams.get("branch") ?? "main" }),
+            setCurrentBranch: () => {},
+          }}
+        >
+          <SchemaChangesPage />
+        </BranchContext>
+      );
+    }
+    const component = await render(<PageOnUrlBranch />);
+
+    // WHEN
+    await component.getByRole("link", { name: "00001" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBe("change-0");
+    expect(new URLSearchParams(window.location.search).get("branch")).toBe("branch-b");
+  });
+
   test("offers the newest schema change when the branch has none with the selected ID", async () => {
     // GIVEN
     window.history.replaceState(null, "", "?schema_change=change-gone");
@@ -667,8 +718,9 @@ describe("SchemaChangesPage", () => {
     expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
   });
 
-  test("names a parent revision of another branch, without a button to open it", async () => {
+  test("links a parent revision of another branch to that branch's schema changes", async () => {
     // GIVEN
+    window.history.replaceState(null, "", "?branch=branch-1");
     mockHistory();
     detailApiMock.mockResolvedValue(
       generateSchemaChangeApiResult(
@@ -690,6 +742,12 @@ describe("SchemaChangesPage", () => {
 
     // THEN
     await expect.element(component.getByText("Follows revision 00001 of main")).toBeVisible();
+    const link = component.getByRole("link", { name: "00001" });
+    const href = new URL(link.element().getAttribute("href") ?? "", window.location.origin);
+    expect(href.pathname).toBe("/schema-changes");
+    // The default branch is the one whose URL has no branch.
+    expect(href.searchParams.get("branch")).toBeNull();
+    expect(href.searchParams.get("schema_change")).toBe("change-on-main");
     await expect
       .element(component.getByRole("button", { name: /View the parent revision/ }))
       .not.toBeInTheDocument();

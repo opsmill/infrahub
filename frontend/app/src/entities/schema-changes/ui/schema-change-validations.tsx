@@ -1,10 +1,8 @@
 import type { overrideQueryParams } from "@/shared/api/rest/fetch";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 import { pluralize } from "@/shared/utils/string";
 
-import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type {
   FailingNode,
@@ -12,6 +10,7 @@ import type {
   Page,
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
@@ -80,12 +79,8 @@ export function SchemaChangeValidations({
   validations,
   branchName,
 }: SchemaChangeValidationsProps) {
-  const defaultBranch = useDefaultBranch();
   const notShown = validations.count - validations.items.length;
-  const branchParam: overrideQueryParams =
-    branchName === defaultBranch?.name
-      ? { name: QSP.BRANCH, exclude: true }
-      : { name: QSP.BRANCH, value: branchName };
+  const branchParam = useBranchQueryParam(branchName);
 
   return (
     <div className="flex flex-col gap-2">
