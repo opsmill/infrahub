@@ -1,15 +1,21 @@
-import { SchemaChangeMigrationStatus } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaChangeApplicationType,
+  SchemaChangeMigrationStatus,
+} from "@/shared/api/graphql/generated/types";
 
 import type { SchemaChangeResponse } from "@/entities/schema-changes/api/get-schema-change-from-api";
 import type { SchemaChangeOperationMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-operation-migrations-from-api";
 import type { SchemaChangeOperationsResponse } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import type { SchemaChangeStepMigrationsResponse } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
 import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+import type { StagedSchemaChangeResponse } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 import type {
+  ImpactStep,
   JsonValue,
   OperationMigration,
   Page,
   SchemaChangeDetail,
+  SchemaChangeImpact,
   SchemaChangeMigration,
   SchemaChangeOperation,
   SchemaChangeOperationWithMigrationCount,
@@ -17,11 +23,15 @@ import type {
   SchemaChangeSummary,
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
+import type { StagedSchemaChange } from "@/entities/schema-changes/domain/model/staged-schema-change";
 
 type SummaryWire = SchemaChangesResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type SummaryFieldsWire = Omit<SummaryWire, "operations">;
 type StepWire = DetailWire["steps"]["edges"][number]["node"];
+type ImpactWire = NonNullable<DetailWire["impact"]>;
+type ImpactStepWire = ImpactWire["steps"]["edges"][number]["node"];
+type StagedWire = StagedSchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type ValidationWire = StepWire["validations"]["edges"][number]["node"];
 type FailingNodeWire = ValidationWire["failing_nodes"]["edges"][number]["node"];
 type MigrationWire = StepWire["migrations"]["edges"][number]["node"];
@@ -106,6 +116,8 @@ function mapToMigration(node: MigrationWire): SchemaChangeMigration {
     property_name: node.property_name ?? null,
     status: node.status,
     errors: node.errors,
+    kind_counts: node.kind_counts ?? null,
+    kind_counts_unknown_reason: node.kind_counts_unknown_reason ?? null,
   };
 }
 
@@ -141,6 +153,7 @@ function mapToValidation(node: ValidationWire): SchemaChangeValidation {
         detail: failing.detail ?? null,
       })),
     },
+    cause_positions: node.causes.map(({ position }) => position),
   };
 }
 
@@ -181,10 +194,42 @@ function mapToStep(node: ApplicationStepWire): SchemaChangeStep {
   };
 }
 
+function mapToImpactStep(node: ImpactStepWire): ImpactStep {
+  return {
+    id: node.id,
+    status: node.status,
+    error: node.error ?? null,
+    migrations: mapToStepMigrationPage(node.migrations),
+    validations: mapToValidationPage(node.validations),
+  };
+}
+
+function mapToImpact(node: ImpactWire): SchemaChangeImpact {
+  return {
+    id: node.id,
+    status: node.status,
+    calculated_at: toDateTime(node.calculated_at),
+    data_changed: node.data_changed ?? null,
+    out_of_date: node.out_of_date ?? null,
+    error: node.error ?? null,
+    schema_error: node.schema_error ?? null,
+    invalid_operations: node.invalid_operations.map(({ position, reason }) => ({
+      position,
+      reason,
+    })),
+    steps: {
+      count: node.steps.count,
+      items: node.steps.edges.map(({ node: step }) => mapToImpactStep(step)),
+    },
+  };
+}
+
 export function mapToSchemaChangeDetail(node: DetailWire): SchemaChangeDetail {
   return {
     ...mapToSchemaChangeSummary(node),
     branch: node.branch,
+    expected_version: node.expected_version ?? null,
+    impact: node.impact ? mapToImpact(node.impact) : null,
     parent: node.parent
       ? {
           id: node.parent.id,
@@ -214,6 +259,10 @@ export function mapToSchemaChangeOperationPage(
       has_failed_migration: node.migrations.edges.some(
         ({ node: migration }) => migration.status === SchemaChangeMigrationStatus.FAILED
       ),
+      migration_counts: node.migrations.edges.map(({ node: migration }) => ({
+        migration_name: migration.migration_name,
+        kind_counts: migration.kind_counts ?? null,
+      })),
     })),
   };
 }
@@ -228,7 +277,34 @@ export function mapToOperationMigrationPage(
 }
 
 export function mapToStepMigrationPage(
-  wire: StepMigrationsWire | StepWire["migrations"]
+  wire: StepMigrationsWire | StepWire["migrations"] | ImpactStepWire["migrations"]
 ): Page<SchemaChangeMigration> {
   return { count: wire.count, items: wire.edges.map(({ node }) => mapToMigration(node)) };
+}
+
+export function mapToStagedSchemaChange(node: StagedWire): StagedSchemaChange {
+  return {
+    id: node.id,
+    impact: node.impact
+      ? {
+          status: node.impact.status,
+          calculated_at: toDateTime(node.impact.calculated_at),
+          out_of_date: node.impact.out_of_date ?? null,
+          schema_error: node.impact.schema_error ?? null,
+          invalid_operations: node.impact.invalid_operations,
+          steps: { items: node.impact.steps.edges.map(({ node: step }) => step) },
+        }
+      : null,
+    applies: node.steps.edges.flatMap(({ node: { application } }) =>
+      application?.type === SchemaChangeApplicationType.APPLY
+        ? [
+            {
+              status: application.status,
+              at: toDateTime(application.at),
+              error: application.error ?? null,
+            },
+          ]
+        : []
+    ),
+  };
 }

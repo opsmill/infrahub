@@ -1,0 +1,122 @@
+import { describe, expect, test } from "vitest";
+
+import type {
+  StagedImpactState,
+  StagedStateInput,
+} from "@/entities/schema-changes/domain/model/staged-schema-change";
+import {
+  getDataEffect,
+  getStagedState,
+} from "@/entities/schema-changes/domain/rules/staged-schema-change";
+
+const CALCULATED_AT = "2026-12-15T10:00:00Z";
+const BEFORE = "2026-12-15T09:00:00Z";
+const AFTER = "2026-12-15T11:00:00Z";
+
+function impactWith(overrides: Partial<StagedImpactState> = {}): StagedImpactState {
+  return {
+    status: "DONE",
+    calculated_at: CALCULATED_AT,
+    out_of_date: false,
+    schema_error: null,
+    invalid_operations: [],
+    steps: { items: [{ status: "PASSES" }] },
+    ...overrides,
+  };
+}
+
+describe("getStagedState", () => {
+  test.each<[string, StagedStateInput, string]>([
+    ["ready", { impact: impactWith(), applies: [] }, "READY"],
+    [
+      "would fail when a step of the impact would fail",
+      { impact: impactWith({ steps: { items: [{ status: "WOULD_FAIL" }] } }), applies: [] },
+      "WOULD_FAIL",
+    ],
+    [
+      "out of date before would fail",
+      {
+        impact: impactWith({ out_of_date: true, steps: { items: [{ status: "WOULD_FAIL" }] } }),
+        applies: [],
+      },
+      "OUT_OF_DATE",
+    ],
+    [
+      "invalid when an operation no longer fits, even out of date",
+      { impact: impactWith({ out_of_date: true, invalid_operations: [{}] }), applies: [] },
+      "INVALID",
+    ],
+    [
+      "invalid when the schema it produces is not valid",
+      { impact: impactWith({ schema_error: "Duplicate attribute" }), applies: [] },
+      "INVALID",
+    ],
+    ["calculating", { impact: impactWith({ status: "RUNNING" }), applies: [] }, "CALCULATING"],
+    ["impact failed", { impact: impactWith({ status: "FAILED" }), applies: [] }, "IMPACT_FAILED"],
+    ["not calculated without an impact", { impact: null, applies: [] }, "NOT_CALCULATED"],
+    [
+      "applying while its last apply runs",
+      {
+        impact: impactWith({ status: "RUNNING" }),
+        applies: [{ status: "RUNNING", at: CALCULATED_AT, error: null }],
+      },
+      "APPLYING",
+    ],
+    [
+      "apply failed when its last apply failed and calculated the latest impact",
+      {
+        impact: impactWith(),
+        applies: [{ status: "ROLLED_BACK", at: CALCULATED_AT, error: "Pool exhausted" }],
+      },
+      "APPLY_FAILED",
+    ],
+    [
+      "the impact's state once the impact was calculated again after a failed apply",
+      {
+        impact: impactWith({ calculated_at: AFTER }),
+        applies: [{ status: "FAILED", at: BEFORE, error: "Pool exhausted" }],
+      },
+      "READY",
+    ],
+  ])("reads %s", (_, input, expected) => {
+    // WHEN
+    const state = getStagedState(input);
+
+    // THEN
+    expect(state).toBe(expected);
+  });
+});
+
+describe("getDataEffect", () => {
+  test("counts the deletions by unit, and of each kind the nodes of the migration that changes the most", () => {
+    // GIVEN
+    const migrations = [
+      {
+        migration_name: "node.attribute.remove",
+        kind_counts: [{ kind: "DcimDevice", node_count: 40, deleted_count: 38 }],
+      },
+      {
+        migration_name: "attribute.optional.update",
+        kind_counts: [
+          { kind: "DcimDevice", node_count: 50, deleted_count: 0 },
+          { kind: "LocationSite", node_count: 3, deleted_count: 0 },
+        ],
+      },
+      {
+        migration_name: "node.remove",
+        kind_counts: [{ kind: "TestingLegacyAsset", node_count: 8, deleted_count: 8 }],
+      },
+      {
+        migration_name: "node.relationship.remove",
+        kind_counts: [{ kind: "LocationSite", node_count: 2, deleted_count: 5 }],
+      },
+      { migration_name: "attribute.kind.update", kind_counts: null },
+    ];
+
+    // WHEN
+    const effect = getDataEffect(migrations);
+
+    // THEN
+    expect(effect).toEqual({ changedNodes: 53, deleted: { node: 8, value: 38, peer: 5 } });
+  });
+});

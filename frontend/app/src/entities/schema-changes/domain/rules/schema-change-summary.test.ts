@@ -88,6 +88,7 @@ describe("hasFailingNodes", () => {
     result: "FAILED" as const,
     error: null,
     failing_nodes: failingNodes(total),
+    cause_positions: [],
   });
 
   test("finds a failing node in a validation of the merge that holds the step", () => {

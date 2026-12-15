@@ -30,6 +30,12 @@ const SCHEMA_CHANGE_OPERATIONS = graphql(
                   edges {
                     node {
                       status
+                      migration_name
+                      kind_counts {
+                        kind
+                        node_count
+                        deleted_count
+                      }
                     }
                   }
                 }

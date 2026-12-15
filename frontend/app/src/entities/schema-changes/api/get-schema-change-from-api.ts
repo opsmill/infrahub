@@ -18,6 +18,7 @@ const SCHEMA_CHANGE = graphql(
     $schemaChangeId: String!
     $stepsLimit: Int
     $stepMigrationsLimit: Int
+    $impactMigrationsLimit: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
   ) {
@@ -33,6 +34,46 @@ const SCHEMA_CHANGE = graphql(
           version
           applied_at
           created_at
+          expected_version
+          impact {
+            id
+            status
+            calculated_at
+            data_changed
+            out_of_date
+            error
+            schema_error
+            invalid_operations {
+              position
+              reason
+            }
+            steps(limit: $stepsLimit) {
+              count
+              edges {
+                node {
+                  id
+                  status
+                  error
+                  migrations(limit: $impactMigrationsLimit) {
+                    count
+                    edges {
+                      node {
+                        ...SchemaChangeMigrationFields
+                      }
+                    }
+                  }
+                  validations(limit: $validationsLimit) {
+                    count
+                    edges {
+                      node {
+                        ...SchemaChangeValidationFields
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
           parent {
             id
             name

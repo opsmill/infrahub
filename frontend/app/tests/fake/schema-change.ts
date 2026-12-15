@@ -11,6 +11,9 @@ import type {
 type SummaryWire = SchemaChangesResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type DetailWire = SchemaChangeResponse["InfrahubSchemaChange"]["edges"][number]["node"];
 type StepWire = DetailWire["steps"]["edges"][number]["node"];
+type ImpactWire = NonNullable<DetailWire["impact"]>;
+type ImpactStepWire = ImpactWire["steps"]["edges"][number]["node"];
+type ValidationWire = ImpactStepWire["validations"]["edges"][number]["node"];
 type ApplicationStepWire = StepWire & { application: NonNullable<StepWire["application"]> };
 type OperationWire =
   SchemaChangeOperationsResponse["InfrahubSchemaChange"]["edges"][number]["node"]["operations"]["edges"][number]["node"];
@@ -43,6 +46,8 @@ export const generateSchemaChangeMigration = (
   property_name: "optional",
   status: "APPLIED",
   errors: [],
+  kind_counts: [],
+  kind_counts_unknown_reason: null,
   ...overrides,
 });
 
@@ -89,10 +94,49 @@ export const generateStepWire = (
   ...overrides,
 });
 
+export const generateValidationWire = (
+  overrides: Partial<ValidationWire> = {}
+): ValidationWire => ({
+  id: "validation-1",
+  constraint_name: "attribute.optional.update",
+  path: "schema/LocationSite/shortname/optional",
+  result: "PASSED",
+  error: null,
+  causes: [],
+  failing_nodes: { count: 0, hidden_count: 0, total: 0, edges: [] },
+  ...overrides,
+});
+
+export const generateImpactStepWire = (
+  overrides: Partial<ImpactStepWire> = {}
+): ImpactStepWire => ({
+  id: "impact-step-1",
+  status: "PASSES",
+  error: null,
+  migrations: { count: 0, edges: [] },
+  validations: { count: 0, edges: [] },
+  ...overrides,
+});
+
+export const generateImpactWire = (overrides: Partial<ImpactWire> = {}): ImpactWire => ({
+  id: "impact-1",
+  status: "DONE",
+  calculated_at: "2026-12-15T09:00:00Z",
+  data_changed: false,
+  out_of_date: false,
+  error: null,
+  schema_error: null,
+  invalid_operations: [],
+  steps: { count: 1, edges: [{ node: generateImpactStepWire() }] },
+  ...overrides,
+});
+
 export const generateDetailWire = (overrides: Partial<DetailWire> = {}): DetailWire => ({
   ...generateSummaryWire(),
   branch: "main",
   parent: null,
+  expected_version: null,
+  impact: null,
   steps: { count: 1, edges: [{ node: generateStepWire() }] },
   ...overrides,
 });
@@ -111,7 +155,9 @@ export const generateOperationWire = (
   ...generateSchemaChangeOperation(),
   migrations: {
     count: migrationCount,
-    edges: migrationStatuses.map((status) => ({ node: { status } })),
+    edges: migrationStatuses.map((status) => ({
+      node: { status, migration_name: "attribute.optional.update", kind_counts: [] },
+    })),
   },
   ...overrides,
 });

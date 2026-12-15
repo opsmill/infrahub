@@ -10,6 +10,12 @@ export const SCHEMA_CHANGE_MIGRATION_FIELDS = graphql(`
     property_name
     status
     errors
+    kind_counts {
+      kind
+      node_count
+      deleted_count
+    }
+    kind_counts_unknown_reason
   }
 `);
 
@@ -34,6 +40,9 @@ export const SCHEMA_CHANGE_VALIDATION_FIELDS = graphql(`
     path
     result
     error
+    causes {
+      position
+    }
     failing_nodes(limit: $failingNodesLimit) {
       count
       hidden_count

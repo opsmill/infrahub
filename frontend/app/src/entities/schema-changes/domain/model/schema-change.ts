@@ -1,8 +1,11 @@
 import type {
   SchemaChangeApplicationStatus,
   SchemaChangeApplicationType,
+  SchemaChangeImpactStatus,
+  SchemaChangeInvalidOperationReason,
   SchemaChangeLeftOutReason,
   SchemaChangeMigrationCause,
+  SchemaChangeMigrationCountUnknownReason,
   SchemaChangeMigrationStatus,
   SchemaChangeSource,
   SchemaChangeStatus,
@@ -47,6 +50,14 @@ export interface SchemaChangeParent {
   version: number;
 }
 
+export interface MigrationKindCount {
+  kind: string;
+  /** The nodes of this kind that the migration would change. */
+  node_count: number;
+  /** The nodes, attribute values or peers that the migration would delete on these nodes. */
+  deleted_count: number;
+}
+
 export interface SchemaChangeMigration {
   id: string;
   migration_name: string;
@@ -56,6 +67,9 @@ export interface SchemaChangeMigration {
   property_name: string | null;
   status: SchemaChangeMigrationStatus;
   errors: string[];
+  /** For a planned migration, what it would change on each kind; null when the impact could not count it. */
+  kind_counts: MigrationKindCount[] | null;
+  kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | null;
 }
 
 export interface OperationMigration {
@@ -75,10 +89,14 @@ export interface SchemaChangeOperation {
   value: JsonValue;
 }
 
+export type MigrationCounts = Pick<SchemaChangeMigration, "migration_name" | "kind_counts">;
+
 export interface SchemaChangeOperationWithMigrationCount extends SchemaChangeOperation {
   migration_count: number;
   /** Whether a migration of the first page that the list read for the operation failed. */
   has_failed_migration: boolean;
+  /** What the migrations of that first page would change, for an operation of a staged schema change. */
+  migration_counts: MigrationCounts[];
 }
 
 export interface FailingNode {
@@ -100,6 +118,8 @@ export interface SchemaChangeValidation {
   result: SchemaChangeValidationResult;
   error: string | null;
   failing_nodes: FailingNodes;
+  /** The positions of the operations that caused the validation; empty when no cause is recorded. */
+  cause_positions: number[];
 }
 
 export interface LeftOutOperation {
@@ -130,8 +150,40 @@ export interface SchemaChangeStep {
   validations: Page<SchemaChangeValidation>;
 }
 
+export interface InvalidOperation {
+  position: number;
+  reason: SchemaChangeInvalidOperationReason;
+}
+
+/** One schema change inside an impact: what it would run and check, calculated without applying it. */
+export interface ImpactStep {
+  id: string;
+  status: SchemaChangeStepStatus;
+  error: string | null;
+  migrations: Page<SchemaChangeMigration>;
+  validations: Page<SchemaChangeValidation>;
+}
+
+/** What a staged schema change would do to the data of its branch, calculated without applying it. */
+export interface SchemaChangeImpact {
+  id: string;
+  status: SchemaChangeImpactStatus;
+  calculated_at: string;
+  /** Whether nodes of the kinds that the impact reads changed after it was calculated; null when not known. */
+  data_changed: boolean | null;
+  /** Whether the schema of the branch changed after the impact was calculated; null when not known. */
+  out_of_date: boolean | null;
+  error: string | null;
+  schema_error: string | null;
+  invalid_operations: InvalidOperation[];
+  steps: Page<ImpactStep>;
+}
+
 export interface SchemaChangeDetail extends SchemaChangeSummary {
   branch: string;
   parent: SchemaChangeParent | null;
   steps: Page<SchemaChangeStep>;
+  /** The version that an apply would give a staged schema change now; null for any other status. */
+  expected_version: number | null;
+  impact: SchemaChangeImpact | null;
 }
