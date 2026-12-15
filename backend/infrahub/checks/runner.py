@@ -210,5 +210,6 @@ class CheckDefinitionRunner:
         if not failures:
             return
         for check, error in failures:
-            self.log.error(f"The check of {check.name} could not run: {error}")
-        raise CheckDefinitionRunError(f"{len(failures)} of {len(checks)} checks could not run")
+            self.log.error(f"The check of {check.name} could not run: {error}", exc_info=error)
+        # Every traceback is in the log above, so the first failure is enough to chain.
+        raise CheckDefinitionRunError(f"{len(failures)} of {len(checks)} checks could not run") from failures[0][1]
