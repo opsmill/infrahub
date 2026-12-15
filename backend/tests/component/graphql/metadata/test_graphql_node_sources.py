@@ -173,6 +173,18 @@ query($id: ID!) {
 }
 """
 
+CREATE_THING = """
+mutation($name: String!, $source: String!) {
+    %(kind)sCreate(data: {name: {value: $name, source: $source}}) { ok }
+}
+"""
+
+THING_SOURCES = """
+query($name: String!) {
+    %(kind)s(name__value: $name) { edges { node { name { sources { id } } } } }
+}
+"""
+
 GROUPS_OF_A_SOURCE = """
 query($source: ID!) {
     CoreAccountGroup(node_metadata__sources__ids: [$source]) { count }
@@ -361,6 +373,31 @@ class TestNodeSources:
         for read_branch in (default_branch_scope_class, branch):
             data = await run(db=db, branch=read_branch, query=THING_SERIAL, variables={"id": thing.id})
             assert data["TestAwareThing"]["edges"] == [unchanged]
+
+    async def test_create_on_a_branch_refuses_a_branch_only_source_only_for_a_branch_agnostic_node(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        branch = await create_branch(db=db, branch_name="feat-create-with-a-branch-source")
+        tag = await Node.init(db=db, schema=InfrahubKind.TAG, branch=branch)
+        await tag.new(db=db, name="tag-of-a-branch")
+        await tag.save(db=db)
+        variables = {"name": "thing-with-a-branch-source", "source": tag.id}
+
+        refused = await graphql_query(
+            query=CREATE_THING % {"kind": "TestSharedThing"}, db=db, branch=branch, variables=variables
+        )
+        await run(db=db, branch=branch, query=CREATE_THING % {"kind": "TestAwareThing"}, variables=variables)
+
+        assert [error.message for error in refused.errors or []] == [
+            f"Source not found on the default branch: {tag.id} at name.source"
+        ]
+        for read_branch in (default_branch_scope_class, branch):
+            data = await run(
+                db=db, branch=read_branch, query=THING_SOURCES % {"kind": "TestSharedThing"}, variables=variables
+            )
+            assert data["TestSharedThing"]["edges"] == []
+        data = await run(db=db, branch=branch, query=THING_SOURCES % {"kind": "TestAwareThing"}, variables=variables)
+        assert data["TestAwareThing"]["edges"] == [{"node": {"name": {"sources": [{"id": tag.id}]}}}]
 
 
 class TestNodeSourcesPermissions:

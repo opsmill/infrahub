@@ -1270,6 +1270,11 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             await self.add_display_label(db=db)
 
         await self._check_property_owner_kinds(db=db)
+        # The default branch does not see a new branch-aware node, so only a branch-agnostic one can show its sources.
+        if self.get_branch_based_on_support_type().is_global:
+            await self._check_shared_sources(
+                db=db, attributes=[self.get_attribute(name=name) for name in self._attributes]
+            )
         query = await NodeCreateAllQuery.init(db=db, node=self, at=create_at, user_id=user_id)
         await query.execute(db=db)
 

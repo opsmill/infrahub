@@ -26,14 +26,15 @@ attribute in memory, because the response of the mutation reads them there.
   source that the database does not hold yet, so a node that was deleted later does not stop the update. An owner of
   another kind, or an owner or a source that is not an active node, raises `ValidationError` with the path of the
   attribute, for example `color.owner` or `name.source`. The save of one attribute checks its own new owner or
-  source too. The create of a node does not check a source.
+  source too. The create of a node does not check a source on the branch of the request.
 - An owner or a source of a holder that writes on the global branch (`HolderKey.is_branch_agnostic`) must be a node
   that the branch of the request and the default branch both hold. The write query finds the node on the branch of
   the request, and the global edge is visible on all branches. On another branch, the input parser, the update check
   and the save of one attribute read the node on the default branch too. A node that only the branch holds raises
   `ValidationError` with "not found on the default branch". For a source that a profile sets, the error starts with
   "Profile" (`PROFILE_SOURCE_RULE`): the update and the profile refresh on the branch fail until the default branch
-  holds the profile. The create of a node with the deprecated `source` does not check this either.
+  holds the profile. A create checks the deprecated `source` this way only for a branch-agnostic node, because the
+  default branch does not see a new branch-aware node.
 - A link has no owner, so no write checks an `owner` given to a link. The GraphQL schema marks `_relation__owner`
   and `properties { owner }` of a link as deprecated.
 
