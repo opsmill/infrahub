@@ -13,7 +13,7 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.context import InfrahubContext
     from infrahub.events.models import EventContext
@@ -97,7 +97,7 @@ class HoldingWorkflowExecution(WorkflowLocalExecution):
         self.held: list[HeldWorkflow] | None = None
 
     @contextmanager
-    def hold(self) -> Iterator[list[HeldWorkflow]]:
+    def hold(self) -> Generator[list[HeldWorkflow]]:
         held: list[HeldWorkflow] = []
         self.held = held
         try:

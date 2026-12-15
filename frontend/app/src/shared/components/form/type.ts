@@ -193,7 +193,7 @@ export type FormFieldPool = {
 export type FormFieldProps = {
   attribute?: AttributeSchema;
   defaultValue?: FormAttributeValue;
-  description?: string;
+  description?: string | null;
   disabled?: boolean;
   label?: string;
   name: string;

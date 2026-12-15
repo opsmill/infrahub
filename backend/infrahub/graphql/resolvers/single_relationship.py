@@ -97,7 +97,7 @@ class SingleRelationshipResolver:
         node_schema: NodeSchema = (
             info.parent_type.of_type.graphene_type._meta.schema
             if isinstance(info.parent_type, GraphQLNonNull)
-            else info.parent_type.graphene_type._meta.schema  # type: ignore[attr-defined]
+            else info.parent_type.graphene_type._meta.schema
         )
 
         graphql_context: GraphqlContext = info.context

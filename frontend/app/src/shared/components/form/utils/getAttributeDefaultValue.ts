@@ -14,58 +14,58 @@ import type {
 } from "@/shared/components/form/type";
 import { makePoolSource } from "@/shared/components/form/utils/make-pool-source";
 
-import type { FieldSchema } from "@/entities/nodes/getObjectItemDisplayValue";
 import type {
   NodeAttributeWithMetadata,
   NodeCore,
+  NodeFields,
+  NodeFieldsWithMetadata,
   NodeObject,
-  NodeRelationshipOneWithMetadata,
+  NodeRelationshipOne,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
+import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { isPoolSchema } from "@/entities/schema/domain/rules/is-pool-schema";
-import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
-export type GetFieldDefaultValue = {
-  fieldSchema: FieldSchema;
-  initialObject?: Record<string, NodeAttributeWithMetadata>;
+export type GetAttributeDefaultValueParams = {
+  attributeSchema: AttributeSchema;
+  objectData?: NodeFieldsWithMetadata;
   objectTemplate?: NodeObject | null;
   profiles?: Array<ProfileData>;
   isFilterForm?: boolean;
 };
 
-export const getFieldDefaultValue = ({
-  fieldSchema,
-  initialObject,
+export function getAttributeDefaultValue({
+  attributeSchema,
+  objectData,
   objectTemplate,
   profiles = [],
   isFilterForm,
-}: GetFieldDefaultValue): FormAttributeValue => {
+}: GetAttributeDefaultValueParams): FormAttributeValue {
   // Do not use profiles nor default values in filters
   if (isFilterForm) {
-    return getCurrentFieldValue(fieldSchema.name, initialObject) ?? DEFAULT_FORM_FIELD_VALUE;
+    return getDefaultValueFromUser(attributeSchema.name, objectData) ?? DEFAULT_FORM_FIELD_VALUE;
   }
 
   return (
-    getCurrentFieldValue(fieldSchema.name, initialObject) ??
-    getDefaultValueFromTemplate(fieldSchema.name, objectTemplate) ??
-    getDefaultValueFromProfiles(fieldSchema.name, profiles) ??
-    getDefaultValueFromPoolRelationship(fieldSchema.name, initialObject) ??
-    getDefaultValueFromPool(fieldSchema.name, initialObject) ??
-    getDefaultValueFromSchema(fieldSchema) ??
-    DEFAULT_FORM_FIELD_VALUE
+    getDefaultValueFromUser(attributeSchema.name, objectData) ??
+    getDefaultValueFromTemplate(attributeSchema.name, objectTemplate) ??
+    getDefaultValueFromProfiles(attributeSchema.name, profiles) ??
+    getDefaultValueFromTemplatePool(attributeSchema.name, objectData) ??
+    getDefaultValueFromPool(attributeSchema.name, objectData) ??
+    getDefaultValueFromSchema(attributeSchema)
   );
-};
+}
 
-export const getCurrentFieldValue = (
+function getDefaultValueFromUser(
   fieldName: string,
-  objectData?: Record<string, NodeAttributeWithMetadata>
-): AttributeValueFromUser | AttributeValueFromPool | AttributeValueFromTemplate | null => {
+  objectData?: NodeFieldsWithMetadata
+): AttributeValueFromUser | AttributeValueFromPool | AttributeValueFromTemplate | null {
   if (!objectData) return null;
 
-  const currentField = objectData[fieldName];
+  const currentField = objectData[fieldName] as NodeAttributeWithMetadata | undefined;
 
   if (!currentField) return null;
 
@@ -106,17 +106,17 @@ export const getCurrentFieldValue = (
   }
 
   return (
-    getDefaultValueFromPoolRelationship(fieldName, objectData) ?? {
+    getDefaultValueFromTemplatePool(fieldName, objectData) ?? {
       source: { type: "user" },
       value: currentField.value,
     }
   );
-};
+}
 
-const getDefaultValueFromProfiles = (
+function getDefaultValueFromProfiles(
   fieldName: string,
   profiles: Array<ProfileData>
-): AttributeValueFromProfile | null => {
+): AttributeValueFromProfile | null {
   // Get value from profiles depending on the priority
   const orderedProfiles = R.sortBy(
     profiles,
@@ -145,20 +145,22 @@ const getDefaultValueFromProfiles = (
     value: (profileWithDefaultValueForField[fieldName] as Pick<NodeAttributeWithMetadata, "value">)
       .value as AttributeValueFromProfile["value"],
   };
-};
+}
 
-const getDefaultValueFromPoolRelationship = (
+function getDefaultValueFromTemplatePool(
   fieldName: string,
-  objectData?: Record<string, NodeAttributeWithMetadata>
-): AttributeValueFromPool | null => {
+  objectData?: NodeFields
+): AttributeValueFromPool | null {
   if (!objectData) return null;
 
-  const companionRelName = `${fieldName}${FROM_RESOURCE_POOL_SUFFIX}`;
-  const companionData = objectData[companionRelName] as NodeRelationshipOneWithMetadata | undefined;
+  const fromResourcePoolRelationshipName = `${fieldName}${FROM_RESOURCE_POOL_SUFFIX}`;
+  const fromResourcePoolRelationship = objectData[fromResourcePoolRelationshipName] as
+    | NodeRelationshipOne
+    | undefined;
 
-  if (!companionData?.node) return null;
+  if (!fromResourcePoolRelationship?.node) return null;
 
-  const poolNode = companionData.node;
+  const poolNode = fromResourcePoolRelationship.node;
 
   return {
     source: makePoolSource({
@@ -168,15 +170,15 @@ const getDefaultValueFromPoolRelationship = (
     }),
     value: { from_pool: { id: poolNode.id } },
   };
-};
+}
 
-const getDefaultValueFromPool = (
+function getDefaultValueFromPool(
   fieldName: string,
-  objectData?: Record<string, NodeAttributeWithMetadata>
-): AttributeValueFromPool | null => {
+  objectData?: NodeFieldsWithMetadata
+): AttributeValueFromPool | null {
   if (!objectData) return null;
 
-  const currentField = objectData[fieldName];
+  const currentField = objectData[fieldName] as NodeAttributeWithMetadata | undefined;
   if (!currentField) return null;
 
   const source = currentField.source;
@@ -208,12 +210,12 @@ const getDefaultValueFromPool = (
     source: poolSource,
     value: currentField.value as unknown as AttributeValueFromPool["value"],
   };
-};
+}
 
-export const getDefaultValueFromTemplate = (
+export function getDefaultValueFromTemplate(
   fieldName: string,
   objectTemplate?: NodeObject | null
-): AttributeValueFromTemplate | AttributeValueFromPool | null => {
+): AttributeValueFromTemplate | AttributeValueFromPool | null {
   if (!objectTemplate) return null;
 
   const currentField = objectTemplate[fieldName] as NodeAttributeWithMetadata | undefined;
@@ -236,14 +238,11 @@ export const getDefaultValueFromTemplate = (
       }
     }
 
-    const poolFromRelationship = getDefaultValueFromPoolRelationship(
-      fieldName,
-      objectTemplate as unknown as Record<string, NodeAttributeWithMetadata>
-    );
-    if (poolFromRelationship) {
+    const templatePool = getDefaultValueFromTemplatePool(fieldName, objectTemplate);
+    if (templatePool) {
       return {
-        ...poolFromRelationship,
-        source: { ...poolFromRelationship.source, fromTemplate: true },
+        ...templatePool,
+        source: { ...templatePool.source, fromTemplate: true },
       };
     }
 
@@ -261,17 +260,11 @@ export const getDefaultValueFromTemplate = (
     },
     value: currentField.value,
   };
-};
+}
 
-export const getDefaultValueFromSchema = (
-  fieldSchema: FieldSchema
-): AttributeValueFromUser | null => {
-  if (isRelationshipSchema(fieldSchema)) {
-    return null;
-  }
-
+function getDefaultValueFromSchema(attributeSchema: AttributeSchema): AttributeValueFromUser {
   return {
     source: { type: "schema" },
-    value: fieldSchema.default_value as AttributeValueFromUser["value"],
+    value: attributeSchema.default_value as AttributeValueFromUser["value"],
   };
-};
+}

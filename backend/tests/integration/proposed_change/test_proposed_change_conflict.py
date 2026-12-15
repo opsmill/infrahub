@@ -268,7 +268,7 @@ class TestProposedChangePipelineConflict(TestInfrahubApp):
         john = await NodeManager.get_one_by_default_filter(db=db, id="John", kind=TestKind.PERSON)
         # The value of the description should match that of the source branch that was selected
         # as the branch to keep in the data conflict
-        assert john.description.value == "Oh boy"  # type: ignore[union-attr]
+        assert john.description.value == "Oh boy"
 
     async def test_happy_pipeline(
         self, db: InfrahubDatabase, default_branch: Branch, happy_data_branch: str, client: InfrahubClient

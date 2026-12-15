@@ -313,7 +313,7 @@ class SchemaUpdateValidationResult(BaseModel):
                     continue
 
                 field_info = field.__class__.model_fields[prop_name]
-                field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+                field_update = str(field_info.json_schema_extra.get("update"))
 
                 if isinstance(prop_diff, HashableModelDiff):
                     for param_field_name in prop_diff.changed:
@@ -352,7 +352,7 @@ class SchemaUpdateValidationResult(BaseModel):
 
     def _process_node_attributes(self, schema: MainSchemaTypes, node_field_name: str) -> None:
         field_info = schema.__class__.model_fields[node_field_name]
-        field_update = str(field_info.json_schema_extra.get("update"))  # type: ignore[union-attr]
+        field_update = str(field_info.json_schema_extra.get("update"))
 
         # No need to execute a migration for generic nodes attributes because they are not stored in the database
         if schema.is_generic_schema and node_field_name in GENERIC_ATTRIBUTES_TO_IGNORE:

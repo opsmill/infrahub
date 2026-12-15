@@ -7,6 +7,8 @@ import { classNames } from "@/shared/utils/common";
 type tRowValue = {
   value: unknown;
   display: ReactNode;
+  /** Opens this cell's own page instead of the row's. */
+  link?: string;
 };
 
 export type tColumn = {
@@ -58,18 +60,19 @@ export const Table = ({ columns, rows, className }: TableProps) => {
               )}
             >
               {columns.map((column, index) => {
+                const cellLink = getCellLink(row.values[column.name]) ?? row.link;
                 return (
                   <td key={index} className="p-0">
-                    {row.link && (
+                    {cellLink && (
                       <Link
                         className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs"
-                        to={row.link}
+                        to={cellLink}
                       >
                         {renderRowValue(row.values[column.name])}
                       </Link>
                     )}
 
-                    {!row.link && (
+                    {!cellLink && (
                       <div className="whitespace-wrap flex items-center px-2 py-1 text-foreground text-xs">
                         {renderRowValue(row.values[column.name])}
                       </div>
@@ -85,6 +88,11 @@ export const Table = ({ columns, rows, className }: TableProps) => {
       {!rows?.length && <NoDataFound message="No items" />}
     </>
   );
+};
+
+const getCellLink = (data: string | number | tRowValue | undefined): string | undefined => {
+  if (!data || typeof data !== "object") return undefined;
+  return data.link;
 };
 
 const renderRowValue = (data: string | number | tRowValue): ReactNode => {

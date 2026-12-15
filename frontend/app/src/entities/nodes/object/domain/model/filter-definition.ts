@@ -4,6 +4,8 @@ import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/doma
 export type AttributeFilterDefinition = {
   type: "attribute";
   schema: AttributeSchema;
+  /** The request matches the whole value instead of a part of it, so the condition reads "is". */
+  isExactMatch?: boolean;
 };
 
 export type RelationshipFilterDefinition = {

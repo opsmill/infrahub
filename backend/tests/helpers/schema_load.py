@@ -59,6 +59,7 @@ class OperationDroppingCandidateBuilder(SchemaCandidateBuilder):
 async def build_operation_dropping_candidate_builder() -> OperationDroppingCandidateBuilder:
     builder = build_schema_candidate_builder()
     return OperationDroppingCandidateBuilder(
+        clearer=builder.clearer,
         operation_builder=builder.operation_builder,
         applier=builder.applier,
         comparer=builder.comparer,

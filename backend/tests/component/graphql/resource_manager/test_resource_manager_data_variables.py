@@ -84,7 +84,7 @@ async def test_ip_prefix_pool_get_resource_data_variable(
     node_id = result.data["InfrahubIPPrefixPoolGetResource"]["node"]["id"]
     allocated = await NodeManager.get_one(db=db, branch=default_branch, id=node_id)
     assert allocated is not None
-    assert allocated.description.value == "test-prefix-desc"  # type: ignore[attr-defined]
+    assert allocated.description.value == "test-prefix-desc"
 
 
 async def test_ip_address_pool_get_resource_data_variable(
@@ -127,4 +127,4 @@ async def test_ip_address_pool_get_resource_data_variable(
     node_id = result.data["InfrahubIPAddressPoolGetResource"]["node"]["id"]
     allocated = await NodeManager.get_one(db=db, branch=default_branch, id=node_id)
     assert allocated is not None
-    assert allocated.description.value == "test-address-desc"  # type: ignore[attr-defined]
+    assert allocated.description.value == "test-address-desc"

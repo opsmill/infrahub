@@ -185,7 +185,7 @@ class ConstraintManagerBase:
 
         # Process the nodes first
         for schema_item in schema["nodes"].values():
-            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation  # type: ignore[assignment]
+            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation
             default_label = str(schema_item.model_fields["default_label"].default)
             for field_name, field in properties_class.model_fields.items():
                 clean_field_name = field.alias or field_name
@@ -195,8 +195,8 @@ class ConstraintManagerBase:
                     item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
                 elif field.annotation in TYPE_MAPPING:
                     item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
+                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:
+                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]
                     mandatory = False
                 if not item_type or not manager.constraint_node_class:
                     continue
@@ -221,8 +221,8 @@ class ConstraintManagerBase:
                     item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
                 elif field.annotation in TYPE_MAPPING:
                     item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
+                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:
+                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]
                     mandatory = False
                 if not item_type or not manager.constraint_rel_class:
                     continue

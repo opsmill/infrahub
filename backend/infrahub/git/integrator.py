@@ -96,7 +96,7 @@ from infrahub.workflows.utils import add_tags
 if TYPE_CHECKING:
     import builtins
     import types
-    from collections.abc import AsyncIterator, Mapping
+    from collections.abc import AsyncGenerator, Mapping
 
     from infrahub_sdk.checks import InfrahubCheck
     from infrahub_sdk.ctl.utils import YamlFileVar
@@ -675,7 +675,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         )
 
     @asynccontextmanager
-    async def _import_failure_boundary(self, branch_name: str) -> AsyncIterator[ImportProgress]:
+    async def _import_failure_boundary(self, branch_name: str) -> AsyncGenerator[ImportProgress]:
         """Set the branch to `ERROR_IMPORT` when the import inside fails, logging the failure once.
 
         The failure is followed by a warning that names the import steps that completed and those that
@@ -2508,7 +2508,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             transformation_location = transformation.template_path.value
             artifact_content = await self.render_jinja2_template.with_options(
                 timeout_seconds=transformation.timeout.value
-            )(commit=commit, location=transformation_location, data=quote(response))  # type: ignore[call-overload]
+            )(commit=commit, location=transformation_location, data=quote(response))
         elif transformation.typename == InfrahubKind.TRANSFORMPYTHON:
             transformation_location = f"{transformation.file_path.value}::{transformation.class_name.value}"
             artifact_content = await self.execute_python_transform.with_options(
@@ -2520,7 +2520,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 location=transformation_location,
                 data=quote(response),
                 convert_query_response=transformation.convert_query_response.value,
-            )  # type: ignore[call-overload]
+            )
 
         artifact_content_str = serialize_artifact_content(
             content=artifact_content,
@@ -2591,7 +2591,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if message.transform_type == InfrahubKind.TRANSFORMJINJA2:
             artifact_content = await self.render_jinja2_template.with_options(timeout_seconds=message.timeout)(
                 commit=message.commit, location=message.transform_location, data=quote(response)
-            )  # type: ignore[call-overload]
+            )
         elif message.transform_type == InfrahubKind.TRANSFORMPYTHON:
             artifact_content = await self.execute_python_transform.with_options(timeout_seconds=message.timeout)(
                 client=self.sdk,
@@ -2600,7 +2600,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 location=message.transform_location,
                 data=quote(response),
                 convert_query_response=message.convert_query_response,
-            )  # type: ignore[call-overload]
+            )
 
         artifact_content_str = serialize_artifact_content(
             content=artifact_content,
