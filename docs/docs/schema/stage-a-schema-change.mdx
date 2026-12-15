@@ -335,11 +335,19 @@ Infrahub refuses the mutation before it starts a task in these cases:
 - The branch holds no staged schema change.
 - The schema change of `schema_change_id` is no longer the one staged on the branch, for example because another user staged a new schema file after you reviewed the impact. [Read the staged schema change](#view-the-impact) again, and review it before you apply it.
 
-A new staging can also replace the staged schema change after Infrahub accepts the mutation and before the task starts the apply. The task then fails with this error, and the branch keeps the new staged schema change:
+The branch can change after Infrahub accepts the mutation and before the task starts the apply. The task then checks the same conditions again, and fails in these cases before it starts the apply:
 
-```text
-The schema change staged on branch '<branch>' was replaced after the apply was requested. Read the staged schema change of the branch again, and review it before you apply it.
-```
+- A new staging replaced the staged schema change. The branch keeps the new staged schema change, and the task fails with this error:
+
+  ```text
+  The schema change staged on branch '<branch>' was replaced after the apply was requested. Read the staged schema change of the branch again, and review it before you apply it.
+  ```
+
+- The branch was merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery. The task fails with the error of the branch, for example `Branch '<branch>' has been merged and is read-only. No modifications are allowed.`
+- Another apply of the staged schema change is running, or stopped before it ended. The task fails with an error that says so and, when the apply stopped, names the `infrahub recover apply` command that rolls it back. See [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped).
+- The branch no longer holds a staged schema change, for example because a user discarded it. The task fails with the error `No schema change is staged on branch '<branch>'.`
+
+In these cases, Infrahub creates no application and no step, and calculates no new impact.
 
 ### Read the result of the apply
 
@@ -348,11 +356,11 @@ Infrahub refuses the apply when the impact that it calculates holds an operation
 | Result | The task | The schema change | The branch |
 | --- | --- | --- | --- |
 | Applied | Completes | `APPLIED`, with the next version of the branch, the one that `expected_version` returned, and an `impact` of `null` | Has the new schema, and holds no staged schema change |
-| Refused | Fails with the reason for the refusal | Stays `STAGED`, with the impact that the apply calculated | Has not changed |
+| Refused because of the impact | Fails with the reason for the refusal | Stays `STAGED`, with the impact that the apply calculated | Has not changed |
 | Failed | Fails with the error | Stays `STAGED`, with the impact that the apply calculated | Has not changed: Infrahub rolled back its schema and its data |
-| Refused because a new staging replaced the schema change | Fails with the error `The schema change staged on branch '<branch>' was replaced after the apply was requested.` | Deleted by the new staging: the branch holds the new staged schema change | Has not changed |
+| Refused before the apply starts, in the cases that [Apply the staged schema change](#apply-the-staged-schema-change) lists | Fails with the reason for the refusal | Stays `STAGED` with the impact that it had before the apply, or was deleted by the new staging or the discard | Has not changed |
 
-Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses because a new staging replaced the schema change: read that error in the task list. Query the steps to read the reason:
+Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses before the apply starts: read that error in the task list. Query the steps to read the reason:
 
 ```graphql
 query {
