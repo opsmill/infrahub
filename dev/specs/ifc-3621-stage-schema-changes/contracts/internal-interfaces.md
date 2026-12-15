@@ -366,7 +366,9 @@ writes raises `ValidationError`), builds the candidate of the files and stores i
 `stage_schema_change`. Files that change nothing return a result with no schema change ID and no
 task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
 stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
-calculation through `StagedImpactCalculationSubmitter`, shielded from a cancellation of the caller.
+calculation through `StagedImpactCalculationSubmitter`. The whole staging, from the lock to the
+submission, is shielded from a cancellation of the caller, so a stored change always has its event
+and its submission.
 `SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
 when the submitter set the impact to `failed`, and `stage` raises the error of the submission when
 the impact is left `running` (spec FR-010).

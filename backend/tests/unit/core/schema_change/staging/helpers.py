@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -253,6 +254,34 @@ class RecordingImpactStore(StagedImpactStore):
         return True
 
 
+@dataclass(frozen=True)
+class ImpactReplacement:
+    branch: str
+    schema_change_id: str
+    user_id: str
+
+
+class HeldImpactReplacingStore(RecordingImpactStore):
+    """Holds each replacement of the staged impact until a test sets `release`, then returns the impact it holds.
+
+    `waiting` is set once a replacement waits.
+    """
+
+    def __init__(self, *, impact: SchemaChangeImpact, journal: list[str]) -> None:
+        super().__init__(impact=impact, journal=journal)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+        self.replacements: list[ImpactReplacement] = []
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        self.waiting.set()
+        await self.release.wait()
+        self.replacements.append(ImpactReplacement(branch=branch, schema_change_id=schema_change_id, user_id=user_id))
+        return self.impact.uuid if self.impact is not None else None
+
+
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
     """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold.
 
@@ -300,6 +329,25 @@ class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
     ) -> StagedSchemaChange:
         self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
         return self.staged
+
+
+class HeldStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Holds each staging until a test sets `release`, then stages as its parent does.
+
+    `waiting` is set once a staging waits.
+    """
+
+    def __init__(self, *, staged: StagedSchemaChange) -> None:
+        super().__init__(staged=staged)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.waiting.set()
+        await self.release.wait()
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
 
 
 @dataclass(frozen=True)

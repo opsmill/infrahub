@@ -19,7 +19,13 @@ from infrahub.core.schema_change.staging.calculation_submitter import (
 from infrahub.core.timestamp import Timestamp
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
-from tests.unit.core.schema_change.staging.helpers import ImpactFailure, ImpactStoreErrors, RecordingImpactStore
+from tests.unit.core.schema_change.staging.helpers import (
+    HeldImpactReplacingStore,
+    ImpactFailure,
+    ImpactReplacement,
+    ImpactStoreErrors,
+    RecordingImpactStore,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.models import SchemaChangeImpact
@@ -27,6 +33,7 @@ if TYPE_CHECKING:
 BRANCH_NAME = "device-serials"
 BRANCH_TAG = "infrahub.app/branch/device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
@@ -138,3 +145,31 @@ async def test_request_cancelled_during_a_submission_that_raises_still_sets_the_
 
     assert workflow.submit_calls == []
     assert submission.store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
+
+
+async def test_recalculation_cancelled_while_the_impact_is_replaced_still_submits_the_calculation_then_is_cancelled() -> (
+    None
+):
+    workflow = ContextRecordingWorkflow()
+    submission = build_submission(workflow=workflow)
+    store = HeldImpactReplacingStore(impact=submission.impact, journal=[])
+    submitter = StagedImpactCalculationSubmitter(workflow=workflow, impacts=store)
+    request = asyncio.create_task(
+        submitter.recalculate(
+            branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
+        )
+    )
+    await store.waiting.wait()
+
+    request.cancel()
+    store.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    assert store.replacements == [
+        ImpactReplacement(branch=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID)
+    ]
+    assert [call["parameters"] for call in workflow.submit_calls] == [
+        {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
+    ]
+    assert store.failures == []

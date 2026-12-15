@@ -109,10 +109,13 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    does the submission and the write of the failure for the endpoint and for the recalculation. It
    logs the error and does not raise it: it returns `SubmittedCalculation` with the task, or
    `UnsubmittedCalculation` with the error of the submission and `is_impact_left_running`, which is
-   true when the write of the failure raised too. The recalculation mutation raises the error of an
+   true when the write of the failure raised too. The recalculation mutation replaces the impact and submits through
+   `StagedImpactCalculationSubmitter.recalculate`, and raises the error of an
    `UnsubmittedCalculation`. A cancelled
    request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
-   impact has a task or is `failed` before the cancellation is raised.
+   impact has a task or is `failed` before the cancellation is raised. The staging request runs the
+   lock, the read, the store, the event and the submission in one such call, and the mutation runs
+   the replacement and the submission in one, so a cancellation after a write still submits.
 
 The candidate is not validated here: the calculation runs the validations and stores them.
 
