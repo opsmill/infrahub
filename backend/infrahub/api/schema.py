@@ -27,7 +27,6 @@ from starlette.responses import JSONResponse
 
 from infrahub import lock
 from infrahub.api.dependencies import get_branch_dep, get_context, get_current_user, get_db, get_permission_manager
-from infrahub.api.exceptions import SchemaNotValidError
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
@@ -51,8 +50,6 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClears, SchemaFieldCl
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.read_only_fields import read_only_field_warnings
-from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
-from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder  # noqa: TC001
 from infrahub.core.schema_change.factory import (
@@ -60,14 +57,15 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_application_runner,
     build_schema_change_stager,
 )
-from infrahub.core.schema_change.staging.stager import SchemaChangeStager, StagingCandidate
+from infrahub.core.schema_change.staging.stager import SchemaChangeStager  # noqa: TC001
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.validators.models.validate_migration import (
     SchemaValidateMigrationData,
     SchemaValidatorPathResponseData,
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
-from infrahub.exceptions import BranchStatusError, ValidationError
+from infrahub.exceptions import BranchStatusError, SchemaNotValidError, ValidationError
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
@@ -79,13 +77,10 @@ from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
 from infrahub.workflows.constants import WorkflowPriority
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from typing import Self
 
     from infrahub.auth.session import AccountSession
     from infrahub.context import InfrahubContext
-    from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
@@ -213,57 +208,6 @@ class SchemaStageResponse(BaseModel):
     )
 
 
-def _merge_candidate_schemas(schemas: Sequence[SchemaRoot]) -> SchemaRoot:
-    """Merge multiple schemas into one suitable to be loaded.
-
-    Raises:
-        ValueError: When the provided sequence of schemas is empty.
-
-    """
-    if not schemas:
-        raise ValueError("Cannot merge an empty list of schemas")
-
-    merged = schemas[0]
-    for schema in schemas[1:]:
-        merged = merged.merge(schema=schema)
-
-    return merged
-
-
-def build_candidate_from_schemas(
-    *,
-    candidate_builder: SchemaCandidateBuilder,
-    branch_schema: SchemaBranch,
-    default_branch_schema: SchemaBranch,
-    schemas: Sequence[SchemaRoot],
-    clears: SchemaFieldClears,
-) -> SchemaCandidate:
-    """Merge the schema files of a request and build their candidate schema over the branch schema.
-
-    Raises:
-        SchemaNotValidError: When the files cannot be merged or laid over the branch schema, or when the candidate
-            is not a valid update of the branch schema.
-        SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not hold.
-        SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the schema
-            they build differs from the files laid over the branch schema.
-
-    """
-    try:
-        candidate = candidate_builder.from_schema_root(
-            branch_schema=branch_schema,
-            schema_root=_merge_candidate_schemas(schemas=schemas),
-            default_branch_schema=default_branch_schema,
-            clears=clears,
-        )
-    except ValueError as exc:
-        raise SchemaNotValidError(message=str(exc)) from exc
-
-    if candidate.validation.errors:
-        raise SchemaNotValidError(message=", ".join([error.to_string() for error in candidate.validation.errors]))
-
-    return candidate
-
-
 @dataclass(frozen=True)
 class SubmittedSchemaFiles:
     schemas: list[SchemaRoot]
@@ -297,47 +241,6 @@ def read_submitted_schema_files(
         raise SchemaNotValidError(message=", ".join(errors))
     clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
     return SubmittedSchemaFiles(schemas=schema_roots, warnings=warnings, clears=clears)
-
-
-@dataclass(frozen=True)
-class SubmittedSchemaCandidate:
-    candidate: SchemaCandidate
-    id_warnings: list[SchemaWarning]
-
-
-async def build_candidate_from_submitted_schemas(
-    *,
-    db: InfrahubDatabase,
-    candidate_builder: SchemaCandidateBuilder,
-    branch_schema: SchemaBranch,
-    default_branch_schema: SchemaBranch,
-    schemas: Sequence[SchemaRoot],
-    clears: SchemaFieldClears,
-) -> SubmittedSchemaCandidate:
-    """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
-
-    Raises:
-        SchemaNotValidError: When a submitted ID refuses the load, or the candidate is not a valid update of the
-            branch schema.
-        SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not hold.
-        SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the schema
-            they build differs from the files laid over the branch schema.
-
-    """
-    resolution = await SubmittedSchemaIdResolver(lookup=SchemaElementRepository(db=db)).resolve(
-        branch_schema=branch_schema, schemas=schemas
-    )
-    if resolution.errors:
-        raise SchemaNotValidError(message=", ".join(resolution.errors))
-
-    candidate = build_candidate_from_schemas(
-        candidate_builder=candidate_builder,
-        branch_schema=branch_schema,
-        default_branch_schema=default_branch_schema,
-        schemas=resolution.schemas,
-        clears=clears,
-    )
-    return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
 
 @router.get("")
@@ -614,53 +517,9 @@ async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
     return build_schema_candidate_builder()
 
 
-class StoredBranchStagingCandidateReader:
-    """Reads a branch as stored, refuses it when it does not accept writes, and builds the candidate of schema files."""
-
-    def __init__(
-        self,
-        *,
-        db: InfrahubDatabase,
-        candidate_builder: SchemaCandidateBuilder,
-        schema_manager: SchemaManager,
-        branch_status_checker: BranchStatusChecker,
-        default_branch_name: str,
-    ) -> None:
-        self.db = db
-        self.candidate_builder = candidate_builder
-        self.schema_manager = schema_manager
-        self.branch_status_checker = branch_status_checker
-        self.default_branch_name = default_branch_name
-
-    async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
-    ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
-
-        Raises:
-            ValidationError: When the branch does not accept writes.
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
-            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
-                hold.
-            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
-                schema they build differs from the files laid over the branch schema.
-
-        """
-        branch = await Branch.get_by_name(db=self.db, name=branch_name)
-        await _refuse_blocked_branch(branch_status_checker=self.branch_status_checker, branch=branch)
-        submitted = await build_candidate_from_submitted_schemas(
-            db=self.db,
-            candidate_builder=self.candidate_builder,
-            branch_schema=self.schema_manager.get_schema_branch(name=branch.name),
-            default_branch_schema=self.schema_manager.get_schema_branch(name=self.default_branch_name),
-            schemas=schemas,
-            clears=clears,
-        )
-        return StagingCandidate(
-            branch=branch,
-            candidate=submitted.candidate,
-            warnings=[*submitted.id_warnings, *submitted.candidate.warnings],
-        )
+async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
+    service: InfrahubServices = request.app.state.service
+    return BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
 
 
 async def get_staging_event_service(request: Request) -> InfrahubEventService:
@@ -672,21 +531,17 @@ async def get_schema_change_stager(
     request: Request,
     db: InfrahubDatabase = Depends(get_db),
     candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
+    branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
     event_service: InfrahubEventService = Depends(get_staging_event_service),
 ) -> SchemaChangeStager:
     service: InfrahubServices = request.app.state.service
     return build_schema_change_stager(
         db=db,
         lock_registry=lock.registry,
-        candidate_reader=StoredBranchStagingCandidateReader(
-            db=db,
-            candidate_builder=candidate_builder,
-            schema_manager=registry.schema,
-            branch_status_checker=BranchStatusChecker(
-                db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)
-            ),
-            default_branch_name=registry.default_branch,
-        ),
+        candidate_builder=candidate_builder,
+        schema_manager=registry.schema,
+        branch_status_checker=branch_status_checker,
+        default_branch_name=registry.default_branch,
         event_service=event_service,
         workflow=service.workflow,
     )
@@ -694,17 +549,14 @@ async def get_schema_change_stager(
 
 @router.post("/stage", status_code=202)
 async def stage_schema(
-    request: Request,
     schemas: SchemasLoadAPI,
-    db: InfrahubDatabase = Depends(get_db),
     branch: Branch = Depends(get_branch_dep),
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
     stager: SchemaChangeStager = Depends(get_schema_change_stager),
 ) -> SchemaStageResponse:
-    service: InfrahubServices = request.app.state.service
-    branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     permission_manager.raise_for_permission(

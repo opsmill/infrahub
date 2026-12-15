@@ -16,7 +16,7 @@ answers `202` with the ID of the staged schema change, the ID of the task that c
 impact, the schema diff, and the warnings. The route checks the branch and the permissions and
 reads the files; `staging/stager.py::SchemaChangeStager`, which the route resolves with
 `Depends(get_schema_change_stager)`, does the rest. Under the global schema lock, it reads the
-branch and builds the candidate (`api/schema.py::StoredBranchStagingCandidateReader`) and stores
+branch and builds the candidate (`staging/candidate_reader.py::StoredBranchStagingCandidateReader`) and stores
 the staged schema change; after the lock, it sends the event and submits the calculation.
 
 - The operations are built as a load builds them. The request reads the files and builds the

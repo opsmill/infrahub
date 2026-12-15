@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
@@ -36,6 +35,7 @@ from infrahub.core.schema_change.staging.impact_builder import (
     ImpactCalculationFacts,
     PlannedMigration,
 )
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, derived_cause, stated_cause
 from tests.helpers.schema_load import build_direct_coordinator
