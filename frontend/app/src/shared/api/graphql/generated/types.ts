@@ -18791,13 +18791,18 @@ export type InfrahubSchemaChangeFailingNodes = {
   total: Scalars['Int']['output'];
 };
 
-/** What a staged schema change would run on its branch, calculated without applying it. */
+/**
+ * What one or more schema changes would run on a branch, calculated without applying them.
+ *
+ * With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
+ * branch.
+ */
 export type InfrahubSchemaChangeImpact = {
   __typename: 'InfrahubSchemaChangeImpact';
   /** The time the calculation started reading the branch, or the time it was requested while it runs. */
   calculated_at: Scalars['DateTime']['output'];
   calculated_by: Scalars['String']['output'];
-  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
+  /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. Null for BEFORE_MERGE, which a data change does not mark. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
   /** The stage at which the calculation failed. The log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;
@@ -18805,8 +18810,12 @@ export type InfrahubSchemaChangeImpact = {
   impact_type: SchemaChangeImpactType;
   /** The operations that no longer fit the branch's current schema. The staged schema change cannot be applied while this list is not empty. */
   invalid_operations: Array<InfrahubSchemaChangeInvalidOperation>;
-  /** True when the branch's schema or branched_from changed after the calculation. Null while the calculation runs or when it failed. */
+  /** For BEFORE_MERGE: the application of the latest merge of the branch: running, refused, failed, rolled back or applied. Null when the branch was never merged, when its merge had no step, and for an impact of another type. */
+  merge_application: Maybe<InfrahubSchemaChangeApplication>;
+  /** True when the branch's schema or branched_from changed after the calculation. For BEFORE_MERGE: the branch or the default branch got a schema change, or the branch was rebased; a data change does not set it. Null while the calculation runs or when it failed. */
   out_of_date: Maybe<Scalars['Boolean']['output']>;
+  /** For BEFORE_MERGE: the refusals of the merge as a whole, which belong to no step. The result is refused when the list is not empty, so read it before the steps. The refusals of one step are on that step. Empty for a staged impact. */
+  refusals: Array<Scalars['String']['output']>;
   /** When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set. */
   schema_error: Maybe<Scalars['String']['output']>;
   /** RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run SchemaChangeStagedImpactCalculate to replace it. */
@@ -18817,7 +18826,12 @@ export type InfrahubSchemaChangeImpact = {
 };
 
 
-/** What a staged schema change would run on its branch, calculated without applying it. */
+/**
+ * What one or more schema changes would run on a branch, calculated without applying them.
+ *
+ * With the type BEFORE_MERGE, it is the before-merge result: what a merge of the branch would run on the default
+ * branch.
+ */
 export type InfrahubSchemaChangeImpactStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -19013,7 +19027,7 @@ export type InfrahubSchemaChangeStep = {
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
-  /** The error of a FAILED step. */
+  /** The refusal reason of a CONFLICT step, or the error of a FAILED step. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   /** The operations of the schema change that the step did not apply, each with its reason. */
@@ -19026,6 +19040,8 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
+  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. Null for a step of a staged impact and for a step of an application. */
+  target_version: Maybe<Scalars['Int']['output']>;
   /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
   validations: InfrahubSchemaChangeValidations;
 };
@@ -20865,6 +20881,8 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Calculate and store the before-merge result of a branch. Requires an authenticated account and no other permission. Changes neither branch. This build returns an example task and calculates nothing. */
+  SchemaChangeBeforeMergeResultCalculate: Maybe<SchemaChangeBeforeMergeResultCalculate>;
   /** Apply the staged schema change of the branch of the request. Returns the task of the apply. */
   SchemaChangeStagedApply: Maybe<SchemaChangeStagedTaskResult>;
   /** Delete the staged schema change of the branch of the request and its impact. */
@@ -22719,6 +22737,11 @@ export type MutationRelationshipRemoveArgs = {
 export type MutationResolveDiffConflictArgs = {
   context?: InputMaybe<ContextInput>;
   data: ResolveDiffConflictInput;
+};
+
+
+export type MutationSchemaChangeBeforeMergeResultCalculateArgs = {
+  data: SchemaChangeBeforeMergeResultCalculateInput;
 };
 
 
@@ -26849,6 +26872,8 @@ export type Query = {
   InfrahubResourcePoolUtilization: PoolUtilization;
   /** Retrieve the schema changes of the branch of the request, the most recently created first. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
+  /** Retrieve the stored before-merge result of the branch of the request. Null when none is stored. Requires an authenticated account. This build returns example results, picked by a keyword in the branch name. */
+  InfrahubSchemaChangeBeforeMergeResult: Maybe<InfrahubSchemaChangeImpact>;
   /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
   InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
@@ -40703,6 +40728,20 @@ export const SchemaChangeApplicationType = {
 } as const;
 
 export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+export type SchemaChangeBeforeMergeResultCalculate = {
+  __typename: 'SchemaChangeBeforeMergeResultCalculate';
+  ok: Scalars['Boolean']['output'];
+  /** True when this request started a calculation. False when a calculation was already scheduled or running for the branch, or when the branch is merging; `task` is then that task. */
+  started: Scalars['Boolean']['output'];
+  /** Null only when the branch is merging and no task of the merge was found. */
+  task: Maybe<TaskInfo>;
+};
+
+export type SchemaChangeBeforeMergeResultCalculateInput = {
+  /** Name of the branch that would be merged. The default branch is refused. */
+  branch: Scalars['String']['input'];
+};
+
 /** An event of a schema change: staged, discarded or applied. Holds no operation and no impact. */
 export type SchemaChangeEvent = EventNodeInterface & {
   __typename: 'SchemaChangeEvent';
@@ -40855,7 +40894,11 @@ export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof t
 /** Status of a step of an application or of an impact. */
 export const SchemaChangeStepStatus = {
   APPLIED: 'APPLIED',
+  /** A step of a before-merge result that the merge would refuse. `error` holds the reason. */
+  CONFLICT: 'CONFLICT',
   FAILED: 'FAILED',
+  /** A step of a before-merge result after a step that the merge would refuse. */
+  NOT_CHECKED: 'NOT_CHECKED',
   /** The merge was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
   /** A step of an impact whose validations all passed. */
