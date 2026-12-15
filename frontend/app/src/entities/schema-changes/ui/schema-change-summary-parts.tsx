@@ -1,0 +1,77 @@
+import type { MouseEvent, ReactNode } from "react";
+
+import { Icon } from "@/shared/components/display/icon";
+import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
+
+export function plural(count: number, word: string): string {
+  return count === 1 ? word : `${word}s`;
+}
+
+/** A value the reader looks for first, such as a branch name, set apart from the sentence. */
+export function Highlight({ children }: { children: ReactNode }) {
+  return (
+    <span className="break-all rounded bg-neutral-100 px-1 py-0.5 font-medium font-mono text-foreground text-xs dark:bg-white/10">
+      {children}
+    </span>
+  );
+}
+
+export function Count({ count, word }: { count: number; word: string }) {
+  return (
+    <span>
+      <span className="font-semibold text-foreground tabular-nums">
+        {formatNumberDisplay(count)}
+      </span>{" "}
+      {plural(count, word)}
+    </span>
+  );
+}
+
+/** A link to a part of the page below, which scrolls to it and moves the focus there. */
+export function JumpLink({
+  targetId,
+  className,
+  children,
+}: {
+  targetId: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const jump = (event: MouseEvent<HTMLAnchorElement>) => {
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ block: "start" });
+    target.focus({ preventScroll: true });
+  };
+
+  return (
+    <a href={`#${targetId}`} onClick={jump} className={className}>
+      {children}
+    </a>
+  );
+}
+
+export function SummaryRow({
+  icon,
+  iconClassName,
+  className,
+  children,
+}: {
+  icon: string;
+  iconClassName?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className={classNames("flex gap-3 px-4 py-2.5 text-sm sm:px-5", className)}>
+      <Icon
+        icon={icon}
+        aria-hidden="true"
+        className={classNames("mt-0.5 size-4 shrink-0 text-foreground-muted", iconClassName)}
+      />
+      <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">{children}</div>
+    </li>
+  );
+}

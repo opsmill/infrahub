@@ -12,7 +12,11 @@ import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
-import { groupOperationsByEffect } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import type { SchemaChangeImpact } from "@/entities/schema-changes/domain/model/schema-change";
+import {
+  groupOperationsByEffect,
+  type OperationFailures,
+} from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
@@ -32,14 +36,17 @@ interface SchemaChangeOperationsProps {
   schemaChangeId: string;
   /** The status of the schema change, which says whether its effects on the data happened yet. */
   status: SchemaChangeStatus;
-  /** The schema paths of the validations that failed, which mark the operations on them as failed. */
-  failedValidationPaths: string[];
+  /** The operations that a failed validation marks as failed. */
+  failures: OperationFailures;
+  /** The impact of a staged schema change, which says what each operation would do. */
+  impact: SchemaChangeImpact | null;
 }
 
 export function SchemaChangeOperations({
   schemaChangeId,
   status,
-  failedValidationPaths,
+  failures,
+  impact,
 }: SchemaChangeOperationsProps) {
   const [page, setPage] = useState(1);
   // Undefined until the reader opens or closes a row: the first failed operation opens on its own.
@@ -50,7 +57,7 @@ export function SchemaChangeOperations({
     offset: getOffset(page, SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE),
   });
 
-  const groups = data ? groupOperationsByEffect(data.items, failedValidationPaths) : [];
+  const groups = data ? groupOperationsByEffect(data.items, failures) : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
 
@@ -116,6 +123,8 @@ export function SchemaChangeOperations({
                         schemaChangeId={schemaChangeId}
                         operation={operation}
                         effect={effect}
+                        tense={getEffectTense(status)}
+                        impact={impact}
                         isOpen={shownPosition === operation.position}
                         onToggle={() =>
                           setOpenPosition(

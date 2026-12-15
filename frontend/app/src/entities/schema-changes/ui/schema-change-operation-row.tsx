@@ -6,14 +6,24 @@ import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
-import type { SchemaChangeOperationWithMigrationCount } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  SchemaChangeImpact,
+  SchemaChangeOperationWithMigrationCount,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
+import type { DeletedUnit } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
   getOperationPath,
   getOperationTitle,
 } from "@/entities/schema-changes/domain/rules/schema-operation";
+import {
+  countOperationFailingNodes,
+  getDataEffect,
+  getImpactValidations,
+} from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useGetSchemaChangeOperationMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import type { EffectTense } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import {
   SchemaChangeOperationDiff,
@@ -27,9 +37,40 @@ const EFFECT_TEXT: Record<OperationEffect, string> = {
   NO_MIGRATION: "text-foreground-muted",
 };
 
+const DELETED_UNITS: DeletedUnit[] = ["node", "value", "peer"];
+
 function getEffectWords(effect: OperationEffect, migrationCount: number): string {
   if (effect === "FAILED") return "failed";
   return migrationCount > 0 ? pluralize(migrationCount, "migration") : "no migration";
+}
+
+/** What an operation of a staged schema change would do, from the impact and its first page of planned migrations. */
+function getPlannedEffectWords(
+  effect: OperationEffect,
+  operation: SchemaChangeOperationWithMigrationCount,
+  impact: SchemaChangeImpact | null
+): string {
+  if (effect === "NO_MIGRATION") return "no migration";
+  if (effect === "FAILED") {
+    if (impact?.invalid_operations.some(({ position }) => position === operation.position)) {
+      return "no longer fits";
+    }
+    const failing = impact
+      ? countOperationFailingNodes(getImpactValidations(impact), operation.position)
+      : 0;
+    return failing > 0 ? `${pluralize(failing, "node")} would fail` : "would fail";
+  }
+
+  const { changedNodes, deleted } = getDataEffect(operation.migration_counts);
+  if (effect === "DELETED_DATA") {
+    const units = DELETED_UNITS.filter((unit) => deleted[unit] > 0);
+    return units.length > 0
+      ? `would delete ${units.map((unit) => pluralize(deleted[unit], unit)).join(" and ")}`
+      : "would delete data";
+  }
+  return changedNodes > 0
+    ? `would change ${pluralize(changedNodes, "node")}`
+    : pluralize(operation.migration_count, "migration");
 }
 
 interface OperationMigrationsProps {
@@ -60,6 +101,8 @@ interface SchemaChangeOperationRowProps {
   schemaChangeId: string;
   operation: SchemaChangeOperationWithMigrationCount;
   effect: OperationEffect;
+  tense: EffectTense;
+  impact: SchemaChangeImpact | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -68,6 +111,8 @@ export function SchemaChangeOperationRow({
   schemaChangeId,
   operation,
   effect,
+  tense,
+  impact,
   isOpen,
   onToggle,
 }: SchemaChangeOperationRowProps) {
@@ -100,7 +145,9 @@ export function SchemaChangeOperationRow({
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
         <span className={classNames("shrink-0 text-right tabular-nums", EFFECT_TEXT[effect])}>
-          {getEffectWords(effect, migrationCount)}
+          {tense === "PLANNED"
+            ? getPlannedEffectWords(effect, operation, impact)
+            : getEffectWords(effect, migrationCount)}
         </span>
       </button>
 

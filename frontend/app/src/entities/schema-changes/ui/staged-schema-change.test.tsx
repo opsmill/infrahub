@@ -1,0 +1,520 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
+import { applyStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/apply-staged-schema-change-from-api";
+import { calculateStagedSchemaChangeImpactFromApi } from "@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api";
+import { discardStagedSchemaChangeFromApi } from "@/entities/schema-changes/api/discard-staged-schema-change-from-api";
+import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
+import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
+import { getSchemaChangeStepMigrationsFromApi } from "@/entities/schema-changes/api/get-schema-change-step-migrations-from-api";
+import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
+
+import { render } from "../../../../tests/components/render";
+import { initPointerTracking } from "../../../../tests/components/utils";
+import { generateBranch } from "../../../../tests/fake/branch";
+import {
+  generateDetailWire,
+  generateImpactStepWire,
+  generateImpactWire,
+  generateOperationsApiResult,
+  generateOperationWire,
+  generateSchemaChangeApiResult,
+  generateSchemaChangeMigration,
+  generateSchemaChangesApiResult,
+  generateStepMigrationsApiResult,
+  generateStepWire,
+  generateSummaryWire,
+  generateValidationWire,
+} from "../../../../tests/fake/schema-change";
+import { SchemaChangesPage } from "./schema-changes-page";
+
+vi.mock("@/entities/authentication/ui/auth-provider");
+vi.mock("@/entities/branches/ui/hooks/use-default-branch");
+vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
+vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-change-step-migrations-from-api");
+vi.mock("@/entities/schema-changes/api/apply-staged-schema-change-from-api");
+vi.mock("@/entities/schema-changes/api/discard-staged-schema-change-from-api");
+vi.mock("@/entities/schema-changes/api/calculate-staged-schema-change-impact-from-api");
+
+const detailApiMock = vi.mocked(getSchemaChangeFromApi);
+const applyApiMock = vi.mocked(applyStagedSchemaChangeFromApi);
+const discardApiMock = vi.mocked(discardStagedSchemaChangeFromApi);
+const calculateApiMock = vi.mocked(calculateStagedSchemaChangeImpactFromApi);
+
+const BRANCH = "test-branch";
+const STAGED_ID = "staged-1";
+
+type DetailWire = ReturnType<typeof generateDetailWire>;
+type ImpactWire = ReturnType<typeof generateImpactWire>;
+
+const STAGED_SUMMARY = generateSummaryWire({
+  id: STAGED_ID,
+  name: "locationsite_shortname_update",
+  status: "STAGED",
+  version: null,
+  applied_at: null,
+  operations: {
+    count: 2,
+    edges: [{ node: generateOperationWire({ position: 0 }) }],
+  },
+});
+const APPLIED_SUMMARY = generateSummaryWire({ id: "change-3", version: 3 });
+
+const FAILED_VALIDATION = generateValidationWire({
+  result: "FAILED",
+  causes: [{ position: 0 }],
+  failing_nodes: {
+    count: 1,
+    hidden_count: 0,
+    total: 3,
+    edges: [{ node: { id: "site-1", kind: "LocationSite", display_label: "par1", detail: null } }],
+  },
+});
+
+const PLANNED_MIGRATIONS = {
+  count: 2,
+  edges: [
+    {
+      node: generateSchemaChangeMigration({
+        id: "migration-1",
+        migration_name: "node.attribute.remove",
+        status: "PLANNED",
+        kind_counts: [{ kind: "DcimDevice", node_count: 40, deleted_count: 38 }],
+      }),
+    },
+    {
+      node: generateSchemaChangeMigration({
+        id: "migration-2",
+        status: "PLANNED",
+        kind_counts: [{ kind: "LocationSite", node_count: 12, deleted_count: 0 }],
+      }),
+    },
+  ],
+};
+
+function stagedDetail(overrides: Partial<DetailWire> = {}): DetailWire {
+  return generateDetailWire({
+    ...STAGED_SUMMARY,
+    branch: BRANCH,
+    expected_version: 4,
+    parent: { id: "change-3", name: "00003_x", branch: BRANCH, version: 3 },
+    steps: { count: 0, edges: [] },
+    impact: generateImpactWire({
+      steps: {
+        count: 1,
+        edges: [{ node: generateImpactStepWire({ migrations: PLANNED_MIGRATIONS }) }],
+      },
+    }),
+    ...overrides,
+  });
+}
+
+function impactWith(overrides: Partial<ImpactWire>): ImpactWire {
+  return generateImpactWire({
+    steps: {
+      count: 1,
+      edges: [{ node: generateImpactStepWire({ migrations: PLANNED_MIGRATIONS }) }],
+    },
+    ...overrides,
+  });
+}
+
+const WOULD_FAIL_IMPACT = impactWith({
+  steps: {
+    count: 1,
+    edges: [
+      {
+        node: generateImpactStepWire({
+          status: "WOULD_FAIL",
+          migrations: PLANNED_MIGRATIONS,
+          validations: { count: 1, edges: [{ node: FAILED_VALIDATION }] },
+        }),
+      },
+    ],
+  },
+});
+
+function applyStep(status: "RUNNING" | "ROLLED_BACK", error: string | null = null) {
+  return generateStepWire({
+    id: "apply-step",
+    status: status === "RUNNING" ? "RUNNING" : "ROLLED_BACK",
+    error,
+    application: {
+      ...generateStepWire().application,
+      type: "APPLY",
+      status,
+      branch: BRANCH,
+      at: "2026-12-15T09:00:00Z",
+      error,
+    },
+  });
+}
+
+function mockStaged(detail: DetailWire) {
+  vi.mocked(getSchemaChangesFromApi).mockResolvedValue(
+    generateSchemaChangesApiResult([STAGED_SUMMARY, APPLIED_SUMMARY])
+  );
+  detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
+    generateSchemaChangeApiResult(
+      schemaChangeId === STAGED_ID
+        ? detail
+        : generateDetailWire({ ...APPLIED_SUMMARY, branch: BRANCH })
+    )
+  );
+  vi.mocked(getSchemaChangeOperationsFromApi).mockImplementation(async ({ schemaChangeId }) =>
+    generateOperationsApiResult(schemaChangeId, [
+      generateOperationWire({ position: 0 }, 1, ["PLANNED"]),
+      generateOperationWire(
+        { position: 1, operation_type: "ELEMENT_REMOVE", element_name: "legacy_code" },
+        1,
+        ["PLANNED"]
+      ),
+    ])
+  );
+  vi.mocked(getSchemaChangeStepMigrationsFromApi).mockResolvedValue(
+    generateStepMigrationsApiResult(STAGED_ID, "apply-step", [
+      generateSchemaChangeMigration({ id: "m-1", status: "APPLIED" }),
+      generateSchemaChangeMigration({ id: "m-2", status: "RUNNING" }),
+      generateSchemaChangeMigration({ id: "m-3", status: "WAITING" }),
+    ])
+  );
+}
+
+function summaryRows(component: Awaited<ReturnType<typeof render>>) {
+  return component.getByRole("list", { name: "Result of the schema change" });
+}
+
+describe("the staged schema change", () => {
+  beforeEach(() => {
+    vi.mocked(useAuth).mockReturnValue({
+      accessToken: "token",
+      isAuthenticated: true,
+      setToken: () => {},
+      user: { id: "user-1" },
+    });
+    vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.resetAllMocks();
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
+  test("shows the staged schema change first, with the revision it would become and the one it follows", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
+    await expect.element(history.getByRole("button").first()).toMatchTextContent(/^staged/);
+    await expect.element(component.getByText("Staged", { exact: true })).toBeVisible();
+    await expect
+      .element(component.getByText("Would become revision 00004 if applied now"))
+      .toBeVisible();
+    await expect.element(component.getByRole("link", { name: "00003" })).toBeVisible();
+  });
+
+  test.each<[string, Partial<DetailWire>, RegExp]>([
+    ["ready", {}, /Ready to applyEvery node meets the staged schema\./],
+    [
+      "would fail",
+      { impact: WOULD_FAIL_IMPACT },
+      /Applying would fail1 operation would make 3 nodes fail\..*View the failing nodes/,
+    ],
+    [
+      "calculating",
+      { impact: impactWith({ status: "RUNNING" }) },
+      /Calculating the impact…Nothing changes on test-branch while Infrahub calculates it\./,
+    ],
+    [
+      "impact failed",
+      { impact: impactWith({ status: "FAILED", error: "The calculation ran out of memory" }) },
+      /The impact could not be calculatedThe calculation ran out of memory/,
+    ],
+    [
+      "out of date",
+      { impact: impactWith({ out_of_date: true }) },
+      /The impact is out of dateThe schema of test-branch changed after the impact was calculated\./,
+    ],
+    [
+      "invalid",
+      {
+        impact: impactWith({ invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED" }] }),
+      },
+      /The staged schema is invalid1 operation no longer fit the schema of test-branch\..*View the operations that no longer fit/,
+    ],
+    [
+      "applying",
+      { steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } },
+      /Running: Apply on test-branchThe branch keeps its current schema until the last migration ends\.1 of 3 migrations done/,
+    ],
+    [
+      "apply failed",
+      {
+        steps: {
+          count: 1,
+          edges: [{ node: applyStep("ROLLED_BACK", "The pool LocationRack has no number left") }],
+        },
+      },
+      /Apply on test-branch failedInfrahub rolled the branch back, and the schema stays staged\.The pool LocationRack has no number left.*View the failed step/,
+    ],
+  ])("says where it stands when it is %s", async (_, overrides, expected) => {
+    // GIVEN
+    mockStaged(stagedDetail(overrides));
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect
+      .element(summaryRows(component).getByRole("listitem").first())
+      .toMatchTextContent(expected);
+  });
+
+  test("says on which data the impact was calculated, what changed since, and what applying would do", async () => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: { ...WOULD_FAIL_IMPACT, data_changed: true } }));
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const rows = summaryRows(component);
+    await expect
+      .element(rows)
+      .toMatchTextContent(
+        /Impact calculated on the data of test-branch on .* · Apply calculates it again first/
+      );
+    await expect
+      .element(rows)
+      .toMatchTextContent(
+        "Nodes of the kinds that the impact reads changed since the impact was calculated"
+      );
+    await expect
+      .element(rows)
+      .toMatchTextContent("Applying would make 3 nodes fail, delete 38 values and change 52 nodes");
+    await expect.element(rows).toMatchTextContent("2 operations · 2 migrations");
+  });
+
+  test("lists the operations that would fail first, with the words of what they would do", async () => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: WOULD_FAIL_IMPACT }));
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toMatchTextContent("1 would fail or no longer fit1 would delete data");
+    const operations = component.getByRole("region", { name: "2 operations" });
+    const sections = operations.getByRole("heading", { level: 3 });
+    await expect.element(sections.nth(0)).toMatchTextContent("Would fail or no longer fits1");
+    await expect.element(sections.nth(1)).toMatchTextContent("Would delete data1");
+    await expect
+      .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
+      .toHaveAccessibleName(/3 nodes would fail$/);
+    await expect
+      .element(component.getByRole("region", { name: "Validations of the impact" }))
+      .toMatchTextContent(/par1/);
+  });
+
+  test("offers Apply, Recalculate impact and Discard staged schema when it is ready", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    for (const name of [/Apply to the branch/, /Recalculate impact/, /Discard staged schema/]) {
+      await expect.element(component.getByRole("button", { name })).toBeVisible();
+      await expect
+        .element(component.getByRole("button", { name }))
+        .not.toHaveAttribute("aria-disabled");
+    }
+  });
+
+  test.each<[string, Partial<DetailWire>, string]>([
+    [
+      "would fail",
+      { impact: WOULD_FAIL_IMPACT },
+      "Fix the nodes that would fail, then recalculate the impact.",
+    ],
+    [
+      "is invalid",
+      { impact: impactWith({ invalid_operations: [{ position: 1, reason: "VALUE_CHANGED" }] }) },
+      "The staged schema is invalid: discard it, stage the schema file again, or recalculate once every operation fits.",
+    ],
+    [
+      "is applied",
+      { steps: { count: 1, edges: [{ node: applyStep("RUNNING") }] } },
+      "The staged schema is being applied.",
+    ],
+  ])(
+    "keeps Apply in place but unavailable when it %s, and says why",
+    async (_, overrides, reason) => {
+      // GIVEN
+      mockStaged(stagedDetail(overrides));
+      const component = await render(<SchemaChangesPage />);
+      const apply = component.getByRole("button", { name: /Apply to the branch/ });
+      // The operations load after the summary, so the button holds its place once they show.
+      await expect
+        .element(component.getByRole("list", { name: "Operations by effect" }))
+        .toBeVisible();
+      await initPointerTracking(component.locator);
+
+      // WHEN
+      await apply.hover();
+
+      // THEN
+      await expect.element(apply).toHaveAttribute("aria-disabled", "true");
+      await expect.element(component.getByRole("tooltip")).toMatchTextContent(reason);
+    }
+  );
+
+  test("keeps every action unavailable for a user who cannot manage the schema, and says why", async () => {
+    // GIVEN
+    vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+    mockStaged(stagedDetail());
+    const component = await render(<SchemaChangesPage />);
+    const discard = component.getByRole("button", { name: /Discard staged schema/ });
+    await expect
+      .element(component.getByRole("list", { name: "Operations by effect" }))
+      .toBeVisible();
+    await initPointerTracking(component.locator);
+
+    // WHEN
+    await discard.hover();
+
+    // THEN
+    await expect.element(discard).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("button", { name: /Apply to the branch/ }))
+      .toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(component.getByRole("tooltip"))
+      .toMatchTextContent("Ask an administrator for the permission to manage the schema.");
+  });
+
+  test("applies the reviewed staged schema change once the user confirms", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    applyApiMock.mockResolvedValue({
+      data: { SchemaChangeStagedApply: { ok: true, task: { id: "task-1" } } },
+    });
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Apply to the branch/ }).click();
+    await component.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+
+    // THEN
+    await expect
+      .poll(() => applyApiMock)
+      .toHaveBeenCalledWith({
+        branchName: BRANCH,
+        schemaChangeId: STAGED_ID,
+      });
+    await expect
+      .element(component.getByText(`Applying the staged schema to ${BRANCH}`))
+      .toBeVisible();
+  });
+
+  test("calculates the impact again on the branch", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    calculateApiMock.mockResolvedValue({
+      data: { SchemaChangeStagedImpactCalculate: { ok: true, task: { id: "task-2" } } },
+    });
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Recalculate impact/ }).click();
+
+    // THEN
+    await expect.poll(() => calculateApiMock).toHaveBeenCalledWith({ branchName: BRANCH });
+    await expect.element(component.getByText("Calculating the impact again")).toBeVisible();
+  });
+
+  test("says what Discard deletes and keeps the schema staged when the user keeps it", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Discard staged schema/ }).click();
+
+    // THEN
+    const dialog = component.getByRole("dialog");
+    await expect.element(dialog).toMatchTextContent("Discard the staged schema?");
+    await expect.element(dialog).toMatchTextContent("the staged schema, with its 2 operations;");
+    await expect.element(dialog).toMatchTextContent(/its impact, calculated .*\./);
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        `The schema and data of ${BRANCH} do not change. To stage it again, load the schema file with --stage.`
+      );
+
+    // WHEN
+    await dialog.getByRole("button", { name: "Keep it staged" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("dialog")).not.toBeInTheDocument();
+    expect(discardApiMock).not.toHaveBeenCalled();
+  });
+
+  test("discards the reviewed staged schema change once the user confirms, and shows the newest one left", async () => {
+    // GIVEN
+    window.history.replaceState(null, "", `?schema_change=${STAGED_ID}`);
+    mockStaged(stagedDetail());
+    discardApiMock.mockResolvedValue({ data: { SchemaChangeStagedDiscard: { ok: true } } });
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Discard staged schema/ }).click();
+    await component
+      .getByRole("dialog")
+      .getByRole("button", { name: "Discard staged schema" })
+      .click();
+
+    // THEN
+    await expect
+      .poll(() => discardApiMock)
+      .toHaveBeenCalledWith({
+        branchName: BRANCH,
+        schemaChangeId: STAGED_ID,
+      });
+    await expect.element(component.getByText("The staged schema was discarded")).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBeNull();
+  });
+
+  test("tells the user why the apply did not start", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    applyApiMock.mockRejectedValue(new Error("The branch stages another schema change"));
+    const component = await render(<SchemaChangesPage />);
+
+    // WHEN
+    await component.getByRole("button", { name: /Apply to the branch/ }).click();
+    await component.getByRole("dialog").getByRole("button", { name: "Apply" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component.getByText(
+          "Could not apply the staged schema: The branch stages another schema change"
+        )
+      )
+      .toBeVisible();
+  });
+});

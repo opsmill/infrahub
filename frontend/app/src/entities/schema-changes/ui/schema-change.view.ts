@@ -7,10 +7,11 @@ import {
 
 import type { SchemaChangeApplication } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
+import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 
-type StatusTone = "success" | "danger" | "warning" | "info" | "muted";
+export type StatusTone = "success" | "danger" | "warning" | "info" | "muted";
 
-interface StatusLook {
+export interface StatusLook {
   icon: string;
   tone: StatusTone;
 }
@@ -127,7 +128,7 @@ export const EFFECT_TITLE: Record<EffectTense, Record<OperationEffect, string>> 
     NO_MIGRATION: "No migration",
   },
   PLANNED: {
-    FAILED: "Failed",
+    FAILED: "Would fail or no longer fits",
     DELETED_DATA: "Would delete data",
     CHANGED_DATA: "Would change data",
     NO_MIGRATION: "No migration",
@@ -150,3 +151,31 @@ export function getEffectGroupTitleId(effect: OperationEffect): string {
 export function getStepCardId(stepId: string): string {
   return `schema-change-step-${stepId}`;
 }
+
+const FAILED_LOOK: StatusLook = { icon: "mdi:close-circle-outline", tone: "danger" };
+const RUNNING_LOOK: StatusLook = { icon: "mdi:progress-clock", tone: "info" };
+
+export const STAGED_STATE_LOOK: Record<StagedState, StatusLook> = {
+  APPLYING: RUNNING_LOOK,
+  APPLY_FAILED: FAILED_LOOK,
+  NOT_CALCULATED: { icon: "mdi:tray-arrow-down", tone: "muted" },
+  CALCULATING: RUNNING_LOOK,
+  IMPACT_FAILED: FAILED_LOOK,
+  INVALID: FAILED_LOOK,
+  OUT_OF_DATE: { icon: "mdi:alert-outline", tone: "warning" },
+  WOULD_FAIL: FAILED_LOOK,
+  READY: { icon: "mdi:check-circle-outline", tone: "success" },
+};
+
+/** The state of a staged schema change in a few words, the same on every page. */
+export const STAGED_STATE_HEADLINE: Record<StagedState, string> = {
+  APPLYING: "Applying to the branch",
+  APPLY_FAILED: "The apply failed and was rolled back",
+  NOT_CALCULATED: "The impact is not calculated",
+  CALCULATING: "Calculating the impact on data",
+  IMPACT_FAILED: "The impact could not be calculated",
+  INVALID: "The staged schema is invalid",
+  OUT_OF_DATE: "The impact is out of date",
+  WOULD_FAIL: "Applying would fail",
+  READY: "Ready to apply",
+};

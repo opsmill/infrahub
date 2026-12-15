@@ -1,18 +1,26 @@
 import { Button } from "@infrahub/ui";
 
-import { SchemaChangeMigrationCause } from "@/shared/api/graphql/generated/types";
+import {
+  SchemaChangeMigrationCause,
+  SchemaChangeMigrationCountUnknownReason,
+  SchemaChangeMigrationStatus,
+} from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 import { getPageWindow, getTotalPages } from "@/shared/utils/table-pagination";
 
-import type { Page } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  Page,
+  SchemaChangeMigration,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getMigrationPath,
   groupMigrationsByName,
   type MigrationItem,
 } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { getDeletedUnit } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
@@ -30,6 +38,41 @@ export function CauseTag({ cause }: { cause: SchemaChangeMigrationCause }) {
       {isDerived ? "Derived" : "Stated"}
     </span>
   );
+}
+
+const COUNT_UNKNOWN_REASON: Record<SchemaChangeMigrationCountUnknownReason, string> = {
+  [SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED]:
+    "Not counted: an earlier migration renames an attribute that it selects.",
+  [SchemaChangeMigrationCountUnknownReason.INHERITANCE_CHANGED]:
+    "Not counted: an earlier migration changes the generics that its kinds inherit from.",
+  [SchemaChangeMigrationCountUnknownReason.KIND_REMOVED]:
+    "Not counted: an earlier migration removes a kind that it selects.",
+  [SchemaChangeMigrationCountUnknownReason.KIND_RENAMED]:
+    "Not counted: an earlier migration renames a kind that it selects.",
+};
+
+/** What a planned migration would do on each kind, as the impact counted it. */
+function PlannedCounts({ migration }: { migration: SchemaChangeMigration }) {
+  if (migration.status !== SchemaChangeMigrationStatus.PLANNED) return null;
+
+  const { kind_counts: kindCounts, kind_counts_unknown_reason: unknownReason } = migration;
+  const unit = getDeletedUnit(migration.migration_name);
+  const text =
+    kindCounts === null
+      ? unknownReason
+        ? COUNT_UNKNOWN_REASON[unknownReason]
+        : "Not counted."
+      : kindCounts.length === 0
+        ? "would change no node"
+        : kindCounts
+            .map(({ kind, node_count: nodes, deleted_count: deleted }) =>
+              deleted > 0
+                ? `would delete ${pluralize(deleted, unit)} on ${pluralize(nodes, "node")} of ${kind}`
+                : `would change ${pluralize(nodes, "node")} of ${kind}`
+            )
+            .join(", ");
+
+  return <p className="text-foreground-muted text-xs">{text}</p>;
 }
 
 function MigrationGroup({
@@ -71,6 +114,7 @@ function MigrationGroup({
               <tr key={migration.id}>
                 <td className="px-3 py-1.5">
                   <span className="break-all font-mono text-xs">{getMigrationPath(migration)}</span>
+                  <PlannedCounts migration={migration} />
                   {migration.errors.map((error) => (
                     <p key={error} className="text-danger text-xs">
                       {error}

@@ -27,11 +27,25 @@ const FAILED_RESULTS: ReadonlySet<SchemaChangeValidationResult> = new Set([
   SchemaChangeValidationResult.ERROR,
 ]);
 
-/** The schema paths of the validations that failed or could not run. */
-export function getFailedValidationPaths(validations: SchemaChangeValidation[]): string[] {
-  return validations
-    .filter((validation) => FAILED_RESULTS.has(validation.result))
-    .map((validation) => validation.path);
+/** The operations that a failed validation marks as failed. */
+export interface OperationFailures {
+  /** The operations that a failed validation names as its cause. */
+  positions: number[];
+  /** The schema paths of the failed validations that name no cause, matched to the operations on them. */
+  paths: string[];
+}
+
+export const NO_OPERATION_FAILURES: OperationFailures = { positions: [], paths: [] };
+
+/** The operations that the validations that failed or could not run mark as failed. */
+export function getOperationFailures(validations: SchemaChangeValidation[]): OperationFailures {
+  const failed = validations.filter((validation) => FAILED_RESULTS.has(validation.result));
+  return {
+    positions: failed.flatMap((validation) => validation.cause_positions),
+    paths: failed
+      .filter((validation) => validation.cause_positions.length === 0)
+      .map((validation) => validation.path),
+  };
 }
 
 /** Whether a schema path names the kind of the operation, and its attribute or relationship when it has one. */
@@ -43,11 +57,12 @@ export function isOperationOnPath(operation: SchemaChangeOperation, path: string
 
 export function getOperationEffect(
   operation: SchemaChangeOperationWithMigrationCount,
-  failedValidationPaths: string[]
+  failures: OperationFailures
 ): OperationEffect {
   if (
     operation.has_failed_migration ||
-    failedValidationPaths.some((path) => isOperationOnPath(operation, path))
+    failures.positions.includes(operation.position) ||
+    failures.paths.some((path) => isOperationOnPath(operation, path))
   ) {
     return "FAILED";
   }
@@ -63,12 +78,12 @@ export interface OperationEffectGroup {
 /** The operations grouped by effect, the worst first, each group in the order the operations apply. */
 export function groupOperationsByEffect(
   operations: SchemaChangeOperationWithMigrationCount[],
-  failedValidationPaths: string[]
+  failures: OperationFailures
 ): OperationEffectGroup[] {
   return OPERATION_EFFECTS.map((effect) => ({
     effect,
     operations: operations.filter(
-      (operation) => getOperationEffect(operation, failedValidationPaths) === effect
+      (operation) => getOperationEffect(operation, failures) === effect
     ),
   })).filter((group) => group.operations.length > 0);
 }

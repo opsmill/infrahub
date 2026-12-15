@@ -1,5 +1,5 @@
-import { Button, buttonVariants } from "@infrahub/ui";
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { buttonVariants } from "@infrahub/ui";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
@@ -15,6 +15,7 @@ import type {
   SchemaChangeParent,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
+import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
   formatSchemaChangeVersion,
   getSchemaChangeTitle,
@@ -27,7 +28,11 @@ import {
   getRunningStep,
   hasFailingNodes,
 } from "@/entities/schema-changes/domain/rules/schema-change-summary";
-import { groupOperationsByEffect } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import {
+  groupOperationsByEffect,
+  type OperationFailures,
+} from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { getSchemaChangeUrl } from "@/entities/schema-changes/ui/routing/schema-changes-urls";
@@ -43,9 +48,21 @@ import {
   getStepCardId,
   STATUS_TONE_SURFACE,
   STATUS_TONE_TEXT,
+  type StatusTone,
 } from "@/entities/schema-changes/ui/schema-change.view";
-
-type StatusTone = ReturnType<typeof getStatusLook>["tone"];
+import {
+  Count,
+  Highlight,
+  JumpLink,
+  SummaryRow,
+} from "@/entities/schema-changes/ui/schema-change-summary-parts";
+import { StagedSchemaChangeActions } from "@/entities/schema-changes/ui/staged-schema-change-actions";
+import {
+  ChangedSinceRow,
+  ImpactDataRow,
+  ImpactRow,
+  StagedStatusRow,
+} from "@/entities/schema-changes/ui/staged-schema-change-summary";
 
 const STATUS_BADGE: Record<StatusTone, BadgeProps["variant"]> = {
   success: "green",
@@ -63,84 +80,12 @@ const EFFECT_WORDS: Record<EffectTense, Record<OperationEffect, string>> = {
     NO_MIGRATION: "with no migration",
   },
   PLANNED: {
-    FAILED: "failed",
+    FAILED: "would fail or no longer fit",
     DELETED_DATA: "would delete data",
     CHANGED_DATA: "would change data",
     NO_MIGRATION: "with no migration",
   },
 };
-
-function plural(count: number, word: string): string {
-  return count === 1 ? word : `${word}s`;
-}
-
-/** A value the reader looks for first, such as a branch name, set apart from the sentence. */
-function Highlight({ children }: { children: ReactNode }) {
-  return (
-    <span className="break-all rounded bg-neutral-100 px-1 py-0.5 font-medium font-mono text-foreground text-xs dark:bg-white/10">
-      {children}
-    </span>
-  );
-}
-
-function Count({ count, word }: { count: number; word: string }) {
-  return (
-    <span>
-      <span className="font-semibold text-foreground tabular-nums">
-        {formatNumberDisplay(count)}
-      </span>{" "}
-      {plural(count, word)}
-    </span>
-  );
-}
-
-/** A link to a part of the page below, which scrolls to it and moves the focus there. */
-function JumpLink({
-  targetId,
-  className,
-  children,
-}: {
-  targetId: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  const jump = (event: MouseEvent<HTMLAnchorElement>) => {
-    const target = document.getElementById(targetId);
-    if (!target) return;
-    event.preventDefault();
-    target.scrollIntoView({ block: "start" });
-    target.focus({ preventScroll: true });
-  };
-
-  return (
-    <a href={`#${targetId}`} onClick={jump} className={className}>
-      {children}
-    </a>
-  );
-}
-
-function SummaryRow({
-  icon,
-  iconClassName,
-  className,
-  children,
-}: {
-  icon: string;
-  iconClassName?: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <li className={classNames("flex gap-3 px-4 py-2.5 text-sm sm:px-5", className)}>
-      <Icon
-        icon={icon}
-        aria-hidden="true"
-        className={classNames("mt-0.5 size-4 shrink-0 text-foreground-muted", iconClassName)}
-      />
-      <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">{children}</div>
-    </li>
-  );
-}
 
 function BranchList({ branches }: { branches: string[] }) {
   return branches.map((branch, index) => (
@@ -254,21 +199,21 @@ function DataRow({ change }: { change: SchemaChangeDetail }) {
 
 function CountsRow({
   change,
-  failedValidationPaths,
+  migrationCount,
+  failures,
 }: {
   change: SchemaChangeDetail;
-  failedValidationPaths: string[];
+  /** The migrations of the schema change, or null when the page does not know them all. */
+  migrationCount: number | null;
+  failures: OperationFailures;
 }) {
-  const migrationCount = countStepMigrations(change.steps);
   // The same first page that the operations below read, so both show the same groups.
   const { data } = useGetSchemaChangeOperations({
     schemaChangeId: change.id,
     offset: 0,
   });
   const groups =
-    data && data.items.length === data.count
-      ? groupOperationsByEffect(data.items, failedValidationPaths)
-      : [];
+    data && data.items.length === data.count ? groupOperationsByEffect(data.items, failures) : [];
 
   return (
     <SummaryRow icon="mdi:format-list-bulleted">
@@ -308,12 +253,7 @@ function CountsRow({
   );
 }
 
-/** Whether the parent belongs to the branch of the schema change, which is the only branch the page reads. */
-function isParentOnBranch(change: SchemaChangeDetail): boolean {
-  return change.parent?.branch === change.branch;
-}
-
-/** The revision that the schema change follows, as a link when it belongs to another branch, which this page does not list. */
+/** The revision that the schema change follows, as a link that opens it, with its branch when it belongs to another one. */
 function ParentRevision({
   change,
   parent,
@@ -322,44 +262,21 @@ function ParentRevision({
   parent: SchemaChangeParent;
 }) {
   const branchParam = useBranchQueryParam(parent.branch);
-  const version = formatSchemaChangeVersion(parent.version);
-
-  if (isParentOnBranch(change)) {
-    return (
-      <span>
-        Follows revision <span className="font-mono">{version}</span>
-      </span>
-    );
-  }
+  const isOtherBranch = parent.branch !== change.branch;
 
   return (
     <span>
       Follows revision{" "}
       <Link to={getSchemaChangeUrl(parent.id, branchParam)} className="font-mono">
-        {version}
-      </Link>{" "}
-      of <span className="break-all font-mono">{parent.branch}</span>
+        {formatSchemaChangeVersion(parent.version)}
+      </Link>
+      {isOtherBranch && (
+        <>
+          {" "}
+          of <span className="break-all font-mono">{parent.branch}</span>
+        </>
+      )}
     </span>
-  );
-}
-
-function SummaryActions({
-  change,
-  onSelect,
-}: {
-  change: SchemaChangeDetail;
-  onSelect: (schemaChangeId: string) => void;
-}) {
-  const parent = isParentOnBranch(change) ? change.parent : null;
-  if (!parent) return null;
-
-  return (
-    <div className="flex flex-wrap gap-2 border-t px-4 py-3 sm:px-5">
-      <Button variant="outline" size="sm" onPress={() => onSelect(parent.id)}>
-        <Icon icon="mdi:arrow-down" aria-hidden="true" />
-        View the parent revision {formatSchemaChangeVersion(parent.version)}
-      </Button>
-    </div>
   );
 }
 
@@ -404,22 +321,60 @@ export function SchemaChangeSummaryFrame({
 
 interface SchemaChangeSummaryProps {
   change: SchemaChangeDetail;
-  onSelect: (schemaChangeId: string) => void;
-  /** The schema paths of the validations that failed, which mark the operations on them as failed. */
-  failedValidationPaths: string[];
+  /** Where a staged schema change stands; null for a schema change of any other status. */
+  stagedState: StagedState | null;
+  /** The operations that a failed validation marks as failed. */
+  failures: OperationFailures;
   /** Whether the title takes the focus when the summary shows. */
   isTitleFocused: boolean;
   navigation: ReactNode;
+  /** Called once a staged schema change is discarded, so the page leaves it. */
+  onDiscarded: () => void;
+}
+
+function StagedRows({
+  change,
+  state,
+  failures,
+}: {
+  change: SchemaChangeDetail;
+  state: StagedState;
+  failures: OperationFailures;
+}) {
+  const impact = change.impact;
+  const isImpactKnown =
+    !!impact && !["APPLYING", "NOT_CALCULATED", "CALCULATING", "IMPACT_FAILED"].includes(state);
+
+  return (
+    <>
+      <StagedStatusRow
+        change={change}
+        state={state}
+        failedOperationCount={new Set(failures.positions).size}
+      />
+      <ImpactDataRow change={change} state={state} />
+      {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
+      <CountsRow
+        change={change}
+        migrationCount={isImpactKnown ? countImpactMigrations(impact) : null}
+        failures={failures}
+      />
+      {isImpactKnown && <ImpactRow impact={impact} />}
+    </>
+  );
 }
 
 export function SchemaChangeSummary({
   change,
-  onSelect,
-  failedValidationPaths,
+  stagedState,
+  failures,
   isTitleFocused,
   navigation,
+  onDiscarded,
 }: SchemaChangeSummaryProps) {
-  const { icon, tone } = getStatusLook(change.status);
+  // A staged schema change keeps its status while it is applied, so its badge reads the apply.
+  const badgeStatus = stagedState === "APPLYING" ? SchemaChangeStatus.RUNNING : change.status;
+  const { icon, tone } = getStatusLook(badgeStatus);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -452,7 +407,7 @@ export function SchemaChangeSummary({
           </h2>
           <Badge variant={STATUS_BADGE[tone]} className="mt-0.5 shrink-0 gap-1">
             <Icon icon={icon} aria-hidden="true" />
-            {formatEnumValue(change.status)}
+            {formatEnumValue(badgeStatus)}
           </Badge>
         </>
       }
@@ -473,16 +428,37 @@ export function SchemaChangeSummary({
             </span>
             <span>Source: {getSourceLabel(change.source)}</span>
             {change.parent && <ParentRevision change={change} parent={change.parent} />}
+            {change.expected_version !== null && (
+              <span>
+                Would become revision{" "}
+                <span className="font-mono">
+                  {formatSchemaChangeVersion(change.expected_version)}
+                </span>{" "}
+                if applied now
+              </span>
+            )}
           </div>
         </>
       }
     >
       <ul aria-label="Result of the schema change" className="flex flex-col divide-y border-t">
-        <StatusRow change={change} />
-        <DataRow change={change} />
-        <CountsRow change={change} failedValidationPaths={failedValidationPaths} />
+        {stagedState ? (
+          <StagedRows change={change} state={stagedState} failures={failures} />
+        ) : (
+          <>
+            <StatusRow change={change} />
+            <DataRow change={change} />
+            <CountsRow
+              change={change}
+              migrationCount={countStepMigrations(change.steps)}
+              failures={failures}
+            />
+          </>
+        )}
       </ul>
-      <SummaryActions change={change} onSelect={onSelect} />
+      {stagedState && (
+        <StagedSchemaChangeActions change={change} state={stagedState} onDiscarded={onDiscarded} />
+      )}
     </SchemaChangeSummaryFrame>
   );
 }

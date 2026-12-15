@@ -341,6 +341,7 @@ describe("SchemaChangesPage", () => {
                             constraint_name: "attribute.optional.update",
                             path: "schema/LocationSite/shortname/optional",
                             result: "FAILED",
+                            causes: [],
                             error: null,
                             failing_nodes: {
                               count: 1,
@@ -550,6 +551,7 @@ describe("SchemaChangesPage", () => {
                           constraint_name: "attribute.optional.update",
                           path: "schema/LocationSite/shortname/optional",
                           result: "FAILED",
+                          causes: [],
                           error: null,
                           failing_nodes: {
                             count: 1,
@@ -658,6 +660,7 @@ describe("SchemaChangesPage", () => {
                             constraint_name: "attribute.optional.update",
                             path: "schema/LocationSite/shortname/optional",
                             result: "FAILED",
+                            causes: [],
                             error: null,
                             failing_nodes: { count: 0, hidden_count: 2, total: 2, edges: [] },
                           },
@@ -684,7 +687,7 @@ describe("SchemaChangesPage", () => {
     await expect.poll(() => document.activeElement?.id).toBe("schema-change-step-step-merge");
   });
 
-  test("opens the parent revision when it belongs to the same branch", async () => {
+  test("opens the parent revision of the same branch from its link, and offers no other button to it", async () => {
     // GIVEN
     mockHistory();
     detailApiMock.mockImplementation(async ({ schemaChangeId }) =>
@@ -703,9 +706,13 @@ describe("SchemaChangesPage", () => {
       )
     );
     const component = await render(<SchemaChangesPage />);
+    await expect.element(component.getByText("Follows revision 00001")).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: /View the parent revision/ }))
+      .not.toBeInTheDocument();
 
     // WHEN
-    await component.getByRole("button", { name: "View the parent revision 00001" }).click();
+    await component.getByRole("link", { name: "00001" }).click();
 
     // THEN
     await expect

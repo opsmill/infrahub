@@ -107,7 +107,6 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
           onShowNewest={showNewest}
-          onSelect={select}
           isTitleFocused={movedToId === schemaChangeId}
           navigation={
             <SchemaChangePager
