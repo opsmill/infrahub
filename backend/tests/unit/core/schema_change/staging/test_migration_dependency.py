@@ -101,6 +101,21 @@ DEPENDENCY_CASES: list[DependencyCase] = [
         },
     ),
     DependencyCase(
+        name="inherit_from_update_then_attribute_add_on_the_removed_generic",
+        operations=[
+            set_kind_property(kind=TestKind.DEVICE, property_name="inherit_from", value=[]),
+            add_element(
+                kind=TestKind.INTERFACE_HOLDER,
+                section=ATTRIBUTES,
+                definition={"name": "location", "kind": "Text", "optional": True},
+            ),
+        ],
+        expected={
+            f"node.inherit_from.update schema/{TestKind.DEVICE}": None,
+            f"node.attribute.add schema/{TestKind.INTERFACE_HOLDER}/location": INHERITANCE_CHANGED,
+        },
+    ),
+    DependencyCase(
         name="kind_removal_then_attribute_removal_on_its_generic",
         operations=[
             remove_kind(kind=TestKind.VIRTUAL_INTERFACE),
