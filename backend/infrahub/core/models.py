@@ -112,7 +112,8 @@ class SchemaDiff(BaseModel):
     model_config = ConfigDict(extra="forbid")
     added: dict[str, HashableModelDiff] = Field(default_factory=dict)
     changed: dict[str, HashableModelDiff] = Field(default_factory=dict)
-    removed: dict[str, HashableModelDiff] = Field(default_factory=dict)
+    removed: dict[str, HashableModelDiff | None] = Field(default_factory=dict)
+    """The removed kinds; a kind that the other schema still holds with the state `absent` has `None`."""
 
     @property
     def all(self) -> list[str]:
