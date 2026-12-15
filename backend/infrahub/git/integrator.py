@@ -90,7 +90,7 @@ from infrahub.git.fingerprint.composer import (
     QueryFingerprintInput,
     build_fingerprint_composer,
 )
-from infrahub.git.import_errors import import_entry, log_import_failure
+from infrahub.git.import_errors import RepositoryImportError, import_entry, log_import_failure
 from infrahub.git.jinja2_entry_template import validate_jinja2_entry_template
 from infrahub.log import get_logger
 from infrahub.workers.dependencies import get_event_service, get_workflow
@@ -629,87 +629,96 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 import completed; the branch is not set to `ERROR_IMPORT` then.
 
         """
-        async with self._import_failure_boundary(branch_name=plan.infrahub_branch_name) as progress:
-            progress.step = ImportSummaryStep.SCHEMA
-            # A single composer instance is threaded through every phase so a dependent
-            # definition composes the fingerprint freshly computed for its inputs in the
-            # same import, in dependency order: queries, then transformations and generator
-            # definitions, then artifact definitions.
-            fingerprint_composer = self._build_fingerprint_composer(commit=plan.commit)
+        check_import: CheckDefinitionImportResult | None = None
+        try:
+            async with self._import_failure_boundary(branch_name=plan.infrahub_branch_name) as progress:
+                progress.step = ImportSummaryStep.SCHEMA
+                # A single composer instance is threaded through every phase so a dependent
+                # definition composes the fingerprint freshly computed for its inputs in the
+                # same import, in dependency order: queries, then transformations and generator
+                # definitions, then artifact definitions.
+                fingerprint_composer = self._build_fingerprint_composer(commit=plan.commit)
 
-            await self.import_schema_files(
-                branch_name=plan.infrahub_branch_name, commit=plan.commit, config_file=plan.config_file
-            )
-            if plan.config_file.schemas:
-                await self.sdk.schema.all(branch=plan.infrahub_branch_name, refresh=True)
-            progress.step = ImportSummaryStep.GRAPHQL_QUERIES
-            stale_queries = await self._apply_graphql_query_definitions(
-                branch_name=plan.infrahub_branch_name,
-                local_queries=plan.query_strings,
-                fingerprint_composer=fingerprint_composer,
-                config_file=plan.config_file,
-            )
-            # Transforms must be registered before objects so that an object referencing a transform
-            # defined in the same repository resolves during import.
-            progress.step = ImportSummaryStep.PYTHON_TRANSFORMS
-            stale_python_transforms = await self._apply_python_transform_definitions(
-                branch_name=plan.infrahub_branch_name,
-                definitions=plan.transform_definitions,
-                fingerprint_composer=fingerprint_composer,
-            )
-            progress.step = ImportSummaryStep.JINJA2_TRANSFORMS
-            stale_jinja2_transforms = await self._apply_jinja2_transform_definitions(
-                branch_name=plan.infrahub_branch_name,
-                local_transforms=plan.jinja2_definitions,
-                fingerprint_composer=fingerprint_composer,
-            )
-            progress.step = ImportSummaryStep.OBJECTS
-            await self.import_objects(
-                branch_name=plan.infrahub_branch_name,
-                commit=plan.commit,
-                config_file=plan.config_file,
-            )
-            # Checks, generators and artifact definitions are imported after objects because their
-            # targets reference groups that are defined as objects in the repository.
-            progress.step = ImportSummaryStep.CHECK_DEFINITIONS
-            check_import = await self._apply_python_check_definitions(
-                branch_name=plan.infrahub_branch_name,
-                definitions=plan.check_definitions,
-                fingerprint_composer=fingerprint_composer,
-            )
-            progress.step = ImportSummaryStep.GENERATOR_DEFINITIONS
-            stale_generators = await self._apply_generator_definitions(
-                branch_name=plan.infrahub_branch_name,
-                definitions=plan.generator_definitions,
-                fingerprint_composer=fingerprint_composer,
-            )
-            progress.step = ImportSummaryStep.ARTIFACT_DEFINITIONS
-            await self._apply_artifact_definitions(
-                branch_name=plan.infrahub_branch_name,
-                local_artifact_defs=plan.artifact_definitions,
-                fingerprint_composer=fingerprint_composer,
-            )
-            # Generator actions and trigger rules are imported last: they reference the definitions
-            # created above, which in turn reference groups imported as objects, forming a cycle a
-            # single objects pass cannot satisfy on a first import.
-            progress.step = ImportSummaryStep.DEFERRED_OBJECTS
-            await self.import_deferred_objects(
-                branch_name=plan.infrahub_branch_name,
-                commit=plan.commit,
-                config_file=plan.config_file,
-            )
-            # A mandatory relationship blocks deleting its peer, so a removed node is deleted only
-            # after everything still declared has been re-pointed, and before the nodes it references.
-            progress.step = ImportSummaryStep.STALE_NODE_DELETION
-            stale_nodes_in_delete_order: list[Mapping[str, CoreNode]] = [
-                stale_generators,
-                check_import.stale,
-                stale_python_transforms,
-                stale_jinja2_transforms,
-                stale_queries,
-            ]
-            for stale_nodes in stale_nodes_in_delete_order:
-                await self._delete_stale_nodes(branch_name=plan.infrahub_branch_name, nodes=stale_nodes)
+                await self.import_schema_files(
+                    branch_name=plan.infrahub_branch_name, commit=plan.commit, config_file=plan.config_file
+                )
+                if plan.config_file.schemas:
+                    await self.sdk.schema.all(branch=plan.infrahub_branch_name, refresh=True)
+                progress.step = ImportSummaryStep.GRAPHQL_QUERIES
+                stale_queries = await self._apply_graphql_query_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    local_queries=plan.query_strings,
+                    fingerprint_composer=fingerprint_composer,
+                    config_file=plan.config_file,
+                )
+                # Transforms must be registered before objects so that an object referencing a transform
+                # defined in the same repository resolves during import.
+                progress.step = ImportSummaryStep.PYTHON_TRANSFORMS
+                stale_python_transforms = await self._apply_python_transform_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    definitions=plan.transform_definitions,
+                    fingerprint_composer=fingerprint_composer,
+                )
+                progress.step = ImportSummaryStep.JINJA2_TRANSFORMS
+                stale_jinja2_transforms = await self._apply_jinja2_transform_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    local_transforms=plan.jinja2_definitions,
+                    fingerprint_composer=fingerprint_composer,
+                )
+                progress.step = ImportSummaryStep.OBJECTS
+                await self.import_objects(
+                    branch_name=plan.infrahub_branch_name,
+                    commit=plan.commit,
+                    config_file=plan.config_file,
+                )
+                # Checks, generators and artifact definitions are imported after objects because their
+                # targets reference groups that are defined as objects in the repository.
+                progress.step = ImportSummaryStep.CHECK_DEFINITIONS
+                check_import = await self._apply_python_check_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    definitions=plan.check_definitions,
+                    fingerprint_composer=fingerprint_composer,
+                )
+                progress.step = ImportSummaryStep.GENERATOR_DEFINITIONS
+                stale_generators = await self._apply_generator_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    definitions=plan.generator_definitions,
+                    fingerprint_composer=fingerprint_composer,
+                )
+                progress.step = ImportSummaryStep.ARTIFACT_DEFINITIONS
+                await self._apply_artifact_definitions(
+                    branch_name=plan.infrahub_branch_name,
+                    local_artifact_defs=plan.artifact_definitions,
+                    fingerprint_composer=fingerprint_composer,
+                )
+                # Generator actions and trigger rules are imported last: they reference the definitions
+                # created above, which in turn reference groups imported as objects, forming a cycle a
+                # single objects pass cannot satisfy on a first import.
+                progress.step = ImportSummaryStep.DEFERRED_OBJECTS
+                await self.import_deferred_objects(
+                    branch_name=plan.infrahub_branch_name,
+                    commit=plan.commit,
+                    config_file=plan.config_file,
+                )
+                # A mandatory relationship blocks deleting its peer, so a removed node is deleted only
+                # after everything still declared has been re-pointed, and before the nodes it references.
+                progress.step = ImportSummaryStep.STALE_NODE_DELETION
+                stale_nodes_in_delete_order: list[Mapping[str, CoreNode]] = [
+                    stale_generators,
+                    check_import.stale,
+                    stale_python_transforms,
+                    stale_jinja2_transforms,
+                    stale_queries,
+                ]
+                for stale_nodes in stale_nodes_in_delete_order:
+                    await self._delete_stale_nodes(branch_name=plan.infrahub_branch_name, nodes=stale_nodes)
+        except (RepositoryConnectionError, RepositoryCredentialsError, RepositoryImportError):
+            # The changed fingerprints are already saved, so a later import of an unchanged commit would not run them.
+            if check_import is not None:
+                await self._run_imported_check_definitions_after_failure(
+                    infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
+                )
+            raise
 
         # Outside the boundary: once every object is imported, a later failure must not mark the branch as failed.
         await self._update_sync_status(branch_name=plan.infrahub_branch_name, status=sync_status)
@@ -774,6 +783,24 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             )
             log.info(
                 f"Started a run of every member of the check definition {definition.name!r}: {definition.reasons_label}"
+            )
+
+    async def _run_imported_check_definitions_after_failure(
+        self, infrahub_branch_name: str, commit: str, check_import: CheckDefinitionImportResult
+    ) -> None:
+        """Start the runs of the check definitions a failed import changed, logging a failure to start them.
+
+        Raises nothing but cancellation, so the import failure in flight stays the one reported.
+        """
+        try:
+            await self.run_imported_check_definitions(
+                infrahub_branch_name=infrahub_branch_name, commit=commit, check_import=check_import
+            )
+        except Exception:  # noqa: BLE001
+            # The workflow client and the event loop can raise many types, and none may replace the import failure.
+            get_run_logger().exception(
+                f"Failed to start the runs of the check definitions changed by the failed import of branch "
+                f"'{infrahub_branch_name}'"
             )
 
     @asynccontextmanager

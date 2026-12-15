@@ -12,6 +12,7 @@ from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinit
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
+from infrahub.git.import_errors import RepositoryImportError
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.workflow_override import override_workflow
@@ -316,6 +317,51 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
             [
                 _import_run(check_definition_id=check_definition.id, repository_id=repository_id, commit=new_commit)
                 for check_definition in check_definitions.values()
+            ],
+            key=lambda run: run.check_definition_id,
+        )
+        assert sorted(_started_run_log_lines(caplog)) == [
+            f"Started a run of every member of the check definition '{GLOBAL_CHECK}': fingerprint changed",
+            f"Started a run of every member of the check definition '{TARGETED_CHECK}': fingerprint changed",
+        ]
+
+    async def test_failure_after_the_check_definitions_still_runs_the_changed_ones(
+        self,
+        repository_id: str,
+        client: InfrahubClient,
+        file_repo: FileRepo,
+        workflow_recorder: WorkflowRecorder,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The changed fingerprints are already saved, so their runs would otherwise never start."""
+        check_definitions = await client.all(kind=CoreCheckDefinition)
+        config_file = Path(file_repo.path) / ".infrahub.yml"
+        broken_config = config_file.read_text(encoding="utf-8").replace(
+            'targets: "people"\n    transformation: "person_with_cars"\n',
+            'targets: "missing-group"\n    transformation: "person_with_cars"\n',
+            1,
+        )
+        check_file = Path(file_repo.path) / "checks/car_overview.py"
+
+        with pytest.raises(
+            RepositoryImportError,
+            match=r"^Artifact definition 'Ownership report': Unable to find the node missing-group / CoreGroup in the database\.$",
+        ):
+            await self._commit_edit_and_reimport(
+                client=client,
+                repository_id=repository_id,
+                file_repo=file_repo,
+                edits={
+                    ".infrahub.yml": broken_config,
+                    "checks/car_overview.py": check_file.read_text(encoding="utf-8") + "\n# edited again\n",
+                },
+            )
+
+        new_commit = file_repo.repo.head.commit.hexsha
+        assert sorted(_started_runs(workflow_recorder), key=lambda run: run.check_definition_id) == sorted(
+            [
+                _import_run(check_definition_id=check_definition.id, repository_id=repository_id, commit=new_commit)
+                for check_definition in check_definitions
             ],
             key=lambda run: run.check_definition_id,
         )
