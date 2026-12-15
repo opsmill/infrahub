@@ -45,7 +45,7 @@ function FailingNodeList({
   const notShown = failingNodes.count - failingNodes.items.length;
 
   return (
-    <div className="flex flex-col gap-1 border-t bg-neutral-50 py-1.5 sm:pl-6">
+    <div className="flex flex-col gap-1 border-t bg-content-muted py-1.5 sm:pl-6">
       {failingNodes.items.length > 0 && (
         <ul className="flex flex-col">
           {failingNodes.items.map((node) => (
@@ -93,7 +93,7 @@ export function SchemaChangeValidations({
           <li key={validation.id}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm">
               <span className="min-w-0 grow">
-                <span className="break-all font-mono text-xs">{validation.path}</span>
+                <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
                 <span className="text-foreground-muted">
                   {" "}
                   · {getMigrationLabel(validation.constraint_name)}

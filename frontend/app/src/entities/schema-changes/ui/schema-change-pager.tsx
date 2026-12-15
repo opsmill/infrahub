@@ -78,9 +78,9 @@ function SideButton({
         onPress={onMove}
         className={classNames(
           focusVisibleStyle,
-          // The pseudo-element makes a 40 by 40 target without reaching the other button.
-          "relative flex size-7 items-center justify-center rounded-md text-foreground transition-colors duration-150 ease-out before:absolute before:-inset-1.5",
-          "data-hovered:bg-neutral-100 dark:data-hovered:bg-white/10",
+          // As tall as the inside of the border; the pseudo-element makes a 40 by 40 target without reaching the other button.
+          "relative flex size-6.5 items-center justify-center rounded-sm text-foreground transition-colors duration-150 ease-out before:absolute before:-inset-1.75",
+          "data-hovered:bg-content-strong",
           "data-pending:cursor-default data-pending:bg-transparent data-pending:text-foreground-muted"
         )}
       >

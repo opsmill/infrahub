@@ -60,13 +60,13 @@ export function SchemaChangeHistoryList({
               onClick={() => onSelect(change.id)}
               className={classNames(
                 focusVisibleStyle,
-                "flex w-full gap-x-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100",
+                "flex w-full items-baseline gap-x-2 rounded-md px-2 py-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-strong",
                 isSelected && "bg-selected hover:bg-selected"
               )}
             >
               <span
                 className={classNames(
-                  "w-14 shrink-0 self-start pt-px font-mono text-xs tabular-nums",
+                  "w-14 shrink-0 font-mono text-xs tabular-nums",
                   change.status === SchemaChangeStatus.FAILED && "text-danger"
                 )}
               >

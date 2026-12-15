@@ -109,13 +109,17 @@ function StepCard({
     <li
       id={getStepCardId(step.id)}
       tabIndex={-1}
-      className="flex scroll-mt-4 flex-col gap-4 rounded-lg border bg-content p-4 outline-none"
+      className="flex scroll-mt-4 flex-col gap-4 rounded-lg border bg-content p-4 outline-none sm:p-5"
     >
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="font-medium text-sm">{getApplicationTitle(application)}</h3>
           <SchemaChangeStatusText status={step.status} />
-          <DateDisplay date={step.at ?? application.at} className="text-foreground-muted" />
+          <DateDisplay
+            date={step.at ?? application.at}
+            fullTimestamp
+            className="text-foreground-muted text-sm tabular-nums"
+          />
           <span className="text-foreground-muted text-sm">
             {step.migrations.count > 0
               ? pluralize(step.migrations.count, "migration")
@@ -165,7 +169,7 @@ export function SchemaChangeSteps({ steps, ...location }: SchemaChangeStepsProps
   const notShown = steps.count - steps.items.length;
 
   return (
-    <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-3">
+    <section aria-labelledby="schema-change-steps-title" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 id="schema-change-steps-title" className="font-semibold text-base">
           {pluralize(steps.count, "step")}

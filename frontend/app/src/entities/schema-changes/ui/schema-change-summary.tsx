@@ -149,7 +149,7 @@ function StatusRow({ change }: { change: SchemaChangeDetail }) {
                 date={change.applied_at}
                 fullTimestamp
                 containerClassName="inline-flex"
-                className="text-sm"
+                className="text-sm tabular-nums"
               />
             </>
           )}
@@ -273,7 +273,7 @@ function ParentRevision({
       {isOtherBranch && (
         <>
           {" "}
-          of <span className="break-all font-mono">{parent.branch}</span>
+          of <span className="wrap-anywhere font-mono">{parent.branch}</span>
         </>
       )}
     </span>
@@ -293,7 +293,7 @@ interface SchemaChangeSummaryFrameProps {
 
 /**
  * The card of the summary. The control ends its first line in every state, so it stays in place
- * while the next schema change loads.
+ * while the next schema change loads; in a narrow card the title takes a line of its own under it.
  */
 export function SchemaChangeSummaryFrame({
   navigation,
@@ -305,12 +305,14 @@ export function SchemaChangeSummaryFrame({
   return (
     <section
       aria-labelledby={labelledBy}
-      className="flex flex-col overflow-hidden rounded-lg border bg-content"
+      className="@container flex flex-col overflow-hidden rounded-lg border bg-content"
     >
       <div className="flex flex-col gap-2 p-4 sm:p-5">
-        <div className="flex min-h-7 items-start gap-3">
+        <div className="flex min-h-7 flex-wrap items-start gap-x-3 gap-y-2">
           {header}
-          <div className="ml-auto flex h-7 shrink-0 items-center">{navigation}</div>
+          <div className="@2xl:order-4 order-3 ml-auto flex h-7 shrink-0 items-center">
+            {navigation}
+          </div>
         </div>
         {meta}
       </div>
@@ -390,7 +392,7 @@ export function SchemaChangeSummary({
       header={
         <>
           {change.version !== null && (
-            <span className="mt-1 shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs dark:bg-neutral-200 dark:text-neutral-900">
+            <span className="order-1 mt-1 shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs tabular-nums dark:bg-neutral-200 dark:text-neutral-900">
               <span className="sr-only">Revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>
@@ -401,11 +403,14 @@ export function SchemaChangeSummary({
             id="schema-change-title"
             tabIndex={-1}
             title={title}
-            className="line-clamp-2 min-w-0 grow text-pretty break-words font-semibold text-lg leading-7 outline-none"
+            className="@2xl:order-2 order-4 line-clamp-2 min-w-0 grow @2xl:basis-0 basis-full text-pretty break-words font-semibold text-lg leading-7 outline-none"
           >
             {title}
           </h2>
-          <Badge variant={STATUS_BADGE[tone]} className="mt-0.5 shrink-0 gap-1">
+          <Badge
+            variant={STATUS_BADGE[tone]}
+            className="@2xl:order-3 order-2 mt-0.5 shrink-0 gap-1"
+          >
             <Icon icon={icon} aria-hidden="true" />
             {formatEnumValue(badgeStatus)}
           </Badge>
@@ -414,8 +419,13 @@ export function SchemaChangeSummary({
       meta={
         <>
           <div className="flex min-w-0 items-center gap-0.5 text-foreground-muted text-xs">
-            <span className="break-all font-mono">{change.name}</span>
-            <CopyToClipboardButton data={change.name} aria-label="Copy the schema change name" />
+            <span className="wrap-anywhere font-mono">{change.name}</span>
+            <CopyToClipboardButton
+              data={change.name}
+              aria-label="Copy the schema change name"
+              // The pseudo-element makes a 40 by 40 target around the 28-pixel button.
+              className="relative text-foreground-muted before:absolute before:-inset-1.5"
+            />
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-muted text-xs">
             <span className="inline-flex items-center gap-1">
@@ -424,6 +434,7 @@ export function SchemaChangeSummary({
                 date={change.created_at}
                 fullTimestamp
                 containerClassName="inline-flex"
+                className="tabular-nums"
               />
             </span>
             <span>Source: {getSourceLabel(change.source)}</span>

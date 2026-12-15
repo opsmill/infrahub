@@ -29,10 +29,10 @@ export function SchemaChangeOperationDiffInline({
       return (
         <span className="flex flex-wrap items-baseline gap-x-1 text-xs">
           <span className="text-foreground-muted">{change.property}:</span>
-          <span className="break-all text-foreground-muted line-through">{change.before}</span>
+          <span className="wrap-anywhere text-foreground-muted line-through">{change.before}</span>
           <span aria-hidden="true">→</span>
           <span className="sr-only">becomes</span>
-          <span className="break-all font-medium text-info">{change.after}</span>
+          <span className="wrap-anywhere font-medium text-info">{change.after}</span>
         </span>
       );
   }
@@ -52,14 +52,14 @@ export function SchemaChangeOperationDiff({ operation }: { operation: SchemaChan
           <DiffBadge status={diff.status} />
           <span className="font-semibold">{label ?? operation.kind}</span>
           {label && (
-            <span className="break-all font-mono text-foreground-muted text-xs">
+            <span className="wrap-anywhere font-mono text-foreground-muted text-xs">
               {operation.kind}
             </span>
           )}
           {sectionWord && (
             <span className="text-foreground-muted">
               · {sectionWord}{" "}
-              <span className="break-all font-mono text-xs">{operation.element_name}</span>
+              <span className="wrap-anywhere font-mono text-xs">{operation.element_name}</span>
             </span>
           )}
         </div>

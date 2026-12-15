@@ -66,7 +66,7 @@ export function SchemaChangeOperations({
   const shownPosition = openPosition === undefined ? firstFailed?.position : openPosition;
 
   return (
-    <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-5">
+    <section aria-labelledby="schema-change-operations-title" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 id="schema-change-operations-title" className="font-semibold text-base">
           {data ? pluralize(data.count, "operation") : "Operations"}

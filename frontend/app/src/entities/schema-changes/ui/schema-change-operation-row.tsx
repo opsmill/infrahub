@@ -142,7 +142,7 @@ export function SchemaChangeOperationRow({
         onClick={onToggle}
         className={classNames(
           focusVisibleStyle,
-          "flex min-h-11 w-full items-start gap-3 px-3 py-2.5 text-left text-sm hover:bg-neutral-50"
+          "flex min-h-11 w-full items-start gap-3 px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-muted"
         )}
       >
         <Icon
@@ -153,7 +153,7 @@ export function SchemaChangeOperationRow({
         <span className="flex min-w-0 grow flex-col gap-0.5">
           <span className="break-words">{getOperationTitle(operation)}</span>
           <span className="text-foreground-muted text-xs">
-            <span className="break-all font-mono">{getOperationPath(operation)}</span>
+            <span className="wrap-anywhere font-mono">{getOperationPath(operation)}</span>
             {migrationCount > 0 && <> · {pluralize(migrationCount, "migration")}</>}
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
@@ -171,7 +171,10 @@ export function SchemaChangeOperationRow({
       </button>
 
       {isOpen && (
-        <div id={panelId} className="flex flex-col gap-4 border-t bg-neutral-50 px-3 py-4 sm:pl-10">
+        <div
+          id={panelId}
+          className="flex flex-col gap-4 border-t bg-content-muted px-3 py-4 sm:pl-10"
+        >
           <SchemaChangeOperationDiff operation={operation} />
           {migrationCount === 0 ? (
             <p className="text-foreground-muted text-sm">

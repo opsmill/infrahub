@@ -11,7 +11,7 @@ export function plural(count: number, word: string): string {
 /** A value the reader looks for first, such as a branch name, set apart from the sentence. */
 export function Highlight({ children }: { children: ReactNode }) {
   return (
-    <span className="break-all rounded bg-neutral-100 px-1 py-0.5 font-medium font-mono text-foreground text-xs dark:bg-white/10">
+    <span className="wrap-anywhere rounded bg-content-strong px-1 py-0.5 font-medium font-mono text-foreground text-xs">
       {children}
     </span>
   );
@@ -71,7 +71,9 @@ export function SummaryRow({
         aria-hidden="true"
         className={classNames("mt-0.5 size-4 shrink-0 text-foreground-muted", iconClassName)}
       />
-      <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">{children}</div>
+      <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1 text-pretty">
+        {children}
+      </div>
     </li>
   );
 }

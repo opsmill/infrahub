@@ -152,7 +152,7 @@ export function SchemaChangeDetails({
   const onMainStep = resultOnMain ? getRevisionOnMain(resultOnMain.result, change)?.step : null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <SchemaChangeSummary
         change={change}
         stagedState={stagedState}

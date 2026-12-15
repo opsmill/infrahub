@@ -108,9 +108,11 @@ function MigrationGroup({
           </thead>
           <tbody className="divide-y">
             {items.map(({ migration, cause }) => (
-              <tr key={migration.id}>
+              <tr key={migration.id} className="align-baseline">
                 <td className="px-3 py-1.5">
-                  <span className="break-all font-mono text-xs">{getMigrationPath(migration)}</span>
+                  <span className="wrap-anywhere font-mono text-xs">
+                    {getMigrationPath(migration)}
+                  </span>
                   <PlannedCounts migration={migration} />
                   {migration.errors.map((error) => (
                     <p key={error} className="text-danger text-xs">
