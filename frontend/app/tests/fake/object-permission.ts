@@ -15,7 +15,12 @@ export function generateObjectPermissionSchema() {
     attributes: [
       generateAttributeSchema({ name: "namespace", label: "Namespace", kind: "Text" }),
       generateAttributeSchema({ name: "name", label: "Name", kind: "Text" }),
-      generateAttributeSchema({ name: "action", label: "Action", kind: "Text" }),
+      generateAttributeSchema({
+        name: "action",
+        label: "Action",
+        kind: "Text",
+        default_value: "any",
+      }),
       generateAttributeSchema({
         name: "decision",
         label: "Decision",

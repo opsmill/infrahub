@@ -40,7 +40,7 @@ type GetRelationshipDefaultValueParams = {
   parentData?: NodeObject | null;
 };
 
-export const getRelationshipDefaultValue = ({
+export function getRelationshipDefaultValue({
   isFilterForm,
   objectData,
   objectTemplate,
@@ -49,7 +49,7 @@ export const getRelationshipDefaultValue = ({
   schema,
   parentData,
   parentSchema,
-}: GetRelationshipDefaultValueParams): FormRelationshipValue => {
+}: GetRelationshipDefaultValueParams): FormRelationshipValue {
   if (isFilterForm) {
     return { source: null, value: null };
   }
@@ -61,12 +61,12 @@ export const getRelationshipDefaultValue = ({
     getRelationshipDefaultValueFromProfiles(relationshipName, profiles) ??
     DEFAULT_FORM_FIELD_VALUE
   );
-};
+}
 
-const getRelationshipValueFromUser = (
+function getRelationshipValueFromUser(
   objectData: NodeFields | null | undefined,
   relationshipName: string
-): RelationshipValueFromUser | RelationshipValueFromPool | null => {
+): RelationshipValueFromUser | RelationshipValueFromPool | null {
   if (!objectData) return null;
 
   const relationshipData = objectData[relationshipName] as NodeRelationshipWithMetadata | undefined;
@@ -143,14 +143,14 @@ const getRelationshipValueFromUser = (
     source: { type: "user" },
     value: relationshipData.node,
   };
-};
+}
 
-const getRelationshipValueFromParent = (
+function getRelationshipValueFromParent(
   schema: ModelSchema | null | undefined,
   parentSchema: ModelSchema | null | undefined,
   parentData: NodeObject | null | undefined,
   relationshipName: string
-): RelationshipValueFromUser | null => {
+): RelationshipValueFromUser | null {
   if (!parentSchema || !parentData || !schema) return null;
 
   const childRelationship = schema.relationships?.find((r) => r.name === relationshipName);
@@ -180,12 +180,12 @@ const getRelationshipValueFromParent = (
   }
 
   return null;
-};
+}
 
-export const getRelationshipDefaultValueFromTemplate = (
+function getRelationshipDefaultValueFromTemplate(
   objectTemplate: NodeObject | null | undefined,
   relationshipName: string | undefined
-): RelationshipValueFromTemplate | RelationshipValueFromPool | null => {
+): RelationshipValueFromTemplate | RelationshipValueFromPool | null {
   if (!objectTemplate || !relationshipName) return null;
 
   const relationshipTemplate = objectTemplate[relationshipName] as NodeRelationship | undefined;
@@ -244,19 +244,19 @@ export const getRelationshipDefaultValueFromTemplate = (
       __typename: node.__typename,
     },
   };
-};
+}
 
-const hasRelationshipValue = (data: NodeRelationship): boolean => {
+function hasRelationshipValue(data: NodeRelationship): boolean {
   if (isNodeRelationshipMany(data)) {
     return data.edges.length > 0 && data.edges.some((edge) => edge.node !== null);
   }
   return data.node !== null;
-};
+}
 
-export const getRelationshipDefaultValueFromProfiles = (
+export function getRelationshipDefaultValueFromProfiles(
   relationshipName: string | undefined,
   profiles: Array<ProfileData>
-): RelationshipValueFromProfile | null => {
+): RelationshipValueFromProfile | null {
   if (!relationshipName) return null;
 
   // Get value from profiles depending on the priority
@@ -304,4 +304,4 @@ export const getRelationshipDefaultValueFromProfiles = (
       __typename: relationshipData.node.__typename,
     },
   };
-};
+}
