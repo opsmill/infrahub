@@ -1,54 +1,10 @@
 from __future__ import annotations
 
 # ruff: noqa: ARG002
-from typing import TYPE_CHECKING
-
-from infrahub.constants.database import Neo4jRuntime
-from infrahub.core.graph.constraints import ConstraintManagerNeo4j
-from infrahub.database.neo4j import IndexManagerNeo4j
-
 from .base import DatabaseDialect
-
-if TYPE_CHECKING:
-    from pydantic import BaseModel
-
-    from infrahub.core.graph.constraints import ConstraintManagerBase
-    from infrahub.database import InfrahubDatabase
-    from infrahub.database.index import IndexManagerBase
 
 
 class Neo4jDialect(DatabaseDialect):
-    @property
-    def supports_server_information(self) -> bool:
-        return True
-
-    async def configure(self, db: InfrahubDatabase) -> None:
-        return None
-
-    def prepare_query(
-        self,
-        query: str,
-        runtime: Neo4jRuntime,
-        query_runtime: Neo4jRuntime | None,
-        *,
-        profile_memory: bool,
-        is_read: bool,
-        in_transaction: bool,
-    ) -> tuple[str, Neo4jRuntime]:
-        if query_runtime and query_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
-            runtime = query_runtime
-        if (
-            is_read
-            and runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}
-            and not (in_transaction and runtime == Neo4jRuntime.PARALLEL)
-        ):
-            query = f"CYPHER runtime = {runtime.value}\n" + query
-        else:
-            runtime = Neo4jRuntime.DEFAULT
-        if profile_memory:
-            query = "PROFILE\n" + query
-        return query, runtime
-
     def index_hint(self, variable: str, label: str, prop: str, *, seek: bool = False) -> str:
         return f"USING INDEX{' SEEK' if seek else ''} {variable}:{label}({prop})"
 
@@ -94,23 +50,3 @@ class Neo4jDialect(DatabaseDialect):
         self, start: str, end: str, source: str, edge_types: list[str], properties: str
     ) -> str:
         return f"CREATE ({start})-[new_edge:$(type({source})) {properties}]->({end})"
-
-    def list_projection(self, items: str, expression: str) -> str:
-        return f"[i IN {items} | {expression}]"
-
-    def uuid_generation(self, node_label: str, node_attr: str, index: int) -> str:
-        return f"SET {node_label}.{node_attr} = randomUUID()"
-
-    def id_function_name(self) -> str:
-        return "elementId"
-
-    def database_id(self, db_id: str | int) -> str | int:
-        return db_id
-
-    def index_manager(self, db: InfrahubDatabase) -> IndexManagerBase:
-        return IndexManagerNeo4j(db=db)
-
-    def constraint_manager(
-        self, db: InfrahubDatabase, schema: dict[str, dict[str, type[BaseModel]]]
-    ) -> ConstraintManagerBase:
-        return ConstraintManagerNeo4j.from_graph_schema(db=db, schema=schema)

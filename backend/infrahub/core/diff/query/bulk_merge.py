@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
@@ -837,7 +838,7 @@ CALL (child) {
     ORDER BY c_ipo.from DESC
     LIMIT 1
 }
-WITH DISTINCT field, child, src, edge_type, prop_from_user_id, child_is_alive
+WITH %(distinct)sfield, child, src, edge_type, prop_from_user_id, child_is_alive
 WHERE child_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
@@ -856,6 +857,7 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
                 dialect=db.dialect,
             ),
             "dynamic_edge_type": db.dialect.relationship_type("edge_type"),
+            "distinct": "DISTINCT " if db.db_type is DatabaseType.MEMGRAPH else "",
             "edge_type_filter_tgt": db.dialect.relationship_type_filter(variable="tgt", expression="edge_type"),
             "edge_type_filter_existing": db.dialect.relationship_type_filter(
                 variable="existing", expression="edge_type"
@@ -1021,7 +1023,7 @@ CALL (child) {
     ORDER BY c_ipo.from DESC
     LIMIT 1
 }
-WITH DISTINCT field, child, src, edge_type, prop_from_user_id, child_is_alive
+WITH %(distinct)sfield, child, src, edge_type, prop_from_user_id, child_is_alive
 WHERE child_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
@@ -1044,6 +1046,7 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
                 property_updates=_PROPERTY_EDGE_UPDATES,
             ),
             "dynamic_edge_type": db.dialect.relationship_type("edge_type"),
+            "distinct": "DISTINCT " if db.db_type is DatabaseType.MEMGRAPH else "",
             "edge_type_filter_tgt": db.dialect.relationship_type_filter(variable="tgt", expression="edge_type"),
             "edge_type_filter_existing": db.dialect.relationship_type_filter(
                 variable="existing", expression="edge_type"

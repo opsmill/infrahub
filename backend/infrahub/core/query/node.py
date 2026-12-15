@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import ujson
 
 from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.constants.enums import OrderDirection
 from infrahub.core import registry
 from infrahub.core.constants import (
@@ -2196,7 +2197,11 @@ WITH %(tracked_vars)s,
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
-                "scan_hint": "" if node_ids_where else f"USING SCAN n:{self.schema.kind}",
+                "scan_hint": (
+                    f"USING SCAN n:{self.schema.kind}"
+                    if not node_ids_where and db.db_type is DatabaseType.NEO4J
+                    else ""
+                ),
             }
             self.add_to_query(topquery)
 

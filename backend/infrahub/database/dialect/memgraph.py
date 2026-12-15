@@ -1,44 +1,10 @@
 from __future__ import annotations
 
 # ruff: noqa: ARG002
-from typing import TYPE_CHECKING
-
-from infrahub.core.graph.constraints import ConstraintManagerMemgraph
-from infrahub.database.memgraph import IndexManagerMemgraph
-
 from .base import DatabaseDialect
-
-if TYPE_CHECKING:
-    from pydantic import BaseModel
-
-    from infrahub.constants.database import Neo4jRuntime
-    from infrahub.core.graph.constraints import ConstraintManagerBase
-    from infrahub.database import InfrahubDatabase
-    from infrahub.database.index import IndexManagerBase
 
 
 class MemgraphDialect(DatabaseDialect):
-    @property
-    def supports_server_information(self) -> bool:
-        return False
-
-    async def configure(self, db: InfrahubDatabase) -> None:
-        session = await db.session()
-        await session.run(query="SET DATABASE SETTING 'log.level' TO 'INFO'")
-        await session.run(query="SET DATABASE SETTING 'log.to_stderr' TO 'true'")
-
-    def prepare_query(
-        self,
-        query: str,
-        runtime: Neo4jRuntime,
-        query_runtime: Neo4jRuntime | None,
-        *,
-        profile_memory: bool,
-        is_read: bool,
-        in_transaction: bool,
-    ) -> tuple[str, Neo4jRuntime]:
-        return query, runtime
-
     def index_hint(self, variable: str, label: str, prop: str, *, seek: bool = False) -> str:
         return ""
 
@@ -136,29 +102,3 @@ WITH edges, endpoints
             for edge_type in edge_types
         ]
         return f"CALL ({start}, {end}, {source}) {{\n" + "\nUNION ALL\n".join(branches) + "\n}"
-
-    def list_projection(self, items: str, expression: str) -> str:
-        return f"extract(i in {items} | {expression})"
-
-    def uuid_generation(self, node_label: str, node_attr: str, index: int) -> str:
-        return f"""
-            CALL uuid_generator.get() YIELD uuid AS uuid{index}
-            SET {node_label}.{node_attr} = uuid{index}
-            """
-
-    def id_function_name(self) -> str:
-        return "ID"
-
-    def database_id(self, db_id: str | int) -> str | int:
-        try:
-            return int(db_id)
-        except ValueError:
-            return db_id
-
-    def index_manager(self, db: InfrahubDatabase) -> IndexManagerBase:
-        return IndexManagerMemgraph(db=db)
-
-    def constraint_manager(
-        self, db: InfrahubDatabase, schema: dict[str, dict[str, type[BaseModel]]]
-    ) -> ConstraintManagerBase:
-        return ConstraintManagerMemgraph.from_graph_schema(db=db, schema=schema)
