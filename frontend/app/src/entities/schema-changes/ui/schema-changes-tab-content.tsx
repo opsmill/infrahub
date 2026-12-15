@@ -18,8 +18,8 @@ export function SchemaChangesTabContent({
 
   return (
     // As tall as the space under the tabs, so the history and the schema change scroll apart.
-    <div className="flex h-page-body-tabs flex-col overflow-hidden">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-content-muted px-4 py-2 text-foreground-muted text-sm">
+    <div className="flex h-page-body-tabs flex-col overflow-hidden bg-content">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-2 text-foreground-muted text-sm">
         Each schema change of this branch, with its operations and migrations.
         <Link to={schemaDiffUrl} className="inline-flex items-center gap-1 text-foreground">
           <Icon icon="mdi:compare-horizontal" className="size-4" aria-hidden />
