@@ -284,8 +284,6 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
         (ATTRIBUTE_ADD, SERIAL_COUNTS),
         (OPTIONAL_UPDATE, ()),
     ]
-    assert completion.built.schema_diff == step.candidate.validation.diff
-    assert sorted(completion.built.schema_diff.all) == [TestKind.DEVICE]
     assert (completion.impact_id, completion.invalid_operations, completion.schema_error) == (
         calculation.impact.uuid,
         (),

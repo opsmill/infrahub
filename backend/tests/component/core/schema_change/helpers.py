@@ -9,7 +9,6 @@ from infrahub_sdk.uuidt import UUIDT
 from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
@@ -565,9 +564,6 @@ BUILT_IMPACT_KIND_COUNTS = (
     MigrationKindCount(kind="ProfileTestCar", node_count=3, deleted_count=3),
     MigrationKindCount(kind="TestCar", node_count=12, deleted_count=0),
 )
-BUILT_IMPACT_SCHEMA_DIFF = SchemaDiff(
-    changed={"TestCar": HashableModelDiff(changed={"attributes": HashableModelDiff(changed={"color": None})})}
-)
 
 
 def build_direct_planned_step(*, schema_change_id: str, operations: Sequence[SchemaOperation]) -> PlannedStep:
@@ -651,7 +647,6 @@ def build_built_impact(
                 ),
             ),
         ),
-        schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
     )
 
 

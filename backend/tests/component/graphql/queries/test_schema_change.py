@@ -54,7 +54,6 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from tests.component.core.merge.helpers import delete_branch
 from tests.component.core.schema_change.failing_node_helpers import create_named_node, create_viewer
 from tests.component.core.schema_change.helpers import (
-    BUILT_IMPACT_SCHEMA_DIFF,
     STAGING_USER_ID,
     StepSeed,
     ValidationRecordSeed,
@@ -2961,17 +2960,6 @@ STAGED_KIND_COUNTS = [
     {"kind": "ProfileTestingTag", "node_count": 3, "deleted_count": 3},
     {"kind": TAG_KIND, "node_count": 12, "deleted_count": 0},
 ]
-STAGED_SCHEMA_DIFF = {
-    "added": {},
-    "changed": {
-        "TestCar": {
-            "added": {},
-            "changed": {"attributes": {"added": {}, "changed": {"color": None}, "removed": {}}},
-            "removed": {},
-        }
-    },
-    "removed": {},
-}
 VIEWER_OF_TAGS = "viewer-of-tags"
 VIEWER_OF_ACCOUNTS = "viewer-of-accounts"
 
@@ -2998,7 +2986,6 @@ query {
           out_of_date
           invalid_operations { position reason current_value }
           schema_error
-          diff
           data_changed
           steps { count }
         }
@@ -3220,7 +3207,6 @@ def _impact_without_step(**values: Any) -> dict[str, Any]:
         "error": None,
         "invalid_operations": [],
         "schema_error": None,
-        "diff": None,
         "steps": {"count": 0},
         **values,
     }
@@ -3420,7 +3406,6 @@ class TestStagedSchemaChangeQuery:
                         ),
                     ),
                 ),
-                schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
             ),
             facts=staged_facts,
             invalid_operations=(),
@@ -3497,7 +3482,6 @@ class TestStagedSchemaChangeQuery:
                         ),
                     ),
                 ),
-                schema_diff=BUILT_IMPACT_SCHEMA_DIFF,
             ),
             facts=renamed_kind_facts,
             invalid_operations=(),
@@ -3587,7 +3571,6 @@ class TestStagedSchemaChangeQuery:
                                 "out_of_date": False,
                                 "invalid_operations": [],
                                 "schema_error": None,
-                                "diff": STAGED_SCHEMA_DIFF,
                                 "data_changed": True,
                                 "steps": {"count": 1},
                             },
@@ -3854,7 +3837,7 @@ class TestStagedSchemaChangeQuery:
         }
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in IMPACT_WITHOUT_STEP_CASES])
-    async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step_and_no_diff(
+    async def test_impact_that_is_not_calculated_or_whose_schema_change_is_invalid_has_no_step(
         self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges, case: ImpactWithoutStepCase
     ) -> None:
         seeded = seeded_staged_changes

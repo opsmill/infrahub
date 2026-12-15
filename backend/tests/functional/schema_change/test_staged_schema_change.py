@@ -141,7 +141,6 @@ query {
           out_of_date
           invalid_operations { position reason current_value }
           schema_error
-          diff
           data_changed
           steps {
             edges {
@@ -234,7 +233,6 @@ def impact_without_step(
         "out_of_date": False,
         "invalid_operations": invalid_operations or [],
         "schema_error": schema_error,
-        "diff": None,
         "data_changed": False,
         "steps": {"edges": []},
     }
@@ -446,7 +444,6 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
                 "out_of_date": False,
                 "invalid_operations": [],
                 "schema_error": None,
-                "diff": staged_serial.diff,
                 "data_changed": False,
                 "steps": {
                     "edges": [
@@ -595,7 +592,6 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
                 "out_of_date": False,
                 "invalid_operations": [],
                 "schema_error": None,
-                "diff": card_attributes_diff(added=[], changed={SERIAL_ATTRIBUTE: ["label"]}),
                 "data_changed": False,
                 "steps": {
                     "edges": [
@@ -646,7 +642,11 @@ class TestStagedSchemaChange(TestInfrahubAppHoldingWorkflows, TestSchemaChangeBa
         assert calculated["id"] == staged["id"]
         assert calculated["impact"]["id"] == staged["impact"]["id"]
         assert calculated["impact"]["status"] == "DONE"
-        assert calculated["impact"]["diff"] == card_attributes_diff(added=[ASSET_TAG_ATTRIBUTE], changed={})
+        assert [
+            (migration["node"]["migration_name"], migration["node"]["path"])
+            for step in calculated["impact"]["steps"]["edges"]
+            for migration in step["node"]["migrations"]["edges"]
+        ] == [("node.attribute.add", f"schema/{CARD_KIND}/{ASSET_TAG_ATTRIBUTE}")]
         assert await impacts.get_impact(impact_id=recalculated_impact_id) is None
 
     async def test_discard_deletes_the_staged_change_and_its_impact_and_sends_one_event(

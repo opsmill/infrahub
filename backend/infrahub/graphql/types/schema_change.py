@@ -823,13 +823,6 @@ class InfrahubSchemaChangeImpact(ObjectType):
             "staged schema change cannot be applied while it is set."
         ),
     )
-    diff = GenericScalar(
-        required=False,
-        description=(
-            "The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when "
-            "the staged schema change is invalid."
-        ),
-    )
     steps = Field(
         InfrahubSchemaChangeSteps,
         required=True,

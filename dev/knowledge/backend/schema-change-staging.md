@@ -154,11 +154,10 @@ becomes `schema_error`, with the text that a schema load shows for it. Processin
 example, a removed kind that a relationship names as its peer, and a removed generic that a node
 which stays in the schema still inherits from.
 
-With an invalid operation or a schema error, the impact is completed as `done` with them and with
-no step and no `schema_diff`, because the counts would describe a schema that cannot exist. A
-schema error is not a `failed` impact: `failed` means that the calculation raised an error, and a
-recalculation of a schema error gives the same schema error until the branch's schema or the staged
-schema change differs.
+With an invalid operation or a schema error, the impact is completed as `done` with them and with no
+step, because the counts would describe a schema that cannot exist. A schema error is not a `failed`
+impact: `failed` means that the calculation raised an error, and a recalculation of a schema error
+gives the same schema error until the branch's schema or the staged schema change differs.
 
 A rebase does not update the names in a staged schema change, as it does for the applied ones
 ([What a rebase writes](schema-changes.md#what-a-rebase-writes)). A staged schema change that names

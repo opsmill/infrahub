@@ -6,7 +6,6 @@ import pytest
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
@@ -29,7 +28,6 @@ class ImpossibleImpactCase:
     error: str
     branched_from: str | None = None
     schema_hash: str | None = None
-    schema_diff: SchemaDiff | None = None
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     schema_error: str | None = None
 
@@ -39,39 +37,13 @@ IMPOSSIBLE_IMPACT_CASES = [
         name="running_with_a_branched_from",
         status=SchemaChangeImpactStatus.RUNNING,
         branched_from="2026-11-17T08:00:00.000000Z",
-        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
+        error=r"^A running impact holds no branched_from and no schema hash$",
     ),
     ImpossibleImpactCase(
         name="running_with_a_schema_hash",
         status=SchemaChangeImpactStatus.RUNNING,
         schema_hash="0f343b0931126a20f133d67c2b018a3b",
-        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
-    ),
-    ImpossibleImpactCase(
-        name="running_with_a_schema_diff",
-        status=SchemaChangeImpactStatus.RUNNING,
-        schema_diff=SchemaDiff(),
-        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
-    ),
-    ImpossibleImpactCase(
-        name="failed_with_a_schema_diff",
-        status=SchemaChangeImpactStatus.FAILED,
-        schema_diff=SchemaDiff(),
-        error=r"^A failed impact holds no schema diff$",
-    ),
-    ImpossibleImpactCase(
-        name="schema_diff_with_invalid_operations",
-        status=SchemaChangeImpactStatus.DONE,
-        schema_diff=SchemaDiff(),
-        invalid_operations=INVALID_OPERATIONS,
-        error=r"^An impact holds no schema diff together with invalid operations or a schema error$",
-    ),
-    ImpossibleImpactCase(
-        name="schema_diff_with_a_schema_error",
-        status=SchemaChangeImpactStatus.DONE,
-        schema_diff=SchemaDiff(),
-        schema_error=SCHEMA_ERROR,
-        error=r"^An impact holds no schema diff together with invalid operations or a schema error$",
+        error=r"^A running impact holds no branched_from and no schema hash$",
     ),
     ImpossibleImpactCase(
         name="schema_error_with_invalid_operations",
@@ -97,7 +69,6 @@ def test_impact_with_fields_that_no_calculation_produces_together_is_refused(tes
             refusals=(),
             branched_from=test_case.branched_from,
             schema_hash=test_case.schema_hash,
-            schema_diff=test_case.schema_diff,
             invalid_operations=test_case.invalid_operations,
             schema_error=test_case.schema_error,
         )

@@ -9795,10 +9795,6 @@ type InfrahubSchemaChangeImpact {
   """
   data_changed: Boolean
   """
-  The schema diff of the staged schema change. Null while the calculation runs, when it failed, or when the staged schema change is invalid.
-  """
-  diff: GenericScalar
-  """
   The stage at which the calculation failed. The log of the task task_id holds the details.
   """
   error: String

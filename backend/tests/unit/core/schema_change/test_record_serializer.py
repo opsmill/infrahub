@@ -7,7 +7,6 @@ import pytest
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -865,14 +864,6 @@ STAGED_IMPACT_PROPERTIES: dict[str, CypherValue] = {
 }
 SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 TASK_ID = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
-SCHEMA_DIFF = SchemaDiff(
-    changed={"TestCar": HashableModelDiff(changed={"attributes": HashableModelDiff(added={"color": None})})},
-    removed={"TestBoat": HashableModelDiff()},
-)
-SCHEMA_DIFF_TEXT = (
-    '{"added":{},"changed":{"TestCar":{"added":{},"changed":{"attributes":{"added":{"color":null},"changed":{},'
-    '"removed":{}}},"removed":{}}},"removed":{"TestBoat":{"added":{},"changed":{},"removed":{}}}}'
-)
 INVALID_OPERATIONS = (
     StagedOperationProblem(position=0, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None),
     StagedOperationProblem(position=2, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="red"),
@@ -948,7 +939,7 @@ IMPACT_CASES: list[ImpactCase] = [
         },
     ),
     ImpactCase(
-        name="done_with_the_schema_hash_and_the_schema_diff",
+        name="done_with_the_schema_hash",
         record=SchemaChangeImpact(
             uuid=UUID,
             impact_type=SchemaChangeImpactType.STAGED,
@@ -961,7 +952,6 @@ IMPACT_CASES: list[ImpactCase] = [
             branched_from=BRANCHED_FROM,
             task_id=TASK_ID,
             schema_hash=SCHEMA_HASH,
-            schema_diff=SCHEMA_DIFF,
         ),
         properties={
             **STAGED_IMPACT_PROPERTIES,
@@ -969,7 +959,6 @@ IMPACT_CASES: list[ImpactCase] = [
             "branched_from": BRANCHED_FROM,
             "task_id": TASK_ID,
             "schema_hash": SCHEMA_HASH,
-            "schema_diff": SCHEMA_DIFF_TEXT,
             "invalid_operations": "[]",
         },
     ),
@@ -1092,7 +1081,7 @@ INVALID_IMPACT_CASES = [
             "invalid_operations": "[]",
             "schema_hash": SCHEMA_HASH,
         },
-        error=r"^A running impact holds no branched_from, no schema hash and no schema diff$",
+        error=r"^A running impact holds no branched_from and no schema hash$",
     ),
 ]
 

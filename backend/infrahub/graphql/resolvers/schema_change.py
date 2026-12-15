@@ -302,7 +302,6 @@ class SchemaChangeImpactNodeValue:
     error: str | None
     invalid_operations: list[dict[str, Any]]
     schema_error: str | None
-    diff: dict[str, Any] | None
     branch: str
     impact: SchemaChangeImpact
     """The impact as it is stored, which decides whether it is out of date."""
@@ -331,7 +330,6 @@ def build_schema_change_impact_node(
             for problem in impact.invalid_operations
         ],
         schema_error=impact.schema_error,
-        diff=impact.schema_diff.model_dump(mode="json") if impact.schema_diff is not None else None,
         branch=impact.branch,
         impact=impact,
         loaders=loaders,
