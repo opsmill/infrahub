@@ -28,8 +28,8 @@ def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: Staged
     validation.
     """
     invalid_lines = [
-        f"Operation {problem.position + 1} of the staged schema change no longer fits the schema of the branch: "
-        f"{problem.reason.value}."
+        f"The operation at position {problem.position} of the staged schema change no longer fits the schema of the "
+        f"branch ({problem.reason.value})."
         for problem in outcome.invalid_operations
     ]
     if outcome.schema_error is not None:

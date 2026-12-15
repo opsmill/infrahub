@@ -576,8 +576,10 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
             ),
         ),
         expected_text=(
-            "Operation 1 of the staged schema change no longer fits the schema of the branch: element_exists.\n"
-            "Operation 2 of the staged schema change no longer fits the schema of the branch: element_removed.\n"
+            "The operation at position 0 of the staged schema change no longer fits the schema of the branch "
+            "(element_exists).\n"
+            "The operation at position 1 of the staged schema change no longer fits the schema of the branch "
+            "(element_removed).\n"
             f"{STAGE_AGAIN_ADVICE}"
         ),
     ),
