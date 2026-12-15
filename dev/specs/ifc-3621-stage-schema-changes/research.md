@@ -348,6 +348,11 @@ scheduler runs after another kind update of K (`core/migrations/schema/scheduler
 is not counted either, with the reason of the earlier one (for example a rename of K and a change of
 its `inherit_from` in the same change: the rename is marked `inheritance_changed`).
 
+Within the phase of the node removals, a removal that the scheduler runs after the removal of K is
+not counted, with the reason `kind_removed`, when it removes a generic that K inherits from or, when
+K is a generic, a kind that uses K. Both removals select the nodes of the kind, by its label or by
+the label of its generic, so the later one would count again the nodes that the earlier one deletes.
+
 The kind removal rule covers every later migration on the generic, not only a field removal: each
 selects the nodes of the generic, which include the nodes that the removal deletes. A migration that
 is alone on its kind and its field is counted. Unit tests of the detector cover each case and an
