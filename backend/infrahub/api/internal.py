@@ -192,7 +192,7 @@ async def get_config(
     )
 
 
-def get_license_status_reader(request: Request) -> LicenseStatusReader:
+async def get_license_status_reader(request: Request) -> LicenseStatusReader:
     return request.app.state.license_status_reader
 
 
