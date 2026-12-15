@@ -1111,10 +1111,10 @@ class _FirstListingMissesRepository(InfrahubRepository):
         return super().get_worktrees(timeout_seconds=timeout_seconds)
 
 
-async def test_get_commit_worktree_returns_a_worktree_another_process_added(
+async def test_get_commit_worktree_raises_when_another_process_adds_the_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A commit worktree added after the listing and before the creation is returned, not False."""
+    """A commit worktree added after the listing and before the creation raises an error, not False."""
     repository, commit = await clone_with_a_slow_checkout(tmp_path=tmp_path, monkeypatch=monkeypatch)
     existing = repository.create_commit_worktree(commit=commit)
     assert isinstance(existing, Worktree)
@@ -1129,11 +1129,14 @@ async def test_get_commit_worktree_returns_a_worktree_another_process_added(
         client=repository.client,
     )
 
-    worktree = racing_repository.get_commit_worktree(commit=commit)
-
-    assert isinstance(worktree, Worktree)
-    assert worktree.directory == existing.directory
-    assert worktree.commit == commit
+    with pytest.raises(
+        RepositoryError,
+        match=(
+            rf"^Another task created the worktree of commit {commit} for repository local-repo "
+            r"at the same time\. Run the task again\.$"
+        ),
+    ):
+        racing_repository.get_commit_worktree(commit=commit)
 
 
 TIME_LIMIT_SECONDS = 7.0

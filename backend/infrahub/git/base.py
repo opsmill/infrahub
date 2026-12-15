@@ -575,7 +575,12 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         raise RepositoryError(identifier=identifier, message=f"Unable to get worktree : {identifier}")
 
     def get_commit_worktree(self, commit: str) -> Worktree:
-        """Access a specific commit worktree."""
+        """Access a specific commit worktree, and create it when it does not exist.
+
+        Raises:
+            RepositoryError: When another task adds the worktree of this commit at the same time.
+
+        """
         worktrees = self.get_worktrees()
 
         for worktree in worktrees:
@@ -588,8 +593,14 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         if isinstance(created, Worktree):
             return created
 
-        # Another process created the worktree after the listing above.
-        return self.get_worktree(identifier=commit)
+        # Another process may still be checking out the files of the worktree it added after the listing above.
+        raise RepositoryError(
+            identifier=self.name,
+            message=(
+                f"Another task created the worktree of commit {commit} for repository {self.name} "
+                "at the same time. Run the task again."
+            ),
+        )
 
     def get_worktrees(self, timeout_seconds: float | None = None) -> list[Worktree]:
         """Return the list of worktrees configured for this repository."""
