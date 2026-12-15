@@ -148,9 +148,9 @@ class MigrationCountDependencyDetector:
 Pure. Returns, for each migration in order, why it is not counted, or `None`: the rules are in
 research R7, "Migrations that are not counted". `StepValidator` and `MigrationCounter` are the protocols of `core/schema_change/protocols.py`
 that `StepValidationRunner` and `MigrationImpactCounter` satisfy. So that the calculator can name
-the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise,
-and `ImpactMigrationCountError` when the count of its migrations raises; both are defined in
-`impact_builder.py` and hold the error as their cause. For each step, the validations run before
+the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise;
+it is defined in `impact_builder.py` and holds the error as its cause. An error of the count of the
+migrations of a step is raised as the count raised it. For each step, the validations run before
 the count.
 
 ### `StagedImpactCalculator` (`calculator.py`)
