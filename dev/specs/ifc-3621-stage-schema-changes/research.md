@@ -13,7 +13,7 @@ The records and components of the IFC-3623 work exist. Nothing writes an impact 
 
 - `core/schema_change/models.py::SchemaChangeImpact` is read by
   `record_serializer.py::impact_from_properties` and deleted with its branch by
-  `repository.py::SchemaChangeDeleteByBranchQuery`. No query creates it.
+  `queries/branch_deletion.py::SchemaChangeDeleteByBranchQuery`. No query creates it.
 - No query writes the edges `SCHEMA_IMPACT_HAS_STEP`, `SCHEMA_STEP_HAS_VALIDATION` or
   `SCHEMA_OPERATION_CAUSED_VALIDATION`. They are only read or deleted.
 - `SchemaChangeImpactType` holds only `before_merge`. `SchemaChangeStatus.STAGED` and
@@ -62,7 +62,7 @@ gets the status `failed`, because a failed apply keeps it staged (spec FR-012).
 **An apply in progress** is the staged change with a step under an application of type `apply`
 and status `running` (R9), while the apply lock of the branch is held by an active worker (R19).
 The status `running` of the schema change itself cannot mark it: a schema load's own schema change
-is `running` with no version while the load runs (`repository.py::SchemaChangeCreateQuery`), so a
+is `running` with no version while the load runs (`queries/load.py::SchemaChangeCreateQuery`), so a
 check on `running` would also find every load in progress.
 `SchemaChangeRepository.get_staged_schema_change(branch)` returns the staged change and whether a
 `running` apply application of it exists, in one query from the index on `SchemaChange(branch)`.
@@ -100,8 +100,10 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    the impact to `failed` with `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR`, by the match of
    R5 step 6, and returns the error, so an impact is never `running` without a workflow.
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`
-   does the submission and the write of the failure for the endpoint and for the recalculation; it
-   logs the error and raises it again, also when the write of the failure raises. A cancelled
+   does the submission and the write of the failure for the endpoint and for the recalculation. It
+   logs the error and does not raise it: it returns `SubmittedCalculation` with the task, or
+   `UnsubmittedCalculation` with the error of the submission and `is_impact_left_running`, which is
+   true when the write of the failure raised too. A cancelled
    request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
    impact has a task or is `failed` before the cancellation is raised.
 
@@ -156,8 +158,8 @@ factory and returns nothing.
 `StagedImpactCalculator.calculate`:
 
 1. Takes the lock `lock.registry.get(name=<branch>, namespace="schema-change-staged-impact",
-   ttl=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS)`, so one calculation runs on a branch at a
-   time (spec FR-005).
+   ttl=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS, renew=True)`, so one calculation runs on a
+   branch at a time (spec FR-005), and the lock is renewed while the calculation runs.
 2. Reads the impact by its ID. When it is gone, it stops: the change was replaced, discarded or
    applied (spec FR-010). Otherwise it stores the ID of its own task run on the impact as
    `task_id`, by the match of step 6 (`StagedImpactStore.set_impact_task_id`); when that match
