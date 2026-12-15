@@ -198,6 +198,7 @@ class SchemaBranch:
         display_labels: DisplayLabels | None = None,
         hfids: HFIDs | None = None,
         up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] | None = None,
+        is_processed: bool = False,
     ) -> None:
         self._cache: dict[str, NodeSchema | GenericSchema] = cache
         self.name: str = name
@@ -210,6 +211,7 @@ class SchemaBranch:
         self.hfids = hfids or HFIDs()
         # Per node kind, the hashes of the node and of its generics for which the node holds all it inherits.
         self._up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] = up_to_date_inheritance or {}
+        self._is_processed = is_processed
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -218,6 +220,11 @@ class SchemaBranch:
             self.templates = data.get("templates", {})
 
         self.validators: list[SchemaBranchValidator] = [HierarchicalNodesRestrictedWords()]
+
+    @property
+    def is_processed(self) -> bool:
+        """Whether `process()` has completed since a kind was last set or deleted."""
+        return self._is_processed
 
     @classmethod
     def validate(cls, data: Any) -> Self:
@@ -460,6 +467,7 @@ class SchemaBranch:
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
+            is_processed=self._is_processed,
         )
 
     def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
@@ -472,6 +480,7 @@ class SchemaBranch:
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
             up_to_date_inheritance=dict(self._up_to_date_inheritance),
+            is_processed=self._is_processed,
         )
 
     def purge_unused_cache_entries(self) -> None:
@@ -491,6 +500,7 @@ class SchemaBranch:
         The object will be stored in the internal cache based on its hash value.
         If a schema with the same name already exist, it will be replaced
         """
+        self._is_processed = False
         schema_hash = schema.get_hash()
         if schema_hash not in self._cache:
             self._cache[schema_hash] = schema
@@ -658,6 +668,7 @@ class SchemaBranch:
             raise SchemaNotFoundError(
                 branch_name=self.name, identifier=name, message=f"Unable to find the schema {name!r} in the registry"
             )
+        self._is_processed = False
 
     def _delete_generated_kinds(self, node_kind: str) -> None:
         """Generated profile and template schemas must not outlive the node they derive from."""
@@ -978,6 +989,7 @@ class SchemaBranch:
         if validate_schema:
             derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
         derivations.extend(self.process_post_validation())
+        self._is_processed = True
         return derivations
 
     def process_pre_validation(self) -> list[SchemaDerivation]:
