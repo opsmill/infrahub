@@ -50,7 +50,7 @@ WITH n, head(collect(r)) AS latest_edge
 
 ## What the pipelined runtime can fail after a write in the same transaction
 
-Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting. Sort on a second key, or keep the first row with `head(collect())`: Neo4j then reads every row. On the pipelined runtime, Neo4j fails the query with `Index cursor cannot have transaction state with values and without values simultaneously` when all of these hold:
+Inside a `CALL` subquery of a query that can run after a write in the same transaction, do not let a `LIMIT` end a read that sorts on one indexed property alone, or that reads the value of an indexed property without sorting. Sort on a second key that no index holds together with the first, or keep the first row with `head(collect())`: Neo4j then reads every row. On the pipelined runtime, Neo4j fails the query with `Index cursor cannot have transaction state with values and without values simultaneously` when all of these hold:
 
 - the transaction holds uncommitted writes that an index covers
 - Neo4j reads the rows from that index and takes the values of the property from it, to give the order of an `ORDER BY` on that property or because the query reads the property, and the `LIMIT` ends the read before it reaches every uncommitted entry
@@ -83,7 +83,9 @@ CALL (n, rel, peer) {
 }
 ```
 
-- A second sort key has no measurable cost: the query ran in 0.86 to 1.11 times the time of the one-key order. In a profile on Neo4j 2026.05.0, the index read returns one row to a `LIMIT 1` that follows a one-key order, and every row when the order has a second key. An order whose first key has no index is not affected either, such as the election `ORDER BY r.branch_level DESC, r.from DESC, r.status ASC` of [Query Pattern](query-pattern.md#branch-aware-edge-resolution).
+- A second sort key has no measurable cost: the query ran in 0.86 to 1.11 times the time of the one-key order. In a profile on Neo4j 2026.05.0, the index read returns one row to a `LIMIT 1` that follows a one-key order, and every row when the order has a second key.
+- A second sort key protects the read only while no index gives the order of both keys. With a composite index on `(from, status)`, `ORDER BY r.from DESC, r.status DESC LIMIT 1` fails again. A single-property index on the second key does not have this effect, and neither does that composite index when the two keys sort in opposite directions. Before you rely on a second key, look for a composite index on the two keys in `node_indexes` and `rel_indexes` (`backend/infrahub/core/graph/index.py`), and read the plan with `EXPLAIN` and an index hint on the sorted read: `PartialTop` or `Top` above the index read means that Neo4j reads every row, and `Limit` means that the query can fail.
+- An order whose first key has no index is not affected either, such as the election `ORDER BY r.branch_level DESC, r.from DESC, r.status ASC` of [Query Pattern](query-pattern.md#branch-aware-edge-resolution).
 - `head(collect())` after the `ORDER BY` also reads every row, and ran 1.03 to 1.34 times as long as `LIMIT 1` in a read of the relationships of 500 to 20,000 nodes. Keep a grouping key in its `WITH`, such as `n, rel, peer`: without one, it returns one row with `NULL` when no row matches, where `LIMIT 1` returns no row.
 - A passing test does not show that a query is safe. The planner reads an index only with some statistics, and Neo4j samples index statistics in the background: the query fails when they describe an earlier state of the database, such as the empty database that a test starts from.
 - The slotted runtime runs the same query without the error. Neo4j Community does not have the pipelined runtime.
