@@ -51,7 +51,7 @@ class TestBranchSchemaReader:
         await load_schema_file(db=db, branch=default_branch_scope_class, schema_file=widget_file([NAME, COLOR]))
         return await create_branch(db=db, branch_name=BRANCH_NAME)
 
-    async def test_registry_schema_is_returned_when_its_hash_is_the_stored_one(
+    async def test_copy_of_the_registry_schema_is_returned_when_its_hash_is_the_stored_one(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, branch: Branch
     ) -> None:
         registry_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
@@ -61,10 +61,19 @@ class TestBranchSchemaReader:
 
         state = await reader.read(branch=default_branch_scope_class)
 
-        assert state.schema is registry_schema
-        assert state.schema_hash == stored_hash == registry_schema.get_hash()
+        assert state.schema_hash == stored_hash == registry_schema.get_hash() == state.schema.get_hash()
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is registry_schema
         assert registry.branch[default_branch_scope_class.name] is cached_branch
+        # A reload in this worker changes the schema of the registry in place.
+        widget = registry_schema.get(name=WIDGET_KIND, duplicate=False)
+        without_color = registry_schema.get(name=WIDGET_KIND, duplicate=True)
+        without_color.attributes = [attribute for attribute in without_color.attributes if attribute.name != "color"]
+        registry_schema.set(name=WIDGET_KIND, schema=without_color)
+        try:
+            assert widget_attribute_names(registry_schema) == ["name"]
+            assert widget_attribute_names(state.schema) == ["color", "name"]
+        finally:
+            registry_schema.set(name=WIDGET_KIND, schema=widget)
 
     async def test_stored_schema_is_loaded_into_the_registry_when_the_registry_holds_an_older_one(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, branch: Branch
@@ -86,7 +95,7 @@ class TestBranchSchemaReader:
 
         assert widget_attribute_names(state.schema) == ["color", "finish", "name"]
         assert state.schema_hash == stored_hash == state.schema.get_hash()
-        assert registry.schema.get_schema_branch(name=branch.name) is state.schema
+        assert registry.schema.get_schema_branch(name=branch.name).get_hash() == stored_hash
         assert registry.branch[branch.name].active_schema_hash.main == stored_hash
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is older_default_branch_schema
         assert widget_attribute_names(older_default_branch_schema) == ["color", "name"]

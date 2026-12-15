@@ -53,6 +53,8 @@ properties and processes the schema once.
   The checker processes with the processor of its applier: the calculation's checker uses
   `SchemaBranchProcessor`, the view's checker `SavedSchemaProcessor`.
 - A `node_add` is never reported as `ELEMENT_REMOVED`: it has no kind that receives it.
+- A `node_property` or `element_property` whose property path the target does not have is
+  `ELEMENT_REMOVED`, with or without a `previous_value`, and is not applied.
 - A `node_rename` is `VALUE_CHANGED` when its `previous_value` is not the name and the namespace of
   the kind that the operation names.
 - A rename that leaves two attributes or relationships of a kind with the same name is reported as
@@ -240,7 +242,9 @@ the schema in the registry and, when they differ, calls `registry_reloader`, whi
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load.
+hash read before the load. The schema returned is a copy (`SchemaBranch.duplicate`), made under the
+lock, because a later refresh of the registry changes the registry's schema in place while the
+calculation awaits its validations.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 

@@ -14,7 +14,7 @@ from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigra
 from infrahub.core.migrations.schema.node_remove import NodeRemoveMigration
 from infrahub.core.migrations.schema.scheduler import migration_sort_key
 from infrahub.core.migrations.shared import SchemaMigration
-from infrahub.core.schema import NodeSchema
+from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason
 
 if TYPE_CHECKING:
@@ -137,11 +137,13 @@ class MigrationCountDependencyDetector:
             )
         if migration_class is NodeRemoveMigration:
             removed = frozenset({path.schema_kind}) | _generics(previous_node)
+            # The removal of a generic selects the nodes of the kinds that use it, by the label of the generic.
             return _KindWrite(
                 sort_key=sort_key,
                 reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
                 kinds=removed,
                 peer_kinds=removed,
+                same_phase_kinds=removed | _users(previous_node),
             )
         return None
 
@@ -219,4 +221,10 @@ def _previous_attribute_name(
 def _generics(node: MainSchemaTypes | None) -> frozenset[str]:
     if isinstance(node, NodeSchema):
         return frozenset(node.inherit_from)
+    return frozenset()
+
+
+def _users(node: MainSchemaTypes | None) -> frozenset[str]:
+    if isinstance(node, GenericSchema):
+        return frozenset(node.used_by)
     return frozenset()

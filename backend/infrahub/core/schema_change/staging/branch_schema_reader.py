@@ -24,6 +24,7 @@ class BranchSchemaState:
     """The schema of a branch as the database holds it."""
 
     schema: SchemaBranch
+    """A copy of the schema of the registry, which no reload changes."""
     schema_hash: str
     """The hash of `schema`."""
 
@@ -48,7 +49,8 @@ class BranchSchemaReader(BranchSchemaStateReader):
 
         The registry follows the database through a broadcast, and a worker that missed it holds an older schema.
         A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
-        schema lock of this worker, so that no reader pairs the new schema with the older hash.
+        schema lock of this worker, so that no reader pairs the new schema with the older hash. The schema returned is
+        a copy, because a later reload changes the schema of the registry in place.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
@@ -60,4 +62,4 @@ class BranchSchemaReader(BranchSchemaStateReader):
             if schema.get_hash() != stored_branch.active_schema_hash.main:
                 await self.registry_reloader(db=self.db, branch=stored_branch)
                 schema = self.schema_manager.get_schema_branch(name=branch.name)
-            return BranchSchemaState(schema=schema, schema_hash=schema.get_hash())
+            return BranchSchemaState(schema=schema.duplicate(), schema_hash=schema.get_hash())

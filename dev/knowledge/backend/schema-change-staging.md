@@ -99,7 +99,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
-  reader pairs the new schema with the older hash. The impact stores the hash of the schema it used.
+  reader pairs the new schema with the older hash. It returns a copy of the schema
+  (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
+  the schema of the registry in place while the calculation awaits its validations. A calculation
+  on a branch other than the default branch reads, and copies, the schema of both branches. The
+  impact stores the hash of the schema it used.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
@@ -157,6 +161,7 @@ migration is not counted when a migration that runs before it:
 | Changes `inherit_from` (`node.inherit_from.update`) | A migration of a later phase on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
 | Removes a kind (`node.remove`) | A migration of a later phase on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
 | Renames a kind or changes its `inherit_from` | Another of these updates of the same kind, which runs after it in the same phase, in the order of `migration_sort_key` | The reason of the earlier migration: `kind_renamed` or `inheritance_changed` |
+| Removes a kind (`node.remove`) | The removal of a generic that the kind inherits from or, when the removed kind is a generic, of a kind that uses it, which runs after it in the same phase, in the order of `migration_sort_key`. Both select the nodes of the kind, by its label or the label of its generic, so the later one would count the nodes again | `kind_removed` |
 
 A migration that is alone on its kind and its field in the schema change is counted. Counting a
 migration under the names before a rename is not implemented.
@@ -175,13 +180,14 @@ gives one entry of `invalid_operations`, with its position, a reason, and `curre
 
 | Reason | When | `current_value` |
 | --- | --- | --- |
-| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema | Null |
+| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema, or the target has no property at the path that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed | Null |
 | `value_changed` | The property, or the name of a kind that is renamed, differs from the previous value of the operation | The value in the schema |
 | `element_exists` | The kind, attribute, or relationship that the operation adds, or the new name of a kind, is in the schema | The definition of the element on the branch |
 
 A `value_changed` operation is still applied in memory, so the operations after it are compared
 with the schema that the staged schema change would produce. The two other reasons leave the schema
-as it is.
+as it is. The checker reads the property path on the target before it compares or applies the
+operation, so an operation that the applier cannot set gives an entry, not a `failed` impact.
 
 When every operation fits, the checker processes the resulting schema once
 (`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state
