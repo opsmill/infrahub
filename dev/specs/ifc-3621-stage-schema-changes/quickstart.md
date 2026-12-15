@@ -8,9 +8,42 @@ in [data-model.md](data-model.md).
 ## Prerequisites
 
 - A running development stack: `uv run invoke dev.start`, with the API on `http://localhost:8000`.
-- An API token of an account with `manage_schema` and `edit_default_branch`, in `INFRAHUB_API_TOKEN`.
-- A second token of an account without `manage_schema`, in `INFRAHUB_READER_TOKEN`.
-- The `models/base/` schema loaded: `uv run infrahubctl schema load models/base/`.
+- An API token of an account with `manage_schema` and `edit_default_branch`, in `INFRAHUB_API_TOKEN`
+  (the development stack's admin token is `06438eb2-8019-4776-878c-0941b1f1d1ec`).
+- A second token of an account without `manage_schema`, in `INFRAHUB_READER_TOKEN`. An account
+  created with `CoreAccountCreate` and added to no group has no permission; its token is the
+  `access_token` of `POST /api/auth/login`, sent as `Authorization: Bearer`.
+- A device schema loaded on `main`. `models/base/` defines no `DcimDevice` and no `serial` (its
+  device is `InfraDevice`, without a serial), so load this `device.yml` with
+  `uv run infrahubctl schema load device.yml`. `DcimVendor` is the kind that section 3, step 6
+  removes.
+
+  ```yaml
+  ---
+  version: "1.0"
+  nodes:
+    - name: Device
+      namespace: Dcim
+      human_friendly_id: ["name__value"]
+      attributes:
+        - name: name
+          kind: Text
+          unique: true
+        - name: serial
+          kind: Text
+          label: Serial
+          optional: true
+    - name: Vendor
+      namespace: Dcim
+      attributes:
+        - name: name
+          kind: Text
+          unique: true
+  ```
+
+The sections run in order on the same stack: a later section starts from the branch that the
+earlier sections left. `SchemaChangeStagedApply` and `SchemaChangeStagedDiscard` take the `id` of the
+staged change as `schema_change_id`; `SchemaChangeStagedImpactCalculate` takes no argument.
 
 Run the automated tests of each scenario with:
 
@@ -73,11 +106,14 @@ Run Docker-backed suites one at a time when they share a database.
 2. Stage a file equal to the branch's current schema. Expected: `schema_change_id: null`, and the
    staged change of step 1 and its impact unchanged.
 3. Run `SchemaChangeStagedImpactCalculate`. Expected: a task ID, and a new impact `RUNNING`, then
-   `DONE`.
+   `DONE`. The `task_id` of the impact stays `null` until the worker starts the calculation.
 4. Stage again while that calculation runs. Expected: only the new change's impact is stored.
-5. Change 30 devices on `main`. Expected: `data_changed` stays false. Then set a serial on 4
-   devices on `add-serial`. Expected: `data_changed: true`, and `out_of_date` stays false.
-6. Load another schema on `add-serial` with `force=true`. Expected: `out_of_date: true`.
+5. `main` holds no device, because section 1 created them on `add-serial`: create 30 `DcimDevice`
+   nodes on `main` and set a serial on each. Expected: `data_changed` stays false. Then set a serial
+   on 4 devices on `add-serial`. Expected: `data_changed: true`, and `out_of_date` stays false.
+6. Load another schema on `add-serial` without `force`. Expected: `422` with "A schema change is
+   staged on branch 'add-serial'. ...". Load it again with `force=true`. Expected: `200`, and
+   `out_of_date: true`.
 7. Run `SchemaChangeStagedDiscard`. Expected: no staged change, no impact, and the branch's schema
    unchanged.
 
@@ -87,36 +123,55 @@ Run Docker-backed suites one at a time when they share a database.
 2. Load a schema with `force=true` that sets the label to "S/N", then recalculate. Expected:
    `invalid_operations` holds one entry with the position of the label operation,
    `VALUE_CHANGED` and "S/N".
-3. Run `SchemaChangeStagedApply`. Expected: refused.
-4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with the reasons.
+3. Run `SchemaChangeStagedApply`. Expected: the mutation returns a task, and the task fails. The
+   schema change stays `STAGED`, and its `steps` list an `APPLY` application `REFUSED` with the
+   error "Operation 1 of the staged schema change no longer fits the schema of the branch:
+   value_changed.", then "Stage the schema change again.". This text counts the operations from 1,
+   while `position` counts them from 0.
+4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with one error that names
+   the operation at position 0 and `value_changed`, and holds `position`, `reason` and
+   `current_value: "S/N"` in its `extensions`.
 5. Discard, stage a change that adds the attribute `asset_tag` to `DcimDevice`, load a schema with
    `force=true` that adds `asset_tag` too, and recalculate. Expected: one entry `ELEMENT_EXISTS`
    whose current value is the branch's definition of `asset_tag`.
 6. Discard, stage a change that adds a relationship from `DcimDevice` to a kind, load a schema with
-   `force=true` that removes that kind, and recalculate. Expected: `invalid_operations` empty and
-   `schema_error` set; `SchemaChangeStagedApply` refused; `staged=true` returns `422` with the
-   error.
+   `force=true` that removes that kind (`DcimVendor` with `state: absent`), and recalculate.
+   Expected: `invalid_operations` empty and `schema_error` "Unable to find the schema 'DcimVendor' in
+   the registry"; the task of `SchemaChangeStagedApply` fails, with an `APPLY` application
+   `REFUSED` whose error starts with "The schema that the staged schema change produces is not
+   valid:"; `staged=true` returns `422` with "The schema change staged on branch 'add-serial' would
+   produce a schema that is not valid: ...".
 
 ## 4. Apply (User Story 2)
 
-1. Stage "make `serial` mandatory" on `add-serial` with 12 devices that fail it.
+1. Discard the change of section 3, and stage "make `serial` mandatory" on `add-serial`. Expected:
+   the devices without a serial fail it: 8, because section 2, step 5 set a serial on 4 of the 12.
+   After section 3 the file also changes the label of `serial`, so the change has two operations.
 2. Run `SchemaChangeStagedApply`. Expected: the task ends, the schema change is still `STAGED`, and
-   its `steps` list an `APPLY` application `REFUSED` whose error names the failing validation.
-3. Set a serial on the 12 devices and apply again. Expected: the schema change is `APPLIED` with the
-   version that `expected_version` returned, its impact is gone, and the branch's schema has
-   `serial` mandatory.
-4. Compare the migration counts of the impact read before step 3 with the migration records of the
-   apply. Expected: the same nodes per kind and values deleted (SC-002).
+   its `steps` list an `APPLY` application `REFUSED` whose error names the failing validation and
+   its 8 objects.
+3. Set a serial on the devices that fail it and apply again. Expected: the schema change is
+   `APPLIED` with the version that `expected_version` returned, its impact is `null`, the branch
+   holds no staged change, and the branch's schema has `serial` mandatory.
+4. Compare the migration counts of the impact read before step 3 with the nodes and values that the
+   apply changed, read from the data of the branch. Expected: the same nodes per kind and values
+   deleted (SC-002). The migration records of the apply hold no counts: their `kind_counts` is
+   `[]` for every migration that ran ("Empty for a migration that ran" in the GraphQL schema), so
+   compare with the data. `attribute.optional.update` changes no node and its impact lists `[]`;
+   to compare non-empty counts, stage a file that adds an attribute with a `default_value`: the
+   impact lists `node.attribute.add` with `node_count: 12` for `DcimDevice`, and after the apply the
+   12 devices hold the default value.
 
 ## 5. Refusals while a change is staged (User Story 2)
 
-On a branch with a staged change:
+On a branch with a staged change. A forced merge leaves the branch `MERGED`, so use one new branch
+for each merge row, and another one for the rows after them:
 
 | Action | Without `force` | With `force` |
 | --- | --- | --- |
 | `BranchMerge` of the branch | refused | accepted; the change stays staged |
-| `ProposedChangeMerge` of a proposed change of the branch | refused | accepted; the change stays staged |
-| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused; the proposed change stays `open` | no `force`; use `ProposedChangeMerge` |
+| `CoreProposedChangeMerge` of a proposed change of the branch | refused | accepted; the change stays staged |
+| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused; the proposed change stays `open` | no `force`; use `CoreProposedChangeMerge` |
 | `POST /api/schema/load` on the branch | refused (`422`) | accepted; the impact reads `out_of_date` |
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, `SchemaEnumRemove` on the branch | refused | accepted |
 | A merge of another branch into `main` while a change is staged on `main` | accepted | — |
@@ -134,11 +189,18 @@ Also check:
 
 ## 6. The staged schema view (User Story 3)
 
-1. With a staged change on `add-serial`, call `GET /api/schema?branch=add-serial&staged=true`,
+1. Section 4 made `serial` mandatory on `add-serial`, so stage a change that the branch does not
+   have yet, for example the label "Serial number" on `serial`. Call
+   `GET /api/schema?branch=add-serial&staged=true`,
    `GET /api/schema/summary?branch=add-serial&staged=true` and
-   `GET /api/schema/DcimDevice?branch=add-serial&staged=true`. Expected: the schema with `serial`
-   mandatory, in the format of the calls without `staged`.
-2. Apply the change and call `GET /api/schema?branch=add-serial`. Expected: the same schema as step 1.
+   `GET /api/schema/DcimDevice?branch=add-serial&staged=true`. Expected: the schema with the new
+   label, in the format of the calls without `staged`. Before the staging, the same calls return
+   `404` with "No schema change is staged on branch 'add-serial'.".
+2. Apply the change and call `GET /api/schema?branch=add-serial` and
+   `GET /api/schema/summary?branch=add-serial`. Expected: the same schema and hashes as step 1. This
+   holds for a change of properties only: for a change that adds an attribute, the added attribute
+   has `"id": null` in step 1, the hashes of the kind and `main` differ, and the order of the
+   `attributes` list can differ (the added attribute is last in step 1).
 3. With two API workers, stage again through one and read `staged=true` through the other. Expected:
    the new staged schema on the first call.
 4. Read `staged=true` as an anonymous session with anonymous read access on. Expected: accepted.

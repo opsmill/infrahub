@@ -148,9 +148,9 @@ class MigrationCountDependencyDetector:
 Pure. Returns, for each migration in order, why it is not counted, or `None`: the rules are in
 research R7, "Migrations that are not counted". `StepValidator` and `MigrationCounter` are the protocols of `core/schema_change/protocols.py`
 that `StepValidationRunner` and `MigrationImpactCounter` satisfy. So that the calculator can name
-the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise,
-and `ImpactMigrationCountError` when the count of its migrations raises; both are defined in
-`impact_builder.py` and hold the error as their cause. For each step, the validations run before
+the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise;
+it is defined in `impact_builder.py` and holds the error as its cause. An error of the count of the
+migrations of a step is raised as the count raised it. For each step, the validations run before
 the count.
 
 ### `StagedImpactCalculator` (`calculator.py`)
@@ -333,6 +333,44 @@ with the reviewed ID, and reads the gate again when the statement deleted nothin
 `StagedSchemaChangeNotFoundError`.
 After a discard it clears the branch's entry of `staged_schemas`.
 
+### `SchemaChangeStager` (`stager.py`) and `StoredBranchStagingCandidateReader` (`candidate_reader.py`)
+
+The one entry point of a staging; `api/schema.py::stage_schema` resolves it with `Depends()` through
+`build_schema_change_stager` (research R3).
+
+```python
+class SchemaChangeStager:
+    def __init__(
+        self, *, lock_registry: InfrahubLockRegistry, apply_gate: StagedApplyGate,
+        candidate_reader: StagingCandidateReader, schema_changes: StagedSchemaChangeWriter,
+        event_service: InfrahubEventService, submitter: StagedImpactCalculationSubmitter,
+        staged_schemas: StagedSchemaCache,
+    ) -> None: ...
+    async def stage(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears,
+        account_id: str, context: InfrahubContext, request_id: str,
+    ) -> SchemaStageResult: ...
+
+
+class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
+    async def read_branch(self, *, branch_name: str) -> Branch: ...
+    async def build_candidate(
+        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate: ...
+```
+
+`stage` refuses an unfinished apply through the gate, then, under the global schema lock, reads the
+branch as stored (a branch that does not accept writes raises `ValidationError`), refuses an
+unfinished apply again, builds the candidate of the files and stores it with
+`stage_schema_change`. Files that change nothing return a result with no schema change ID and no
+task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
+stored, it clears the staged schema of the branch from the cache of its process, sends
+`SchemaChangeStagedEvent` (a send that raises is logged) and submits the calculation through
+`StagedImpactCalculationSubmitter`, shielded from a cancellation of the caller. `SchemaStageResult`
+holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None` when the submitter
+set the impact to `failed`, and `stage` raises the error of the submission when the impact is left
+`running` (spec FR-010).
+
 ### `StagedApplyStateReader` (`apply_state.py`)
 
 Tells an apply that runs from an apply that stopped (research R19).
@@ -358,7 +396,7 @@ class StagedApplyStateReader:
 
 `running_apply_started_at` is the `at` of the `running` apply application that
 `get_staged_schema_change` returns, or `None` when there is none. The calculation, the apply, the
-discard, the staging endpoint and the recoverer read the state through it.
+discard, the staging and the recoverer read the state through it.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
 text of `STOPPED` names `infrahub recover apply <branch>`, and the text of `STOPPED_WITHOUT_LOCK`
@@ -368,15 +406,26 @@ names `infrahub recover apply <branch> --force`.
 
 ```python
 class StagedApplyGate:
-    def __init__(self, *, schema_changes: StagedSchemaChangeReader, apply_state_reader: ApplyStateReader) -> None: ...
+    def __init__(
+        self, *, schema_changes: StagedSchemaChangeReader, apply_state_reader: ApplyStateReader,
+        clock: Callable[[], Timestamp],
+    ) -> None: ...
+    async def read(self, *, branch_name: str, holds_apply_lock: bool) -> GatedStagedSchemaChange | None: ...
     async def refuse_unfinished_apply(self, *, branch_name: str) -> StagedSchemaChangeState | None: ...
+    async def refuse_apply_found_running(self, *, branch_name: str) -> NoReturn: ...
 ```
+
+`clock` gives the time against which the state reader measures the grace period.
 
 `refuse_unfinished_apply` returns the staged schema change of the branch, or `None` when the branch
 holds none, and raises `StagedSchemaChangeApplyUnfinishedError` (`exceptions.py`, a
 `ValidationError`) with the text of `describe_unfinished_apply` while an apply runs and after an
 apply stopped. `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`,
-`SchemaChangeStagedDiscard` and `stage_schema` call it; the factory is `build_staged_apply_gate`.
+`StagedSchemaChangeDiscarder` and `SchemaChangeStager` call it; the factory is
+`build_staged_apply_gate`. `StagedSchemaChangeApplier` calls `read`, which returns the staged change
+with the refusal instead of raising it; with `holds_apply_lock=True`, a `running` apply application is one that no worker runs
+(`LEFT_RUNNING`). `refuse_apply_found_running` raises the refusal for a write that found a running
+apply application.
 
 ### `StagedApplyRecoverer` (`apply_recoverer.py`)
 
@@ -542,7 +591,7 @@ Handler in `message_bus/operations/refresh/registry.py`: skips a message of its 
 clears the branch's entry. Returned by the `get_messages` of the staging, discard and apply events
 and of `BranchDeletedEvent`, with `meta.initiator_id` set to the event's `initiator_id`, so the
 process that sent the event skips it. Each sender clears its own entry before the send: the
-`stage_schema` endpoint, `StagedSchemaChangeDiscarder`, `SchemaChangeAppliedNotifier`, and
+`SchemaChangeStager`, `StagedSchemaChangeDiscarder`, `SchemaChangeAppliedNotifier`, and
 `BranchDeleteOrchestrator`, which takes `staged_schemas: StagedSchemaCache` as a required
 constructor argument.
 
@@ -649,7 +698,8 @@ stored position.
 
 ### API and GraphQL
 
-- `api/schema.py`: `stage_schema`; `staged` on the three GET endpoints; `force` on `load_schema`.
+- `api/schema.py`: `stage_schema`, which delegates to `SchemaChangeStager`; `staged` on the three GET
+  endpoints; `force` on `load_schema`.
 - `graphql/mutations/schema_change.py` (new): `SchemaChangeStagedImpactCalculate`,
   `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard`, registered in `graphql/schema.py`.
 - `graphql/mutations/branch.py::BranchMerge`, `graphql/mutations/proposed_change.py::ProposedChangeMerge`,
