@@ -89,14 +89,14 @@ class MigrationSelectionQuery(Query):
         query = (
             self.render_selection()
             + f"\nRETURN {node}.kind AS kind, count(DISTINCT {node}) AS node_count, {deleted_count} AS deleted_count"
+            + "\nORDER BY kind"
         )
         results = await db.execute_query(
             query=query, params=self.params, name=f"{self.name}_count", type=QueryType.READ
         )
-        kind_counts = [
+        return tuple(
             MigrationKindCount(
                 kind=result["kind"], node_count=result["node_count"], deleted_count=result["deleted_count"]
             )
             for result in results
-        ]
-        return tuple(sorted(kind_counts, key=lambda kind_count: kind_count.kind))
+        )

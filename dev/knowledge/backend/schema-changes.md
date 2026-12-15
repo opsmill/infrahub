@@ -72,7 +72,10 @@ change, its application, its step or its impact.
   deleted counts. It counts each migration on the graph as it is before any write. A migration that
   selects nodes by a kind or a name that an earlier migration of the same schema change writes is
   therefore counted before that write: when a schema change renames a kind and removes an attribute
-  of it, the removal is counted on the new kind, which no node has yet, and has no entry.
+  of it, the removal is counted on the new kind, which no node has yet, and has no entry. Each
+  query of the migration returns its entries ordered by kind in Cypher, and `count_changes` sorts
+  the entries it merges from several queries. The serializer stores the entries in the order given
+  and raises `ValueError` when it reads entries that are not ordered by kind, each kind once.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker

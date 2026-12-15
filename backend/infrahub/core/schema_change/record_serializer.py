@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 from typing import TYPE_CHECKING, TypedDict
 
@@ -373,11 +374,11 @@ class SchemaChangeRecordSerializer:
         )
 
     def kind_counts_to_text(self, kind_counts: Sequence[MigrationKindCount]) -> str:
-        """Build the JSON text that a migration record stores for its counts, ordered by kind."""
+        """Build the JSON text that a migration record stores for its counts, in the order given."""
         return json.dumps(
             [
                 {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
-                for entry in sorted(kind_counts, key=lambda entry: entry.kind)
+                for entry in kind_counts
             ]
         )
 
@@ -385,13 +386,17 @@ class SchemaChangeRecordSerializer:
         """Build the counts of a migration record from the JSON text that it stores, ordered by kind.
 
         Raises:
-            ValueError: When the text is not a JSON list of entries that each hold a kind and two counts.
+            ValueError: When the text is not a JSON list of entries that each hold a kind and two counts, or when the
+                entries are not ordered by kind with each kind once.
 
         """
         entries: JsonValue = json.loads(text)
         if not isinstance(entries, list):
             raise ValueError("The counts by kind of a SchemaChangeMigration are not a list")
-        return tuple(sorted((_read_kind_count(entry=entry) for entry in entries), key=lambda entry: entry.kind))
+        kind_counts = tuple(_read_kind_count(entry=entry) for entry in entries)
+        if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(kind_counts)):
+            raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
+        return kind_counts
 
     def validation_to_properties(self, record: SchemaChangeValidation) -> RecordProperties:
         return _without_unset(

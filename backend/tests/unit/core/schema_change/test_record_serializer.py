@@ -1316,8 +1316,8 @@ PLANNED_MIGRATION = SchemaChangeMigration(
     created_at=CREATED_AT,
     updated_at=CREATED_AT,
     kind_counts=(
-        MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
         MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
+        MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
     ),
 )
 PLANNED_MIGRATION_PROPERTIES: dict[str, CypherValue] = {
@@ -1333,34 +1333,18 @@ PLANNED_MIGRATION_PROPERTIES: dict[str, CypherValue] = {
     "created_at": CREATED_AT,
     "updated_at": CREATED_AT,
 }
-KIND_COUNTS_BY_KIND = (
-    MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),
-    MigrationKindCount(kind="TemplateDcimDevice", node_count=2, deleted_count=2),
+PLANNED_MIGRATION_KIND_COUNTS = (
+    '[{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}, '
+    '{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}]'
 )
 
 
-def test_planned_migration_stores_its_counts_ordered_by_kind() -> None:
-    assert SchemaChangeRecordSerializer().migration_to_properties(record=PLANNED_MIGRATION) == {
-        **PLANNED_MIGRATION_PROPERTIES,
-        "kind_counts": (
-            '[{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}, '
-            '{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}]'
-        ),
-    }
+def test_planned_migration_stores_its_counts_in_the_order_given_and_reads_them_back() -> None:
+    serializer = SchemaChangeRecordSerializer()
+    properties = serializer.migration_to_properties(record=PLANNED_MIGRATION)
 
-
-def test_migration_reads_its_counts_ordered_by_kind() -> None:
-    properties: dict[str, CypherValue] = {
-        **PLANNED_MIGRATION_PROPERTIES,
-        "kind_counts": (
-            '[{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}, '
-            '{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}]'
-        ),
-    }
-
-    record = SchemaChangeRecordSerializer().migration_from_properties(properties=properties)
-
-    assert record.kind_counts == KIND_COUNTS_BY_KIND
+    assert properties == {**PLANNED_MIGRATION_PROPERTIES, "kind_counts": PLANNED_MIGRATION_KIND_COUNTS}
+    assert serializer.migration_from_properties(properties=properties) == PLANNED_MIGRATION
 
 
 def test_migration_whose_stored_counts_are_an_empty_list_reads_no_count() -> None:
@@ -1386,6 +1370,22 @@ INVALID_KIND_COUNTS_CASES = [
         name="entry_without_kind",
         kind_counts='[{"node_count": 1, "deleted_count": 0}]',
         error=r"^The kind of a count of a SchemaChangeMigration is not a text$",
+    ),
+    InvalidKindCountsCase(
+        name="counts_not_ordered_by_kind",
+        kind_counts=(
+            '[{"kind": "TemplateDcimDevice", "node_count": 2, "deleted_count": 2}, '
+            '{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}]'
+        ),
+        error=r"^The counts by kind of a SchemaChangeMigration are not ordered by kind$",
+    ),
+    InvalidKindCountsCase(
+        name="kind_counted_twice",
+        kind_counts=(
+            '[{"kind": "ProfileDcimDevice", "node_count": 3, "deleted_count": 0}, '
+            '{"kind": "ProfileDcimDevice", "node_count": 2, "deleted_count": 2}]'
+        ),
+        error=r"^The counts by kind of a SchemaChangeMigration are not ordered by kind$",
     ),
     InvalidKindCountsCase(
         name="node_count_that_is_a_text",
