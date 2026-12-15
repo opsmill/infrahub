@@ -14,6 +14,7 @@ from infrahub.core.schema_change.protocols import (
     StagedSchemaChangeReader,
     StepValidator,
 )
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -289,6 +290,28 @@ class FixedBranchSchemaReader(BranchSchemaStateReader):
     async def read(self, *, branch: Branch) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
         return self.states[branch.name]
+
+
+class AcquireFailingLock(InfrahubLock):
+    """A local lock whose acquire raises the error it was built with."""
+
+    def __init__(self, *, name: str, ttl: int | None, renew: bool, error: Exception) -> None:
+        super().__init__(name=name, ttl=ttl, renew=renew)
+        self.error = error
+
+    async def acquire(self) -> None:
+        raise self.error
+
+
+class AcquireFailingLockRegistry(InfrahubLockRegistry):
+    """Local lock registry whose every lock raises the error it was built with when it is acquired."""
+
+    def __init__(self, *, error: Exception) -> None:
+        super().__init__(local_only=True)
+        self.error = error
+
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        return AcquireFailingLock(name=name, ttl=ttl, renew=renew, error=self.error)
 
 
 class RaisingOperationChecker(StagedOperationFitChecker):

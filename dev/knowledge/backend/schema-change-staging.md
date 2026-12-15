@@ -40,10 +40,9 @@ change", without the branch, and its `branch_name` parameter names the branch.
   `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
   raises `ValueError` when a lock that exists in the process is asked for with another time to
   live or renewal. The time to live only releases the lock of a worker that stopped. An impact
-  that is `running` for longer than that time can still be running. An impact whose calculation
-  stopped before it could store its result is also left `running`: its worker stopped, the
-  calculation was cancelled, or `fail_impact` raised after the submission or a stage raised. A
-  recalculation replaces it and waits for the lock.
+  that is `running` for longer than that time can still be running. An impact stays `running`
+  whenever its calculation ends before it stores a result or a failure. A recalculation replaces
+  it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
@@ -76,9 +75,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
 log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
-reading the branch and its schema, which also covers reading the staged schema change and storing
-the task, checking the operations, planning the schema change, running the validations, counting the
-migrations, or storing the impact (the `SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
+taking the lock of the branch, reading the branch and its schema, which also covers reading the
+staged schema change and storing the task, checking the operations, planning the schema change,
+running the validations, counting the migrations, or storing the impact (the
+`SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
 `core/schema_change/constants.py`, apart from the one of a calculation that did not start). The
 impact never stores the text of the exception, which can hold details of the database. When
 `fail_impact` itself raises, `calculate` raises that error and the impact stays `running`. A

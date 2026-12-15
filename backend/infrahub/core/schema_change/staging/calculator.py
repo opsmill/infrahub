@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR,
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.repository import StagedSchemaChangeState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, SchemaChangeImpactBuilder
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
-    from infrahub.lock import InfrahubLockRegistry
+    from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 
 STAGED_SCHEMA_CHANGE_PLANNING_VERSION = 0
 """The version under which a staged schema change is planned; it gets its own version when it is applied."""
@@ -134,8 +135,8 @@ class StagedImpactCalculator:
         """Calculate the running impact `impact_id` of the schema change staged on a branch, and store the result.
 
         Nothing is stored when the impact is no longer running, or it or its staged schema change is no longer stored.
-        A stage that raises sets the impact to failed with a fixed text that names the stage, and the exception is
-        logged. The schema and the data of the branch are not changed.
+        A stage that raises, taking the lock of the branch included, sets the impact to failed with a fixed text that
+        names the stage, and the exception is logged. The schema and the data of the branch are not changed.
 
         Args:
             task_id: The ID of the task that runs the calculation, which the impact stores before the branch is read.
@@ -144,23 +145,43 @@ class StagedImpactCalculator:
             Exception: When the impact cannot be set to failed after a stage raised; the impact then stays running.
 
         """
-        lock = self.lock_registry.get(
-            name=branch_name,
-            namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
-            ttl=self.lock_ttl_seconds,
-            renew=True,
+        try:
+            lock = await self._take_lock(branch_name=branch_name)
+        except ImpactStageError as exc:
+            return await self._fail(branch_name=branch_name, impact_id=impact_id, stage_error=exc)
+        try:
+            return await self._calculate(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
+        except ImpactStageError as exc:
+            return await self._fail(branch_name=branch_name, impact_id=impact_id, stage_error=exc)
+        finally:
+            await lock.release()
+
+    async def _take_lock(self, branch_name: str) -> InfrahubLock:
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR):
+            lock = self.lock_registry.get(
+                name=branch_name,
+                namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+                ttl=self.lock_ttl_seconds,
+                renew=True,
+            )
+            await lock.acquire()
+        return lock
+
+    async def _fail(self, branch_name: str, impact_id: str, stage_error: ImpactStageError) -> StagedImpactOutcome:
+        """Log the exception of a stage that raised and set the impact to failed with the text of the stage.
+
+        Raises:
+            Exception: The error that setting the impact to failed raised.
+
+        """
+        get_run_logger().exception(
+            "The calculation of the impact %s of the schema change staged on the branch %s failed",
+            impact_id,
+            branch_name,
+            exc_info=stage_error,
         )
-        async with lock:
-            try:
-                return await self._calculate(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
-            except ImpactStageError as exc:
-                get_run_logger().exception(
-                    "The calculation of the impact %s of the schema change staged on the branch %s failed",
-                    impact_id,
-                    branch_name,
-                )
-                is_stored = await self.impacts.fail_impact(impact_id=impact_id, error=exc.error)
-                return StagedImpactOutcome(is_stored=is_stored, error=exc.error)
+        is_stored = await self.impacts.fail_impact(impact_id=impact_id, error=stage_error.error)
+        return StagedImpactOutcome(is_stored=is_stored, error=stage_error.error)
 
     async def _calculate(self, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
         with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR):

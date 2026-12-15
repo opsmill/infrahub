@@ -172,11 +172,11 @@ factory and returns nothing.
 5. Plans one step (R6) and builds the impact (R7).
 6. Completes the impact in one statement that matches the impact by its ID and the staged change
    through `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`. When either is gone, the statement writes nothing.
-7. On an `Exception` in steps 2 to 6, it logs the exception with Prefect's run logger, so the
+7. On an `Exception` in steps 1 to 6, it logs the exception with Prefect's run logger, so the
    Tasks page of the web interface shows it in the task's log (`graphql/queries/task.py:46-73`,
    `dev/knowledge/backend/async-tasks.md:291`), and sets the impact to `failed` by the same match.
-   The impact's `error` is a fixed text that names the stage that failed: reading the branch and
-   its schema, planning, the operation
+   The impact's `error` is a fixed text that names the stage that failed: taking the lock of the
+   branch, reading the branch and its schema, planning, the operation
    check, the validations, the migration counts, or storing the impact (owner, 2026-12-12). The
    exception's text is not stored on the impact, because it can hold database details
    (constitution VI), as the design document decided for the merge. A failed apply keeps the
@@ -1036,8 +1036,9 @@ New constants in `core/schema_change/constants.py`:
   error of an impact whose workflow could not be submitted (R3, step 8);
 - `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000`, the most edges that changed after the
   calculation, of every branch, that the check of `data_changed` reads (R10, R16 "Measurements");
-- one fixed error text for each stage of a calculation (R5, step 7): reading the branch and its
-  schema (`SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`), the operation check, planning, the validations,
+- one fixed error text for each stage of a calculation (R5, step 7): taking the lock of the branch
+  (`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR`), reading the branch and its schema
+  (`SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`), the operation check, planning, the validations,
   the migration counts and storing the impact, of the form "The calculation
   failed while counting the migrations. The log of its task holds the details.".
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
@@ -39,7 +40,7 @@ from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpac
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
-from infrahub.lock import InfrahubLockRegistry
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
@@ -48,6 +49,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     READ_BRANCH,
     READ_SCHEMA,
     STORE_TASK_ID,
+    AcquireFailingLockRegistry,
     CandidateDroppingStepPlanner,
     FixedBranchReader,
     FixedBranchSchemaReader,
@@ -89,6 +91,8 @@ NBR_EVENT_LOOP_TURNS = 10
 ATTRIBUTE_ADD = "node.attribute.add"
 OPTIONAL_UPDATE = "attribute.optional.update"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+REDIS_ERROR = "Error 111 connecting to cache:6379. Connection refused."
+LOCK_ERROR = "The calculation failed while taking the lock of the branch. The log of its task holds the details."
 READ_ERROR = "The calculation failed while reading the branch and its schema. The log of its task holds the details."
 OPERATION_CHECK_ERROR = "The calculation failed while checking the operations. The log of its task holds the details."
 PLANNING_ERROR = "The calculation failed while planning the schema change. The log of its task holds the details."
@@ -565,6 +569,65 @@ async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and
 
 
 @dataclass(frozen=True)
+class LockNotTakenCase:
+    name: str
+    lock_registry: InfrahubLockRegistry
+    logged: str
+    """A text of the exception that taking the lock raised, which the log holds and the impact does not."""
+
+    existing_lock: InfrahubLock | None = None
+    """A lock of the branch that the registry holds before the calculation asks for it; the registry keeps a lock only
+    while it is referenced."""
+
+
+def build_lock_exists_without_renewal_case() -> LockNotTakenCase:
+    lock_registry = InfrahubLockRegistry(local_only=True)
+    return LockNotTakenCase(
+        name="getting_a_lock_that_exists_without_renewal",
+        lock_registry=lock_registry,
+        existing_lock=lock_registry.get(
+            name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS
+        ),
+        logged=(
+            f"The lock {CALCULATION_LOCK_NAME} exists with the time to live {LOCK_TTL_SECONDS} and renew False, but "
+            f"was requested with the time to live {LOCK_TTL_SECONDS} and renew True"
+        ),
+    )
+
+
+LOCK_NOT_TAKEN_CASES: list[LockNotTakenCase] = [
+    build_lock_exists_without_renewal_case(),
+    LockNotTakenCase(
+        name="acquiring_the_lock",
+        lock_registry=AcquireFailingLockRegistry(error=RedisConnectionError(REDIS_ERROR)),
+        logged=REDIS_ERROR,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", LOCK_NOT_TAKEN_CASES, ids=lambda case: case.name)
+async def test_lock_that_cannot_be_taken_fails_the_impact_with_the_text_of_the_lock_and_logs_the_exception(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture, case: LockNotTakenCase
+) -> None:
+    calculation = build_calculation(
+        schema=equivalence_base_schema, setup=CalculationSetup(lock_registry=case.lock_registry)
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infrahub.tasks"):
+        outcome = await calculation.run()
+
+    assert (calculation.store.task_ids, calculation.store.completions, calculation.journal) == ([], [], [])
+    assert calculation.store.failures == [ImpactFailure(impact_id=calculation.impact.uuid, error=LOCK_ERROR)]
+    assert outcome == StagedImpactOutcome(is_stored=True, error=LOCK_ERROR)
+    (record,) = caplog.records
+    assert record.getMessage() == (
+        f"The calculation of the impact {calculation.impact.uuid} of the schema change staged on the branch "
+        f"{BRANCH_NAME} failed"
+    )
+    assert case.logged in caplog.text
+
+
+@dataclass(frozen=True)
 class FailureNotStoredCase:
     name: str
     setup: CalculationSetup
@@ -575,6 +638,13 @@ FAILURE_NOT_STORED_CASES: list[FailureNotStoredCase] = [
         name="after_a_stage_raised",
         setup=CalculationSetup(
             branch_read_error=RuntimeError("The branch could not be read"),
+            failure_error=RuntimeError(DATABASE_ERROR),
+        ),
+    ),
+    FailureNotStoredCase(
+        name="after_taking_the_lock_raised",
+        setup=CalculationSetup(
+            lock_registry=AcquireFailingLockRegistry(error=RedisConnectionError(REDIS_ERROR)),
             failure_error=RuntimeError(DATABASE_ERROR),
         ),
     ),
