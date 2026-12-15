@@ -52,7 +52,9 @@ their own warning. It records:
   (`REPLACED_LIST_FIELDS`), which is `migrate` on a node, generic, attribute and relationship. A
   node-level clear path has the kind and the property name and no field name
 - `ignored`: each `null` on any other key, including the deprecated top-level `regex`, `min_length`
-  and `max_length`
+  and `max_length`. A node extension replaces no list: a `null` on `migrate` of one of its fields
+  is recorded here, a list or `[]` there is not recorded, and neither reaches the path of the node of
+  the same kind. The file check refuses `migrate` on an extension field
 - `values_set`: each allow-listed or replaced list field set to a value; a value on a deprecated
   top-level field counts as the field of the same name inside `parameters`
 - `listed_elements`: each attribute and relationship the file lists

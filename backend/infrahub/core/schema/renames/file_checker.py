@@ -75,12 +75,15 @@ class _Element:
 class _FileMigrateState:
     clears: frozenset[SchemaPath]
     values_set: frozenset[SchemaPath]
+    extension_nulls: frozenset[SchemaPath]
+    """Each `migrate: null` on a field of an extension, which the payload walk records as an ignored null."""
 
     @classmethod
     def from_clears(cls, file_clears: SchemaFieldClears) -> _FileMigrateState:
         return cls(
             clears=frozenset(path for path in file_clears.clears if path.property_name == MIGRATE_FIELD),
             values_set=frozenset(path for path in file_clears.values_set if path.property_name == MIGRATE_FIELD),
+            extension_nulls=frozenset(path for path in file_clears.ignored if path.property_name == MIGRATE_FIELD),
         )
 
     def stated_list(self, path: SchemaPath, definition: _Definition) -> tuple[_Entry, ...] | None:
@@ -247,13 +250,10 @@ class SchemaRenameFileChecker:
     def _extension_errors(self, schemas: Sequence[SchemaRoot], states: Sequence[_FileMigrateState]) -> list[str]:
         errors: dict[_ElementName, str] = {}
         for schema, state in zip(schemas, states, strict=True):
-            defined_fields = {(node.kind, field_name) for node in _models(schema) for field_name in _field_names(node)}
             for extension in schema.extensions.nodes:
                 for path_type, definition in _fields(extension):
                     path = _field_path(path_type=path_type, kind=extension.kind, field_name=definition.name)
-                    stated = definition.migrate is not None or (
-                        path in state.clears and (extension.kind, definition.name) not in defined_fields
-                    )
+                    stated = definition.migrate is not None or path in state.extension_nulls
                     name = _ElementName(kind=extension.kind, field_name=definition.name)
                     if stated and name not in errors:
                         errors[name] = (

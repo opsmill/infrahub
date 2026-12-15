@@ -383,6 +383,49 @@ def test_migrate_on_a_field_of_an_extension_is_refused(file: dict[str, Any]) -> 
     ]
 
 
+@dataclass(frozen=True)
+class ExtensionOfDefinedNodeCase:
+    name: str
+    node: dict[str, Any]
+    extension: dict[str, Any]
+    expected: list[str]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ExtensionOfDefinedNodeCase(
+            name="null_on_an_attribute_the_node_defines",
+            node=_node(attributes=[_attribute()]),
+            extension={"kind": "DcimDevice", "attributes": [_attribute(migrate=None)]},
+            expected=[
+                "DcimDevice.hostname: 'migrate' is not accepted in 'extensions', "
+                "set it on the node or generic definition"
+            ],
+        ),
+        ExtensionOfDefinedNodeCase(
+            name="null_on_a_relationship_the_node_defines_with_its_own_list",
+            node=_node(relationships=[_relationship(migrate=[{"name": "location"}])]),
+            extension={"kind": "DcimDevice", "relationships": [_relationship(migrate=None)]},
+            expected=[
+                "DcimDevice.site: 'migrate' is not accepted in 'extensions', set it on the node or generic definition"
+            ],
+        ),
+        ExtensionOfDefinedNodeCase(
+            name="node_null_on_its_own_attribute_beside_an_extension_without_migrate",
+            node=_node(attributes=[_attribute(migrate=None)]),
+            extension={"kind": "DcimDevice", "attributes": [_attribute(name="serial")]},
+            expected=[],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_migrate_on_an_extension_field_is_checked_apart_from_the_node_defined_in_the_same_file(
+    test_case: ExtensionOfDefinedNodeCase,
+) -> None:
+    assert _check(_file(nodes=[test_case.node], extensions=[test_case.extension])) == test_case.expected
+
+
 def test_field_name_listed_on_one_node_and_used_on_another_node_is_accepted() -> None:
     errors = _check(
         _file(

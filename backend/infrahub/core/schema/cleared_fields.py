@@ -118,12 +118,17 @@ class _PayloadWalk:
     optional_keys: list[tuple[str, str, bool | None]] = field(default_factory=list)
     stored_ids: dict[SchemaPath, str] = field(default_factory=dict)
 
-    def walk_kind(self, definition: Any, kind: Any, read_only: frozenset[str]) -> None:
+    def walk_kind(self, definition: Any, kind: Any, read_only: frozenset[str], replaces_lists: bool = True) -> None:
+        """Record what one node, generic or extension definition states.
+
+        With `replaces_lists` False, as for an extension, a null on a replaced list field is recorded as ignored and a
+        value is not recorded, so it never reaches the node or generic of the same kind.
+        """
         if not isinstance(definition, dict) or not isinstance(kind, str):
             return
         self._record_id(path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind), definition=definition)
         for key, value in definition.items():
-            if key in REPLACED_LIST_FIELDS[SchemaPathType.NODE] and key not in read_only:
+            if replaces_lists and key in REPLACED_LIST_FIELDS[SchemaPathType.NODE] and key not in read_only:
                 self._record_replaced_list(
                     path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, property_name=key), value=value
                 )
@@ -132,11 +137,11 @@ class _PayloadWalk:
                     SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, field_name=key, property_name=key)
                 )
         for attribute in definition.get("attributes") or []:
-            self._walk_attribute(kind=kind, attribute=attribute)
+            self._walk_attribute(kind=kind, attribute=attribute, replaces_lists=replaces_lists)
         for relationship in definition.get("relationships") or []:
-            self._walk_relationship(kind=kind, relationship=relationship)
+            self._walk_relationship(kind=kind, relationship=relationship, replaces_lists=replaces_lists)
 
-    def _walk_attribute(self, kind: str, attribute: Any) -> None:
+    def _walk_attribute(self, kind: str, attribute: Any, replaces_lists: bool) -> None:
         if not isinstance(attribute, dict) or not isinstance(name := attribute.get("name"), str):
             return
         if _is_removed(attribute):
@@ -165,11 +170,14 @@ class _PayloadWalk:
             elif key in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]:
                 self._record(path=path(key), value=value)
             elif key in REPLACED_LIST_FIELDS[SchemaPathType.ATTRIBUTE]:
-                self._record_replaced_list(path=path(key), value=value)
+                if replaces_lists:
+                    self._record_replaced_list(path=path(key), value=value)
+                elif value is None:
+                    self.ignored.append(path(key))
             elif value is None:
                 self.ignored.append(path(key))
 
-    def _walk_relationship(self, kind: str, relationship: Any) -> None:
+    def _walk_relationship(self, kind: str, relationship: Any, replaces_lists: bool) -> None:
         if not isinstance(relationship, dict) or not isinstance(name := relationship.get("name"), str):
             return
         if _is_removed(relationship):
@@ -188,7 +196,10 @@ class _PayloadWalk:
             if key in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
                 self._record(path=path, value=value)
             elif key in REPLACED_LIST_FIELDS[SchemaPathType.RELATIONSHIP]:
-                self._record_replaced_list(path=path, value=value)
+                if replaces_lists:
+                    self._record_replaced_list(path=path, value=value)
+                elif value is None:
+                    self.ignored.append(path)
             elif value is None:
                 self.ignored.append(path)
 
@@ -222,7 +233,10 @@ class SchemaFieldClears:
     """The nulls, values, listed elements and `optional` keys of the schema files of one load."""
 
     clears: tuple[SchemaPath, ...] = ()
-    """Each null on a field that a null clears, and each null or empty list on a list field that the file replaces."""
+    """Each null on a field that a null clears, and each null or empty list on a list field that the file replaces.
+
+    An extension replaces no list, so its null on such a field is in `ignored` instead.
+    """
 
     ignored: tuple[SchemaPath, ...] = ()
     """Each null on a field that a null does not clear."""
@@ -283,7 +297,10 @@ class SchemaFieldClearsReader:
             for extension in extensions.get("nodes") or []:
                 if isinstance(extension, dict):
                     walk.walk_kind(
-                        definition=extension, kind=extension.get("kind"), read_only=EXTENSION_READ_ONLY_FIELDS
+                        definition=extension,
+                        kind=extension.get("kind"),
+                        read_only=EXTENSION_READ_ONLY_FIELDS,
+                        replaces_lists=False,
                     )
         return walk.result()
 

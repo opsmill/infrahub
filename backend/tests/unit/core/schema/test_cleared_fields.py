@@ -128,6 +128,22 @@ NULL_RECORD_CASES: list[NullRecordCase] = [
         ),
     ),
     NullRecordCase(
+        name="null_on_migrate_of_a_node_extension_field_is_ignored",
+        payload={
+            "version": "1.0",
+            "extensions": {
+                "nodes": [
+                    {
+                        "kind": DEVICE_KIND,
+                        "attributes": [{"name": "rack_unit", "kind": "Number", "migrate": None}],
+                        "relationships": [{"name": "members", "peer": INTERFACE_KIND, "migrate": None}],
+                    }
+                ]
+            },
+        },
+        ignored=(_attribute_path("rack_unit", "migrate"), _relationship_path("members", "migrate")),
+    ),
+    NullRecordCase(
         name="null_on_an_attribute_field_off_the_list_is_ignored",
         payload=_device_file(attributes=[{"name": "name", "kind": "Text", "branch": None}]),
         ignored=(_attribute_path("name", "branch"),),
