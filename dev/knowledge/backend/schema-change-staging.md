@@ -111,12 +111,13 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
 log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
-reading the impact, the branch and its schema, checking the operations, planning, running the
-validations, counting the migrations, or storing the impact (the
-`SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of `core/schema_change/constants.py`). The impact
-never stores the text of the exception, which can hold details of the database. When `fail_impact`
-itself raises, `calculate` raises that error and the impact stays `running`. A cancellation is not
-caught, and also leaves the impact `running`.
+reading the branch and its schema, which also covers reading the staged schema change and storing
+the task, checking the operations, planning the schema change, running the validations, counting the
+migrations, or storing the impact (the `SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
+`core/schema_change/constants.py`, apart from the one of a calculation that did not start). The
+impact never stores the text of the exception, which can hold details of the database. When
+`fail_impact` itself raises, `calculate` raises that error and the impact stays `running`. A
+cancellation is not caught, and also leaves the impact `running`.
 
 ### The counts of a planned migration
 
