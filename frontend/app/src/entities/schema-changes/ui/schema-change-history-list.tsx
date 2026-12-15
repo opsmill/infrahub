@@ -11,11 +11,26 @@ import {
   getSchemaChangeTitle,
   getSchemaChangeVersionLabel,
 } from "@/entities/schema-changes/domain/rules/schema-change-history";
+import { useRevisionOnMain } from "@/entities/schema-changes/ui/result-on-main";
+import { RevisionOnMainText } from "@/entities/schema-changes/ui/revision-on-main-text";
+import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
 interface SchemaChangeHistoryListProps {
   changes: SchemaChangeSummary[];
   selectedId: string;
   onSelect: (schemaChangeId: string) => void;
+}
+
+function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
+  const onMain = useRevisionOnMain(change, useSchemaChangesBranchName());
+  if (!onMain) return null;
+  return (
+    <RevisionOnMainText
+      onMain={onMain}
+      mainBranchName={onMain.mainBranchName}
+      className="text-xs"
+    />
+  );
 }
 
 export function SchemaChangeHistoryList({
@@ -65,6 +80,7 @@ export function SchemaChangeHistoryList({
                 >
                   {formatDate(getSchemaChangeDate(change), "datetime")}
                 </time>
+                <RevisionOnMainLine change={change} />
               </span>
             </button>
           </li>

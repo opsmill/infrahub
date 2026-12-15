@@ -1,7 +1,9 @@
 import { Icon } from "@/shared/components/display/icon";
 import { Link } from "@/shared/components/ui/link";
 
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
+import { MergeCheckOnMain } from "@/entities/schema-changes/ui/merge-check-on-main";
 import { SchemaChangesView } from "@/entities/schema-changes/ui/schema-changes-view";
 
 interface SchemaMigrationsTabContentProps {
@@ -10,14 +12,18 @@ interface SchemaMigrationsTabContentProps {
   schemaDiffUrl: string;
   /** Whether the tab lists the staged schema change of the branch. Default true. */
   includeStaged?: boolean;
+  /** Whether the tab shows the check of the merge into the default branch even when none is stored, as a proposed change does. Default false. */
+  isMergeCheckExpected?: boolean;
 }
 
 export function SchemaMigrationsTabContent({
   branchName,
   schemaDiffUrl,
   includeStaged = true,
+  isMergeCheckExpected = false,
 }: SchemaMigrationsTabContentProps) {
   const defaultBranch = useDefaultBranch();
+  const { isAuthenticated } = useAuth();
 
   return (
     // As tall as the space under the tabs, so the history and the schema change scroll apart.
@@ -31,7 +37,12 @@ export function SchemaMigrationsTabContent({
           Compare the schema with {defaultBranch?.name ?? "the default branch"}
         </Link>
       </p>
-      <SchemaChangesView branchName={branchName} includeStaged={includeStaged} />
+      {isMergeCheckExpected && isAuthenticated && <MergeCheckOnMain branchName={branchName} />}
+      <SchemaChangesView
+        branchName={branchName}
+        includeStaged={includeStaged}
+        isMergeCheckExpected={isMergeCheckExpected}
+      />
     </div>
   );
 }

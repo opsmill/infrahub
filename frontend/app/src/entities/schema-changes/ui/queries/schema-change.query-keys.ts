@@ -26,6 +26,16 @@ export interface StagedSchemaChangeKeyParams {
   branchName: string;
 }
 
+export interface BeforeMergeKeyParams {
+  branchName: string;
+}
+
+export interface BeforeMergeFailingNodesKeyParams extends BeforeMergeKeyParams {
+  stepPosition: number;
+  validationPosition: number;
+  offset: number;
+}
+
 export interface ApplyProgressKeyParams extends SchemaChangeKeyParams {
   stepId: string;
 }
@@ -34,6 +44,10 @@ export const schemaChangesQueryKeys = {
   all: ["schema-changes"] as const,
   staged: (params: StagedSchemaChangeKeyParams) =>
     [...schemaChangesQueryKeys.all, "staged", params] as const,
+  beforeMerge: (params: BeforeMergeKeyParams) =>
+    [...schemaChangesQueryKeys.all, "before-merge", params] as const,
+  beforeMergeFailingNodes: ({ branchName, ...page }: BeforeMergeFailingNodesKeyParams) =>
+    [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
   list: (params: SchemaChangeListKeyParams) =>

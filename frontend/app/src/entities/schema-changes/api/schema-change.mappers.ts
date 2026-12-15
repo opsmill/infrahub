@@ -10,6 +10,7 @@ import type { SchemaChangeStepMigrationsResponse } from "@/entities/schema-chang
 import type { SchemaChangesResponse } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import type { StagedSchemaChangeResponse } from "@/entities/schema-changes/api/get-staged-schema-change-from-api";
 import type {
+  FailingNodes,
   ImpactStep,
   JsonValue,
   OperationMigration,
@@ -107,7 +108,7 @@ export function mapToSchemaChangeSummaryPage(wire: SchemaChangesResponse): Schem
   };
 }
 
-function mapToMigration(node: MigrationWire): SchemaChangeMigration {
+export function mapToMigration(node: MigrationWire): SchemaChangeMigration {
   return {
     id: node.id,
     migration_name: node.migration_name,
@@ -136,24 +137,28 @@ export function mapToSchemaChangeOperation(node: OperationWire): SchemaChangeOpe
   };
 }
 
-function mapToValidation(node: ValidationWire): SchemaChangeValidation {
+export function mapToFailingNodes(wire: ValidationWire["failing_nodes"]): FailingNodes {
+  return {
+    count: wire.count,
+    hidden_count: wire.hidden_count,
+    total: wire.total,
+    items: wire.edges.map(({ node: failing }: { node: FailingNodeWire }) => ({
+      id: failing.id,
+      kind: failing.kind ?? null,
+      display_label: failing.display_label ?? null,
+      detail: failing.detail ?? null,
+    })),
+  };
+}
+
+export function mapToValidation(node: ValidationWire): SchemaChangeValidation {
   return {
     id: node.id,
     constraint_name: node.constraint_name,
     path: node.path,
     result: node.result,
     error: node.error ?? null,
-    failing_nodes: {
-      count: node.failing_nodes.count,
-      hidden_count: node.failing_nodes.hidden_count,
-      total: node.failing_nodes.total,
-      items: node.failing_nodes.edges.map(({ node: failing }: { node: FailingNodeWire }) => ({
-        id: failing.id,
-        kind: failing.kind ?? null,
-        display_label: failing.display_label ?? null,
-        detail: failing.detail ?? null,
-      })),
-    },
+    failing_nodes: mapToFailingNodes(node.failing_nodes),
     cause_positions: node.causes.map(({ position }) => position),
   };
 }

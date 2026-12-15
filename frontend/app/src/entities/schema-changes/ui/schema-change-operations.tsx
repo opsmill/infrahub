@@ -17,6 +17,7 @@ import {
   groupOperationsByEffect,
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
+import type { OnMainLocation } from "@/entities/schema-changes/ui/operation-on-main";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
@@ -40,6 +41,8 @@ interface SchemaChangeOperationsProps {
   failures: OperationFailures;
   /** The impact of a staged schema change, which says what each operation would do. */
   impact: SchemaChangeImpact | null;
+  /** The merge check of the revision, which says what the merge would do with each operation; null when the view shows none. */
+  onMainLocation: OnMainLocation | null;
 }
 
 export function SchemaChangeOperations({
@@ -47,6 +50,7 @@ export function SchemaChangeOperations({
   status,
   failures,
   impact,
+  onMainLocation,
 }: SchemaChangeOperationsProps) {
   const [page, setPage] = useState(1);
   // Undefined until the reader opens or closes a row: the first failed operation opens on its own.
@@ -121,6 +125,7 @@ export function SchemaChangeOperations({
                       <SchemaChangeOperationRow
                         key={operation.position}
                         schemaChangeId={schemaChangeId}
+                        onMainLocation={onMainLocation}
                         operation={operation}
                         effect={effect}
                         tense={getEffectTense(status)}

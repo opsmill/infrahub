@@ -12,6 +12,7 @@ import type {
 } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
 import type { DeletedUnit } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { getOperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
   getOperationPath,
   getOperationTitle,
@@ -21,8 +22,13 @@ import {
   getDataEffect,
   getImpactValidations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import {
+  type OnMainLocation,
+  OperationOnMainDetails,
+} from "@/entities/schema-changes/ui/operation-on-main";
 import { useGetSchemaChangeOperationMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
+import { getOperationOnMainText } from "@/entities/schema-changes/ui/result-on-main.view";
 import type { EffectTense } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import {
@@ -99,6 +105,8 @@ function OperationMigrations({ schemaChangeId, operation }: OperationMigrationsP
 
 interface SchemaChangeOperationRowProps {
   schemaChangeId: string;
+  /** The merge check of the revision, which says what the merge would do with the operation; null when the view shows none. */
+  onMainLocation: OnMainLocation | null;
   operation: SchemaChangeOperationWithMigrationCount;
   effect: OperationEffect;
   tense: EffectTense;
@@ -109,6 +117,7 @@ interface SchemaChangeOperationRowProps {
 
 export function SchemaChangeOperationRow({
   schemaChangeId,
+  onMainLocation,
   operation,
   effect,
   tense,
@@ -118,6 +127,11 @@ export function SchemaChangeOperationRow({
 }: SchemaChangeOperationRowProps) {
   const panelId = `schema-change-operation-${operation.position}`;
   const migrationCount = operation.migration_count;
+  const onMain = onMainLocation
+    ? getOperationOnMain(onMainLocation.step, operation.position)
+    : null;
+  const onMainWords =
+    onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.mainBranchName) : null;
 
   return (
     <li>
@@ -144,10 +158,15 @@ export function SchemaChangeOperationRow({
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
-        <span className={classNames("shrink-0 text-right tabular-nums", EFFECT_TEXT[effect])}>
-          {tense === "PLANNED"
-            ? getPlannedEffectWords(effect, operation, impact)
-            : getEffectWords(effect, migrationCount)}
+        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right tabular-nums">
+          <span className={EFFECT_TEXT[effect]}>
+            {tense === "PLANNED"
+              ? getPlannedEffectWords(effect, operation, impact)
+              : getEffectWords(effect, migrationCount)}
+          </span>
+          {onMainWords && (
+            <span className={classNames("text-xs", onMainWords.className)}>{onMainWords.text}</span>
+          )}
         </span>
       </button>
 
@@ -160,6 +179,13 @@ export function SchemaChangeOperationRow({
             </p>
           ) : (
             <OperationMigrations schemaChangeId={schemaChangeId} operation={operation} />
+          )}
+          {onMain && onMainLocation && (
+            <OperationOnMainDetails
+              location={onMainLocation}
+              onMain={onMain}
+              operation={operation}
+            />
           )}
         </div>
       )}

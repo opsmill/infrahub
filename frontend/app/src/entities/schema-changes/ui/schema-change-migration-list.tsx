@@ -1,5 +1,3 @@
-import { Button } from "@infrahub/ui";
-
 import {
   SchemaChangeMigrationCause,
   SchemaChangeMigrationCountUnknownReason,
@@ -7,9 +5,7 @@ import {
 } from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { classNames } from "@/shared/utils/common";
-import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
-import { getPageWindow, getTotalPages } from "@/shared/utils/table-pagination";
 
 import type {
   Page,
@@ -24,6 +20,7 @@ import { getDeletedUnit } from "@/entities/schema-changes/domain/rules/staged-sc
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
+import { SchemaChangePageNav } from "@/entities/schema-changes/ui/schema-change-page-nav";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
 export function CauseTag({ cause }: { cause: SchemaChangeMigrationCause }) {
@@ -138,51 +135,6 @@ function MigrationGroup({
   );
 }
 
-function MigrationPager({
-  label,
-  page,
-  count,
-  onPageChange,
-}: {
-  label: string;
-  page: number;
-  count: number;
-  onPageChange: (page: number) => void;
-}) {
-  const { firstRow, lastRow } = getPageWindow(page, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE, count);
-  const lastPage = getTotalPages(count, SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE);
-
-  return (
-    <nav
-      aria-label={`Pages of the migrations of ${label}`}
-      className="flex items-center justify-between gap-2 rounded-md border bg-content px-3 py-1.5 text-foreground-muted text-xs"
-    >
-      <span className="tabular-nums">
-        {formatNumberDisplay(firstRow)}–{formatNumberDisplay(lastRow)} of{" "}
-        {pluralize(count, "migration")}
-      </span>
-      <span className="flex gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          isDisabled={page <= 1}
-          onPress={() => onPageChange(page - 1)}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          isDisabled={page >= lastPage}
-          onPress={() => onPageChange(page + 1)}
-        >
-          Next
-        </Button>
-      </span>
-    </nav>
-  );
-}
-
 export interface MigrationPageQuery {
   data: Page<MigrationItem> | undefined;
   error: Error | null;
@@ -229,7 +181,14 @@ export function SchemaChangeMigrationList({
         <LoadingIndicator message="Loading migrations..." className="justify-start" />
       )}
       {isPaged && (
-        <MigrationPager label={label} page={page} count={count} onPageChange={onPageChange} />
+        <SchemaChangePageNav
+          label={`Pages of the migrations of ${label}`}
+          page={page}
+          pageSize={SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE}
+          count={count}
+          unit="migration"
+          onPageChange={onPageChange}
+        />
       )}
     </div>
   );

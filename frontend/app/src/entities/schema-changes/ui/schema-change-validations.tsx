@@ -14,7 +14,7 @@ import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-bran
 import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
-function FailingNodeLink({
+export function FailingNodeLink({
   node,
   branchParam,
 }: {

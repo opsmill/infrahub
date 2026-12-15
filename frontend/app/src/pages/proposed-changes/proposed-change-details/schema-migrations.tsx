@@ -9,6 +9,7 @@ export function Component() {
     <SchemaMigrationsTabContent
       branchName={sourceBranch}
       includeStaged={false}
+      isMergeCheckExpected
       schemaDiffUrl={getProposedChangeDetailsUrl(proposedChangeData.id, "schema")}
     />
   );

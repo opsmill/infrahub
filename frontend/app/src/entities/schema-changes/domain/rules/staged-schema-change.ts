@@ -95,14 +95,15 @@ export function countImpactMigrations(impact: SchemaChangeImpact): number {
   return impact.steps.items.reduce((total, step) => total + step.migrations.count, 0);
 }
 
-function isFailed(validation: SchemaChangeValidation): boolean {
+/** Whether a validation failed or could not run. */
+export function isFailedValidation(validation: SchemaChangeValidation): boolean {
   return FAILED_RESULTS.has(validation.result);
 }
 
 /** The nodes that fail a validation of the impact, as each validation counts them. */
 export function countFailingNodes(impact: SchemaChangeImpact): number {
   return getImpactValidations(impact)
-    .filter(isFailed)
+    .filter(isFailedValidation)
     .reduce((total, validation) => total + validation.failing_nodes.total, 0);
 }
 
@@ -112,7 +113,10 @@ export function countOperationFailingNodes(
   position: number
 ): number {
   return validations
-    .filter((validation) => isFailed(validation) && validation.cause_positions.includes(position))
+    .filter(
+      (validation) =>
+        isFailedValidation(validation) && validation.cause_positions.includes(position)
+    )
     .reduce((total, validation) => total + validation.failing_nodes.total, 0);
 }
 

@@ -34,6 +34,7 @@ import {
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import { countImpactMigrations } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useSchemaChangeLink } from "@/entities/schema-changes/ui/hooks/use-schema-change-link";
+import { OnMainSummaryRow } from "@/entities/schema-changes/ui/on-main-summary-row";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import {
   EFFECT_DOT,
@@ -446,6 +447,7 @@ export function SchemaChangeSummary({
         ) : (
           <>
             <StatusRow change={change} />
+            <OnMainSummaryRow change={change} />
             <DataRow change={change} />
             <CountsRow
               change={change}

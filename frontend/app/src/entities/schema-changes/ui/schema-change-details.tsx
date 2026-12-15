@@ -8,6 +8,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getStepValidations } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 import {
   getOperationFailures,
@@ -21,6 +22,7 @@ import {
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
+import { useResultOnMain } from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SchemaChangeOperations } from "@/entities/schema-changes/ui/schema-change-operations";
 import { SchemaChangeSteps } from "@/entities/schema-changes/ui/schema-change-steps";
@@ -85,6 +87,7 @@ export function SchemaChangeDetails({
 }: SchemaChangeDetailsProps) {
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
   const stagedState = getStaged(change);
+  const resultOnMain = useResultOnMain();
   useRefreshWhenStagedSettles(stagedState);
 
   if (isPending) {
@@ -146,6 +149,7 @@ export function SchemaChangeDetails({
   }
 
   const failures = getFailures(change);
+  const onMainStep = resultOnMain ? getRevisionOnMain(resultOnMain.result, change)?.step : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -162,6 +166,15 @@ export function SchemaChangeDetails({
         status={change.status}
         failures={failures}
         impact={change.impact}
+        onMainLocation={
+          resultOnMain && onMainStep
+            ? {
+                branchName: change.branch,
+                mainBranchName: resultOnMain.mainBranchName,
+                step: onMainStep,
+              }
+            : null
+        }
       />
       {change.impact && (
         <StagedImpactValidations impact={change.impact} branchName={change.branch} />

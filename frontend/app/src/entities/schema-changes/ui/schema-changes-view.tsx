@@ -14,6 +14,7 @@ import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/s
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
+import { ResultOnMainProvider } from "@/entities/schema-changes/ui/result-on-main";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
 import { SchemaChangePager } from "@/entities/schema-changes/ui/schema-change-pager";
@@ -23,9 +24,14 @@ interface SchemaChangesViewProps {
   branchName: string;
   /** Whether the history lists the staged schema change and offers to apply, recalculate or discard it. Default true. */
   includeStaged?: boolean;
+  /** Whether each revision says that the merge into the default branch was not checked when no result is stored, as a proposed change does. Default false. */
+  isMergeCheckExpected?: boolean;
 }
 
-function SchemaChangesHistory({ branchName, includeStaged }: Required<SchemaChangesViewProps>) {
+function SchemaChangesHistory({
+  branchName,
+  includeStaged,
+}: Required<Omit<SchemaChangesViewProps, "isMergeCheckExpected">>) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
@@ -151,7 +157,11 @@ function SchemaChangesHistory({ branchName, includeStaged }: Required<SchemaChan
 }
 
 /** The schema changes of a branch, newest first, with the one selected in the URL. */
-export function SchemaChangesView({ branchName, includeStaged = true }: SchemaChangesViewProps) {
+export function SchemaChangesView({
+  branchName,
+  includeStaged = true,
+  isMergeCheckExpected = false,
+}: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
@@ -162,7 +172,9 @@ export function SchemaChangesView({ branchName, includeStaged = true }: SchemaCh
 
   return (
     <SchemaChangesBranchProvider branchName={branchName}>
-      <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
+      <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={isMergeCheckExpected}>
+        <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
+      </ResultOnMainProvider>
     </SchemaChangesBranchProvider>
   );
 }
