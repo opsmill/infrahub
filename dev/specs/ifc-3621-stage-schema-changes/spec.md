@@ -341,8 +341,12 @@ Each requirement is followed by how it is verified.
   `running` replaces it.
 - **FR-011**: A GraphQL mutation MUST discard the staged change and its impact. Discard MUST be
   refused on a merged branch, while an apply of that change runs, and after an apply stopped until
-  it is recovered (FR-021), and allowed in every other branch status. *Verify:* discard on an open
-  branch, on a merged branch and during an apply.
+  it is recovered (FR-021), and allowed in every other branch status. The mutation MUST take a
+  required `schema_change_id`, the ID of the staged change that the user reviewed; when the branch
+  stages another change, the discard is refused with HTTP code 409
+  (`StagedSchemaChangeReplacedError`) and nothing is deleted. *Verify:* discard on an open
+  branch, on a merged branch and during an apply; discard with the ID of a replaced change and get
+  the refusal.
 
 #### Applying and the refusals
 
@@ -354,6 +358,9 @@ Each requirement is followed by how it is verified.
     timestamp taken after the recalculation, so the migrations change a node created on the branch
     while the impact was recalculated.
 
+  The mutation MUST take a required `schema_change_id`, the ID of the staged change that the user
+  reviewed; when the branch stages another change, the apply is refused with HTTP code 409
+  (`StagedSchemaChangeReplacedError`) before the workflow is submitted.
   The workflow applies the staged change that the mutation read: when the branch holds another
   staged change by the time the workflow runs, the apply is refused with the text "The schema change
   staged on branch '<branch>' was replaced after the apply was requested. Read the staged
@@ -436,8 +443,11 @@ Each requirement is followed by how it is verified.
 
 - **FR-021**: An apply MUST hold a lock of its branch for its whole run, whose holder names the
   worker, as the merge lock does (`dev/knowledge/backend/merge-failure-recovery.md`). An apply
-  application that is `running` while that lock is not held by an active worker is a stopped
-  apply. While a stopped apply is on a branch, stage, recalculate, apply and discard MUST be
+  application that is `running`, that started longer ago than the grace period of a merge failure
+  (`merge_failure_grace_period_seconds`), and whose lock is not held by an active worker is a
+  stopped apply (`backend/infrahub/core/schema_change/staging/apply_state.py`). Within the grace
+  period the apply counts as running, because a worker that just started may not have reported its
+  first heartbeat yet. While a stopped apply is on a branch, stage, recalculate, apply and discard MUST be
   refused with a message that names `infrahub recover apply <branch>`. A new subcommand
   `infrahub recover apply`, next to `infrahub recover merge`, MUST:
   - find the stopped apply of the branch it is given, or of every branch when none is given;

@@ -42,7 +42,8 @@ in [data-model.md](data-model.md).
   ```
 
 The sections run in order on the same stack: a later section starts from the branch that the
-earlier sections left.
+earlier sections left. `SchemaChangeStagedApply` and `SchemaChangeStagedDiscard` take the `id` of the
+staged change as `schema_change_id`; `SchemaChangeStagedImpactCalculate` takes no argument.
 
 Run the automated tests of each scenario with:
 
@@ -110,7 +111,9 @@ Run Docker-backed suites one at a time when they share a database.
 5. `main` holds no device, because section 1 created them on `add-serial`: create 30 `DcimDevice`
    nodes on `main` and set a serial on each. Expected: `data_changed` stays false. Then set a serial
    on 4 devices on `add-serial`. Expected: `data_changed: true`, and `out_of_date` stays false.
-6. Load another schema on `add-serial` with `force=true`. Expected: `out_of_date: true`.
+6. Load another schema on `add-serial` without `force`. Expected: `422` with "A schema change is
+   staged on branch 'add-serial'. ...". Load it again with `force=true`. Expected: `200`, and
+   `out_of_date: true`.
 7. Run `SchemaChangeStagedDiscard`. Expected: no staged change, no impact, and the branch's schema
    unchanged.
 
@@ -120,36 +123,52 @@ Run Docker-backed suites one at a time when they share a database.
 2. Load a schema with `force=true` that sets the label to "S/N", then recalculate. Expected:
    `invalid_operations` holds one entry with the position of the label operation,
    `VALUE_CHANGED` and "S/N".
-3. Run `SchemaChangeStagedApply`. Expected: refused.
+3. Run `SchemaChangeStagedApply`. Expected: the mutation returns a task, and the task fails. The
+   schema change stays `STAGED`, and its `steps` list an `APPLY` application `REFUSED` with the
+   error "Operation 1 of the staged schema change no longer fits the schema of the branch:
+   value_changed.", then "Stage the schema change again.". This text counts the operations from 1,
+   while `position` counts them from 0.
 4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with the reasons.
 5. Discard, stage a change that adds the attribute `asset_tag` to `DcimDevice`, load a schema with
    `force=true` that adds `asset_tag` too, and recalculate. Expected: one entry `ELEMENT_EXISTS`
    whose current value is the branch's definition of `asset_tag`.
 6. Discard, stage a change that adds a relationship from `DcimDevice` to a kind, load a schema with
-   `force=true` that removes that kind, and recalculate. Expected: `invalid_operations` empty and
-   `schema_error` set; `SchemaChangeStagedApply` refused; `staged=true` returns `422` with the
-   error.
+   `force=true` that removes that kind (`DcimVendor` with `state: absent`), and recalculate.
+   Expected: `invalid_operations` empty and `schema_error` "Unable to find the schema 'DcimVendor' in
+   the registry"; the task of `SchemaChangeStagedApply` fails, with an `APPLY` application
+   `REFUSED` whose error starts with "The schema that the staged schema change produces is not
+   valid:"; `staged=true` returns `422` with the error.
 
 ## 4. Apply (User Story 2)
 
-1. Stage "make `serial` mandatory" on `add-serial` with 12 devices that fail it.
+1. Discard the change of section 3, and stage "make `serial` mandatory" on `add-serial`. Expected:
+   the devices without a serial fail it: 8, because section 2, step 5 set a serial on 4 of the 12.
+   After section 3 the file also changes the label of `serial`, so the change has two operations.
 2. Run `SchemaChangeStagedApply`. Expected: the task ends, the schema change is still `STAGED`, and
-   its `steps` list an `APPLY` application `REFUSED` whose error names the failing validation.
-3. Set a serial on the 12 devices and apply again. Expected: the schema change is `APPLIED` with the
-   version that `expected_version` returned, its impact is gone, and the branch's schema has
-   `serial` mandatory.
-4. Compare the migration counts of the impact read before step 3 with the migration records of the
-   apply. Expected: the same nodes per kind and values deleted (SC-002).
+   its `steps` list an `APPLY` application `REFUSED` whose error names the failing validation and
+   its 8 objects.
+3. Set a serial on the devices that fail it and apply again. Expected: the schema change is
+   `APPLIED` with the version that `expected_version` returned, its impact is `null`, the branch
+   holds no staged change, and the branch's schema has `serial` mandatory.
+4. Compare the migration counts of the impact read before step 3 with the nodes and values that the
+   apply changed, read from the data of the branch. Expected: the same nodes per kind and values
+   deleted (SC-002). The migration records of the apply hold no counts: their `kind_counts` is
+   `[]` for every migration that ran ("Empty for a migration that ran" in the GraphQL schema), so
+   compare with the data. `attribute.optional.update` changes no node and its impact lists `[]`;
+   to compare non-empty counts, stage a file that adds an attribute with a `default_value`: the
+   impact lists `node.attribute.add` with `node_count: 12` for `DcimDevice`, and after the apply the
+   12 devices hold the default value.
 
 ## 5. Refusals while a change is staged (User Story 2)
 
-On a branch with a staged change:
+On a branch with a staged change. A forced merge leaves the branch `MERGED`, so use one new branch
+for each merge row, and another one for the rows after them:
 
 | Action | Without `force` | With `force` |
 | --- | --- | --- |
 | `BranchMerge` of the branch | refused | accepted; the change stays staged |
-| `ProposedChangeMerge` of a proposed change of the branch | refused | accepted; the change stays staged |
-| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused; the proposed change stays `open` | no `force`; use `ProposedChangeMerge` |
+| `CoreProposedChangeMerge` of a proposed change of the branch | refused | accepted; the change stays staged |
+| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused; the proposed change stays `open` | no `force`; use `CoreProposedChangeMerge` |
 | `POST /api/schema/load` on the branch | refused (`422`) | accepted; the impact reads `out_of_date` |
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, `SchemaEnumRemove` on the branch | refused | accepted |
 | A merge of another branch into `main` while a change is staged on `main` | accepted | — |

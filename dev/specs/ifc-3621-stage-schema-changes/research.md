@@ -479,10 +479,11 @@ schema lock and waited for the calculation lock would never end:
    `schema/load_applier.py::SchemaLoadApplier` does, then sends `SchemaChangeAppliedEvent`, then
    `SchemaUpdatedEvent` as its child (R20).
 
-The calculation lock has a time to live (R5). On Redis, an apply that runs for longer loses it: a
-calculation submitted before the apply can then take it, but stores nothing because the apply
-replaced its impact, and staging and recalculation are refused while the apply runs. The release of
-the expired lock logs a warning.
+The apply takes the calculation lock with the same time to live and renewal as a calculation (R5),
+because the lock registry refuses one lock asked for with two settings
+(`core/schema_change/staging/apply_locks.py::StagedApplyLocks`). The lock is renewed while the
+apply runs, so on Redis the apply keeps it however long it runs. A calculation submitted before the
+apply waits until the apply ends, then stores nothing because the apply replaced its impact.
 
 The update is shielded from cancellation as `SchemaChangeApplicationRunner` shields a load, so a
 cancelled apply ends `applied` or rolled back. A worker that stops is not covered by the shield or
