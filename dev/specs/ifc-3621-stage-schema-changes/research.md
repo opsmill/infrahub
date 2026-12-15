@@ -102,7 +102,7 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    R5 step 6, and the endpoint answers `202` with the schema change ID and `task_id` null, because
    the impact reports the failure (owner, branch 2 review 2.3). When the write of the failure also
    raises, the impact stays `running` and would report neither a task nor an error, so the endpoint
-   raises the error of the submission; the schema change stays staged. Steps 5 to 8 run in
+   raises `StagedImpactNotSubmittedError`; the schema change stays staged. Steps 5 to 8 run in
    `core/schema_change/staging/stager.py::SchemaChangeStager`, which the route resolves with
    `Depends()` (owner, branch 2 review 2.1).
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`

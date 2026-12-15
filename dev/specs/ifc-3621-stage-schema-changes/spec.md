@@ -326,10 +326,10 @@ Each requirement is followed by how it is verified.
 - **FR-010**: A GraphQL mutation MUST recalculate the impact as a workflow that returns a task ID.
   A recalculation still running when the staged change is replaced MUST NOT store its impact.
   When the workflow of a staging or a recalculation cannot be submitted, the impact MUST be set to
-  `failed` with the text "The calculation could not be started."; a recalculation returns the
-  error of the submission. A staging answers 202 with the schema change ID and a null task ID when
+  `failed` with the text "The calculation could not be started."; a recalculation fails with
+  `StagedImpactNotSubmittedError`, raised from the error of the submission. A staging answers 202 with the schema change ID and a null task ID when
   the impact was set to `failed` (owner, branch 2 review 2.3). When setting the impact to `failed`
-  also raises, the impact stays `running` and the staging fails with the error of the submission;
+  also raises, the impact stays `running` and the staging fails with `StagedImpactNotSubmittedError`;
   the schema change stays staged (`stager.py` and `calculation_submitter.py` in
   `backend/infrahub/core/schema_change/staging/`). An impact that stays `running` because its worker stopped is replaced by a
   recalculation; the calculation renews its lock while it runs, and the description of the

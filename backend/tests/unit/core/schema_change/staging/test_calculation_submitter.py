@@ -21,6 +21,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     HeldImpactReplacingStore,
     ImpactFailure,
     ImpactReplacement,
+    ImpactReplacingStore,
     ImpactStoreErrors,
     RecordingImpactStore,
 )
@@ -182,3 +183,57 @@ async def test_recalculation_cancelled_while_the_impact_is_replaced_still_submit
         {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
     ]
     assert store.failures == []
+
+
+async def test_recalculation_replaces_the_impact_and_returns_the_task_of_its_calculation() -> None:
+    workflow = ContextRecordingWorkflow()
+    submission = build_submission(workflow=workflow)
+    store = ImpactReplacingStore(impact=submission.impact, journal=[])
+    submitter = StagedImpactCalculationSubmitter(workflow=workflow, impacts=store)
+
+    task = await submitter.recalculate(
+        branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
+    )
+
+    assert task is not None
+    assert [str(task.id)] == workflow.task_ids
+    assert store.replacements == [
+        ImpactReplacement(branch=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID)
+    ]
+    assert [call["parameters"] for call in workflow.submit_calls] == [
+        {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
+    ]
+
+
+async def test_recalculation_of_a_schema_change_that_the_branch_does_not_hold_returns_none_and_submits_nothing() -> (
+    None
+):
+    workflow = ContextRecordingWorkflow()
+    submission = build_submission(workflow=workflow)
+    store = ImpactReplacingStore(impact=None, journal=[])
+    submitter = StagedImpactCalculationSubmitter(workflow=workflow, impacts=store)
+
+    task = await submitter.recalculate(
+        branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
+    )
+
+    assert task is None
+    assert workflow.submit_calls == []
+
+
+async def test_recalculation_whose_submission_raises_sets_the_impact_to_failed_and_raises() -> None:
+    workflow = ContextRecordingWorkflow()
+    workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+    submission = build_submission(workflow=workflow)
+    store = ImpactReplacingStore(impact=submission.impact, journal=[])
+    submitter = StagedImpactCalculationSubmitter(workflow=workflow, impacts=store)
+
+    with pytest.raises(StagedImpactNotSubmittedError) as raised:
+        await submitter.recalculate(
+            branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
+        )
+
+    assert raised.value.is_impact_left_running is False
+    assert str(raised.value.__cause__) == TASK_SERVER_ERROR
+    assert store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
+    assert workflow.submit_calls == []

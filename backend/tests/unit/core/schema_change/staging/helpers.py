@@ -265,8 +265,24 @@ class ImpactReplacement:
     user_id: str
 
 
-class HeldImpactReplacingStore(RecordingImpactStore):
-    """Holds each replacement of the staged impact until a test sets `release`, then returns the impact it holds.
+class ImpactReplacingStore(RecordingImpactStore):
+    """Keeps each replacement of the staged impact and returns the ID of the impact it holds, or none."""
+
+    def __init__(
+        self, *, impact: SchemaChangeImpact | None, journal: list[str], errors: ImpactStoreErrors | None = None
+    ) -> None:
+        super().__init__(impact=impact, journal=journal, errors=errors)
+        self.replacements: list[ImpactReplacement] = []
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        self.replacements.append(ImpactReplacement(branch=branch, schema_change_id=schema_change_id, user_id=user_id))
+        return self.impact.uuid if self.impact is not None else None
+
+
+class HeldImpactReplacingStore(ImpactReplacingStore):
+    """Holds each replacement of the staged impact until a test sets `release`, then replaces as its parent does.
 
     `waiting` is set once a replacement waits.
     """
@@ -275,15 +291,15 @@ class HeldImpactReplacingStore(RecordingImpactStore):
         super().__init__(impact=impact, journal=journal)
         self.waiting = asyncio.Event()
         self.release = asyncio.Event()
-        self.replacements: list[ImpactReplacement] = []
 
     async def replace_staged_impact(
         self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
         self.waiting.set()
         await self.release.wait()
-        self.replacements.append(ImpactReplacement(branch=branch, schema_change_id=schema_change_id, user_id=user_id))
-        return self.impact.uuid if self.impact is not None else None
+        return await super().replace_staged_impact(
+            branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id
+        )
 
 
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):

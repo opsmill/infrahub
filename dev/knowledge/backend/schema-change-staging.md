@@ -50,7 +50,7 @@ the lock, it sends the event and submits the calculation.
 - When the submission raises and the submitter sets the impact to `failed`, the request still
   answers `202`, with the ID of the staged schema change and `task_id` null, because the impact
   reports the error. When setting the impact to `failed` raises too, the impact stays `running`
-  with no task and no error, so the request fails with the error of the submission (`500`); the
+  with no task and no error, so the request fails with `StagedImpactNotSubmittedError` (`503`); the
   schema change stays staged.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change

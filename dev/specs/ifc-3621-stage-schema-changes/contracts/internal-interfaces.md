@@ -387,8 +387,8 @@ calculation through `StagedImpactCalculationSubmitter`. The whole staging, from 
 submission, is shielded from a cancellation of the caller, so a stored change always has its event
 and its submission.
 `SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
-when the submitter set the impact to `failed`, and `stage` raises the error of the submission when
-the impact is left `running` (spec FR-010).
+when the submitter set the impact to `failed`, and `stage` raises `StagedImpactNotSubmittedError`
+when the impact is left `running` (spec FR-010).
 
 ### `StagedApplyStateReader` (`apply_state.py`)
 
