@@ -93,18 +93,18 @@ caught, and also leaves the impact `running`.
 ### The counts of a planned migration
 
 `SchemaMigration.count_changes` builds the queries that the migration would run and asks each for
-its counts, so the count and the write select the same nodes. For each kind, `kind_counts` holds
-the number of nodes the migration would change (`node_count`) and the number of items it would
-delete (`deleted_count`): the nodes for a node removal, else their values or peers. A kind that
-several queries of the migration select gets the highest node count of them, because they select the
-same nodes, and the sum of their deleted counts, because each query deletes other items. A kind with
-no node to change has no entry.
+its counts, so the count and the write select the same nodes. For each kind, `kind_counts` holds the
+number of nodes the migration would change (`node_count`) and the number of items it would delete
+(`deleted_count`): the nodes for a node removal, else their values or peers. A kind that several
+queries of the migration select gets the highest node count of them, because they select the same
+nodes, and the sum of their deleted counts, because each query deletes other items. A kind with no
+node to change has no entry.
 
 The entries are ordered by kind. Each query of the migration returns its entries ordered by kind in
-Cypher, `count_changes` sorts the entries it merges from several queries, and `MigrationImpactCounter`
-and `SchemaChangeImpactBuilder` keep the order of each migration's entries. `SchemaChangeMigration`
-raises `ValueError` when its entries are not in strictly increasing order of kind, so a record with a
-repeated or unordered kind can be neither built nor read.
+Cypher, `count_changes` sorts the entries it merges from several queries, and
+`MigrationImpactCounter` and `SchemaChangeImpactBuilder` keep the order of each migration's entries.
+`SchemaChangeMigration` raises `ValueError` when its entries are not in strictly increasing order of
+kind, so a record with a repeated or unordered kind can be neither built nor read.
 
 Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
 that selects nodes by what a migration that runs before it (in an earlier phase of
