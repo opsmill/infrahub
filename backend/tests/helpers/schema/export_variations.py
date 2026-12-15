@@ -667,6 +667,61 @@ RELATIONSHIP_SETTINGS = VariationSchema(
 )
 """Relationships that set each relationship setting, among them a common parent and common relatives."""
 
+MIGRATE_ENTRIES = VariationSchema(
+    name="migrate_entries",
+    schema={
+        "version": SCHEMA_FILE_VERSION,
+        "generics": [
+            {
+                "name": "Equipment",
+                "namespace": "Moved",
+                "migrate": [{"name": "Hardware"}],
+                "attributes": [{"name": "name", "kind": "Text", "unique": True, "migrate": [{"name": "title"}]}],
+                "relationships": [
+                    {
+                        "name": "rack",
+                        "peer": "MovedRack",
+                        "cardinality": "one",
+                        "optional": True,
+                        "migrate": [{"name": "cabinet"}],
+                    }
+                ],
+            }
+        ],
+        "nodes": [
+            {
+                "name": "Router",
+                "namespace": "Moved",
+                "inherit_from": ["MovedEquipment"],
+                "generate_profile": True,
+                "generate_template": True,
+                "migrate": [{"namespace": "Former"}, {"name": "Gateway", "namespace": "Former"}],
+                "attributes": [{"name": "hostname", "kind": "Text", "optional": True, "migrate": [{"name": "fqdn"}]}],
+                "relationships": [
+                    {
+                        "name": "uplink",
+                        "peer": "MovedRack",
+                        "identifier": "moved_router__uplink",
+                        "cardinality": "one",
+                        "optional": True,
+                        "migrate": [{"name": "site"}],
+                    }
+                ],
+            },
+            {
+                "name": "Rack",
+                "namespace": "Moved",
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            },
+        ],
+    },
+)
+"""Previous names in `migrate` on a node, a generic, their attributes and relationships, and a node without any.
+
+The node takes the generic's attribute and relationship and gets a profile and a template kind, which processing
+builds as copies that also hold the entries.
+"""
+
 VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     INHERITED_PROPERTIES,
     INHERITED_HFID_WITH_UNIQUE_ATTRIBUTE,
@@ -684,6 +739,7 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     OWNER_DEFINED_GENERATED_RELATIONSHIPS,
     ATTRIBUTE_SETTINGS,
     RELATIONSHIP_SETTINGS,
+    MIGRATE_ENTRIES,
 )
 
 LOADABLE_VARIATION_SCHEMAS: tuple[VariationSchema, ...] = tuple(

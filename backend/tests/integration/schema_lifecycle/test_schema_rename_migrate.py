@@ -11,6 +11,7 @@ from infrahub.core.migrations.graph.m086_add_schema_migrate_attr import Migratio
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.database.validation import verify_graph
+from infrahub.schema.export.models import SchemaExportMode
 
 from .shared import TestSchemaLifecycleBase
 
@@ -270,10 +271,138 @@ class TestSchemaMigrateRenameWarnings(TestSchemaLifecycleBase):
         assert [warning.model_dump(mode="json") for warning in response.warnings] == renamed_warnings
         schema_branch = registry.schema.get_schema_branch(name=registry.default_branch)
         assert not schema_branch.has(name=INFRA_DEVICE_KIND)
-        dcim_device = schema_branch.get(name=DCIM_DEVICE_KIND, duplicate=False)
+        dcim_device = schema_branch.get_node(name=DCIM_DEVICE_KIND, duplicate=False)
         assert dcim_device.get_id() == infra_device_id
         assert dcim_device.migrate == [KindMigrateEntry(namespace="Infra")]
         assert dcim_device.get_attribute(name="hostname").migrate == [ElementMigrateEntry(name="name")]
+
+    async def test_final_validate(self, db: InfrahubDatabase) -> None:
+        await verify_graph(db=db)
+
+
+EXPORT_SOURCE_BRANCH = "migrate-export-source"
+EXPORT_TARGET_BRANCHES = {
+    SchemaExportMode.BRIEF: "migrate-export-brief-target",
+    SchemaExportMode.FULL: "migrate-export-full-target",
+}
+DEVICE_HOSTNAMES = ["device-01", "device-02"]
+
+QUERY_DCIM_DEVICES = """
+query {
+  DcimDevice(order: {disable: true}) {
+    edges { node { id hostname { value } } }
+  }
+}
+"""
+
+
+async def _get_json(client: InfrahubClient, path: str) -> Any:
+    response = await client._get(url=f"{client.address}{path}")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _hostname_attribute(read_schema: dict[str, Any]) -> dict[str, Any]:
+    return next(attribute for attribute in read_schema["attributes"] if attribute["name"] == "hostname")
+
+
+def _without_value_as_description(element: dict[str, Any]) -> tuple[tuple[bool, Any], tuple[bool, Any]]:
+    return ("migrate" in element, element.get("migrate")), ("description" in element, element.get("description"))
+
+
+class TestSchemaMigrateExportRoundTrip(TestSchemaLifecycleBase):
+    @pytest.fixture(scope="class")
+    async def infra_device_hostnames(self, client: InfrahubClient) -> dict[str, str]:
+        response = await client.schema.load(schemas=[_infra_device_schema()])
+        assert not response.errors
+        hostnames: dict[str, str] = {}
+        for hostname in DEVICE_HOSTNAMES:
+            device = await client.create(kind=INFRA_DEVICE_KIND, name=hostname)
+            await device.save()
+            hostnames[device.id] = hostname
+        for branch in (EXPORT_SOURCE_BRANCH, *EXPORT_TARGET_BRANCHES.values()):
+            await client.branch.create(branch_name=branch, sync_with_git=False)
+        return hostnames
+
+    async def test_step_01_rename_through_migrate_on_the_source_branch(
+        self, client: InfrahubClient, infra_device_hostnames: dict[str, str]
+    ) -> None:
+        response = await client.schema.load(schemas=[_dcim_device_schema()], branch=EXPORT_SOURCE_BRANCH)
+
+        assert not response.errors
+        schema_branch = registry.schema.get_schema_branch(name=EXPORT_SOURCE_BRANCH)
+        assert not schema_branch.has(name=INFRA_DEVICE_KIND)
+        assert schema_branch.has(name=DCIM_DEVICE_KIND)
+
+    @pytest.mark.parametrize("mode", [pytest.param(mode, id=mode.value) for mode in SchemaExportMode])
+    async def test_step_02_export_renames_the_previous_kind_on_another_branch(
+        self, client: InfrahubClient, infra_device_hostnames: dict[str, str], mode: SchemaExportMode
+    ) -> None:
+        target_branch = EXPORT_TARGET_BRANCHES[mode]
+        infra_device = registry.schema.get(name=INFRA_DEVICE_KIND, branch=target_branch, duplicate=False)
+        stored_ids = (infra_device.get_id(), infra_device.get_attribute(name="name").id)
+
+        export = await _get_json(
+            client=client, path=f"/api/schema/export?branch={EXPORT_SOURCE_BRANCH}&mode={mode.value}"
+        )
+        response = await client.schema.load(schemas=[export], branch=target_branch)
+
+        assert [
+            (
+                node["namespace"],
+                node["name"],
+                node["migrate"],
+                [(attribute["name"], attribute["migrate"]) for attribute in node["attributes"]],
+            )
+            for node in export["nodes"]
+        ] == [("Dcim", "Device", [{"namespace": "Infra"}], [("hostname", [{"name": "name"}])])]
+        assert export["generics"] == []
+        assert not response.errors
+        assert [warning.model_dump(mode="json") for warning in response.warnings] == [
+            {
+                "type": "renamed",
+                "kinds": [{"kind": DCIM_DEVICE_KIND, "field": None}],
+                "message": f"Renamed from '{INFRA_DEVICE_KIND}' through 'migrate'",
+            },
+            {
+                "type": "renamed",
+                "kinds": [{"kind": DCIM_DEVICE_KIND, "field": "hostname"}],
+                "message": "Renamed from 'name' through 'migrate'",
+            },
+        ]
+        schema_branch = registry.schema.get_schema_branch(name=target_branch)
+        assert not schema_branch.has(name=INFRA_DEVICE_KIND)
+        dcim_device = schema_branch.get(name=DCIM_DEVICE_KIND, duplicate=False)
+        assert (dcim_device.get_id(), dcim_device.get_attribute(name="hostname").id) == stored_ids
+        devices = await client.execute_graphql(query=QUERY_DCIM_DEVICES, branch_name=target_branch)
+        assert {
+            edge["node"]["id"]: edge["node"]["hostname"]["value"] for edge in devices["DcimDevice"]["edges"]
+        } == infra_device_hostnames
+
+    async def test_step_03_read_endpoint_returns_the_entries(self, client: InfrahubClient) -> None:
+        read_schema = await _get_json(
+            client=client, path=f"/api/schema/{DCIM_DEVICE_KIND}?branch={EXPORT_SOURCE_BRANCH}"
+        )
+
+        assert read_schema["migrate"] == [{"name": None, "namespace": "Infra"}]
+        assert _hostname_attribute(read_schema)["migrate"] == [{"name": "name"}]
+
+    async def test_step_04_read_endpoint_returns_no_entries_after_a_load_of_an_empty_list(
+        self, client: InfrahubClient
+    ) -> None:
+        schema = _dcim_device_schema()
+        schema["nodes"][0]["migrate"] = []
+        schema["nodes"][0]["attributes"][0]["migrate"] = []
+
+        response = await client.schema.load(schemas=[schema], branch=EXPORT_SOURCE_BRANCH)
+        read_schema = await _get_json(
+            client=client, path=f"/api/schema/{DCIM_DEVICE_KIND}?branch={EXPORT_SOURCE_BRANCH}"
+        )
+
+        assert not response.errors
+        node_migrate, node_description = _without_value_as_description(read_schema)
+        attribute_migrate, attribute_description = _without_value_as_description(_hostname_attribute(read_schema))
+        assert (node_migrate, attribute_migrate) == (node_description, attribute_description)
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
         await verify_graph(db=db)
