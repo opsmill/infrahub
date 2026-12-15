@@ -665,9 +665,10 @@ refused may not have the permission to view the staged change, which needs an au
   does. On the default branch, `DefaultBranchPermissionChecker` already requires
   `EDIT_DEFAULT_BRANCH` for every mutation that is not exempt, and the REST stage endpoint checks
   it as a load does. No new permission and no new checker class.
-- Recalculate and apply run `BranchStatusChecker.check` (spec FR-013). The GraphQL middleware
-  (`graphql/middleware.py::_gate_top_level_mutation`) already refuses a mutation on a branch that
-  needs a rebase, that is merged or that is merging.
+- Apply runs `BranchStatusChecker.check` (spec FR-013). Recalculate runs no check of its own: the
+  GraphQL middleware (`graphql/middleware.py::_gate_top_level_mutation`) already runs the same three
+  checks, with the same errors, and refuses a mutation on a branch that needs a rebase, that is
+  merged or that is merging.
 - Discard must be allowed in every status except merged and during an apply (spec FR-011), so
   `SchemaChangeStagedDiscard` is added to `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH` and to
   `ALLOWED_MUTATIONS_DURING_MERGE`. It is not added to `ALLOWED_MUTATIONS_ON_MERGED_BRANCH`.

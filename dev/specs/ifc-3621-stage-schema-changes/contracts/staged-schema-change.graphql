@@ -10,7 +10,7 @@
 # New in GraphQL: no field returned an impact before this feature.
 "What an impact describes."
 enum SchemaChangeImpactType {
-  "What a merge of the branch would run on the default branch. No query returns it yet."
+  "What a merge of the branch would run on the default branch. No query returns it."
   BEFORE_MERGE
   "The impact of the staged schema change of a branch on that branch's data."
   STAGED
