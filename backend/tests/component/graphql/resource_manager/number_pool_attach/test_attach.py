@@ -604,7 +604,7 @@ class TestNumberPoolAttach:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=detaching_branch)
 
         for branch in (main_branch, other_branch):

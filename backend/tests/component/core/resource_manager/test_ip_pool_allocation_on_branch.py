@@ -82,7 +82,7 @@ class TestIPPoolAllocationOnBranch:
             db=db,
             batch_size=100,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch)
 
         pool_on_main = await pool_on(db=db, pool=pool, branch=default_branch)

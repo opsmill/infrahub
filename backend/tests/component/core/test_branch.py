@@ -320,7 +320,7 @@ async def test_branch_deleter_refuses_default_and_global_branches(db: InfrahubDa
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     )
 
     with pytest.raises(ValidationError, match=r"Unable to delete .* it is the default branch\."):
@@ -347,7 +347,7 @@ async def test_branch_deleter_reports_who_removed_the_branch(
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     )
 
     first = await deleter.delete(branch=branch)
@@ -385,7 +385,7 @@ async def test_delete_branch(
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     ).delete(branch=branch)
     post_delete = await db.execute_query(query=relationship_query, params=params)
 
@@ -438,7 +438,7 @@ async def test_delete_branch_with_agnostic_attrs_and_rels(
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     ).delete(branch=branch)
 
     # Verify the branch is deleted
@@ -506,7 +506,7 @@ async def test_delete_branch_after_merge_preserves_node(
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     ).delete(branch=branch)
 
     # Verify the branch is deleted

@@ -84,7 +84,7 @@ class TemplateFingerprintRepository:
         query = TemplateFingerprintDeleteQuery(keys=[_key_params(key) for key in keys])
         await query.execute(db=self.db)
 
-    async def delete_branch(self, branch: str) -> None:
+    async def delete_for_branch(self, branch: str) -> None:
         """Delete every record of one branch, across all families."""
         query = TemplateFingerprintDeleteBranchQuery(branch_name=branch)
         await query.execute(db=self.db)

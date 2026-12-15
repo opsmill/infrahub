@@ -27,7 +27,7 @@ def _deleter(db: InfrahubDatabase) -> BranchDataDeleter:
         db=db,
         batch_size=BATCH_SIZE,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     )
 
 

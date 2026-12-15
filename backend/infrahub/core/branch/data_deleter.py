@@ -51,7 +51,7 @@ class SchemaChangeRecordDeleter(Protocol):
 
 
 class TemplateFingerprintRecordDeleter(Protocol):
-    async def delete_branch(self, branch: str) -> None: ...
+    async def delete_for_branch(self, branch: str) -> None: ...
 
 
 class LoggerInterface(Protocol):
@@ -73,13 +73,13 @@ class BranchDataDeleter:
         db: InfrahubDatabase,
         batch_size: int,
         schema_change_records: SchemaChangeRecordDeleter,
-        template_fingerprints: TemplateFingerprintRecordDeleter,
+        template_fingerprint_deleter: TemplateFingerprintRecordDeleter,
         log: LoggerInterface | None = None,
     ) -> None:
         self.db = db
         self.batch_size = batch_size
         self.schema_change_records = schema_change_records
-        self.template_fingerprints = template_fingerprints
+        self.template_fingerprint_deleter = template_fingerprint_deleter
         self.log = log or get_logger()
 
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
@@ -120,7 +120,7 @@ class BranchDataDeleter:
         await self._retire_agnostic_fields(branch_name=branch_name, user_id=user_id)
         branch_edges_count = await self._delete_edges(branch_name=branch_name)
         await self._delete_schema_changes(branch_name=branch_name)
-        await self.template_fingerprints.delete_branch(branch=branch_name)
+        await self.template_fingerprint_deleter.delete_for_branch(branch=branch_name)
         return agnostic_edges_count + branch_edges_count
 
     async def _delete_agnostic_peers(self, branch_name: str) -> int:

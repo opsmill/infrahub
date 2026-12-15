@@ -92,7 +92,7 @@ async def delete_branch(*, db: InfrahubDatabase, branch_name: str) -> None:
         db=db,
         batch_size=config.SETTINGS.database.query_size_limit,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         log=FakeLogger(),
     ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
     assert result.branch_deleted

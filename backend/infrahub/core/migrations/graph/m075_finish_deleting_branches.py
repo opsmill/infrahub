@@ -61,7 +61,7 @@ class Migration075(ArbitraryMigration):
             db=db,
             batch_size=config.SETTINGS.database.query_size_limit,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         )
 
     async def execute(self, migration_input: MigrationInput) -> MigrationResult:

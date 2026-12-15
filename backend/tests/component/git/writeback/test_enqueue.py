@@ -708,7 +708,7 @@ async def test_an_enqueue_that_fails_at_every_try_leaves_the_entry_and_a_full_re
         db=db,
         batch_size=5,
         schema_change_records=build_schema_change_repository(db=db),
-        template_fingerprints=TemplateFingerprintRepository(db=db),
+        template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
     ).delete(branch=source_branch)
     # The attempt then stops at the fetch, so no delivery removes what the flow queued.
     repository.remove_origin()

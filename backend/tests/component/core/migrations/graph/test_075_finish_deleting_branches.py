@@ -48,7 +48,7 @@ class Migration075WithFailingDeleter(Migration075):
                 db=db,
                 batch_size=5,
                 schema_change_records=build_schema_change_repository(db=db),
-                template_fingerprints=TemplateFingerprintRepository(db=db),
+                template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
             ),
             failing_branch_name=self.failing_branch_name,
         )

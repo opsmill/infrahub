@@ -108,7 +108,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -153,7 +153,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=doomed, user_id=TEST_ACTOR_ID)
 
         assert edge_summary(await attribute_global_edges(db=db, node_id=widget.id, attribute_name="serial")) == (
@@ -167,7 +167,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=retainer, user_id=TEST_ACTOR_ID)
 
         after = await attribute_global_edges(db=db, node_id=widget.id, attribute_name="serial")
@@ -213,7 +213,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=2,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -272,7 +272,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         upper_bound = Timestamp()
         assert result.branch_deleted
@@ -309,7 +309,7 @@ class TestAgnosticRetirementOnBranchDelete:
                 db=failing_db,
                 batch_size=5,
                 schema_change_records=build_schema_change_repository(db=failing_db),
-                template_fingerprints=TemplateFingerprintRepository(db=failing_db),
+                template_fingerprint_deleter=TemplateFingerprintRepository(db=failing_db),
             ).delete(branch=branch)
 
         assert await self._branch_vertex_count(db=db, branch_name=branch.name) == 1, (
@@ -323,7 +323,7 @@ class TestAgnosticRetirementOnBranchDelete:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=branch, user_id=TEST_ACTOR_ID)
         assert result.branch_deleted
         assert await self._branch_vertex_count(db=db, branch_name=branch.name) == 0

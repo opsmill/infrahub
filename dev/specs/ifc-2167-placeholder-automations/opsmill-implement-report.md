@@ -88,7 +88,7 @@ The pull request declares a non-unique RANGE index on `TemplateFingerprint(branc
 
 ## What the pull request does
 
-- The deletion of one branch's records lives in this pull request: `TemplateFingerprintRepository.delete_branch`, which the branch data deleter calls through an injected collaborator.
+- The deletion of one branch's records lives in this pull request: `TemplateFingerprintRepository.delete_for_branch`, which the branch data deleter calls through an injected collaborator.
 - The branch lock of the write queries (PR A) orders a fingerprint write with the deletion, so the position of the step does not matter; a delete that resumes after an interruption runs every step again.
 
 ## Local-pass evidence
@@ -108,4 +108,4 @@ Review mode: command (/code-review), at the xhigh level. One finding, important:
 
 ## Decisions for the review
 
-- The deleter takes the repository as an injected `template_fingerprints` collaborator, like the one it takes for the schema change records; every place that builds `BranchDataDeleter` passes it.
+- The deleter takes the repository as an injected `template_fingerprint_deleter` collaborator, like the one it takes for the schema change records; every place that builds `BranchDataDeleter` passes it.

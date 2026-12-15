@@ -311,7 +311,7 @@ async def test_delete_removes_only_listed_keys(db: InfrahubDatabase, default_bra
     assert await repository.get_by_family(HFID) == [_record(HFID, "main", "TestCar", "h3")]
 
 
-async def test_delete_branch_removes_only_that_branch(db: InfrahubDatabase, default_branch: Branch) -> None:
+async def test_delete_for_branch_removes_only_that_branch(db: InfrahubDatabase, default_branch: Branch) -> None:
     await create_branch(branch_name="branch1", db=db)
     repository = TemplateFingerprintRepository(db=db)
     await repository.upsert(
@@ -323,7 +323,7 @@ async def test_delete_branch_removes_only_that_branch(db: InfrahubDatabase, defa
         ]
     )
 
-    await repository.delete_branch("branch1")
+    await repository.delete_for_branch("branch1")
 
     assert await repository.get_by_family(LABEL) == [_record(LABEL, "main", "TestCar", "h3")]
     assert await repository.get_by_family(HFID) == [_record(HFID, "main", "TestCar", "h4")]

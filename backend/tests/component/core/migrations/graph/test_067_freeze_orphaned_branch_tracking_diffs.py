@@ -150,7 +150,7 @@ class TestMigration067:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=deleted_branch)
         expectations.append(
             DiffExpectation(
@@ -196,7 +196,7 @@ class TestMigration067:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=reused_v1)
         reused_v2 = await create_branch(db=db, branch_name=reused_name)
         v2_from = Timestamp(reused_v2.get_branched_from())
@@ -237,7 +237,7 @@ class TestMigration067:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=frozen_branch)
         expectations.append(
             DiffExpectation(
@@ -265,7 +265,7 @@ class TestMigration067:
             db=db,
             batch_size=5,
             schema_change_records=build_schema_change_repository(db=db),
-            template_fingerprints=TemplateFingerprintRepository(db=db),
+            template_fingerprint_deleter=TemplateFingerprintRepository(db=db),
         ).delete(branch=lifecycle_v1)
         lifecycle_v2 = await create_branch(db=db, branch_name=lifecycle_name)
         lc_v2_from = Timestamp(lifecycle_v2.get_branched_from())
