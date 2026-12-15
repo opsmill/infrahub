@@ -798,8 +798,11 @@ class MigrateOperationCase:
     name: str
     payload: Callable[[JsonValue], dict[str, Any]]
     expected: SchemaOperation
+    entries: JsonValue
+    """A list that differs from the stored list."""
+
     changed_value: JsonValue
-    """The stored value of the list `[{"name": "Legacy"}]`."""
+    """The stored value of `entries`."""
 
 
 MIGRATE_CLEAR_CASES = [
@@ -813,6 +816,7 @@ MIGRATE_CLEAR_CASES = [
             value=None,
             previous_value=[{"name": "Router", "namespace": None}],
         ),
+        entries=[{"name": "Legacy"}],
         changed_value=[{"name": "Legacy", "namespace": None}],
     ),
     MigrateOperationCase(
@@ -825,6 +829,7 @@ MIGRATE_CLEAR_CASES = [
             value=None,
             previous_value=[{"name": None, "namespace": "Dcim"}],
         ),
+        entries=[{"name": "Legacy"}],
         changed_value=[{"name": "Legacy", "namespace": None}],
     ),
     MigrateOperationCase(
@@ -841,7 +846,8 @@ MIGRATE_CLEAR_CASES = [
             value=None,
             previous_value=[{"name": "hostname"}],
         ),
-        changed_value=[{"name": "Legacy"}],
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
     ),
     MigrateOperationCase(
         name="relationship",
@@ -855,7 +861,8 @@ MIGRATE_CLEAR_CASES = [
             value=None,
             previous_value=[{"name": "interfaces"}],
         ),
-        changed_value=[{"name": "Legacy"}],
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
     ),
 ]
 
@@ -876,9 +883,7 @@ def test_a_cleared_migrate_gives_one_operation_that_sets_it_to_none(
 def test_a_changed_migrate_list_gives_one_operation_and_no_migration_or_constraint_check(
     migrate_entries_schema: SchemaBranch, test_case: MigrateOperationCase
 ) -> None:
-    entries: JsonValue = [{"name": "Legacy"}]
-
-    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(entries))
+    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(test_case.entries))
 
     assert [describe_operation(operation) for operation in result.operations] == [
         describe_operation(test_case.expected.model_copy(update={"value": test_case.changed_value}))
