@@ -290,6 +290,12 @@ class BranchStateReader(Protocol):
         ...
 
 
+class BranchRegistrySchemaReader(Protocol):
+    """Reads the schema of a branch from the registry of this worker, once the registry holds the stored one."""
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
+
+
 class BranchSchemaStateReader(Protocol):
     """Reads the schema of a branch as the database holds it, with its hash."""
 

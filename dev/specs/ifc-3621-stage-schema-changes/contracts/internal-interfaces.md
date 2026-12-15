@@ -53,6 +53,8 @@ properties and processes the schema once.
   The checker processes with the processor of its applier: the calculation's checker uses
   `SchemaBranchProcessor`, the view's checker `SavedSchemaProcessor`.
 - A `node_add` is never reported as `ELEMENT_REMOVED`: it has no kind that receives it.
+- A `node_property` or `element_property` whose property path the target does not have is
+  `ELEMENT_REMOVED`, with or without a `previous_value`, and is not applied.
 - A `node_rename` is `VALUE_CHANGED` when its `previous_value` is not the name and the namespace of
   the kind that the operation names.
 - A rename that leaves two attributes or relationships of a kind with the same name is reported as
@@ -225,7 +227,13 @@ class BranchSchemaReader:
     ) -> None: ...
     async def read(self, *, branch: Branch) -> BranchSchemaState: ...
     async def read_copy(self, *, branch: Branch) -> BranchSchemaState: ...
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
 ```
+
+`refresh_registry` (protocol `BranchRegistrySchemaReader`) runs the check and the reload of `read`,
+takes the local schema lock only when the hashes differ, and returns the schema of the registry
+without a copy. The staging candidate reader, under the global schema lock, and
+`StagedDataChangeChecker` read the schema through it.
 
 `read_copy` (protocol `BranchSchemaCopyReader`) reads as `read` does and returns a copy made with
 `SchemaBranch.duplicate_with_own_cache` under the same lock, with no await between the read and the
@@ -240,7 +248,9 @@ the schema in the registry and, when they differ, calls `registry_reloader`, whi
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load.
+hash read before the load. The schema returned is a copy (`SchemaBranch.duplicate`), made under the
+lock, because a later refresh of the registry changes the registry's schema in place while the
+calculation awaits its validations.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 
@@ -352,6 +362,11 @@ class SchemaChangeStager:
 
 
 class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
+    def __init__(
+        self, *, db: InfrahubDatabase, candidate_builder: SchemaCandidateBuilder,
+        schema_reader: BranchRegistrySchemaReader, branch_status_checker: BranchStatusChecker,
+        default_branch_name: str,
+    ) -> None: ...
     async def read_branch(self, *, branch_name: str) -> Branch: ...
     async def build_candidate(
         self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
@@ -360,11 +375,14 @@ class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
 
 `stage` refuses an unfinished apply through the gate, then, under the global schema lock, reads the
 branch as stored (a branch that does not accept writes raises `ValidationError`), refuses an
-unfinished apply again, builds the candidate of the files and stores it with
+unfinished apply again, reloads the registry when it holds an older schema of the branch or of the
+default branch, builds the candidate of the files and stores it with
 `stage_schema_change`. Files that change nothing return a result with no schema change ID and no
 task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
 stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
-calculation through `StagedImpactCalculationSubmitter`, shielded from a cancellation of the caller.
+calculation through `StagedImpactCalculationSubmitter`. The whole staging, from the lock to the
+submission, is shielded from a cancellation of the caller, so a stored change always has its event
+and its submission.
 `SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
 when the submitter set the impact to `failed`, and `stage` raises the error of the submission when
 the impact is left `running` (spec FR-010).
@@ -494,11 +512,12 @@ its staging.
 
 ```python
 class StagedDataChangeChecker:
-    def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager, edge_limit: int) -> None: ...
+    def __init__(self, db: InfrahubDatabase, schema_reader: BranchRegistrySchemaReader, edge_limit: int) -> None: ...
     async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None: ...
 ```
 
-Keeps the kinds that the schema of the branch holds and runs `DataChangedQuery` once, on `branch`
+Keeps the kinds that the stored schema of the branch holds, read through
+`BranchSchemaReader.refresh_registry`, and runs `DataChangedQuery` once, on `branch`
 and the global branch, with the kinds as label predicates. The query reads the edges that changed
 after `since` from the indexes on `from` (and on `to` for `IS_RELATED`, `HAS_SOURCE` and
 `HAS_OWNER`), at most `edge_limit` of them, of every branch, and returns `DataChangedQueryResult`;

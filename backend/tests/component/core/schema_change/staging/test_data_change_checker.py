@@ -15,6 +15,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.timestamp import Timestamp
+from tests.component.core.schema_change.helpers import RegistrySchemaReader
 from tests.helpers.schema.agnostic_retirement import AGNOSTIC_BEACON, BEACON_KIND
 
 if TYPE_CHECKING:
@@ -158,7 +159,7 @@ class TestStagedDataChangeChecker:
         self, db: InfrahubDatabase, data_changes: DataChanges, case: CheckCase
     ) -> None:
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_reader=RegistrySchemaReader(), edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert (
@@ -168,7 +169,7 @@ class TestStagedDataChangeChecker:
 
     async def test_nothing_changed_after_the_last_change(self, db: InfrahubDatabase, data_changes: DataChanges) -> None:
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_reader=RegistrySchemaReader(), edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert [
@@ -181,7 +182,7 @@ class TestStagedDataChangeChecker:
     ) -> None:
         """The removal ends the edges of the relationship and writes none, and the person has no other change."""
         checker = StagedDataChangeChecker(
-            db=db, schema_manager=registry.schema, edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
+            db=db, schema_reader=RegistrySchemaReader(), edge_limit=EDGE_LIMIT_ABOVE_THE_DATA_SET
         )
 
         assert [
@@ -237,6 +238,6 @@ class TestStagedDataChangeCheckerBound:
     async def test_check_reads_at_most_the_limit_of_edges_and_is_not_known_when_none_of_them_changed_the_kinds(
         self, db: InfrahubDatabase, since: Timestamp, case: BoundCase
     ) -> None:
-        checker = StagedDataChangeChecker(db=db, schema_manager=registry.schema, edge_limit=case.edge_limit)
+        checker = StagedDataChangeChecker(db=db, schema_reader=RegistrySchemaReader(), edge_limit=case.edge_limit)
 
         assert await checker.has_changed(branch=BRANCH_NAME, kinds=case.kinds, since=since) is case.expected

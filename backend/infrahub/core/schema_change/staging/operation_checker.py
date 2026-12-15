@@ -10,7 +10,7 @@ from infrahub.core.schema_change.enums import SchemaChangeInvalidOperationReason
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import PROPERTY_OPERATION_TYPES, KindName, read_kind_name
 from infrahub.core.schema_change.protocols import StagedOperationFitChecker
-from infrahub.core.schema_change.schema_elements import find_element, read_property, section_elements
+from infrahub.core.schema_change.schema_elements import find_element, has_property, read_property, section_elements
 from infrahub.exceptions import (
     SchemaNotFoundError,
     SchemaOperationTargetExistsError,
@@ -61,8 +61,8 @@ class StagedOperationChecker(StagedOperationFitChecker):
             operations: The operations in their stored order, so that the index of each is its stored position.
 
         Returns:
-            The problems, where an operation whose previous value differs is still applied and one whose target is
-            missing or already exists is not. When every operation fits and processing the schema raises a
+            The problems, where an operation whose previous value differs is still applied and one whose target or
+            property is missing, or whose target already exists, is not. When every operation fits and processing the schema raises a
             `ValueError`, a `ValidationError` or a `SchemaNotFoundError`, the schema error is the text that a
             schema load shows for it.
 
@@ -71,12 +71,13 @@ class StagedOperationChecker(StagedOperationFitChecker):
         problems: list[StagedOperationProblem] = []
         for position, operation in enumerate(operations):
             try:
-                problem = self._changed_value(application=application, position=position, operation=operation)
-                self.applier.apply_operation(application=application, position=position, operation=operation)
+                if self._sets_missing_property(application=application, position=position, operation=operation):
+                    problem = self._removed(position=position)
+                else:
+                    problem = self._changed_value(application=application, position=position, operation=operation)
+                    self.applier.apply_operation(application=application, position=position, operation=operation)
             except SchemaOperationTargetNotFoundError:
-                problem = StagedOperationProblem(
-                    position=position, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
-                )
+                problem = self._removed(position=position)
             except SchemaOperationTargetExistsError as exc:
                 problem = self._existing(application=application, branch_schema=branch_schema, error=exc)
             if problem is not None:
@@ -94,6 +95,24 @@ class StagedOperationChecker(StagedOperationFitChecker):
         except ValueError as exc:
             return StagedOperationCheck(problems=(), schema_error=str(exc))
         return StagedOperationCheck(problems=(), schema_error=None)
+
+    def _sets_missing_property(
+        self, application: PartialSchemaApplication, position: int, operation: SchemaOperation
+    ) -> bool:
+        """Return whether the operation sets a property path that its target does not have.
+
+        A branch that changes the kind of an attribute gives it the parameters of the new kind, without those of the
+        kind that the operation was staged for.
+        """
+        if operation.operation_type not in PROPERTY_OPERATION_TYPES or operation.property_name is None:
+            return False
+        target = self.applier.get_target(application=application, position=position, operation=operation)
+        return not has_property(holder=target, property_name=operation.property_name)
+
+    def _removed(self, position: int) -> StagedOperationProblem:
+        return StagedOperationProblem(
+            position=position, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
+        )
 
     def _changed_value(
         self, application: PartialSchemaApplication, position: int, operation: SchemaOperation

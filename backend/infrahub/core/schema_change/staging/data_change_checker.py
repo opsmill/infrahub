@@ -10,7 +10,7 @@ from infrahub.core.query import Query, QueryType
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
@@ -150,7 +150,7 @@ class DataChangedQuery(Query):
 class StagedDataChangeChecker:
     """Tells whether a branch changed a node of some kinds after a time, reading a bounded number of changed edges."""
 
-    def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager, edge_limit: int) -> None:
+    def __init__(self, db: InfrahubDatabase, schema_reader: BranchRegistrySchemaReader, edge_limit: int) -> None:
         """Build the checker.
 
         Args:
@@ -158,18 +158,22 @@ class StagedDataChangeChecker:
 
         """
         self.db = db
-        self.schema_manager = schema_manager
+        self.schema_reader = schema_reader
         self.edge_limit = edge_limit
 
     async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
         """Return whether the branch or the global branch changed a node of one of the kinds after `since`.
 
-        A node is of a kind when the kind is its own or a generic that its kind inherits from. A kind that the schema
-        of the branch does not hold has no node. The changes that another branch made are not read, so a branch other
+        A node is of a kind when the kind is its own or a generic that its kind inherits from. A kind that the stored
+        schema of the branch does not hold has no node. The changes that another branch made are not read, so a branch other
         than the default branch does not read those of the default branch. Return `None` when no edge read changed a
         node of the kinds and more edges, of every branch, changed after `since` than the limit.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
         """
-        schema = self.schema_manager.get_schema_branch(name=branch)
+        schema = await self.schema_reader.refresh_registry(branch_name=branch)
         labels = sorted({kind for kind in kinds if schema.has(name=kind)})
         if not labels:
             return False

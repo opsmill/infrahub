@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub import lock
 from infrahub.core.manager import NodeManager
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
@@ -32,6 +33,7 @@ from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
 from infrahub.log import get_logger
+from infrahub.tasks.registry import reload_branch_registry
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -608,7 +610,10 @@ async def schema_change_impact_data_changed_resolver(
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        return await build_staged_impact_data_change_reader(db=db, schema_manager=registry.schema).read(
+        data_change_reader = build_staged_impact_data_change_reader(
+            db=db, schema_manager=registry.schema, lock_registry=lock.registry, registry_reloader=reload_branch_registry
+        )
+        return await data_change_reader.read(
             impact_id=parent.id, branch=parent.branch, since=Timestamp(parent.impact.calculated_at)
         )
 

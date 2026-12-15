@@ -243,6 +243,49 @@ def test_no_migration_gives_no_reason(equivalence_base_schema: SchemaBranch) -> 
     )
 
 
+@dataclass(frozen=True)
+class SamePhaseRemovalCase:
+    name: str
+    removed_kinds: list[str]
+    """The removed kinds, in the order their removals run."""
+    expected: list[SchemaChangeMigrationCountUnknownReason | None]
+
+
+SAME_PHASE_REMOVAL_CASES: list[SamePhaseRemovalCase] = [
+    SamePhaseRemovalCase(
+        name="kind_then_a_generic_it_inherits_from",
+        removed_kinds=[TestKind.DEVICE, TestKind.INTERFACE_HOLDER],
+        expected=[None, KIND_REMOVED],
+    ),
+    SamePhaseRemovalCase(
+        name="generic_then_a_kind_that_inherits_from_it",
+        removed_kinds=[TestKind.INTERFACE, TestKind.VIRTUAL_INTERFACE],
+        expected=[None, KIND_REMOVED],
+    ),
+    SamePhaseRemovalCase(
+        name="kinds_that_share_no_generic", removed_kinds=[TestKind.SFP, TestKind.TAG], expected=[None, None]
+    ),
+]
+
+
+@pytest.mark.parametrize("case", SAME_PHASE_REMOVAL_CASES, ids=lambda case: case.name)
+def test_a_kind_removal_that_selects_nodes_an_earlier_removal_deleted_has_a_reason(
+    equivalence_base_schema: SchemaBranch, case: SamePhaseRemovalCase
+) -> None:
+    migrations = [
+        SchemaUpdateMigrationInfo(
+            path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind), migration_name="node.remove"
+        )
+        for kind in case.removed_kinds
+    ]
+
+    reasons = MigrationCountDependencyDetector().detect(
+        migrations=migrations, previous_schema=equivalence_base_schema, new_schema=equivalence_base_schema
+    )
+
+    assert reasons == case.expected
+
+
 LATER_MIGRATION_NAME = "attribute.unique.update"
 """A migration of the last phase, so it runs after a migration of any other phase on the same attribute."""
 

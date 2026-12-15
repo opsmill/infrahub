@@ -92,8 +92,8 @@ class SchemaChangeStager:
 
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
         submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
-        failed, the result has no task. Once the schema change is stored, a cancellation of the caller stops neither
-        the event nor the submission.
+        failed, the result has no task. A cancellation of the caller stops none of this: a schema change that the
+        database stored always has its event sent and its calculation submitted.
 
         Raises:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
@@ -108,12 +108,35 @@ class SchemaChangeStager:
                 schema they build differs from the files laid over the branch schema.
             Exception: The error of the submission when the impact could not be set to failed, so that it is still
                 running; the schema change stays staged.
-            CancelledError: When the caller is cancelled after the schema change was stored, once the event was sent
-                and the calculation submitted.
+            CancelledError: When the caller is cancelled, once the staging ended.
 
         """
         # An apply holds the global schema lock until it ends, and a stopped one never releases it.
         await self.apply_gate.refuse_unfinished_apply(branch_name=branch_name)
+        # The lock is taken and released in the task that survives a cancellation, because the lock belongs to the
+        # task that took it.
+        return await finish_despite_cancellation(
+            self._stage(
+                branch_name=branch_name,
+                schemas=schemas,
+                clears=clears,
+                account_id=account_id,
+                context=context,
+                request_id=request_id,
+            ),
+            failure_event="schema_stage_failed_after_cancellation",
+            branch=branch_name,
+        )
+
+    async def _stage(
+        self,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+    ) -> SchemaStageResult:
         async with self.lock_registry.global_schema_lock():
             branch = await self.candidate_reader.read_branch(branch_name=branch_name)
             # An apply that started while this request waited for the lock is refused before the files are checked.
@@ -132,17 +155,8 @@ class SchemaChangeStager:
             if staged is None:
                 await self.apply_gate.refuse_apply_found_running(branch_name=reading.branch.name)
 
-        task_id = await finish_despite_cancellation(
-            self._announce_and_submit(
-                branch=reading.branch,
-                staged=staged,
-                account_id=account_id,
-                context=context,
-                request_id=request_id,
-            ),
-            failure_event="schema_stage_submission_failed_after_cancellation",
-            branch=reading.branch.name,
-            schema_change_id=staged.schema_change_id,
+        task_id = await self._announce_and_submit(
+            branch=reading.branch, staged=staged, account_id=account_id, context=context, request_id=request_id
         )
         return SchemaStageResult(
             schema_change_id=staged.schema_change_id, task_id=task_id, diff=diff, warnings=reading.warnings

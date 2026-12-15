@@ -18,6 +18,10 @@ warnings. The request checks the branch and the permissions and reads the files.
 schema lock, it reads the branch, builds the candidate and stores the staged schema change; after
 the lock, it sends the event and submits the calculation.
 
+- The candidate is built over the schema that the database holds. Before it builds the candidate,
+  the request reloads the registry of the worker when it holds an older schema of the branch or of
+  the default branch (`BranchSchemaReader.refresh_registry`, which makes no copy: the global schema
+  lock holds the local schema lock, so no reload changes the schema while the candidate is built).
 - The operations are built as a load builds them. The request reads the files and builds the
   candidate schema over the schema of the branch with the same functions as `POST /api/schema/load`
   ([Schema Change Candidates](schema-change-candidates.md)), so files that are not a valid update
@@ -74,9 +78,13 @@ always has a task or is replaced by a recalculation:
   staging request raises it only when the impact is left `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
-  cancellation is raised. The staging request runs the event send and the submission together in
-  `finish_despite_cancellation`, so a cancellation after the schema change is stored still sends
-  the event and submits the calculation.
+  cancellation is raised. The staging request runs the whole staging in one
+  `finish_despite_cancellation` call: the global schema lock, the read, the store, the event and
+  the submission. A cancellation that arrives after the database stored the schema change, even
+  before the store returns, therefore still sends the event and submits the calculation. The lock
+  is taken in that call too, because a lock belongs to the task that took it. The mutation runs
+  the replacement of the impact and the submission in one call
+  (`StagedImpactCalculationSubmitter.recalculate`), for the same reason.
 
 The submission tags the run with the branch (`WorkflowTag.BRANCH`), so the task queries filtered by
 branch return the run before it starts. The run is named "Calculate the impact of the staged schema
@@ -111,7 +119,13 @@ change", without the branch, and its `branch_name` parameter names the branch.
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
-  reader pairs the new schema with the older hash. The impact stores the hash of the schema it used.
+  reader pairs the new schema with the older hash. It returns a copy of the schema
+  (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
+  the schema of the registry in place while the calculation awaits its validations. A calculation
+  on a branch other than the default branch reads, and copies, the schema of both branches. The
+  impact stores the hash of the schema it used. `refresh_registry` runs the same check and
+  reload, takes the local schema lock only to reload, and returns the schema of the registry
+  without a copy, for a caller that does not await while it uses the schema.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
@@ -150,13 +164,14 @@ gives one entry of `invalid_operations`, with its position, a reason, and `curre
 
 | Reason | When | `current_value` |
 | --- | --- | --- |
-| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema | Null |
+| `element_removed` | The kind, attribute, or relationship that the operation targets is not in the schema, or the target has no property at the path that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed | Null |
 | `value_changed` | The property, or the name of a kind that is renamed, differs from the previous value of the operation | The value in the schema |
 | `element_exists` | The kind, attribute, or relationship that the operation adds, or the new name of a kind, is in the schema | The definition of the element on the branch |
 
 A `value_changed` operation is still applied in memory, so the operations after it are compared
 with the schema that the staged schema change would produce. The two other reasons leave the schema
-as it is.
+as it is. The checker reads the property path on the target before it compares or applies the
+operation, so an operation that the applier cannot set gives an entry, not a `failed` impact.
 
 When every operation fits, the checker processes the resulting schema once
 (`SchemaChangeApplier.finish`). Processing the schema after each operation would report a state
@@ -217,7 +232,8 @@ The check follows these rules:
 - A renamed kind is read under its current name. A record names a kind as the staged schema
   change leaves it, and the nodes of the branch keep their current label until the schema change
   is applied. A kind that a `node_rename` operation renames is read under the name before the
-  operation. A kind that the schema of the branch does not hold has no node and is left out.
+  operation. A kind that the stored schema of the branch does not hold has no node and is left out;
+  the check reads the schema through `BranchSchemaReader.refresh_registry`.
 - Only the branch and the global branch are read. A branch other than the default branch does
   not read the changes of the default branch, which the validations did not read either. A node
   is of a kind when its vertex has the kind as a label, which holds for its own kind and for each

@@ -8,13 +8,11 @@ from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.constants import GlobalPermissions
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema_change.factory import (
-    build_schema_change_impact_repository,
     build_staged_apply_gate,
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_discarder,
 )
 from infrahub.core.schema_change.staging.calculation_submitter import UnsubmittedCalculation
-from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
@@ -88,22 +86,17 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         staged = await gate.refuse_unfinished_apply(branch_name=branch.name)
         if staged is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
-        impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
-            branch=branch.name,
+        submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
+        submission = await submitter.recalculate(
+            branch_name=branch.name,
             schema_change_id=str(staged.schema_change.uuid),
-            at=Timestamp(),
             user_id=graphql_context.active_account_session.account_id,
-            allows_running_apply=False,
+            context=graphql_context.get_context(),
         )
-        if impact_id is None:
-            # The statement also writes nothing when an apply started after the first read.
+        if submission is None:
+            # The replacement also writes nothing when an apply started after the first read.
             await gate.refuse_unfinished_apply(branch_name=branch.name)
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
-
-        submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
-        submission = await submitter.submit(
-            branch_name=branch.name, impact_id=impact_id, context=graphql_context.get_context()
-        )
         if isinstance(submission, UnsubmittedCalculation):
             raise submission.error
         return SchemaChangeStagedTaskResult(ok=True, task={"id": submission.task.id})

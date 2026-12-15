@@ -292,6 +292,31 @@ class RecordingImpactStore(StagedImpactStore):
         return True
 
 
+class HeldImpactReplacingStore(RecordingImpactStore):
+    """Holds each replacement of the staged impact until a test sets `release`, then replaces as its parent does.
+
+    `waiting` is set once a replacement waits.
+    """
+
+    def __init__(self, *, impact: SchemaChangeImpact, journal: list[str]) -> None:
+        super().__init__(impact=impact, journal=journal)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
+    ) -> str | None:
+        self.waiting.set()
+        await self.release.wait()
+        return await super().replace_staged_impact(
+            branch=branch,
+            schema_change_id=schema_change_id,
+            at=at,
+            user_id=user_id,
+            allows_running_apply=allows_running_apply,
+        )
+
+
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
     """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold.
 
@@ -407,6 +432,25 @@ class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
     ) -> StagedSchemaChange | None:
         self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
         return self.staged
+
+
+class HeldStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Holds each staging until a test sets `release`, then stages as its parent does.
+
+    `waiting` is set once a staging waits.
+    """
+
+    def __init__(self, *, staged: StagedSchemaChange | None) -> None:
+        super().__init__(staged=staged)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange | None:
+        self.waiting.set()
+        await self.release.wait()
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
 
 
 @dataclass(frozen=True)

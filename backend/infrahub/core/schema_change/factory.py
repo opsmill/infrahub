@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
     from infrahub.core.schema_change.protocols import (
         BranchDiffReader,
+        BranchRegistrySchemaReader,
         BranchWriteChecker,
         MigrationCounter,
         StagedApplyAnnouncer,
@@ -224,19 +225,29 @@ def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> Migra
     return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)
 
 
-def build_staged_data_change_checker(db: InfrahubDatabase, schema_manager: SchemaManager) -> StagedDataChangeChecker:
+def build_staged_data_change_checker(
+    db: InfrahubDatabase, schema_reader: BranchRegistrySchemaReader
+) -> StagedDataChangeChecker:
     return StagedDataChangeChecker(
-        db=db, schema_manager=schema_manager, edge_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
+        db=db, schema_reader=schema_reader, edge_limit=SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
     )
 
 
 def build_staged_impact_data_change_reader(
-    db: InfrahubDatabase, schema_manager: SchemaManager
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    lock_registry: InfrahubLockRegistry,
+    registry_reloader: BranchRegistryReloader,
 ) -> StagedImpactDataChangeReader:
     return StagedImpactDataChangeReader(
         record_kinds=build_schema_change_history_reader(db=db),
         staged_schema_changes=build_schema_change_repository(db=db),
-        checker=build_staged_data_change_checker(db=db, schema_manager=schema_manager),
+        checker=build_staged_data_change_checker(
+            db=db,
+            schema_reader=build_branch_schema_reader(
+                db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+            ),
+        ),
     )
 
 
@@ -406,14 +417,14 @@ def build_stored_branch_staging_candidate_reader(
     *,
     db: InfrahubDatabase,
     candidate_builder: SchemaCandidateBuilder,
-    schema_manager: SchemaManager,
+    schema_reader: BranchRegistrySchemaReader,
     branch_status_checker: BranchStatusChecker,
     default_branch_name: str,
 ) -> StoredBranchStagingCandidateReader:
     return StoredBranchStagingCandidateReader(
         db=db,
         candidate_builder=candidate_builder,
-        schema_manager=schema_manager,
+        schema_reader=schema_reader,
         branch_status_checker=branch_status_checker,
         default_branch_name=default_branch_name,
     )
@@ -425,6 +436,7 @@ def build_schema_change_stager(
     lock_registry: InfrahubLockRegistry,
     candidate_builder: SchemaCandidateBuilder,
     schema_manager: SchemaManager,
+    registry_reloader: BranchRegistryReloader,
     branch_status_checker: BranchStatusChecker,
     default_branch_name: str,
     event_service: InfrahubEventService,
@@ -437,7 +449,9 @@ def build_schema_change_stager(
         candidate_reader=build_stored_branch_staging_candidate_reader(
             db=db,
             candidate_builder=candidate_builder,
-            schema_manager=schema_manager,
+            schema_reader=build_branch_schema_reader(
+                db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+            ),
             branch_status_checker=branch_status_checker,
             default_branch_name=default_branch_name,
         ),

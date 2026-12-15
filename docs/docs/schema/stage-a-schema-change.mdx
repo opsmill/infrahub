@@ -6,7 +6,7 @@ title: Stage a schema change
 
 A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them. For a staged schema change, Infrahub calculates an impact: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation.
 
-Stage a schema file when you need these numbers before you change a branch, for example to find every device that has no serial before you make the `serial` attribute mandatory. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
+Stage a schema file when you need these numbers before you change a branch, for example to count the devices that have no serial before you make the `serial` attribute mandatory. For each validation, the impact lists at most 1,000 of the failing objects. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
 
 While a schema change is staged on a branch, Infrahub refuses a merge of the branch until you apply or discard the staged schema change, and refuses any other change to the schema of the branch unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
 
@@ -84,12 +84,13 @@ Infrahub compares the files with the schema of the branch, stores the difference
 
 Each time it stores a staged schema change, Infrahub sends the event `infrahub.schema_change.staged` on the branch, with the ID of the staged schema change. See [Schema events](../reference/infrahub-events/schema.mdx).
 
-Infrahub applies four rules to a staging request:
+When the branch already holds a staged schema change, staging again replaces it: Infrahub deletes it with its impact and stores the new one.
 
-- **Staging again replaces the staged schema change.** When the branch already holds a staged schema change, Infrahub deletes it with its impact and stores the new one.
-- **Files that change nothing store nothing.** When the files are equal to the schema of the branch, both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
-- **Infrahub refuses files that are not valid.** It answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
-- **Infrahub refuses changes from which it builds no operation.** This is an error in Infrahub, not in the files. It answers with HTTP 422 and an error that asks you to report it, stores nothing, and keeps the staged schema change that the branch holds.
+When the files are equal to the schema of the branch, Infrahub stores nothing: both IDs are `null`, and a staged schema change that the branch already holds stays as it is.
+
+When the files are not valid, Infrahub answers with HTTP 422 and the error of the schema validation, as a schema load of these files does, and stores nothing.
+
+When Infrahub builds no operation from the changes of the files, it answers with HTTP 422 and an error that asks you to report it, stores nothing, and keeps the staged schema change that the branch holds. This is an error in Infrahub, not in the files.
 
 :::warning Staging again deletes the staged schema change
 
@@ -162,7 +163,7 @@ query {
 }
 ```
 
-The query needs an authenticated account. Infrahub refuses it for an anonymous user, also when anonymous read access is on.
+The query needs an authenticated account. Infrahub refuses it for an anonymous user, even when anonymous read access is on.
 
 To read one schema change by its ID, such as the `schema_change_id` that the staging returned, replace `status: [STAGED]` with `ids: ["18a9c2f4-6d0b-7e31-9a52-c51ae276e246"]`. The query returns only the schema changes of the branch with one of these IDs. With both `ids` and `status`, a schema change must match both.
 
@@ -242,24 +243,24 @@ For the example, the step is `WOULD_FAIL`:
 
 The example output shows one of the 12 failing objects.
 
-- **`migrations`** lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of items the migration would delete: the objects themselves when it removes a kind, otherwise their attribute values or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
-- **`validations`** lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
-- **`causes`** lists the operations of the staged schema change that caused a migration or a validation, by their `position` in `operations`. The cause is `STATED` when the operation changes the value that the migration or the validation acts on, and `DERIVED` when Infrahub calculated that value from a value that the operation changes. Here, the operation at position 0 sets `optional` on `serial`, and the operation at position 1 adds `asset_tag`. An empty list means that Infrahub recorded no cause. To list the migrations of one operation, query `migrations` of the operation: it returns the migrations that the impact plans for it, each with its cause.
-- **`failing_nodes`** lists the objects that do not meet the constraint. `total` is the number of failing objects, and can be higher than the number of objects listed. `hidden_count` is the number of failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
+- `migrations` lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of items the migration would delete: the objects themselves when it removes a kind, otherwise their attribute values or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Known limitations](#known-limitations).
+- `validations` lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
+- `causes` lists the operations of the staged schema change that caused a migration or a validation, by their `position` in `operations`. The cause is `STATED` when the operation changes the value that the migration or the validation acts on, and `DERIVED` when Infrahub calculated that value from a value that the operation changes. Here, the operation at position 0 sets `optional` on `serial`, and the operation at position 1 adds `asset_tag`. An empty list means that Infrahub recorded no cause. To list the migrations of one operation, query `migrations` of the operation: it returns the migrations that the impact plans for it, each with its cause.
+- `failing_nodes` lists the objects that do not meet the constraint. Infrahub stores at most 1,000 failing objects for each validation. `total` is the number of failing objects, those beyond the 1,000 stored ones included, so it can be higher than the number of objects listed. `hidden_count` is the number of stored failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
 
-To make a failed validation pass, change the failing objects on the branch, or stage a changed file, then [recalculate the impact](#recalculate-the-impact).
+To make a failed validation pass, change the failing objects on the branch, then [recalculate the impact](#recalculate-the-impact). Or stage a changed file: the staging starts a new calculation.
 
 ## Check that the impact is still current
 
-Infrahub calculates the impact once, and the branch can change afterwards. Read two fields of the impact to compare it with the branch as it is at the time of the query. Both are `null` while the impact is `RUNNING` or `FAILED`.
+Infrahub calculates the impact once, and the branch can change afterwards. `calculated_at` is the time the calculation started reading the branch. Read two fields of the impact to compare it with the branch as it is at the time of the query. Both are `null` while the impact is `RUNNING` or `FAILED`.
 
-`out_of_date` is `true` when the schema of the branch changed after the calculation, or when the branch was rebased. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
+`out_of_date` is `true` when the schema of the branch changed after the calculation read it, or when the branch was rebased after the calculation read it. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
 
-`data_changed` is `true` when an object of a kind that a migration or a validation of the impact names, or of a kind that inherits from it, was created, changed, or deleted on the branch after the calculation. In the example, setting a serial on a device on `add-serial` after the calculation sets `data_changed` to `true`. The impact still lists 12 failing objects until you recalculate it.
+`data_changed` is `true` when an object of a kind that a migration or a validation of the impact names, or of a kind that inherits from it, was created, changed, or deleted on the branch after `calculated_at`. In the example, setting a serial on a device on `add-serial` after `calculated_at` sets `data_changed` to `true`. The impact still lists 12 failing objects until you recalculate it.
 
 `data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-Infrahub reads at most 200,000 changes made after the calculation, counted across all branches, and stops at the first one that changes an object of these kinds. When none of the changes it read changes such an object and more changes were made after the calculation, `data_changed` is `null`.
+Infrahub reads the database records that were written after `calculated_at`, at most 200,000 of them, counted across all branches, and stops at the first record that changes an object of these kinds. One change to an object writes several records, for example one for each attribute value that it changes. When none of the records it read changes such an object and more than 200,000 records were written after `calculated_at`, `data_changed` is `null`.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, [recalculate the impact](#recalculate-the-impact) before you use its numbers.
 
@@ -530,7 +531,7 @@ query {
 
 Then [view its impact](#view-the-impact), and apply or discard it.
 
-## What keeps and what deletes a staged schema change
+## Actions that delete or keep a staged schema change
 
 A staged schema change stays on its branch until one of these actions ends it:
 
@@ -548,12 +549,12 @@ Other changes to the branch keep it as it is:
 
 ## Known limitations
 
-- **Counts of a migration that depends on another migration of the same staged schema change.** Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
+- Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
   - `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
   - `ATTRIBUTE_RENAMED`: the staged schema change renames an attribute of the kind of the migration: the attribute of the migration, the attribute whose previous name the migration uses, or any attribute when the migration changes the kind as a whole.
   - `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.
   - `KIND_REMOVED`: the staged schema change removes a kind, and the migration acts on that kind or on a generic that the kind inherits from, or removes a relationship whose peer is that kind or one of these generics.
-- **One staged schema change for each branch.** To add a change to a staged schema change, stage again with the files of every change in one request. The `schemas` list of the request takes several files.
+- A branch holds one staged schema change. To add a change to a staged schema change, stage again with the files of every change in one request. The `schemas` list of the request takes several files.
 
 ## Related concepts
 

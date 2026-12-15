@@ -29,6 +29,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
 from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.staging.impact_builder import (
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
 
     from infrahub.core.branch import Branch
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import (
         CreatedSchemaChange,
@@ -813,3 +815,10 @@ def pinned_apply_grace_period(seconds: int = STOPPED_APPLY_GRACE_PERIOD_SECONDS)
         yield
     finally:
         config.SETTINGS.main.merge_failure_grace_period_seconds = original
+
+
+class RegistrySchemaReader(BranchRegistrySchemaReader):
+    """Returns the schema of the branch in the registry, for tests that register a schema without storing it."""
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        return registry.schema.get_schema_branch(name=branch_name)

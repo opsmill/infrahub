@@ -10,10 +10,10 @@ import pytest
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.registry import registry
 from infrahub.core.relationship import Relationship
 from infrahub.core.schema_change.factory import build_staged_data_change_checker
 from infrahub.core.timestamp import Timestamp
+from tests.component.core.schema_change.helpers import RegistrySchemaReader
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -116,7 +116,7 @@ class TestEdgesOfAChange:
             for change in CHANGES_OF_A_CAR
         }
         branch = await create_branch(db=db, branch_name=BRANCH_NAME)
-        checker = build_staged_data_change_checker(db=db, schema_manager=registry.schema)
+        checker = build_staged_data_change_checker(db=db, schema_reader=RegistrySchemaReader())
 
         changed: dict[tuple[str, str], bool | None] = {}
         for changed_branch in (branch, main):

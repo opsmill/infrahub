@@ -76,6 +76,7 @@ from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
 from infrahub.schema.load_applier import SchemaLoadApplier, SchemaUpdateNotifier
 from infrahub.schema.read_schema import build_read_schema
+from infrahub.tasks.registry import reload_branch_registry
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
 from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
 from infrahub.workflows.constants import WorkflowPriority
@@ -560,6 +561,7 @@ async def get_schema_change_stager(
         lock_registry=lock.registry,
         candidate_builder=candidate_builder,
         schema_manager=registry.schema,
+        registry_reloader=reload_branch_registry,
         branch_status_checker=branch_status_checker,
         default_branch_name=registry.default_branch,
         event_service=event_service,

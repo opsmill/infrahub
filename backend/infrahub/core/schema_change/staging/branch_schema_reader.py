@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
-from infrahub.core.schema_change.protocols import BranchSchemaStateReader
+from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader, BranchSchemaStateReader
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -24,11 +24,12 @@ class BranchSchemaState:
     """The schema of a branch as the database holds it."""
 
     schema: SchemaBranch
+    """A copy of the schema of the registry, which no reload changes."""
     schema_hash: str
     """The hash of `schema`."""
 
 
-class BranchSchemaReader(BranchSchemaStateReader):
+class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
     def __init__(
@@ -48,16 +49,38 @@ class BranchSchemaReader(BranchSchemaStateReader):
 
         The registry follows the database through a broadcast, and a worker that missed it holds an older schema.
         A reload replaces the schema, the cached branch and the GraphQL schema of the branch together, under the
-        schema lock of this worker, so that no reader pairs the new schema with the older hash.
+        schema lock of this worker, so that no reader pairs the new schema with the older hash. The schema returned is
+        a copy, because a later reload changes the schema of the registry in place.
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
 
         """
         async with self.lock_registry.local_schema_lock():
-            stored_branch = await Branch.get_by_name(db=self.db, name=branch.name)
-            schema = self.schema_manager.get_schema_branch(name=branch.name)
-            if schema.get_hash() != stored_branch.active_schema_hash.main:
-                await self.registry_reloader(db=self.db, branch=stored_branch)
-                schema = self.schema_manager.get_schema_branch(name=branch.name)
-            return BranchSchemaState(schema=schema, schema_hash=schema.get_hash())
+            schema = await self._reload_if_older(branch_name=branch.name)
+            return BranchSchemaState(schema=schema.duplicate(), schema_hash=schema.get_hash())
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        """Return the schema of the branch in the registry, after reloading it as `read` does when it is older.
+
+        The schema is the one of the registry, not a copy, so a later reload changes it in place: a caller that awaits
+        while it uses the schema holds the schema lock of this worker.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        stored_branch = await Branch.get_by_name(db=self.db, name=branch_name)
+        schema = self.schema_manager.get_schema_branch(name=branch_name)
+        if schema.get_hash() == stored_branch.active_schema_hash.main:
+            return schema
+        async with self.lock_registry.local_schema_lock():
+            return await self._reload_if_older(branch_name=branch_name)
+
+    async def _reload_if_older(self, branch_name: str) -> SchemaBranch:
+        stored_branch = await Branch.get_by_name(db=self.db, name=branch_name)
+        schema = self.schema_manager.get_schema_branch(name=branch_name)
+        if schema.get_hash() != stored_branch.active_schema_hash.main:
+            await self.registry_reloader(db=self.db, branch=stored_branch)
+            schema = self.schema_manager.get_schema_branch(name=branch_name)
+        return schema

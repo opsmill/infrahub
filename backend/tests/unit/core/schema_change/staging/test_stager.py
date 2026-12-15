@@ -50,6 +50,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     FixedApplyStateReader,
     FixedStagedSchemaChangeReader,
     FixedStagingCandidateReader,
+    HeldStagedSchemaChangeWriter,
     ImpactFailure,
     ImpactStoreErrors,
     RecordingImpactStore,
@@ -392,6 +393,29 @@ async def test_stage_cancelled_while_its_event_is_sent_still_submits_its_calcula
         await request
 
     assert len(staging.writer.calls) == 1
+    assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
+    assert [(call["workflow"], call["parameters"]) for call in staging.workflow.submit_calls] == [
+        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})
+    ]
+    assert staging.store.failures == []
+
+
+async def test_stage_cancelled_while_its_schema_change_is_stored_still_sends_its_event_and_submits_then_is_cancelled(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    staging = build_staging(candidate=candidate)
+    writer = HeldStagedSchemaChangeWriter(staged=staging.writer.staged)
+    staging.stager.schema_changes = writer
+    request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
+    await writer.waiting.wait()
+
+    request.cancel()
+    writer.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    assert len(writer.calls) == 1
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert [(call["workflow"], call["parameters"]) for call in staging.workflow.submit_calls] == [
         (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})

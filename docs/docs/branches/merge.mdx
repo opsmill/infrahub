@@ -26,7 +26,7 @@ A merge is not one database transaction. It either completes or is rolled back. 
 
 Infrahub records each schema load, and each change to the choices of a dropdown or enum attribute, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
 
-The merge does not apply a [staged schema change](../schema/stage-a-schema-change.mdx) of the branch. Infrahub refuses the merge of a branch that holds a staged schema change until you apply or discard that change; see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch).
+Infrahub refuses the merge of a branch that holds a [staged schema change](../schema/stage-a-schema-change.mdx) until you apply or discard that change; see [Merges of the branch](../schema/stage-a-schema-change.mdx#merges-of-the-branch).
 
 After it writes the data changes of the branch to the default branch, Infrahub:
 
