@@ -213,7 +213,10 @@ command calls them yet.
   operations of the replaced schema change, its impact with the step and records of the impact, and
   each `apply` application that holds a step of it, with the steps of that application and their
   records. The applied schema changes of the branch and the staged schema change of another branch
-  are not matched. It returns the IDs of the new schema change and of the new impact.
+  are not matched. It returns the IDs of the new schema change and of the new impact. The statement
+  locks nothing when the branch holds no staged schema change, so two stagings of one branch that
+  run at the same time would each create one: the caller does not stage on one branch twice at the
+  same time.
 - `get_staged_schema_change` (`SchemaChangeStagedQuery`): the staged schema change of a branch with
   its operations in the order of position, and the `at` of a `running` `apply` application that
   holds a step of it, or `None` for that time. A branch with no staged schema change gives `None`.

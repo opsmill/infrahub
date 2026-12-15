@@ -221,6 +221,8 @@ class SchemaChangeRepository:
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
+        The caller does not stage on one branch twice at the same time: the statement locks nothing when the branch
+        holds no staged schema change, so two stagings that run at the same time would each create one.
 
         Raises:
             ValueError: When `operations` is empty.
