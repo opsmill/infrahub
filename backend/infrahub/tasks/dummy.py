@@ -23,6 +23,12 @@ DUMMY_FLOW = WorkflowDefinition(
     function="dummy_flow",
 )
 
+DUMMY_FLOW_WITH_SUBFLOW = WorkflowDefinition(
+    name="dummy_flow_with_subflow",
+    module="infrahub.tasks.dummy",
+    function="dummy_flow_with_subflow",
+)
+
 DUMMY_FLOW_BROKEN = WorkflowDefinition(
     name="dummy_flow_broken",
     module="infrahub.tasks.dummy",
@@ -39,6 +45,11 @@ async def aggregate_name(firstname: str, lastname: str) -> str:
 async def dummy_flow(data: DummyInput) -> DummyOutput:
     logging.getLogger("infrahub.tasks").info("Log in the flow")
     return DummyOutput(full_name=await aggregate_name(firstname=data.firstname, lastname=data.lastname))
+
+
+@flow(name="dummy-flow-with-subflow", persist_result=True)
+async def dummy_flow_with_subflow(data: DummyInput) -> DummyOutput:
+    return await dummy_flow(data=data)
 
 
 @flow(name="dummy-flow-broken", persist_result=True)
