@@ -57,6 +57,8 @@ class TemplateFingerprintInsertMissingQueryResult:
 _WRITABLE_RECORDS = """
 UNWIND $records AS r
 OPTIONAL MATCH (b:Branch { name: r.branch })
+// A branch created again while a deletion of its name is unfinished matches only the new Branch vertex
+WHERE b.status <> $deleting
 // Concurrent writes lock the Branch vertices in one order, so they cannot deadlock
 WITH r, b ORDER BY r.branch, r.kind
 // ----------

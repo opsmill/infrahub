@@ -90,6 +90,26 @@ async def test_writes_skip_branch_being_deleted(db: InfrahubDatabase, default_br
     assert await _count_vertices(db) == 0
 
 
+async def test_writes_to_a_branch_created_again_while_its_previous_deletion_is_unfinished(
+    db: InfrahubDatabase, default_branch: Branch
+) -> None:
+    previous = await create_branch(branch_name="branch1", db=db)
+    previous.status = BranchStatus.DELETING
+    await previous.save(db=db)
+    await create_branch(branch_name="branch1", db=db)
+    repository = TemplateFingerprintRepository(db=db)
+
+    skipped = await repository.upsert([_record(LABEL, "branch1", "TestCar", "h1")])
+    inserted = await repository.insert_missing([_record(LABEL, "branch1", "TestPerson", "h2")])
+
+    assert skipped == ()
+    assert inserted == InsertMissingResult(created=1, skipped_branches=())
+    assert await repository.get_by_family(LABEL) == [
+        _record(LABEL, "branch1", "TestCar", "h1"),
+        _record(LABEL, "branch1", "TestPerson", "h2"),
+    ]
+
+
 async def test_writes_skip_only_the_records_of_unwritable_branches(
     db: InfrahubDatabase, default_branch: Branch
 ) -> None:
