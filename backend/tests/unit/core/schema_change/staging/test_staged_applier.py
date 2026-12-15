@@ -148,7 +148,7 @@ REBASE_ERROR = f"Branch {BRANCH_NAME} must be rebased before any updates can be 
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
 REPLACED_CHANGE = (
     f"The schema change staged on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
-    "View the new staged change, then apply it again."
+    "Read the staged schema change of the branch again, and review it before you apply it."
 )
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
 APPLY_STOPPED_WITHOUT_LOCK = (

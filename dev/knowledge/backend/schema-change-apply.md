@@ -36,9 +36,12 @@ task with that error.
   schema change, a staged schema change other than the one of the request
   (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. Under the
   locks it also refuses a branch that `BranchStatusChecker.check` refuses. These refusals write no
-  record. The read before the locks keeps a second apply from waiting behind the lock of a worker
-  that stopped. Under the apply lock no other apply runs, so a `running` application found there is
-  one that an earlier apply left, and it is refused with the text of `LEFT_RUNNING`.
+  record, so the task fails with their text and the staged schema change gets no step. The text of
+  a replaced schema change gives the advice of the 409 of the mutation: read the staged schema
+  change of the branch again and review it before applying it. The read before the locks keeps a
+  second apply from waiting behind the lock of a worker that stopped. Under the apply lock no other
+  apply runs, so a `running` application found there is one that an earlier apply left, and it is
+  refused with the text of `LEFT_RUNNING`.
 - The application of the apply is created `running` before the impact is calculated, with the
   `schema_changed_at` of the branch before the apply. Its step holds the time the apply started.
   While the application is `running`, the discard, a new staging, and the replacement of the impact
