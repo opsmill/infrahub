@@ -30,6 +30,7 @@ export function SchemaMigrationsTabContent({
         branchName={branchName}
         includeStaged={includeStaged}
         isMergeCheckExpected={isMergeCheckExpected}
+        hasMergeEntry={isMergeCheckExpected}
         intro={
           <SchemaMigrationsIntro>
             <span>

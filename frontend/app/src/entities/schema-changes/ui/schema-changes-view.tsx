@@ -12,6 +12,11 @@ import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
+import {
+  MERGE_ENTRY_ID,
+  MergeEntryDetails,
+  MergeEntryRow,
+} from "@/entities/schema-changes/ui/merge-entry";
 import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
 import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
@@ -30,23 +35,30 @@ interface SchemaChangesViewProps {
   includeStaged?: boolean;
   /** Whether each revision says that the merge into the default branch was not checked when no result is stored, as a proposed change does. Default false. */
   isMergeCheckExpected?: boolean;
+  /** Whether the history starts with the merge into the default branch, selected by default, as a proposed change does. Default false. */
+  hasMergeEntry?: boolean;
 }
 
 function SchemaChangesHistory({
   branchName,
   includeStaged,
-}: Pick<Required<SchemaChangesViewProps>, "branchName" | "includeStaged">) {
+  hasMergeEntry,
+}: Pick<Required<SchemaChangesViewProps>, "branchName" | "includeStaged" | "hasMergeEntry">) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useGetSchemaChanges({ branchName, includeStaged });
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
-  const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
-  const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
+  const isMergeEntryShown = hasMergeEntry && changes.length > 0;
+  const schemaChangeId =
+    selectedId ?? (isMergeEntryShown ? MERGE_ENTRY_ID : (changes[0]?.id ?? null));
+  const isMergeSelected = isMergeEntryShown && schemaChangeId === MERGE_ENTRY_ID;
+  const isSelectedListed =
+    isMergeSelected || changes.some((change) => change.id === schemaChangeId);
   const selected = useGetSchemaChange(
     { schemaChangeId: schemaChangeId ?? "" },
-    { enabled: !!schemaChangeId }
+    { enabled: !!schemaChangeId && !isMergeSelected }
   );
 
   // A history without the staged schema change never lists it, however far it loads.
@@ -125,6 +137,15 @@ function SchemaChangesHistory({
             changes={changes}
             selectedId={schemaChangeId}
             onSelect={select}
+            leadingEntry={
+              isMergeEntryShown && (
+                <MergeEntryRow
+                  count={count}
+                  isSelected={isMergeSelected}
+                  onSelect={() => select(MERGE_ENTRY_ID)}
+                />
+              )
+            }
           />
           {isFetchingNextPage && (
             <div className="flex justify-center pb-3">
@@ -135,31 +156,45 @@ function SchemaChangesHistory({
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-w-0 grow flex-col gap-4 p-4 sm:p-6 lg:min-h-0 lg:overflow-auto">
-        <SchemaChangeDetails
-          key={schemaChangeId}
-          schemaChangeId={schemaChangeId}
-          includeStaged={includeStaged}
-          onShowNewest={showNewest}
-          isTitleFocused={movedToId === schemaChangeId}
-          navigation={
-            <SchemaChangePager
-              branchName={branchName}
-              changes={changes}
-              selectedId={schemaChangeId}
-              count={count}
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              loadNextPage={async () => {
-                const result = await fetchNextPage({ cancelRefetch: false });
-                return getLoadedSchemaChanges(result.data?.pages ?? []);
-              }}
-              onMove={(id) => {
-                setMovedToId(id);
-                setSelectedId(id);
-              }}
-            />
-          }
-        />
+        {isMergeSelected ? (
+          <MergeEntryDetails
+            branchName={branchName}
+            changes={changes}
+            count={count}
+            isTitleFocused={movedToId === MERGE_ENTRY_ID}
+            onOpen={select}
+          />
+        ) : (
+          <SchemaChangeDetails
+            key={schemaChangeId}
+            schemaChangeId={schemaChangeId}
+            includeStaged={includeStaged}
+            onShowNewest={() => {
+              const newestId = changes[0]?.id;
+              if (isMergeEntryShown && newestId) select(newestId);
+              else showNewest();
+            }}
+            isTitleFocused={movedToId === schemaChangeId}
+            navigation={
+              <SchemaChangePager
+                branchName={branchName}
+                changes={changes}
+                selectedId={schemaChangeId}
+                count={count}
+                hasNextPage={hasNextPage}
+                isFetchingNextPage={isFetchingNextPage}
+                loadNextPage={async () => {
+                  const result = await fetchNextPage({ cancelRefetch: false });
+                  return getLoadedSchemaChanges(result.data?.pages ?? []);
+                }}
+                onMove={(id) => {
+                  setMovedToId(id);
+                  setSelectedId(id);
+                }}
+              />
+            }
+          />
+        )}
       </article>
     </div>
   );
@@ -171,6 +206,7 @@ export function SchemaChangesView({
   intro,
   includeStaged = true,
   isMergeCheckExpected = false,
+  hasMergeEntry = false,
 }: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
@@ -191,7 +227,11 @@ export function SchemaChangesView({
             {intro}
             <MergeOnMainBand branchName={branchName} includeStaged={includeStaged} />
           </div>
-          <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
+          <SchemaChangesHistory
+            branchName={branchName}
+            includeStaged={includeStaged}
+            hasMergeEntry={hasMergeEntry}
+          />
         </OperationTargetProvider>
       </ResultOnMainProvider>
     </SchemaChangesBranchProvider>

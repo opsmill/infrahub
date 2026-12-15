@@ -57,7 +57,7 @@ import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-p
 const STEPS_SHOWN = 8;
 const NODES_SHOWN = 10;
 
-function EndedAt({ date }: { date: string }) {
+export function EndedAt({ date }: { date: string }) {
   return (
     <span className="inline-flex items-center gap-1 text-foreground-muted text-xs">
       Ended
@@ -135,7 +135,7 @@ interface MergeAttemptDetailsProps {
 }
 
 /** Everything that the last merge stores, in the order it ran. */
-function MergeAttemptDetails({
+export function MergeAttemptDetails({
   application,
   branchName,
   changes,

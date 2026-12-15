@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
@@ -18,6 +18,8 @@ interface SchemaChangeHistoryListProps {
   changes: SchemaChangeSummary[];
   selectedId: string;
   onSelect: (schemaChangeId: string) => void;
+  /** An entry before the schema changes, such as the merge of a proposed change. */
+  leadingEntry?: ReactNode;
 }
 
 function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
@@ -36,6 +38,7 @@ export function SchemaChangeHistoryList({
   changes,
   selectedId,
   onSelect,
+  leadingEntry,
 }: SchemaChangeHistoryListProps) {
   const { formatDate } = useFormatDate();
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -48,6 +51,7 @@ export function SchemaChangeHistoryList({
 
   return (
     <ol className="flex flex-col gap-0.5 p-2">
+      {leadingEntry}
       {changes.map((change) => {
         const isSelected = change.id === selectedId;
         return (

@@ -98,7 +98,9 @@ function mockResult(wire: ReturnType<typeof generateBeforeMergeResultWire> | nul
   resultApiMock.mockResolvedValue(generateBeforeMergeResultApiResult(wire));
 }
 
-function renderProposedChangeTab() {
+/** Selects a schema change through the URL, as the merge entry is selected by default. */
+function renderProposedChangeTab(schemaChangeId = NEWEST.id) {
+  window.history.replaceState(null, "", `?schema_change=${schemaChangeId}`);
   return render(
     <SchemaMigrationsTabContent
       branchName={SOURCE_BRANCH}
@@ -186,7 +188,7 @@ describe("the result of the merge into the default branch", () => {
       .toMatchTextContent("Not checked against main");
     await expect
       .element(component.getByRole("complementary").getByText("Not checked against main"))
-      .toHaveLength(2);
+      .toHaveLength(3);
   });
 
   test("starts a new check of the merge with Check the merge, and reads the result again", async () => {
@@ -214,7 +216,12 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect.element(component.getByText("Merging into main passes")).toBeVisible();
     await expect
-      .element(component.getByRole("complementary").getByText("Passes on main"))
+      .element(
+        component
+          .getByRole("complementary")
+          .getByRole("button", { name: /00002/ })
+          .getByText("Passes on main")
+      )
       .toBeVisible();
     await expect.element(component.getByRole("button", { name: "Check again" })).toBeVisible();
   });
@@ -612,5 +619,74 @@ describe("the result of the merge into the default branch", () => {
     });
     await expect.element(link).toBeVisible();
     expect(link.element().getAttribute("href")).toBe("/proposed-changes/pc-1/schema-migrations");
+  });
+});
+
+describe("the merge entry of a proposed change", () => {
+  const initialPath = window.location.pathname;
+
+  beforeEach(() => {
+    vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChangeMergeApplication: null },
+    });
+    vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+      data: { InfrahubSchemaChange: { edges: [] } },
+    });
+    vi.mocked(useAuth).mockReturnValue({
+      accessToken: "token",
+      isAuthenticated: true,
+      setToken: () => {},
+      user: { id: "user-1" },
+    });
+    vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
+    vi.mocked(useIsBranchMerged).mockReturnValue(false);
+    mockHistory();
+  });
+
+  afterEach(() => {
+    vi.resetAllMocks();
+    window.history.replaceState(null, "", initialPath);
+  });
+
+  test("is selected first and lists the schema changes in merge order, each with its result on main", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    window.history.replaceState(null, "", initialPath);
+
+    // WHEN
+    const component = await render(
+      <SchemaMigrationsTabContent
+        branchName={SOURCE_BRANCH}
+        schemaDiffUrl="/proposed-changes/pc-1/schema"
+        includeStaged={false}
+        isMergeCheckExpected
+      />
+    );
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: "Merge into main" })).toBeVisible();
+    const history = component.getByRole("complementary");
+    await expect
+      .element(history.getByRole("button", { name: /^merge/ }))
+      .toHaveAttribute("aria-current", "true");
+    await expect
+      .element(component.getByRole("list", { name: "Result of the merge" }))
+      .toMatchTextContent("Merging into main would fail · 37 objects");
+    const order = component.getByRole("list", {
+      name: `Schema changes of ${SOURCE_BRANCH}, in merge order`,
+    });
+    await expect.element(order.getByRole("listitem").first()).toMatchTextContent(/^1.*00001/);
+    await expect
+      .element(order.getByRole("listitem").nth(1))
+      .toMatchTextContent("Would fail on main · 37 objects");
+
+    // WHEN
+    await order.getByRole("button").first().click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("list", { name: "Result of the schema change" }))
+      .toBeVisible();
+    expect(window.location.search).toBe("?schema_change=change-1");
   });
 });

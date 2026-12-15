@@ -304,7 +304,7 @@ describe("Schema migrations tab", () => {
     const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
 
     // THEN
-    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+    await expect.element(component.getByRole("heading", { name: "Merge into main" })).toBeVisible();
     const tabs = await getTabNames(component);
     const schemaIndex = tabs.findIndex(
       (name) => name?.startsWith("Schema") && !name.startsWith("Schema migrations")
@@ -340,7 +340,9 @@ describe("Schema migrations tab", () => {
     mockHistoryWithStaged();
 
     // WHEN
-    const component = await renderProposedChange("/proposed-changes/pc-1/schema-migrations");
+    const component = await renderProposedChange(
+      "/proposed-changes/pc-1/schema-migrations?schema_change=change-2"
+    );
 
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
@@ -349,7 +351,8 @@ describe("Schema migrations tab", () => {
       .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
       .toHaveTextContent("1 / 2");
     const history = component.getByRole("complementary");
-    expect(history.getByRole("button").all()).toHaveLength(2);
+    // The merge into the default branch comes first, then the two schema changes.
+    expect(history.getByRole("button").all()).toHaveLength(3);
     await expect.element(history.getByText(/^staged/)).not.toBeInTheDocument();
     expect(listApiMock).toHaveBeenCalled();
     expect(listApiMock).not.toHaveBeenCalledWith(expect.objectContaining({ includeStaged: true }));
