@@ -322,6 +322,9 @@ the staged schema change:
   schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
   change, or when a `running` `apply` application holds a step of it.
 
+No code writes an `apply` application yet: these statements already handle the applications that
+applying a staged schema change will write.
+
 The query orders the operations by `position` in Cypher, and the serializer raises `ValueError`
 when the positions it reads are not 0 to the number of operations minus 1, in order.
 `SchemaChangeAppliedListQuery` orders the operations of each applied schema change the same way.
