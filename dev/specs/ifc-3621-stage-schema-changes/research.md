@@ -101,10 +101,9 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    R5 step 6, and returns the error, so an impact is never `running` without a workflow.
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`
    does the submission and the write of the failure for the endpoint and for the recalculation. It
-   logs the error and does not raise it: it returns `SubmittedCalculation` with the task, or
-   `UnsubmittedCalculation` with the error of the submission and `is_impact_left_running`, which is
-   true when the write of the failure raised too. A cancelled
-   request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
+   returns the task, or logs the error of the submission and raises `StagedImpactNotSubmittedError`
+   from it, with `is_impact_left_running`, which is true when the write of the failure raised too.
+   A cancelled request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
    impact has a task or is `failed` before the cancellation is raised.
 
 The candidate is not validated here: the calculation runs the validations and stores them.

@@ -17,9 +17,9 @@ the calculation of its impact yet.
 has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and returns the error of the submission, with
-  whether the impact is left `running`. When `fail_impact` raises too, that error is logged and the
-  impact stays `running`.
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
+  the error of the submission, with whether the impact is left `running`. When `fail_impact` raises
+  too, that error is logged and the impact stays `running`.
 - A cancellation of the caller does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised.

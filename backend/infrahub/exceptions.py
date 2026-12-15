@@ -593,6 +593,27 @@ class SchemaChangeStepNotFoundError(Error):
         super().__init__(self.message)
 
 
+class StagedImpactNotSubmittedError(Error):
+    """The submission of the calculation of a running impact of a staged schema change raised."""
+
+    HTTP_CODE: int = 503
+
+    def __init__(self, *, branch_name: str, impact_id: str, is_impact_left_running: bool) -> None:
+        self.branch_name = branch_name
+        self.impact_id = impact_id
+        self.is_impact_left_running = is_impact_left_running
+        impact_state = (
+            "The impact could not be set to failed and is still running."
+            if is_impact_left_running
+            else "The impact was set to failed."
+        )
+        self.message = (
+            f"The calculation of the impact {impact_id} of the schema change staged on the branch {branch_name} was "
+            f"not submitted, because its submission raised an error. {impact_state}"
+        )
+        super().__init__(self.message)
+
+
 class QueryError(Error):
     def __init__(self, query: str, params: dict, message: str = "Unable to execute the CYPHER query.") -> None:
         self.query = query
