@@ -130,6 +130,12 @@ The `infrahubctl schema load` command can be used to both upload a new schema an
 
 :::
 
+While a schema change is staged on the branch, Infrahub refuses a load that changes the schema of the branch. Add `--force` to load the files anyway; the schema change stays staged. See [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged).
+
+```shell
+infrahubctl schema load <path to schema file or a directory> --branch <branch_name> --force
+```
+
   </TabItem>
   <TabItem value="git" label="Git integration">
 

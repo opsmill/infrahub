@@ -474,6 +474,7 @@ The impact of a staged schema change describes the schema of the branch at the t
 | An update of a Proposed Change that sets its state to `merged` | The update takes no `force`. Merge the Proposed Change with `CoreProposedChangeMerge` or `BranchMerge` and `force: true` |
 | A schema load with `POST /api/schema/load` | The query parameter `force=true` |
 | A schema load with `infrahubctl schema load` | The option `--force` |
+| A schema load with the Python SDK | The argument `force=True`, such as `await client.schema.load(schemas=schemas, branch="add-serial", force=True)` |
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, and `SchemaEnumRemove` | `force: true` |
 
 The refusal names the branch, and no detail of the staged schema change, which your account may not be allowed to view. A schema load answers with HTTP 422:
