@@ -1,0 +1,73 @@
+backend/tests/component/core/agnostic_retirement/test_on_branch_delete.py
+  s_768c87ba8b21e9::t_7d71cb5afcb11d 19
+  s_768c87ba8b21e9::t_8ff120738f13ee 108-111,153-156,167-170,213-216,272-275,323-326
+  s_768c87ba8b21e9::t_152e28299a4133 309-312
+backend/infrahub/core/migrations/graph/m032_cleanup_orphaned_branch_relationships.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 10,93
+backend/tests/component/graphql/resource_manager/number_pool_attach/test_attach.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 12,604-607
+backend/tests/component/core/resource_manager/test_number_pool_query.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 37,212-215,227-230
+backend/tests/component/branch/test_template_fingerprint_cleanup.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 26-31
+backend/infrahub/core/branch/data_deleter.py
+  s_768c87ba8b21e9::t_f6cd4280c8e3f5 53-56,76,82,123
+backend/tests/component/core/migrations/graph/test_067_freeze_orphaned_branch_tracking_diffs.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 31,150-153,196-199,237-240,265-268
+backend/infrahub/core/template_fingerprint/repository.py
+  s_768c87ba8b21e9::t_f6cd4280c8e3f5 8,86-89
+  s_768c87ba8b21e9::t_9f3470fd412df0 90
+backend/tests/component/core/test_branch.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 22,319-324,346-351,384-389,437-442,505-510
+backend/tests/component/git/writeback/test_enqueue.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 35,707-712
+backend/tests/integration/diff/test_diff_update.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 19,222-225
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_768c87ba8b21e9::t_885e8ef678f9fa 15,17
+backend/infrahub/core/migrations/graph/m075_finish_deleting_branches.py
+  s_768c87ba8b21e9::t_7d71cb5afcb11d 12
+  s_768c87ba8b21e9::t_8ff120738f13ee 64
+backend/tests/component/core/resource_manager/test_ip_pool_allocation_on_branch.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 15,82-85
+backend/tests/component/core/merge/helpers.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 46,95
+backend/tests/component/core/resource_manager/conftest.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 16,96-99
+backend/tests/component/graphql/diff/test_diff_tree_terminal_branch.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 19,397-400
+dev/specs/ifc-2167-placeholder-automations/opsmill-implement-report.md
+  s_768c87ba8b21e9::t_885e8ef678f9fa 91,111
+backend/tests/component/core/resource_manager/test_ipaddress_pool.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 15,117-120
+backend/tests/component/core/resource_manager/test_prefix_pool.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 15,122-125
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_768c87ba8b21e9::t_885e8ef678f9fa 49,57,72
+backend/tests/component/core/migrations/graph/test_024.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 18,49-52
+backend/tests/component/core/schema_change/test_delete_by_branch.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 17,170
+backend/infrahub/core/branch/tasks.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 74,694
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_768c87ba8b21e9::t_1772f236fb584c 240-257
+backend/tests/component/core/migrations/graph/test_075_finish_deleting_branches.py
+  s_768c87ba8b21e9::t_8ff120738f13ee 13,47-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2354b9480eccb6a975d5acd2d2ae55172fbf9fb8",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
