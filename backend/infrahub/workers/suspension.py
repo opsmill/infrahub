@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from uuid import UUID
 
@@ -13,7 +13,7 @@ from prefect._flow_run_suspension import (  # noqa: PLC2701
 
 
 @contextmanager
-def skip_flow_run_suspension_observer(flow_run_id: UUID) -> Iterator[None]:
+def skip_flow_run_suspension_observer(flow_run_id: UUID) -> Generator[None]:
     """Keep the Prefect flow engine from starting a suspension observer for `flow_run_id` while the context is open.
 
     The Prefect flow engine (checked up to 3.9.8) starts one thread, event loop, client and event subscription per
