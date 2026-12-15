@@ -25,7 +25,7 @@ export function RevisionOnMainText({ onMain, mainBranchName, className }: Revisi
         className
       )}
     >
-      <Icon icon={icon} aria-hidden="true" className="block size-[1.15em] shrink-0" />
+      <Icon icon={icon} aria-hidden="true" className="block size-3.5 shrink-0" />
       {getRevisionOnMainText(onMain, mainBranchName)}
     </span>
   );

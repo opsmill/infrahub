@@ -37,7 +37,7 @@ export function CheckTime({
           date={result.calculated_at}
           fullTimestamp
           containerClassName="inline-flex"
-          className="text-xs"
+          className="text-xs tabular-nums"
         />
       </span>
       {result.out_of_date && (

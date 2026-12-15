@@ -147,7 +147,7 @@ export function OperationOnMainDetails({
       {onMain.failedValidations.map((validation) => (
         <div key={validation.id} className="flex flex-col gap-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="break-all font-mono text-xs">{validation.path}</span>
+            <span className="wrap-anywhere font-mono text-xs">{validation.path}</span>
             <span className="text-foreground-muted">
               {getMigrationLabel(validation.constraint_name)}
             </span>
