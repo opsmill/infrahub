@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Unpack
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core import registry
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
@@ -561,6 +562,9 @@ class NumberPoolGetTrackingPool(Query):
         WITH pool_id
         WHERE is_active = TRUE
         """ % {"number_pool": InfrahubKind.NUMBERPOOL}
+        if db.db_type is DatabaseType.MEMGRAPH:
+            query = query.replace("ORDER BY r.from DESC", "WITH pool, r\n            ORDER BY r.from DESC")
+            query = query.replace("WITH pool_id\n", "WITH pool_id, is_active\n")
         self.add_to_query(query)
         self.return_labels = ["pool_id"]
 
