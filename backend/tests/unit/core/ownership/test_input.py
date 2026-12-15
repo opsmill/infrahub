@@ -420,6 +420,59 @@ REFUSED_ATTRIBUTE_INPUT_TEST_CASES: list[RefusedAttributeInputTestCase] = [
 ]
 
 
+@dataclass
+class OwnersGivenTwoTimesTestCase:
+    name: str
+    node_metadata: dict[str, Any]
+    expected_message: str
+    data: dict[str, Any] | None = None
+    kind: str = "BuiltinTag"
+
+
+OWNERS_GIVEN_TWO_TIMES_TEST_CASES: list[OwnersGivenTwoTimesTestCase] = [
+    OwnersGivenTwoTimesTestCase(
+        name="owners_next_to_the_value_and_a_field_owners_entry",
+        node_metadata={"field_owners": [{"field": "name", "owners": [{"id": ACCOUNT_ID}]}]},
+        data={"name": {"value": "blue", "owners": [{"id": GROUP_ID}]}},
+        expected_message="The owners of name are given two times at node_metadata.field_owners",
+    ),
+    OwnersGivenTwoTimesTestCase(
+        name="deprecated_owner_and_a_field_owners_entry",
+        node_metadata={"field_owners": [{"field": "name", "owners": [{"id": ACCOUNT_ID}]}]},
+        data={"name": {"value": "blue", "owner": GROUP_ID}},
+        expected_message="The owners of name are given two times at node_metadata.field_owners",
+    ),
+    OwnersGivenTwoTimesTestCase(
+        name="two_field_owners_entries",
+        node_metadata={"field_owners": [{"field": "name", "owners": []}, {"field": "name", "owners": None}]},
+        expected_message="The owners of name are given two times at node_metadata.field_owners",
+    ),
+    OwnersGivenTwoTimesTestCase(
+        name="two_target_field_owners_entries",
+        kind="TemplateTestDevice",
+        node_metadata={
+            "target_field_owners": [
+                {"field": "name", "owners": [{"id": GROUP_ID}]},
+                {"field": "name", "owners": [{"id": ACCOUNT_ID}]},
+            ]
+        },
+        expected_message="The owners of name are given two times at node_metadata.target_field_owners",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OWNERS_GIVEN_TWO_TIMES_TEST_CASES])
+async def test_parse_refuses_the_owners_of_a_field_given_two_times(
+    parser: OwnerInputParser, test_case: OwnersGivenTwoTimesTestCase
+) -> None:
+    schema = _schema(parser=parser, kind=test_case.kind)
+
+    with pytest.raises(ValidationError) as exc:
+        await parser.parse(node_metadata=test_case.node_metadata, schema=schema, data=test_case.data)
+
+    assert exc.value.message == test_case.expected_message
+
+
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_ATTRIBUTE_INPUT_TEST_CASES])
 async def test_parse_refuses_the_sources_of_an_attribute(
     parser: OwnerInputParser, test_case: RefusedAttributeInputTestCase

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.schema import GenericSchema
 from infrahub.exceptions import SchemaNotFoundError, ValidationError
 
@@ -221,31 +222,28 @@ class OwnerInputParser:
                         path=f"{name}.{SOURCES_KEY}",
                     )
                 )
-        given.extend(
-            entry
-            for item in node_metadata.get(FIELD_OWNERS_KEY) or []
-            if (
-                entry := self._given_field(
-                    schema=schema, field=item.get("field"), value=item, path=f"node_metadata.{FIELD_OWNERS_KEY}"
-                )
-            )
-            is not None
-        )
-        # A profile or an object template gives owners to the fields of the kind that it is for.
-        given.extend(
-            entry
-            for item in node_metadata.get(TARGET_FIELD_OWNERS_KEY) or []
-            if (
-                entry := self._given_field(
-                    schema=self.schema_branch.get(name=schema.name, duplicate=False),
+        for key, target in ((FIELD_OWNERS_KEY, False), (TARGET_FIELD_OWNERS_KEY, True)):
+            path = f"node_metadata.{key}"
+            for item in node_metadata.get(key) or []:
+                entry = self._given_field(
+                    # A profile or an object template gives owners to the fields of the kind that it is for.
+                    schema=self.schema_branch.get(name=schema.name, duplicate=False) if target else schema,
                     field=item.get("field"),
                     value=item,
-                    path=f"node_metadata.{TARGET_FIELD_OWNERS_KEY}",
-                    target=True,
+                    path=path,
+                    target=target,
                 )
-            )
-            is not None
-        )
+                if entry is None:
+                    continue
+                holder = entry[0]
+                attribute_input = (data or {}).get(str(holder.attribute))
+                if any(known == holder for known, _ in given) or (
+                    holder.is_attribute
+                    and isinstance(attribute_input, Mapping)
+                    and NodeProperty.OWNER.value in attribute_input
+                ):
+                    raise ValidationError({path: f"The owners of {item['field']} are given two times"})
+                given.append(entry)
         given = [
             (
                 holder,
