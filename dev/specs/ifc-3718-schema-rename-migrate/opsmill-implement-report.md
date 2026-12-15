@@ -136,6 +136,7 @@ All runs are on 2026-12-15. Integration and functional tests ran under testconta
 | Review fix 3: `test_migrate_entry_refuses_an_unknown_key[kind_entry\|element_entry]`, `test_unknown_key_in_a_migrate_entry_is_rejected` | unit | `uv run pytest <ids> -v -p no:randomly -n 0` | 11:59:47 | n/a | `3 passed` |
 | Follow-up fixes after the report: `test_empty_name_in_a_migrate_entry_is_rejected`, `test_migrate_property.py` (data changed to valid attribute names), `test_schema_load_log_lines_*` (3 tests), 6 new resolver tests | unit | `uv run pytest backend/tests/unit/core/schema backend/tests/unit/api backend/tests/unit/git backend/tests/unit/schema -q -n 8` | 2026-12-15T13:58:15+00:00 | n/a | `2061 passed` |
 | `TestSchemaMigrateAttributeUpgrade::test_step_02_migration_adds_migrate_to_stored_schema`, with a second run of m086 | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py -n 0 -v -p no:randomly` | 2026-12-15T14:46:58+00:00 | testcontainers | `16 passed` |
+| `test_previous_name_marked_absent_in_the_same_load_is_refused[node\|generic\|attribute\|relationship]`, `test_previous_name_marked_absent_in_another_file_of_the_load_is_refused`; all 5 fail without the check | unit | `uv run pytest backend/tests/unit/core/schema/renames/ -q -n 0 -p no:randomly` | 2026-12-15T14:57:01+00:00 | n/a | `82 passed` |
 | Whole integration file, after review fix 1 | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py -n 0` | 11:54:40 | testcontainers | `16 passed in 85.84s` |
 
 The quickstart runs of T080 (11:35 to 11:40) also gave these results:
@@ -179,7 +180,7 @@ high and fixed them, together with a third finding that two agents reported.
 | medium | `renames/test_resolver.py` | No unit test shows that stored entries are never read (FR-014). | Fixed in `a764e6f1c5` |
 | medium | `renames/test_resolver.py` | The ambiguous-match errors are tested for nodes only, not for attributes or relationships. | Fixed in `a764e6f1c5` |
 | medium | `renames/test_resolver.py` | No test covers an attribute renamed through `migrate` on a node renamed through `id`, or the fallback when that `id` is unknown. | Fixed in `a764e6f1c5`; the fallback is now tested, and its behaviour did not change |
-| low | `file_checker.py` | A load with `DcimDevice` `migrate: [{namespace: Infra}]` and `InfraDevice` `state: absent` passes; the spec does not define the result. | Not fixed |
+| low | `file_checker.py` | A load with `DcimDevice` `migrate: [{namespace: Infra}]` and `InfraDevice` `state: absent` passes; the spec does not define the result. | Refused since a cubic review flagged it; see "Cubic review" |
 | low | `api/schema.py` | Errors are joined with `, `, but the messages already contain commas. | Not fixed |
 | low | `resolver.py` | A previous kind stored as the other element type (node or generic) is reported as not found. The `_stored_kind` fallback hides an owner `id` that is unknown or names the other element type. | Not fixed |
 | low | `git/integrator.py:1255` | The `renamed` message is logged at warning level; the spec calls it an information message. | Fixed in `f566e8cfba` |
@@ -190,6 +191,25 @@ high and fixed them, together with a third finding that two agents reported.
 | low | `docs/docs/schema/migration.mdx`, `dev/knowledge/backend/schema-change-candidates.md`, `changelog/+schema-rename-migrate-sdk-upgrade.changed.md` | Docs: the duplicate-name refusal reads as load-wide but applies per owner; one sentence's clause order makes an exception unclear; the `changed` fragment opens with "Added". | The per-owner refusal and the fragment are fixed in `357cdfc62b`; the knowledge doc sentence is not |
 | low | tests | Assertions that are not exact (`in`, `!=`); tests of Pydantic behaviour; `pytest.param` instead of the dataclass pattern; the FR-003 comparison does not cover relationships; m086 is not tested on a second run or on holders that exist only on a branch. | The m086 second run is tested in `de6d5c7c58`; elements that exist only on a branch are a follow-up (see "Next steps"); the rest is not fixed |
 | low | `file_checker.py`, `operation_builder.py` | Simplifier: the bare-name logic is written twice, and two skip conditions read more clearly with a named variable. | Edits discarded |
+
+## Cubic review
+
+The user asked for local reviews with the cubic CLI (1.14.2) on 2026-12-15, with the root
+`REVIEW.md` of each repository passed as instructions. Only the Infrahub repository has one.
+
+- SDK, `ihs-326-schema-migrate` compared with `origin/infrahub-develop`: no issues.
+- Infrahub, `ifc-3738-schema-rename-migrate` compared with `feat-schema-rename-by-name-ifc-3718`:
+  - P0: the code needs SDK warning types that the pinned `python_sdk` commit does not define. This
+    is expected until T081 and T082; the pull request cannot pass CI before the pointer bump.
+  - P2: the knowledge doc and the user docs describe SDK behaviour that is not released. Same
+    cause as the P0.
+  - P2: a load could list a previous name in `migrate` and mark that element `state: absent`.
+    The user decided to refuse it. The file checker now refuses it, and FR-008, the error
+    contract, the docs page and `dev/knowledge/backend/schema-definitions.md` list the refusal.
+  - P3: the changes that need agreement first (m086, the internal schema, the REST contract). They
+    were part of the approved plan; name them in the pull request description.
+- A cubic agent checked out the pinned commit in `python_sdk`, which detached it from
+  `ihs-326-schema-migrate`. The branch kept both commits, and it is checked out again.
 
 ## Decisions made without the user
 
