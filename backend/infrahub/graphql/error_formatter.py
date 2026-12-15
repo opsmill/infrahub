@@ -172,7 +172,7 @@ def catalogue_error_formatter(error: GraphQLError) -> GraphQLFormattedError:
         path=list(error.path) if error.path is not None else None,
     )
 
-    return formatted  # type: ignore[return-value]
+    return formatted
 
 
 def format_graphql_errors(errors: list[GraphQLError]) -> list[GraphQLFormattedError]:

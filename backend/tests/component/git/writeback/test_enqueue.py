@@ -52,7 +52,7 @@ from tests.helpers.workflow_override import override_workflow
 from .conftest import HELD_REGENERATION, QUEUE, SOURCE_COMMIT, pending_merge, read_attribute_writes
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
     from pathlib import Path
 
     from fast_depends import Provider
@@ -270,7 +270,7 @@ async def run_retry_flow(dependency_provider: Provider, client: InfrahubClient, 
 
 
 @asynccontextmanager
-async def held_lock(held: InfrahubLock) -> AsyncIterator[asyncio.Event]:
+async def held_lock(held: InfrahubLock) -> AsyncGenerator[asyncio.Event]:
     """Keep the lock taken by another worker until the block ends or the yielded event is set."""
     taken = asyncio.Event()
     released = asyncio.Event()
@@ -302,7 +302,7 @@ class SetEventOnMessage(logging.Handler):
 
 
 @contextmanager
-def set_on_log(event: asyncio.Event, logger_name: str, message: str) -> Iterator[None]:
+def set_on_log(event: asyncio.Event, logger_name: str, message: str) -> Generator[None]:
     """Set the event when the logger logs the message."""
     handler = SetEventOnMessage(event=event, message=message)
     logger = logging.getLogger(logger_name)

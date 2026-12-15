@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 async def query_events(
     session: AsyncSession, filter: EventFilter, page_size: int = INTERACTIVE_PAGE_SIZE, offset: int | None = None
 ) -> tuple[list[ReceivedEvent], int]:
-    count = await raw_count_events(session, filter)  # type: ignore[attr-defined]
-    page = await read_events(session, filter, limit=page_size, offset=offset)  # type: ignore[attr-defined]
+    count = await raw_count_events(session, filter)
+    page = await read_events(session, filter, limit=page_size, offset=offset)
     events = [ReceivedEvent.model_validate(e, from_attributes=True) for e in page]
     return events, count
 
