@@ -307,6 +307,14 @@ loader for the request (`StoredOwnershipLoader`). The loader reads the attribute
 attribute. A field without sources, and `ancestors` and `descendants`, give an empty list. The relationship
 resolvers start the read of the sources of the field early with the same rules as for `ownership`.
 
+The `sources` of an attribute that a number pool tracks start with the pool, as the deprecated `source` does. The pool
+is not a stored source: the read of the node gives it from the `IS_RESERVED` edge of the pool
+(`MetadataOptions.TRACKING_POOL`), which a selection of `source` or `sources` on the attribute asks for. The
+`<attribute>__source__id` filter, the diff and the `<attribute>__sources` entries of the activity log read only the
+stored sources, so they do not show the pool. A client that writes back the `sources` it read stores the pool as a
+source. The pool code does not clear that source, so it stays after the pool releases the number. While the pool
+tracks the value, `sources` lists it once.
+
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
 - A deleted owner stays in the list.

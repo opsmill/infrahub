@@ -216,7 +216,8 @@ class OwnershipGraphqlResolver:
     async def resolve_sources(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> list[dict[str, Any]]:
         """Resolve the sources of a node or of one of its fields from the reference that the parent holds.
 
-        The reference is `{"node_id": ...}` for a node, with `"holder"` for one field of the node.
+        The reference is `{"node_id": ...}` for a node, with `"holder"` for one field of the node. The reference of an
+        attribute also gives the `"tracking_pool_id"` of the number pool that tracks its value, which comes first.
         """
         reference = parent.get(info.field_name)
         if not reference:
@@ -225,8 +226,10 @@ class OwnershipGraphqlResolver:
         stored = await self._stored_loader(context=info.context, attributes=holder.is_attribute).load(
             reference["node_id"]
         )
-        source_ids = stored.get(holder).owner_ids if stored else None
-        return [{"id": source_id} for source_id in source_ids or ()]
+        source_ids = (stored.get(holder).owner_ids if stored else None) or ()
+        if tracking_pool_id := reference.get("tracking_pool_id"):
+            source_ids = (tracking_pool_id, *(source_id for source_id in source_ids if source_id != tracking_pool_id))
+        return [{"id": source_id} for source_id in source_ids]
 
     async def resolve_target_ownership(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Resolve the owners that a profile or an object template gives to its nodes, from its reference."""

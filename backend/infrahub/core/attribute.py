@@ -666,10 +666,10 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
             if field_name in {"ownership", "sources"}:
                 holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=self.name)
-                response[field_name] = {
-                    "node_id": self.node.get_id(),
-                    "holder": holder.sources() if field_name == "sources" else holder,
-                }
+                reference: dict[str, Any] = {"node_id": self.node.get_id(), "holder": holder}
+                if field_name == "sources":
+                    reference.update(holder=holder.sources(), tracking_pool_id=self._tracking_pool_id())
+                response[field_name] = reference
                 continue
 
             if field_name.startswith("_"):
@@ -778,10 +778,16 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             return None
         return {"id": str(self.owner_id)}
 
+    def _tracking_pool_id(self) -> str | None:
+        """The number pool that tracks the value, which the attribute reports ahead of the sources a user sets."""
+        if self.schema.kind in POOL_TRACKED_ATTRIBUTE_KINDS and (tracking_pool := self.tracking_pool) is not None:
+            return tracking_pool.pool_id
+        return None
+
     def _source_reference_for_graphql(self) -> dict[str, Any] | None:
         """The object `source` names, for its field resolver to load: a tracking pool ahead of a user-set source."""
-        if self.schema.kind in POOL_TRACKED_ATTRIBUTE_KINDS and (tracking_pool := self.tracking_pool) is not None:
-            return {"id": tracking_pool.pool_id, "__kind__": InfrahubKind.NUMBERPOOL}
+        if (tracking_pool_id := self._tracking_pool_id()) is not None:
+            return {"id": tracking_pool_id, "__kind__": InfrahubKind.NUMBERPOOL}
         if self.source_id:
             return {"id": str(self.source_id)}
         return None
