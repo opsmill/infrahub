@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -14,6 +16,7 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import DatabaseError
 from tests.component.core.migrations.schema.selection_dataset import (
     BEACON_KIND,
     GADGET_KIND,
@@ -25,12 +28,15 @@ from tests.component.core.migrations.schema.selection_dataset import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.database import InfrahubDatabase
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 DEFAULT_BRANCH_NAME = "main"
+SESSION_ERROR = "The session could not be opened"
 
 OPERATIONS = [
     SchemaOperation(
@@ -116,6 +122,34 @@ async def count_vertices_and_edges(db: InfrahubDatabase) -> tuple[int, int]:
     return results[0]["nbr_vertices"], results[0]["nbr_edges"]
 
 
+class SessionFailingDatabase:
+    """Opens the sessions of the database it was built with, apart from the one at `failing_session`, which raises.
+
+    It counts the sessions that a cancellation ended.
+    """
+
+    is_transaction = False
+
+    def __init__(self, *, database: InfrahubDatabase, failing_session: int, error: Exception) -> None:
+        self.database = database
+        self.failing_session = failing_session
+        self.error = error
+        self.nbr_sessions = 0
+        self.nbr_cancelled_sessions = 0
+
+    @contextlib.asynccontextmanager
+    async def start_session(self, read_only: bool = False) -> AsyncGenerator[InfrahubDatabase]:
+        self.nbr_sessions += 1
+        if self.nbr_sessions == self.failing_session:
+            raise self.error
+        try:
+            async with self.database.start_session(read_only=read_only) as session:
+                yield session
+        except asyncio.CancelledError:
+            self.nbr_cancelled_sessions += 1
+            raise
+
+
 class TestMigrationImpactCounter:
     """Every test counts the same candidate on one data set, which no test changes."""
 
@@ -196,6 +230,35 @@ class TestMigrationImpactCounter:
                 ValueError, match=r"^The migrations are counted on sessions of their own, not inside a transaction$"
             ):
                 MigrationImpactCounter(database=transaction, concurrency=2)
+
+    async def test_counter_that_counts_no_migration_at_a_time_is_refused(self, db: InfrahubDatabase) -> None:
+        with pytest.raises(ValueError, match=r"^The migrations are counted at least one at a time, not 0$"):
+            MigrationImpactCounter(database=db, concurrency=0)
+
+    async def test_count_that_raises_cancels_the_counts_still_running_and_raises_in_a_group(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: SelectionDataset,
+        candidate: SchemaCandidate,
+    ) -> None:
+        migrations = candidate.validation.migrations
+        error = DatabaseError(message=SESSION_ERROR)
+        database = SessionFailingDatabase(database=db, failing_session=len(migrations), error=error)
+        counter = MigrationImpactCounter(database=cast("InfrahubDatabase", database), concurrency=len(migrations))
+        previous_schema = registry.schema.get_schema_branch(name=default_branch_scope_class.name)
+
+        with pytest.raises(ExceptionGroup) as raised:
+            await counter.count(
+                branch=dataset.branch,
+                previous_schema=previous_schema,
+                new_schema=candidate.schema,
+                migrations=migrations,
+                at=Timestamp(),
+            )
+
+        assert raised.value.exceptions == (error,)
+        assert (database.nbr_sessions, database.nbr_cancelled_sessions) == (3, 2)
 
     async def test_no_migration_gives_no_count(self, db: InfrahubDatabase, dataset: SelectionDataset) -> None:
         schema = registry.schema.get_schema_branch(name=DEFAULT_BRANCH_NAME)
