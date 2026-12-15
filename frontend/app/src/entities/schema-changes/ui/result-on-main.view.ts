@@ -35,6 +35,9 @@ export const MERGE_CHECK_LOOK: Record<MergeCheckState, StatusLook> = {
 export const OUT_OF_DATE_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "warning" };
 
 /** What the merge into the default branch would do with a revision, in a few words. */
+/** Keeps a count with its unit when the line wraps. */
+const NO_BREAK_SPACE = "\u00a0";
+
 export function getRevisionOnMainText({ state, failingNodes }: RevisionOnMain, main: string) {
   switch (state) {
     case "CHECKING":
@@ -45,7 +48,7 @@ export function getRevisionOnMainText({ state, failingNodes }: RevisionOnMain, m
       return `Refused on ${main}`;
     case "WOULD_FAIL":
       return failingNodes > 0
-        ? `Would fail on ${main} · ${pluralize(failingNodes, "object")}`
+        ? `Would fail on ${main} · ${pluralize(failingNodes, "object").replace(" ", NO_BREAK_SPACE)}`
         : `Would fail on ${main}`;
     case "LEFT_OUT":
       return `Left out on ${main}`;
