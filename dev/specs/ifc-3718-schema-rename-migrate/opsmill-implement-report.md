@@ -7,7 +7,8 @@ closed after the user's decision on 2026-12-15 (see "Decisions on T061 and T069"
 - Spec directory: `dev/specs/ifc-3718-schema-rename-migrate`
 - Infrahub branch: `ifc-3738-schema-rename-migrate`, base `b6c17af3f4`, head before this report
   `cadfda870d` (20 commits)
-- SDK branch: `ihs-326-schema-migrate` in `python_sdk`, base `167ceb6507`, one commit `ccca704381`
+- SDK branch: `ihs-326-schema-migrate` in `python_sdk`, base `167ceb6507`, commits `ccca704381`
+  and `1c684b6d` (changelog fragments, added after the review)
 - Nothing is pushed in either repository. The `python_sdk` pointer is not staged or committed.
 - Wall-clock time: from 09:23 to 12:02 UTC on 2026-12-15
 
@@ -133,6 +134,8 @@ All runs are on 2026-12-15. Integration and functional tests ran under testconta
 | Review fix 1: `test_migrate_on_an_extension_field_is_checked_apart_from_the_node_defined_in_the_same_file` (3 cases), `test_read_records_each_null[null_on_migrate_of_a_node_extension_field_is_ignored]` | unit | `uv run pytest <ids> -v -p no:randomly -n 0` | 11:56:19 | n/a | `4 passed` |
 | Review fix 2: `test_inherited_field_check_reads_the_stored_generic_when_the_files_define_it` (3 cases) | unit | `uv run pytest <ids> -v -p no:randomly -n 0` | 11:57:18 | n/a | `3 passed` |
 | Review fix 3: `test_migrate_entry_refuses_an_unknown_key[kind_entry\|element_entry]`, `test_unknown_key_in_a_migrate_entry_is_rejected` | unit | `uv run pytest <ids> -v -p no:randomly -n 0` | 11:59:47 | n/a | `3 passed` |
+| Follow-up fixes after the report: `test_empty_name_in_a_migrate_entry_is_rejected`, `test_migrate_property.py` (data changed to valid attribute names), `test_schema_load_log_lines_*` (3 tests), 6 new resolver tests | unit | `uv run pytest backend/tests/unit/core/schema backend/tests/unit/api backend/tests/unit/git backend/tests/unit/schema -q -n 8` | 2026-12-15T13:58:15+00:00 | n/a | `2061 passed` |
+| `TestSchemaMigrateAttributeUpgrade::test_step_02_migration_adds_migrate_to_stored_schema`, with a second run of m086 | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py -n 0 -v -p no:randomly` | 2026-12-15T14:46:58+00:00 | testcontainers | `16 passed` |
 | Whole integration file, after review fix 1 | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py -n 0` | 11:54:40 | testcontainers | `16 passed in 85.84s` |
 
 The quickstart runs of T080 (11:35 to 11:40) also gave these results:
@@ -170,22 +173,22 @@ high and fixed them, together with a third finding that two agents reported.
 | high (raised from medium) | `renames/file_checker.py`, `cleared_fields.py` | A load accepts `migrate: null` on an extension field when the same file defines that field on a node, and then clears the node field's stored entries. | Fixed in `71c7158017` |
 | high (raised from medium) | `renames/file_checker.py` | When the files define a generic, the inherited-field check ignores the generic's stored fields, so it accepts `migrate` on an inherited field that the generic file leaves out. | Fixed in `fe4411bd6b`; research.md, tasks.md and `dev/knowledge/backend/schema-definitions.md` updated to match |
 | medium | `migrate_entry.py` | Entries ignore unknown keys. The REST load already refuses them through the SDK write contract; only code that builds the models directly dropped them. | Fixed in `cadfda870d` (`extra="forbid"`) |
-| medium | `migrate_entry.py` | `name` and `namespace` accept `""` and any characters. `{name: ""}` gets the "own name" error instead of the "needs a field" error. | Not fixed |
+| medium | `migrate_entry.py` | `name` and `namespace` accept `""` and any characters. `{name: ""}` gets the "own name" error instead of the "needs a field" error. | Fixed in `77c6cf4632`: entries use the name patterns of nodes, namespaces, attributes and relationships |
 | medium | `migrate_entry.py`, `resolver.py`, `file_checker.py` | The rule that fills in the previous kind is coded twice, outside the entry type. | Not fixed |
-| medium | `git/integrator.py:1252` | No test runs the Git import loop with a warning type the backend does not know. | Not fixed |
-| medium | `renames/test_resolver.py` | No unit test shows that stored entries are never read (FR-014). | Not fixed |
-| medium | `renames/test_resolver.py` | The ambiguous-match errors are tested for nodes only, not for attributes or relationships. | Not fixed |
-| medium | `renames/test_resolver.py` | No test covers an attribute renamed through `migrate` on a node renamed through `id`, or the fallback when that `id` is unknown. | Not fixed |
+| medium | `git/integrator.py:1252` | No test runs the Git import loop with a warning type the backend does not know. | Fixed in `f566e8cfba` |
+| medium | `renames/test_resolver.py` | No unit test shows that stored entries are never read (FR-014). | Fixed in `a764e6f1c5` |
+| medium | `renames/test_resolver.py` | The ambiguous-match errors are tested for nodes only, not for attributes or relationships. | Fixed in `a764e6f1c5` |
+| medium | `renames/test_resolver.py` | No test covers an attribute renamed through `migrate` on a node renamed through `id`, or the fallback when that `id` is unknown. | Fixed in `a764e6f1c5`; the fallback is now tested, and its behaviour did not change |
 | low | `file_checker.py` | A load with `DcimDevice` `migrate: [{namespace: Infra}]` and `InfraDevice` `state: absent` passes; the spec does not define the result. | Not fixed |
 | low | `api/schema.py` | Errors are joined with `, `, but the messages already contain commas. | Not fixed |
 | low | `resolver.py` | A previous kind stored as the other element type (node or generic) is reported as not found. The `_stored_kind` fallback hides an owner `id` that is unknown or names the other element type. | Not fixed |
-| low | `git/integrator.py:1255` | The `renamed` message is logged at warning level; the spec calls it an information message. | Not fixed |
+| low | `git/integrator.py:1255` | The `renamed` message is logged at warning level; the spec calls it an information message. | Fixed in `f566e8cfba` |
 | low | `resolver.py` | `_PATH_TYPES` is a plain `dict`, while the guideline and the module next to it use `MappingProxyType`. | Not fixed |
 | low | `resolver.py`, `cleared_fields.py`, `api/schema.py` | Type design: the frozen dataclass has mutable fields, owners are processed first only because of a `sorted` key, there are two private element types, the replaced-list and clearable fields are joined by hand, and two warning lists are joined at two call sites. | Not fixed |
-| low | SDK `schema/__init__.py` | Callers narrow `SchemaWarning.type` in different ways. The public typing change belongs in an SDK changelog fragment. | Not fixed |
-| low | `migrate_entry.py`, `api/schema.py`, `internal.py` | Comments: the comment on `frozen=True` gives the wrong reason; `__lt__` has no why-comment; the order comment is incomplete; the node and generic descriptions say "this schema". | Not fixed |
-| low | `docs/docs/schema/migration.mdx`, `dev/knowledge/backend/schema-change-candidates.md`, `changelog/+schema-rename-migrate-sdk-upgrade.changed.md` | Docs: the duplicate-name refusal reads as load-wide but applies per owner; one sentence's clause order makes an exception unclear; the `changed` fragment opens with "Added". | Not fixed |
-| low | tests | Assertions that are not exact (`in`, `!=`); tests of Pydantic behaviour; `pytest.param` instead of the dataclass pattern; the FR-003 comparison does not cover relationships; m086 is not tested on a second run or on holders that exist only on a branch. | Not fixed |
+| low | SDK `schema/__init__.py` | Callers narrow `SchemaWarning.type` in different ways. The public typing change belongs in an SDK changelog fragment. | Changelog fragment added in SDK `1c684b6d`; the narrowing differences are not fixed |
+| low | `migrate_entry.py`, `api/schema.py`, `internal.py` | Comments: the comment on `frozen=True` gives the wrong reason; `__lt__` has no why-comment; the order comment is incomplete; the node and generic descriptions say "this schema". | The `frozen=True` comment and the descriptions are fixed in `77c6cf4632` and `357cdfc62b`; the `__lt__` and order comments are not |
+| low | `docs/docs/schema/migration.mdx`, `dev/knowledge/backend/schema-change-candidates.md`, `changelog/+schema-rename-migrate-sdk-upgrade.changed.md` | Docs: the duplicate-name refusal reads as load-wide but applies per owner; one sentence's clause order makes an exception unclear; the `changed` fragment opens with "Added". | The per-owner refusal and the fragment are fixed in `357cdfc62b`; the knowledge doc sentence is not |
+| low | tests | Assertions that are not exact (`in`, `!=`); tests of Pydantic behaviour; `pytest.param` instead of the dataclass pattern; the FR-003 comparison does not cover relationships; m086 is not tested on a second run or on holders that exist only on a branch. | The m086 second run is tested in `de6d5c7c58`; elements that exist only on a branch are a follow-up (see "Next steps"); the rest is not fixed |
 | low | `file_checker.py`, `operation_builder.py` | Simplifier: the bare-name logic is written twice, and two skip conditions read more clearly with a named variable. | Edits discarded |
 
 ## Decisions made without the user
@@ -204,13 +207,21 @@ high and fixed them, together with a third finding that two agents reported.
 
 ## Next steps
 
-1. Open a bug ticket for renaming a generic's kind and one of its attributes in the same load,
+1. Open a follow-up ticket for internal schema migrations on branches. An internal schema
+   migration, m086 included, adds its attribute on the default branch only and has no step in the
+   upgrade rebase, so a schema element that exists only on a branch from before the upgrade never
+   gets the attribute. A load on that branch then stores no `migrate` entries for that element,
+   with no error. m004 to m038 have the same gap. The test for this case belongs with that fix.
+2. Open a bug ticket for a load that writes a property with no stored row: it stores nothing and
+   returns no error.
+3. Open a bug ticket for renaming a generic's kind and one of its attributes in the same load,
    which gives inheriting nodes duplicate attributes. Renaming by `id` has the same defect.
-2. T081: push `ihs-326-schema-migrate` and open its pull request against `infrahub-develop`, with
-   `[IHS-326]` in the title. Add an SDK changelog fragment first.
-3. T082: after that pull request merges, bump the `python_sdk` pointer, then run
+4. T081: push `ihs-326-schema-migrate` and open its pull request against `infrahub-develop`, with
+   `[IHS-326]` in the title. The SDK changelog fragments are in `1c684b6d`.
+5. T082: after that pull request merges, bump the `python_sdk` pointer, then run
    `uv run invoke backend.generate` and `uv run invoke docs.validate`.
-4. Push `ifc-3738-schema-rename-migrate` and open its pull request against
+6. Push `ifc-3738-schema-rename-migrate` and open its pull request against
    `feat-schema-rename-by-name-ifc-3718`, with `[IFC-3738]` in the title.
-5. T083: run `/pre-ci`.
-6. Fix the medium review findings that are still open, as you choose.
+7. T083: run `/pre-ci`.
+8. Decide whether to fix the medium review finding that is still open: the previous-kind rule is
+   coded twice.
