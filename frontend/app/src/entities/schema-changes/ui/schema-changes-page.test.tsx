@@ -773,7 +773,10 @@ describe("SchemaChangesPage", () => {
     // THEN
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toHaveFocus();
     await expect.element(pager.getByText("2 of 3", { exact: true })).toBeVisible();
-    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+    // The URL updates after the render.
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBe("change-1");
     await expect
       .element(component.getByRole("complementary").getByRole("button", { name: /DcimDevice/ }))
       .toHaveAttribute("aria-current", "true");
@@ -784,7 +787,9 @@ describe("SchemaChangesPage", () => {
     // THEN
     await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toHaveFocus();
     await expect.element(pager.getByText("1 of 3", { exact: true })).toBeVisible();
-    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-2");
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBe("change-2");
   });
 
   test("disables the button that leads past either end of the history, and says why", async () => {
@@ -835,7 +840,9 @@ describe("SchemaChangesPage", () => {
 
     // THEN
     await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
-    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+    await expect
+      .poll(() => new URLSearchParams(window.location.search).get("schema_change"))
+      .toBe("change-1");
   });
 
   test("loads the next page of the history to move past the last schema change loaded", async () => {
