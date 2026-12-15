@@ -234,8 +234,8 @@ operations and the save see a rename by `id`:
 
 1. `core/schema/renames/file_checker.py::SchemaRenameFileChecker` refuses the blocks that no
    lookup can make valid, such as `id` and `migrate` on one element, two elements that list the
-   same previous name, `migrate` on a node's inherited field or on an extension field, and two
-   files that give different lists. It reads each file with that file's `SchemaFieldClears`,
+   same previous name, a previous name that the load also marks `state: absent`, `migrate` on a
+   node's inherited field or on an extension field, and two files that give different lists. It reads each file with that file's `SchemaFieldClears`,
    because the parsed file drops a `null`, and it reads the branch schema only for the fields of
    the inherited generics: a load keeps a stored generic field that the files leave out, unless
    they mark it `state: absent`. It runs first because the ID resolver removes an `id` copied

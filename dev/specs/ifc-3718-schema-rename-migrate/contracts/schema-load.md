@@ -91,6 +91,7 @@ file joined with `, ` as the existing endpoint does:
 | A name reused while listed in `migrate` | `<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name` |
 | `migrate` on an inherited attribute or relationship at node level, any value including `null` and `[]` | `<element>: '<field>' is inherited from '<generic>', set or clear 'migrate' on the generic` |
 | `migrate` on an element with `state: absent` | `<element>: 'migrate' cannot be set on an element marked absent` |
+| A previous name that the load marks `state: absent` | `<element>: '<name>' is listed in 'migrate' of '<other element>' and has 'state: absent', remove one of them` |
 | Two files give different lists | `<element>: the files give different 'migrate' lists` |
 | Entry names a restricted namespace | `<element>: 'migrate' cannot name the restricted namespace '<namespace>'` |
 | `migrate` on an extension's attribute or relationship | `<element>: 'migrate' is not accepted in 'extensions', set it on the node or generic definition` |

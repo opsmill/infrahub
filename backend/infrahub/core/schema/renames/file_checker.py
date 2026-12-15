@@ -108,6 +108,7 @@ class SchemaRenameFileChecker:
         states = [_FileMigrateState.from_clears(file_clears=clears) for clears in file_clears]
         elements = self._collect_elements(schemas=schemas, states=states)
         present = [element for element in elements.values() if not element.is_absent]
+        absent = [element for element in elements.values() if element.is_absent]
         stating = [element for element in present if element.stated_lists]
 
         return [
@@ -116,6 +117,7 @@ class SchemaRenameFileChecker:
             *self._own_name_errors(elements=stating),
             *self._duplicate_previous_name_errors(elements=stating),
             *self._reused_name_errors(present=present, stating=stating),
+            *self._listed_and_absent_errors(absent=absent, stating=stating),
             *self._inherited_field_errors(branch_schema=branch_schema, schemas=schemas, states=states),
             *self._absent_element_errors(elements=elements.values()),
             *self._different_list_errors(elements=stating),
@@ -183,6 +185,21 @@ class SchemaRenameFileChecker:
                 errors.append(
                     f"{element.name}: '{element.current_name()}' is listed in 'migrate' of '{other.name}', "
                     "remove it from 'migrate' before reusing the name"
+                )
+        return errors
+
+    def _listed_and_absent_errors(self, absent: Sequence[_Element], stating: Sequence[_Element]) -> list[str]:
+        listed_by: dict[_ElementName, _Element] = {}
+        for element in stating:
+            for previous in _listed_names(element=element):
+                listed_by.setdefault(previous, element)
+        errors: list[str] = []
+        for element in absent:
+            other = listed_by.get(element.name)
+            if other is not None:
+                errors.append(
+                    f"{element.name}: '{element.current_name()}' is listed in 'migrate' of '{other.name}' "
+                    "and has 'state: absent', remove one of them"
                 )
         return errors
 

@@ -219,6 +219,85 @@ def test_field_name_reused_in_the_same_node_while_listed_is_refused() -> None:
     ]
 
 
+@dataclass
+class ListedAndAbsentCase:
+    name: str
+    file: dict[str, Any]
+    expected_error: str
+
+
+LISTED_AND_ABSENT_CASES: list[ListedAndAbsentCase] = [
+    ListedAndAbsentCase(
+        name="node",
+        file=_file(
+            nodes=[_node(name="Device", migrate=[{"namespace": "Infra"}]), _node(namespace="Infra", state="absent")]
+        ),
+        expected_error=(
+            "InfraDevice: 'InfraDevice' is listed in 'migrate' of 'DcimDevice' and has 'state: absent', "
+            "remove one of them"
+        ),
+    ),
+    ListedAndAbsentCase(
+        name="generic",
+        file=_file(generics=[_generic(namespace="Dcim", migrate=[{"namespace": "Infra"}]), _generic(state="absent")]),
+        expected_error=(
+            "InfraEndpoint: 'InfraEndpoint' is listed in 'migrate' of 'DcimEndpoint' and has 'state: absent', "
+            "remove one of them"
+        ),
+    ),
+    ListedAndAbsentCase(
+        name="attribute",
+        file=_file(
+            nodes=[
+                _node(
+                    attributes=[
+                        _attribute(name="hostname", migrate=[{"name": "name"}]),
+                        _attribute(name="name", state="absent"),
+                    ]
+                )
+            ]
+        ),
+        expected_error=(
+            "DcimDevice.name: 'name' is listed in 'migrate' of 'DcimDevice.hostname' and has 'state: absent', "
+            "remove one of them"
+        ),
+    ),
+    ListedAndAbsentCase(
+        name="relationship",
+        file=_file(
+            nodes=[
+                _node(
+                    relationships=[
+                        _relationship(name="site", migrate=[{"name": "location"}]),
+                        _relationship(name="location", state="absent"),
+                    ]
+                )
+            ]
+        ),
+        expected_error=(
+            "DcimDevice.location: 'location' is listed in 'migrate' of 'DcimDevice.site' and has 'state: absent', "
+            "remove one of them"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LISTED_AND_ABSENT_CASES])
+def test_previous_name_marked_absent_in_the_same_load_is_refused(test_case: ListedAndAbsentCase) -> None:
+    assert _check(test_case.file) == [test_case.expected_error]
+
+
+def test_previous_name_marked_absent_in_another_file_of_the_load_is_refused() -> None:
+    errors = _check(
+        _file(nodes=[_node(name="Device", migrate=[{"namespace": "Infra"}])]),
+        _file(nodes=[_node(namespace="Infra", state="absent")]),
+    )
+
+    assert errors == [
+        "InfraDevice: 'InfraDevice' is listed in 'migrate' of 'DcimDevice' and has 'state: absent', remove one of them"
+    ]
+
+
 @dataclass(frozen=True)
 class InheritedFieldCase:
     name: str

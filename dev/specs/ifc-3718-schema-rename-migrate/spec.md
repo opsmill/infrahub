@@ -231,6 +231,9 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   - `migrate` is set at node level on an inherited attribute or relationship, with any value,
     including `null` or `[]`. The error names the generic, where the entries are set or cleared;
   - `migrate` is set on an element with `state: absent`;
+  - an entry lists a previous name that the load marks `state: absent`, so the load would rename
+    and remove the same element. For attributes and relationships, this applies within the same
+    node or generic only. Decided on 2026-12-15 after a review;
   - two files give different `migrate` lists for the same element. `null` and `[]` count as the
     same empty list, so an empty list in one file and a list with entries in another also fail the
     load. A file that leaves out the key does not count;
