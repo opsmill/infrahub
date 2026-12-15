@@ -9813,7 +9813,7 @@ type InfrahubSchemaChangeImpact {
   """
   schema_error: String
   """
-  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. Only the impact of a worker that stopped is left RUNNING: run SchemaChangeStagedImpactCalculate to replace it, and the new calculation starts at most 30 minutes after the worker stopped.
+  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped.
   """
   status: SchemaChangeImpactStatus!
   steps(
@@ -29146,7 +29146,7 @@ type SchemaChangeEvent implements EventNodeInterface {
 }
 
 """
-Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; only the impact of a worker that stopped is left RUNNING.
+Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING.
 """
 enum SchemaChangeImpactStatus {
   DONE

@@ -214,8 +214,8 @@ SchemaChangeImpactStatus = Enum.from_enum(
     SchemaChangeImpactStatusEnum,
     description=(
         "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than "
-        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running; only the impact of a worker that stopped "
-        "is left RUNNING."
+        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running; an impact whose calculation stopped "
+        "before it could store its result is also left RUNNING."
     ),
 )
 
@@ -766,9 +766,10 @@ class InfrahubSchemaChangeImpact(ObjectType):
         required=True,
         description=(
             "RUNNING, DONE or FAILED. An impact RUNNING for longer than "
-            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. Only the impact of a worker that "
-            "stopped is left RUNNING: run SchemaChangeStagedImpactCalculate to replace it, and the new calculation "
-            f"starts at most {_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes after the worker stopped."
+            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. An impact is also left RUNNING when "
+            "its calculation stopped before it could store its result: its worker stopped, or the impact could not "
+            "be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at "
+            f"most {_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes after a worker stopped."
         ),
     )
     calculated_at = DateTime(
