@@ -1,6 +1,6 @@
 # Schema Changes at Merge
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-staging.md](schema-change-staging.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
 
 A merge applies the stored schema changes of both branches one at a time, in version order, after a
 graph merge that leaves out the vertices that store the schema. It records each merge as an
@@ -309,5 +309,5 @@ and a cancellation keep their own text: a refusal reaches the user as it is.
 The record `SchemaChangeImpact`, its steps (`SCHEMA_IMPACT_HAS_STEP`) and the step statuses `passes`,
 `would_fail`, `conflict` and `not_checked` exist, and the deletion of a branch deletes the impacts of
 the branch with their steps and records. No code writes an impact of type `before_merge`: the check
-before a merge stores nothing. The impact of a staged schema change is in [Staged Schema
-Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact).
+before a merge stores nothing. The impact of a staged schema change, the only impact that is
+written, is in [Staged Schema Changes](schema-change-staging.md).

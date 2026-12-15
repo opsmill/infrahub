@@ -10,9 +10,9 @@ GraphQL query returns them, one branch at a time. The code and its Cypher are in
 `schema_change.py` modules of `backend/infrahub/graphql/`. How a merge applies the schema changes of
 both branches, and what it records, is in [Schema Changes at Merge](schema-change-merge.md). How a
 load, a check and a mutation build their operations and their schema is in [Schema Change
-Candidates](schema-change-candidates.md). The statements that write and read a staged schema change
-and its impact are in [Staged Schema Changes](schema-change-staging.md). How a load records its
-schema change, the order of the migrations, the statuses, and the versions are in [Recording a
+Candidates](schema-change-candidates.md). How the impact of a staged schema change is calculated, and
+the statements that write and read a staged schema change and its impact, are in [Staged Schema
+Changes](schema-change-staging.md). How a load records its schema change, the order of the migrations, the statuses, and the versions are in [Recording a
 Schema Change](schema-change-recording.md). How the causes of a migration are calculated is in
 [Schema Change Causes](schema-change-causes.md); read it before adding or changing a step of schema
 processing.
@@ -44,13 +44,13 @@ change, its application, its step or its impact.
   `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy that
   a merge writes takes the source of the schema change it copies. A vertex without the property reads
   as `user`. A `staged` schema change is stored and not applied: it has no version, no parent, no
-  `applied_at`, no step, and no application. Staging replaces the one the branch holds ([Staged
-  Schema Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)).
+  `applied_at`, and no application. Its one step is the step of its impact. Staging replaces the one
+  the branch holds ([Staged Schema
+  Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)).
   The name, `<version in five digits>_<summary>`, is calculated when the GraphQL resolver reads it,
   and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
-  JSON text, so the JSON value `null` stays apart from a field that is not set. No field holds a
-  vertex ID.
+  JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
 - `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
   `application_type` (`load` or `merge`; `rebase` and `apply` exist and no code writes them), `at`,
   the error, and for a merge `source_branch`. A load's `at` is the timestamp of its writes; a merge's
@@ -71,15 +71,10 @@ change, its application, its step or its impact.
   record of an impact, one entry for each kind with the number of nodes the migration would change
   (`node_count`) and the number of items it would delete (`deleted_count`): the nodes for a node
   removal, else their values or peers. The entries are ordered by kind; `[]` for every other record.
-  `SchemaMigration.count_changes` calculates the entries: a kind that several queries of the
-  migration select gets the highest node count of them and the sum of their deleted counts. It counts each migration on the graph as it is before any write. A migration that
-  selects nodes by a kind or a name that an earlier migration of the same schema change writes is
-  therefore counted before that write: when a schema change renames a kind and removes an attribute
-  of it, the removal is counted on the new kind, which no node has yet, and has no entry. Each
-  query of the migration returns its entries ordered by kind in Cypher, and `count_changes` sorts
-  the entries it merges from several queries. `SchemaChangeMigration` raises `ValueError` when its
-  entries are not in strictly increasing order of kind, so a record with a repeated or unordered kind
-  can be neither built nor read.
+  A `planned` record that is not counted holds `[]` and `kind_counts_unknown_reason`. The model
+  raises `ValueError` when a record holds both, or is not `planned` and holds either. [Staged Schema
+  Changes](schema-change-staging.md#the-counts-of-a-planned-migration) describes how the entries are
+  counted and ordered, and which migrations are not counted.
 - `SchemaChangeValidation`: one constraint validated on one schema path, with its result (`passed`,
   `failed` or `error`), the error, `failing_nodes_total`, and at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` node IDs, each with the detail that the checker
@@ -119,8 +114,8 @@ graph migration.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch, and the replacement of the staged impact
   of a branch.
-- `SchemaChangeImpact(uuid)`: the read, the completion, and the failure of one impact, and the pages
-  of its steps.
+- `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
+  impact, and the pages of its steps.
 - `SchemaChangeMigration(uuid)`: no query starts from it yet.
 
 Operations have no index, because every query reaches them through the edge from their schema
