@@ -18,6 +18,9 @@ export interface ResultOnMain {
 
 const ResultOnMainContext = createContext<ResultOnMain | null>(null);
 
+// Whether the view shows the check of the whole merge above the history, with its own button to check again.
+const IsMergeCheckShownContext = createContext(false);
+
 interface ResultOnMainProviderProps {
   /** The branch whose merge was checked. */
   branchName: string;
@@ -42,7 +45,16 @@ export function ResultOnMainProvider({
       ? { result, mainBranchName: defaultBranch.name }
       : null;
 
-  return <ResultOnMainContext value={value}>{children}</ResultOnMainContext>;
+  return (
+    <IsMergeCheckShownContext value={isShownWhenNotChecked}>
+      <ResultOnMainContext value={value}>{children}</ResultOnMainContext>
+    </IsMergeCheckShownContext>
+  );
+}
+
+/** Whether the view shows the check of the whole merge, as a proposed change does. */
+export function useIsMergeCheckShown(): boolean {
+  return use(IsMergeCheckShownContext);
 }
 
 /** The result of the merge into the default branch, or null when the view shows none. */

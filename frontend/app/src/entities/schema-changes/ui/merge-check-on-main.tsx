@@ -1,5 +1,3 @@
-import { Button } from "@infrahub/ui";
-
 import { Icon } from "@/shared/components/display/icon";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { classNames } from "@/shared/utils/common";
@@ -12,6 +10,10 @@ import {
   getMergeCheckState,
   type MergeCheckState,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import {
+  CheckMergeButton,
+  CheckMergeStartError,
+} from "@/entities/schema-changes/ui/check-merge-button";
 import { CheckTime } from "@/entities/schema-changes/ui/on-main-summary-row";
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
@@ -114,22 +116,14 @@ export function MergeCheckOnMain({ branchName }: MergeCheckOnMainProps) {
           </span>
         )}
         {result && <CheckTime result={result} branchName={branchName} mainBranchName={main} />}
-        {calculate.error && (
-          <span role="alert" className="text-danger">
-            Could not start the check: {calculate.error.message}
-          </span>
-        )}
+        {calculate.error && <CheckMergeStartError error={calculate.error} />}
       </div>
-      <Button
-        variant="outline"
-        size="xs"
-        isDisabled={state === "CHECKING"}
+      <CheckMergeButton
+        result={result}
+        mainBranchName={main}
         isPending={calculate.isPending}
         onPress={() => calculate.mutate({ branch: branchName })}
-      >
-        <Icon icon="mdi:reload" aria-hidden="true" />
-        {result ? "Check again" : "Check the merge"}
-      </Button>
+      />
     </section>
   );
 }
