@@ -75,6 +75,12 @@ type InfrahubFieldSources {
 #   The `ancestors` and `descendants` fields of a hierarchical node share their types with `children`.
 #   They are not relationships, so their `ownership` is always null.
 #
+# Added to the edges of a relationship of cardinality many (the `NestedEdged<Kind>` types), next to `properties`:
+#   ownership: InfrahubOwnership
+#   sources: [InfrahubMetadataNode!]!
+#   They give the owners and the sources of the relationship on the node that holds the link.
+#   On the edges of `ancestors` and `descendants`, `ownership` is null and `sources` is empty.
+#
 # Removed from the earlier drafts: `from_template`, and the `field_owners` output of `node_metadata`.
 
 # ---------- Deprecations (behaviour does not change) ----------
