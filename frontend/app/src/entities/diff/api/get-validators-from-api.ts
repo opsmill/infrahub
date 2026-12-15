@@ -33,6 +33,9 @@ const GET_VALIDATORS = graphql(`
               node {
                 id
                 display_label
+                artifact_name {
+                  value
+                }
                 __typename
               }
             }

@@ -61,8 +61,11 @@ export function CheckCard({
   isRunning,
   runState,
   action,
+  artifactName,
 }: {
   check: CheckItem;
+  /** Removed from the name of an artifact check, which the card shows under its artifact already. */
+  artifactName?: string;
   isRunning: boolean;
   /** The state of a run requested for this check, which the check's own result does not show yet. */
   runState?: RunState;
@@ -72,7 +75,7 @@ export function CheckCard({
   const schemaKindLabel = useAtomValue(schemaKindLabelState);
   const state = stateOf(check, isRunning, runState);
   const name = checkNameOf(check);
-  const target = targetOf(check);
+  const target = targetOf(check, artifactName);
   const message = check.message?.value;
   const conflicts = conflictsOf(check);
   const createdAt = check.created_at?.value;

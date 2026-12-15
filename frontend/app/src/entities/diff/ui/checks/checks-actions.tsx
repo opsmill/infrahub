@@ -10,6 +10,7 @@ import {
 } from "@infrahub/ui";
 import type React from "react";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
@@ -133,5 +134,28 @@ export function ActionsMenu({ actions, label }: { actions: ScopeAction[]; label:
         </Menu>
       </Popover>
     </MenuTrigger>
+  );
+}
+
+/** A failed refresh keeps the last results on screen, so the page says they can be out of date. */
+export function RefreshFailedNotice({
+  message,
+  isRefreshing,
+  onRefresh,
+}: {
+  message: string;
+  isRefreshing: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <Row
+      role="alert"
+      className="items-center justify-between gap-3 rounded-md bg-content px-3 py-2"
+    >
+      <p className="text-foreground-muted">{message}</p>
+      <Button variant="outline" size="sm" isPending={isRefreshing} onPress={onRefresh}>
+        Refresh
+      </Button>
+    </Row>
   );
 }

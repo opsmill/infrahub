@@ -3,6 +3,7 @@ import { sumBy } from "remeda";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 import type { ValidatorKind } from "@/entities/diff/domain/model/check";
+import { checkTypeOf, isKnownKind } from "@/entities/diff/domain/rules/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
@@ -16,6 +17,13 @@ export const RUN_KIND_DESCRIPTIONS: Record<ValidatorKind, string> = {
   CoreSchemaValidator: "Runs the schema integrity check again",
 };
 
+export const runDescriptionOf = (validator: ValidatorItem) => {
+  if (!isKnownKind(validator.__typename)) return;
+  return checkTypeOf(validator) === "TEST"
+    ? "Runs the repository tests again"
+    : RUN_KIND_DESCRIPTIONS[validator.__typename];
+};
+
 const TYPE_PREFIX =
   /^(Artifact Validator|Generator Validator|Repository Validator|Generator|Repository|Check): /;
 
@@ -27,15 +35,29 @@ export const nameOf = (validator: ValidatorItem) => {
   return definitionName || (validator.display_label ?? validator.id).replace(TYPE_PREFIX, "");
 };
 
+/** A failed refresh keeps the last results, whose actions can be out of date. */
+export const NOT_REFRESHED = "The checks could not be refreshed; refresh them first";
+
 export const checkNameOf = (check: CheckItem) =>
   check.name?.value ?? check.display_label ?? check.id;
 
-/** An artifact check is named "<artifact name>: <target>", and its card belongs to the artifact already. */
-export const targetOf = (check: CheckItem) => {
+export const artifactNameOf = (validator: ValidatorItem) =>
+  validator.__typename === "CoreArtifactValidator"
+    ? (validator.definition?.node?.artifact_name?.value ?? undefined)
+    : undefined;
+
+/**
+ * An artifact check is named "<artifact name>: <target>", and its card belongs to the artifact already; either name
+ * can contain ": ", so only the artifact name is removed.
+ */
+export const targetOf = (check: CheckItem, artifactName?: string) => {
   const name = checkNameOf(check);
-  const separator = name.indexOf(": ");
-  return check.__typename === "CoreArtifactCheck" && separator > 0
-    ? name.slice(separator + 2)
+  const prefix = `${artifactName}: `;
+  return check.__typename === "CoreArtifactCheck" &&
+    artifactName &&
+    name.startsWith(prefix) &&
+    name.length > prefix.length
+    ? name.slice(prefix.length)
     : name;
 };
 

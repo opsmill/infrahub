@@ -41,7 +41,12 @@ const givenChecks = (checks: CheckItem[]) => {
 };
 
 const definition = (id: string, name: string) => ({
-  node: { __typename: "CoreArtifactDefinition" as const, id, display_label: name },
+  node: {
+    __typename: "CoreArtifactDefinition" as const,
+    id,
+    display_label: name,
+    artifact_name: { value: name },
+  },
 });
 
 const sentRequests = () => vi.mocked(runCheckFromApi).mock.calls.map(([variables]) => variables);
@@ -241,6 +246,53 @@ describe("CI Pipeline tab", () => {
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
       { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
+    ]);
+  });
+
+  test("runs the repository tests again from their own menu with the tests check type", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreRepositoryValidator", {
+        id: "tests-1",
+        display_label: "Repository Tests Validator",
+      }),
+    ]);
+    const component = await renderChecks();
+    await component
+      .getByRole("button", { name: "Actions for Repository Tests Validator" })
+      .first()
+      .click();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+
+    // THEN
+    await expect
+      .poll(sentRequests)
+      .toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "TEST" }]);
+  });
+
+  test("runs the repository tests too when System checks lists them", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreDataValidator", { id: "data-1" }),
+      generateOtherValidator("CoreRepositoryValidator", {
+        id: "tests-1",
+        display_label: "Repository Tests Validator",
+      }),
+    ]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Actions for System checks" }).click();
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toEqual([
+      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "DATA" },
+      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "SCHEMA" },
+      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "REPOSITORY" },
+      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "TEST" },
     ]);
   });
 
@@ -711,6 +763,119 @@ describe("CI Pipeline tab", () => {
     await expect.element(component.getByText("Queued")).toBeVisible();
     await expect
       .element(component.getByRole("button", { name: /^startup_config/ }).getByText("Starting…"))
+      .toBeVisible();
+  });
+
+  test("keeps the last results and pauses the actions when a refresh of the checks fails", async () => {
+    // GIVEN
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    const component = await renderChecks();
+    await expect.element(component.getByText("2 checks failed")).toBeVisible();
+    vi.mocked(getValidatorsFromApi).mockRejectedValue(new Error("network"));
+
+    // WHEN
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component.getByText(
+          "The checks could not be refreshed, so the results shown can be out of date."
+        )
+      )
+      .toBeVisible();
+    await expect.element(component.getByText("2 checks failed")).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Run all checks again" }))
+      .toHaveAttribute("aria-disabled", "true");
+
+    // WHEN
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    await component.getByRole("button", { name: "Refresh", exact: true }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: "Run all checks again" }))
+      .not.toHaveAttribute("aria-disabled", "true");
+    expect(component.getByRole("alert").query()).toBeNull();
+  });
+
+  test("pauses the actions of the cards when a refresh of their checks fails", async () => {
+    // GIVEN
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    givenChecks([
+      generateArtifactCheck({
+        id: "check-1",
+        name: { value: "startup_config: leaf-01" },
+        conclusion: { value: "failure" },
+      }),
+    ]);
+    const component = await renderChecks();
+    await expect.element(component.getByRole("button", { name: "Retry leaf-01" })).toBeVisible();
+    vi.mocked(getValidatorDetailsFromApi).mockRejectedValue(new Error("network"));
+
+    // WHEN
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component.getByText(
+          "The checks of this validator could not be refreshed, so they can be out of date."
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Retry leaf-01" }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("keeps refreshing the checks when the engineer leaves the tab and comes back before the run starts", async () => {
+    // GIVEN
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await expect.poll(() => sentRequests().length).toBe(1);
+
+    // WHEN
+    await component.rerender(<div />);
+    vi.mocked(getValidatorsFromApi).mockClear();
+    await component.rerender(
+      <Checks proposedChangeId={PROPOSED_CHANGE_ID} isProposedChangeOpen={true} />
+    );
+
+    // THEN
+    await expect
+      .poll(() => vi.mocked(getValidatorsFromApi).mock.calls.length, { timeout: 5000 })
+      .toBeGreaterThan(1);
+  });
+
+  test("names to a screen reader the status that only the icon of a validator shows", async () => {
+    // GIVEN
+    givenValidators([
+      generateArtifactValidator({
+        id: "passed",
+        conclusion: { value: "success" },
+        failed_checks: { count: 0 },
+        definition: definition("definition-passed", "passed_definition"),
+      }),
+      generateArtifactValidator({
+        id: "broken",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 0 },
+        definition: definition("definition-broken", "broken_definition"),
+      }),
+    ]);
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /^passed_definition\s?Passed$/ }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: /^broken_definition\s?Failed to run$/ }))
       .toBeVisible();
   });
 });

@@ -5,6 +5,7 @@ import {
   CHECK_TYPES,
   type CheckFields,
   KINDS_WITH_TARGETS,
+  REPOSITORY_TESTS_LABEL,
   VALIDATION_CONCLUSIONS,
   VALIDATION_STATES,
   type ValidatorFields,
@@ -62,12 +63,18 @@ export const isUnresolved = (check: CheckFields) =>
   check.conclusion?.value === VALIDATION_CONCLUSIONS.FAILURE ||
   check.conclusion?.value === VALIDATION_CONCLUSIONS.UNKNOWN;
 
+export const checkTypeOf = (
+  validator: Pick<ValidatorFields, "__typename"> & { display_label?: string | null }
+): CheckType =>
+  validator.__typename === "CoreRepositoryValidator" &&
+  validator.display_label === REPOSITORY_TESTS_LABEL
+    ? "TEST"
+    : CHECK_TYPES[validator.__typename];
+
 /** The user-defined check type also runs the repository checks, so asking for both would run them twice. */
-export const checkTypesToRun = (kinds: ValidatorKind[]): CheckType[] => {
-  const unique = [...new Set(kinds)];
-  return unique
-    .filter((kind) => kind !== "CoreRepositoryValidator" || !unique.includes("CoreUserValidator"))
-    .map((kind) => CHECK_TYPES[kind]);
+export const checkTypesToRun = (checkTypes: CheckType[]): CheckType[] => {
+  const unique = [...new Set(checkTypes)];
+  return unique.filter((type) => type !== "REPOSITORY" || !unique.includes("USER"));
 };
 
 /** The check types that a request of `checkType` runs: user-defined and repository checks run together. */

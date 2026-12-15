@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import type { ValidatorKind } from "@/entities/diff/domain/model/check";
+import type { CheckType } from "@/shared/api/graphql/generated/types";
 
 import { generateArtifactValidator, generateOtherValidator } from "../../../../../tests/fake/check";
 import {
   canRetry,
   categoryOf,
+  checkTypeOf,
   checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
@@ -101,18 +102,31 @@ describe("check rules", () => {
 
   test("asks for the user-defined checks only, since they also run the repository checks", () => {
     // GIVEN
-    const kinds: ValidatorKind[] = [
-      "CoreRepositoryValidator",
-      "CoreUserValidator",
-      "CoreUserValidator",
-      "CoreDataValidator",
-    ];
+    const requested: CheckType[] = ["REPOSITORY", "USER", "USER", "DATA"];
 
     // WHEN
-    const checkTypes = checkTypesToRun(kinds);
+    const checkTypes = checkTypesToRun(requested);
 
     // THEN
     expect(checkTypes).toEqual(["USER", "DATA"]);
+  });
+
+  test("runs the repository tests with their own check type, not with the repository checks", () => {
+    // GIVEN
+    const validators = [
+      generateOtherValidator("CoreRepositoryValidator", {
+        display_label: "Repository Tests Validator",
+      }),
+      generateOtherValidator("CoreRepositoryValidator", {
+        display_label: "Repository Validator: infra-repo",
+      }),
+    ];
+
+    // WHEN
+    const checkTypes = validators.map(checkTypeOf);
+
+    // THEN
+    expect(checkTypes).toEqual(["TEST", "REPOSITORY"]);
   });
 
   test("counts the user-defined checks among what a repository request runs, since both run together", () => {

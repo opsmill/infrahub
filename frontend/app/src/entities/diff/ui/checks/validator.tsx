@@ -29,14 +29,17 @@ function RowStatus({
   running,
   isStarting,
   failed,
+  passed,
 }: {
   running: boolean;
   isStarting: boolean;
   failed: number;
+  passed: boolean;
 }) {
   if (running) return <span className="shrink-0 text-foreground-muted text-xs">Running</span>;
   if (isStarting) return <span className="shrink-0 text-foreground-muted text-xs">Starting…</span>;
-  if (failed === 0) return null;
+  // Only the icon shows these states, so a screen reader announces them in text.
+  if (failed === 0) return <span className="sr-only">{passed ? " Passed" : " Failed to run"}</span>;
   return (
     <Badge variant="red" className="shrink-0 tabular-nums">
       {formatNumberDisplay(failed)}
@@ -84,7 +87,12 @@ export function ValidatorListItem({
         <span className="min-w-0 flex-1 truncate font-medium" title={name}>
           {name}
         </span>
-        <RowStatus running={running} isStarting={isStarting} failed={failed} />
+        <RowStatus
+          running={running}
+          isStarting={isStarting}
+          failed={failed}
+          passed={hasPassed(validator)}
+        />
       </button>
       <HoverReveal group="item" showOnTouch={selected}>
         <ActionsMenu actions={actions} label={`Actions for ${name}`} />

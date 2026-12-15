@@ -31,8 +31,8 @@ import { useGetValidatorDetails } from "@/entities/diff/ui/queries/get-validator
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 import { CheckCard } from "./check";
-import { ActionsMenu, type ScopeAction } from "./checks-actions";
-import { nameOf, plural } from "./checks-text";
+import { ActionsMenu, RefreshFailedNotice, type ScopeAction } from "./checks-actions";
+import { artifactNameOf, NOT_REFRESHED, nameOf, plural } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 import { ValidatorStateIcon } from "./validator";
 
@@ -169,12 +169,13 @@ function ValidatorChecks({
   const [pinned, setPinned] = React.useState<{ pageKey: string; ids: string[] }>();
   const pinnedIds = pinned?.pageKey === pageKey ? pinned.ids : undefined;
 
-  const { isPending, isPlaceholderData, data } = useGetValidatorDetails(
-    pinnedIds
-      ? { ids: [validator.id], checkIds: pinnedIds }
-      : { ids: [validator.id], checksOffset: pagination?.offset, checksLimit: pagination?.limit },
-    { isRunning: running, revision: validator.completed_at?.value ?? "" }
-  );
+  const { isPending, isPlaceholderData, isRefetchError, isRefetching, refetch, data } =
+    useGetValidatorDetails(
+      pinnedIds
+        ? { ids: [validator.id], checkIds: pinnedIds }
+        : { ids: [validator.id], checksOffset: pagination?.offset, checksLimit: pagination?.limit },
+      { isRunning: running, revision: validator.completed_at?.value ?? "" }
+    );
 
   if (isPending) return <LoadingIndicator className="p-4" />;
   if (!data) {
@@ -201,7 +202,8 @@ function ValidatorChecks({
     action && {
       ...action,
       // The cards of the previous page or run stay on screen while the next ones load, with out-of-date actions.
-      reason: action.reason ?? (isPlaceholderData ? LOADING : undefined),
+      reason:
+        action.reason ?? (isPlaceholderData ? LOADING : isRefetchError ? NOT_REFRESHED : undefined),
       onPress: () => {
         if (!pinnedIds) {
           setPinned({ pageKey, ids: checks.map((check) => check.id) });
@@ -212,6 +214,15 @@ function ValidatorChecks({
 
   return (
     <Col className="gap-0">
+      {isRefetchError && (
+        <div className="p-2 pb-0">
+          <RefreshFailedNotice
+            message="The checks of this validator could not be refreshed, so they can be out of date."
+            isRefreshing={isRefetching}
+            onRefresh={() => refetch()}
+          />
+        </div>
+      )}
       <div className="grid min-w-0 grid-cols-1 gap-2 p-2 2xl:grid-cols-2">
         {[...checks]
           .sort((a, b) => position(a) - position(b))
@@ -219,6 +230,7 @@ function ValidatorChecks({
             <CheckCard
               key={check.id}
               check={check}
+              artifactName={artifactNameOf(validator)}
               isRunning={running}
               runState={runStateOf(check)}
               action={withPinnedPage(checkAction(check))}

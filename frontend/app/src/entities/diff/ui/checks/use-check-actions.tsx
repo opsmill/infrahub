@@ -7,9 +7,10 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { type Category, CHECK_TYPES, type ValidatorKind } from "@/entities/diff/domain/model/check";
+import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
+  checkTypeOf,
   checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
@@ -26,7 +27,15 @@ import { useRunCheckMutation } from "@/entities/diff/ui/queries/run-check.mutati
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 import type { ScopeAction } from "./checks-actions";
-import { nameOf, plural, RUN_KIND_DESCRIPTIONS, targetOf } from "./checks-text";
+import {
+  artifactNameOf,
+  NOT_REFRESHED,
+  nameOf,
+  plural,
+  RUN_KIND_DESCRIPTIONS,
+  runDescriptionOf,
+  targetOf,
+} from "./checks-text";
 import { type RunScope, useRunTracker } from "./use-run-tracker";
 
 const SIGNED_OUT = "Sign in to run checks";
@@ -74,12 +83,15 @@ export function useCheckActions({
   validators,
   isAuthenticated,
   isProposedChangeOpen,
+  isOutOfDate,
   onRunRequested,
 }: {
   proposedChangeId: string;
   validators: ValidatorItem[];
   isAuthenticated: boolean;
   isProposedChangeOpen: boolean;
+  /** The last refresh failed, so the actions would be chosen from results that can be out of date. */
+  isOutOfDate: boolean;
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
@@ -117,7 +129,7 @@ export function useCheckActions({
   };
 
   const reasonFor = (key: string, reason?: string) =>
-    blocked ?? (pendingKeys.includes(key) ? SENDING : reason);
+    blocked ?? (isOutOfDate ? NOT_REFRESHED : pendingKeys.includes(key) ? SENDING : reason);
 
   const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isAwaited(v);
   const canRetryNow = (v: ValidatorItem) =>
@@ -152,9 +164,9 @@ export function useCheckActions({
   };
 
   /** A request of user-defined or repository checks runs both types, so either running makes the other busy. */
-  const isRunBy = (kinds: ValidatorKind[]) => {
-    const types = checkTypesToRun(kinds).flatMap(checkTypesRunBy);
-    return (v: ValidatorItem) => types.includes(CHECK_TYPES[v.__typename]) && isBusy(v);
+  const isRunBy = (checkTypes: CheckType[]) => {
+    const types = checkTypes.flatMap(checkTypesRunBy);
+    return (v: ValidatorItem) => types.includes(checkTypeOf(v)) && isBusy(v);
   };
 
   const retryLabel = (failed: number) =>
@@ -199,12 +211,12 @@ export function useCheckActions({
         {
           key: "run",
           label: "Run all",
-          description: isKnownKind(v.__typename) ? RUN_KIND_DESCRIPTIONS[v.__typename] : undefined,
+          description: runDescriptionOf(v),
           reason: reasonFor(runKey, unavailable),
           onPress: () =>
             send({
               key: runKey,
-              entries: checkTypesToRun([v.__typename]).map((checkType) => runOfType(checkType)),
+              entries: [runOfType(checkTypeOf(v))],
               message: () => `Running all ${nameOf(v)} checks again.`,
             }),
         },
@@ -237,18 +249,20 @@ export function useCheckActions({
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
     const label = category.label.toLowerCase();
+    // The repository tests share their validator type with the repository checks but run with their own check type.
+    const checkTypes = checkTypesToRun([
+      ...category.kinds.map((kind) => CHECK_TYPES[kind]),
+      ...scope.filter((v) => isKnownKind(v.__typename)).map(checkTypeOf),
+    ]);
     const run: ScopeAction = {
       key: "run",
       label: "Run all",
       description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
-      reason: reasonFor(
-        runKey,
-        validators.some(isRunBy(category.kinds)) ? WAIT_FOR_RUN : undefined
-      ),
+      reason: reasonFor(runKey, validators.some(isRunBy(checkTypes)) ? WAIT_FOR_RUN : undefined),
       onPress: () =>
         send({
           key: runKey,
-          entries: checkTypesToRun(category.kinds).map((checkType) => runOfType(checkType)),
+          entries: checkTypes.map((checkType) => runOfType(checkType)),
           message: () => `Running all ${label} again.`,
         }),
     };
@@ -271,7 +285,7 @@ export function useCheckActions({
     if (!isArtifactValidator(v)) return;
     const key = `check:${check.id}`;
     const reason = reasonFor(key, isBusy(v) ? WAIT_FOR_RUN : undefined);
-    const target = targetOf(check);
+    const target = targetOf(check, artifactNameOf(v));
     const failedOnly = isUnresolved(check);
     const request: RunEntry["request"] = {
       checkType: "ARTIFACT",

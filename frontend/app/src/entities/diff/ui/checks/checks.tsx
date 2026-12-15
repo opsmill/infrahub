@@ -13,7 +13,9 @@ import { CATEGORIES } from "@/entities/diff/domain/model/check";
 import { categoryOf, failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
+import { useLastRunRequestAt } from "@/entities/diff/ui/queries/run-check.mutation";
 
+import { RefreshFailedNotice } from "./checks-actions";
 import { ChecksCategory } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
 import { nameOf } from "./checks-text";
@@ -32,7 +34,7 @@ export const Checks = ({
 }) => {
   const { isAuthenticated } = useAuth();
   const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
-  const [lastRequestAt, setLastRequestAt] = React.useState(0);
+  const lastRequestAt = useLastRunRequestAt(proposedChangeId);
   // Counts the runs started from outside a card, which make a page of checks kept after a card action out of date.
   const [runCount, setRunCount] = React.useState(0);
   const query = useGetLiveValidatorsQuery({ proposedChangeId }, lastRequestAt);
@@ -42,8 +44,8 @@ export const Checks = ({
     validators,
     isAuthenticated,
     isProposedChangeOpen,
+    isOutOfDate: query.isRefetchError,
     onRunRequested: (fromCard) => {
-      setLastRequestAt(Date.now());
       if (!fromCard) setRunCount((count) => count + 1);
     },
   });
@@ -76,6 +78,15 @@ export const Checks = ({
 
   return (
     <div className="grow bg-background text-sm">
+      {query.isRefetchError && (
+        <div className="p-4 pb-0">
+          <RefreshFailedNotice
+            message="The checks could not be refreshed, so the results shown can be out of date."
+            isRefreshing={query.isRefetching}
+            onRefresh={() => query.refetch()}
+          />
+        </div>
+      )}
       <div data-testid="checks-summary">
         <ChecksPies validators={validators} />
         <ChecksSummary validators={validators} actions={actions} />

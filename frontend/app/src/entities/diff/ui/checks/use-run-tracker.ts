@@ -2,8 +2,7 @@ import React from "react";
 
 import type { CheckType } from "@/shared/api/graphql/generated/types";
 
-import { CHECK_TYPES } from "@/entities/diff/domain/model/check";
-import { isValidatorRunning } from "@/entities/diff/domain/rules/check";
+import { checkTypeOf, isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { RUN_START_WINDOW_MS } from "@/entities/diff/ui/queries/get-validators.query";
 
@@ -36,7 +35,7 @@ const latestCompletionOf = (validators: ValidatorItem[]) =>
 const covers = (scope: RunScope, v: ValidatorItem) =>
   scope.validatorId
     ? v.id === scope.validatorId
-    : !!scope.checkTypes?.some((type) => type === "ALL" || type === CHECK_TYPES[v.__typename]);
+    : !!scope.checkTypes?.some((type) => type === "ALL" || type === checkTypeOf(v));
 
 const watchedBy = (run: RunScope & { busyIds: string[] }, validators: ValidatorItem[]) =>
   validators.filter((v) => !run.busyIds.includes(v.id) && covers(run, v));

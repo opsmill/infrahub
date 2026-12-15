@@ -82,6 +82,9 @@ export const CHECK_TYPES: Record<ValidatorKind, CheckType> = {
   CoreUserValidator: "USER",
 };
 
+/** The repository tests record their results in a repository validator with this label, and run with their own type. */
+export const REPOSITORY_TESTS_LABEL = "Repository Tests Validator";
+
 /**
  * Check types that record one check per target and update it when that target finishes, so their failures stay valid
  * during a run.

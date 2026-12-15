@@ -25,6 +25,7 @@ export function generateArtifactValidator(
         __typename: "CoreArtifactDefinition",
         id: "artifact-definition",
         display_label: "startup_config",
+        artifact_name: { value: "startup_config" },
       },
     },
     ...overrides,

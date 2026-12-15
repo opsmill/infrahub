@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { bannerText } from "./checks-text";
+import { generateArtifactCheck } from "../../../../../tests/fake/check";
+import { bannerText, targetOf } from "./checks-text";
 
 const IDLE = {
   hasValidators: true,
@@ -110,5 +111,29 @@ describe("bannerText", () => {
       headline: "1 check failed to run",
       details: "Run all in its menu runs it again",
     });
+  });
+});
+
+describe("targetOf", () => {
+  test("removes only the artifact name, although the artifact and the target names contain the separator", () => {
+    // GIVEN
+    const check = generateArtifactCheck({ name: { value: "edge: startup: leaf-01: mgmt" } });
+
+    // WHEN
+    const target = targetOf(check, "edge: startup");
+
+    // THEN
+    expect(target).toBe("leaf-01: mgmt");
+  });
+
+  test("keeps the whole name when it does not start with the artifact name", () => {
+    // GIVEN
+    const check = generateArtifactCheck({ name: { value: "startup_config: leaf-01" } });
+
+    // WHEN
+    const targets = [targetOf(check, undefined), targetOf(check, "openconfig")];
+
+    // THEN
+    expect(targets).toEqual(["startup_config: leaf-01", "startup_config: leaf-01"]);
   });
 });
