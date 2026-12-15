@@ -206,6 +206,56 @@ async def test_repository_create_sends_its_owners_in_the_event(
     assert result.data["CoreRepository"]["edges"] == [{"node_metadata": {"ownership": {"owners": [{"id": group.id}]}}}]
 
 
+async def test_repository_create_sends_the_owner_and_the_source_of_an_attribute_in_the_event(
+    db: InfrahubDatabase, register_core_models_schema: None, default_branch: Branch, session_admin: AccountSession
+) -> None:
+    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+    await group.new(db=db, name="git-team")
+    await group.save(db=db)
+    event_service = MemoryInfrahubEvent()
+    service = await InfrahubServices.new(
+        database=db, message_bus=ReachableRemoteBus(), workflow=WorkflowRecorder(), event=event_service
+    )
+    default_branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, service=service, account_session=session_admin
+    )
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        mutation($group: [MetadataNodeInput!]) {
+            CoreRepositoryCreate(
+                data: {
+                    name: {value: "repo-with-a-named-owner", owners: $group, sources: $group}
+                    location: {value: "/tmp/repo-with-a-named-owner"}
+                }
+            ) { object { id } }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"group": [{"id": group.id}]},
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    assert gql_params.context.background
+    await gql_params.context.background()
+    repository_id = result.data["CoreRepositoryCreate"]["object"]["id"]
+
+    name_changes_in_created_events = {
+        event.node_id: event.changelog.attributes.get("name")
+        for event in event_service.events
+        if isinstance(event, NodeCreatedEvent)
+    }
+    assert list(name_changes_in_created_events) == [repository_id]
+    name_change = name_changes_in_created_events[repository_id]
+    assert name_change is not None
+    assert {name: (change.value, change.value_previous) for name, change in name_change.properties.items()} == {
+        "owner": (group.id, None),
+        "source": (group.id, None),
+    }
+
+
 @pytest.mark.parametrize(
     ("test_input", "expected"),
     [
