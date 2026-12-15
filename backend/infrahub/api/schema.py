@@ -609,11 +609,16 @@ async def load_schema(
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
 
-def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
+async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
+    """Build the candidate builder on the event loop, since FastAPI runs a sync dependency in a worker thread."""
+    return build_schema_candidate_builder()
+
+
+async def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
     return build_schema_change_repository(db=db)
 
 
-def get_staged_impact_calculation_submitter(
+async def get_staged_impact_calculation_submitter(
     request: Request, db: InfrahubDatabase = Depends(get_db)
 ) -> StagedImpactCalculationSubmitter:
     return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
@@ -628,7 +633,7 @@ async def stage_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
-    candidate_builder: SchemaCandidateBuilder = Depends(build_schema_candidate_builder),
+    candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
     repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
     submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
 ) -> SchemaStageResponse:
