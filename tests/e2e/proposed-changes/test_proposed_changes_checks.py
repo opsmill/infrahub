@@ -66,7 +66,6 @@ class TestProposedChangesChecks:
         await expect(checks_summary.get_by_text("User")).to_be_visible()
         assert "/checks" in admin_page.url
 
-        await admin_page.wait_for_timeout(3000)  # wait for circle animation to finish
         await save_screenshot_for_docs(admin_page, "topics/proposed_change/pc_tab_checks")
 
     async def test_should_delete_proposed_changes(self, admin_page: Page, demo_edge_repo: None) -> None:
