@@ -23,11 +23,20 @@ from infrahub.exceptions import SchemaChangeWithoutOperationError
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
 from tests.unit.core.schema_change.staging.helpers import (
+    READ_CANDIDATE,
+    SEND_EVENT,
+    STORE_STAGED_CHANGE,
+    SUBMIT_CALCULATION,
     CandidateReadCall,
+    CheckpointingEventService,
+    CheckpointingStagedSchemaChangeWriter,
+    CheckpointingStagingCandidateReader,
+    CheckpointingWorkflow,
     FixedStagingCandidateReader,
     ImpactFailure,
     ImpactStoreErrors,
@@ -248,3 +257,51 @@ async def test_stage_whose_event_cannot_be_sent_still_submits_its_calculation(
         (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})
     ]
     assert staging.store.failures == []
+
+
+GLOBAL_SCHEMA_LOCK_NAME = "global.schema"
+
+
+async def test_stage_reads_and_stores_under_the_global_schema_lock_then_sends_and_submits_after_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    timeline = LockTimeline()
+    branch = Branch(name=BRANCH_NAME)
+    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    stager = SchemaChangeStager(
+        lock_registry=RecordingLockRegistry(timeline=timeline),
+        candidate_reader=CheckpointingStagingCandidateReader(
+            reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[]), timeline=timeline
+        ),
+        schema_changes=CheckpointingStagedSchemaChangeWriter(
+            staged=StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid), timeline=timeline
+        ),
+        event_service=CheckpointingEventService(timeline=timeline),
+        submitter=StagedImpactCalculationSubmitter(
+            workflow=CheckpointingWorkflow(timeline=timeline), impacts=RecordingImpactStore(impact=impact, journal=[])
+        ),
+    )
+
+    await stager.stage(
+        branch_name=BRANCH_NAME,
+        schemas=[relabel_manufacturer()],
+        clears=NO_FIELD_CLEARS,
+        account_id=USER_ID,
+        context=InfrahubContext.init(
+            branch=branch, account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID)
+        ),
+        request_id=REQUEST_ID,
+    )
+
+    assert [event.label for event in timeline.events if event.label is not None] == [
+        READ_CANDIDATE,
+        STORE_STAGED_CHANGE,
+        SEND_EVENT,
+        SUBMIT_CALCULATION,
+    ]
+    timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, READ_CANDIDATE)
+    timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, STORE_STAGED_CHANGE)
+    timeline.assert_not_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, SEND_EVENT)
+    timeline.assert_not_held_at_checkpoint(GLOBAL_SCHEMA_LOCK_NAME, SUBMIT_CALCULATION)
+    assert timeline.currently_held() == set()

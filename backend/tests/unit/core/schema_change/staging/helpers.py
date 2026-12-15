@@ -18,10 +18,14 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import ContextRecordingWorkflow
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
+    from typing import Any
 
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
@@ -41,6 +45,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
+    from infrahub.events import InfrahubEvent
+    from infrahub.events.models import EventContext
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
+    from tests.adapters.lock import LockTimeline
 
 
 @dataclass(frozen=True)
@@ -436,3 +445,70 @@ class CandidateDroppingStepPlanner(SchemaChangeStepPlanner):
             resolutions=resolutions,
         )
         return tuple(replace(step, candidate=None, origin_schema=None, checked=False) for step in steps)
+
+
+READ_CANDIDATE = "read_candidate"
+STORE_STAGED_CHANGE = "store_staged_change"
+SEND_EVENT = "send_event"
+SUBMIT_CALCULATION = "submit_calculation"
+
+
+class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
+    """Marks each read on the lock timeline, then reads as its parent does."""
+
+    def __init__(self, *, reading: StagingCandidate, timeline: LockTimeline) -> None:
+        super().__init__(reading=reading)
+        self.timeline = timeline
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        self.timeline.checkpoint(READ_CANDIDATE)
+        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears)
+
+
+class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Marks each staging on the lock timeline, then stages as its parent does."""
+
+    def __init__(self, *, staged: StagedSchemaChange, timeline: LockTimeline) -> None:
+        super().__init__(staged=staged)
+        self.timeline = timeline
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.timeline.checkpoint(STORE_STAGED_CHANGE)
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
+
+
+class CheckpointingEventService(MemoryInfrahubEvent):
+    """Marks each event on the lock timeline, then records it as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def send(self, event: InfrahubEvent) -> None:
+        self.timeline.checkpoint(SEND_EVENT)
+        await super().send(event=event)
+
+
+class CheckpointingWorkflow(ContextRecordingWorkflow):
+    """Marks each submission on the lock timeline, then submits as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        self.timeline.checkpoint(SUBMIT_CALCULATION)
+        return await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
