@@ -174,7 +174,6 @@ class CalculationSetup:
     impact_status: SchemaChangeImpactStatus = SchemaChangeImpactStatus.RUNNING
     validator: RecordingStepValidator | None = None
     counter: RecordingMigrationCounter | None = None
-    impact_read_error: Exception | None = None
     staged_read_error: Exception | None = None
     task_error: Exception | None = None
     branch_read_error: Exception | None = None
@@ -200,7 +199,6 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         impact=impact if setup.is_impact_stored else None,
         journal=journal,
         errors=ImpactStoreErrors(
-            read=setup.impact_read_error,
             task=setup.task_error,
             completion=setup.completion_error,
             failure=setup.failure_error,
@@ -441,11 +439,6 @@ class FailedStageCase:
 
 
 FAILED_STAGE_CASES: list[FailedStageCase] = [
-    FailedStageCase(
-        name="reading_the_impact",
-        error=READ_ERROR,
-        setup=CalculationSetup(impact_read_error=RuntimeError(DATABASE_ERROR)),
-    ),
     FailedStageCase(
         name="reading_the_staged_change",
         error=READ_ERROR,

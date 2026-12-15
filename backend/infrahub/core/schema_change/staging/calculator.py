@@ -207,8 +207,6 @@ class StagedImpactCalculator:
 
     async def _read_staged(self, branch_name: str, impact_id: str, task_id: str) -> StagedSchemaChangeState | None:
         """Return the staged schema change of a running impact that now holds the task, or none when either is gone."""
-        if await self.impacts.get_impact(impact_id=impact_id) is None:
-            return None
         staged = await self.schema_changes.get_staged_schema_change(branch=branch_name)
         if staged is None:
             return None

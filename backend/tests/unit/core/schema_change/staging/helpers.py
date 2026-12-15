@@ -149,7 +149,6 @@ READ_SCHEMA = "read_schema"
 class ImpactStoreErrors:
     """The error that each call of an impact store raises; none for a call that raises nothing."""
 
-    read: Exception | None = None
     task: Exception | None = None
     completion: Exception | None = None
     failure: Exception | None = None
@@ -158,8 +157,8 @@ class ImpactStoreErrors:
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
-    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a read, a
-    task, a completion or a failure, that call raises it instead.
+    A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a task, a
+    completion or a failure, that call raises it instead.
     """
 
     def __init__(
@@ -191,8 +190,6 @@ class RecordingImpactStore(StagedImpactStore):
         raise NotImplementedError
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
-        if self.errors.read is not None:
-            raise self.errors.read
         if self.impact is None or self.impact.uuid != impact_id:
             return None
         return self.impact
