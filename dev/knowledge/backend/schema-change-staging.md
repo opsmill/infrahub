@@ -47,8 +47,9 @@ the lock, it sends the event and submits the calculation.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
 with a `running` one and submits its calculation. It runs `BranchStatusChecker.check`, needs
-`manage_schema`, and raises `StagedSchemaChangeNotFoundError` (404) when the branch holds no staged
-schema change.
+`manage_schema`, and `edit_default_branch` on the default branch (`DefaultBranchPermissionChecker`
+refuses every mutation there without it), and raises `StagedSchemaChangeNotFoundError` (404) when
+the branch holds no staged schema change.
 
 Both requests submit the flow through
 `staging/calculation_submitter.py::StagedImpactCalculationSubmitter`, so that a `running` impact
@@ -286,7 +287,8 @@ impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`),
   [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), because it writes
   only the records and changes neither the schema nor the data of the branch. It is refused on a
   merged branch, which accepts no change.
-- It needs `manage_schema`, as the two other requests do.
+- It needs `manage_schema`, and `edit_default_branch` on the default branch, as the two other
+  requests do.
 - `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema
   change that it deleted. An ID read before the statement could name another schema change,
   because a staging can replace the staged schema change between the read and the statement.
