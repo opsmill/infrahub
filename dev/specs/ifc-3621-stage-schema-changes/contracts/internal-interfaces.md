@@ -333,6 +333,40 @@ with the reviewed ID, and reads the gate again when the statement deleted nothin
 `StagedSchemaChangeNotFoundError`.
 After a discard it clears the branch's entry of `staged_schemas`.
 
+### `SchemaChangeStager` (`stager.py`) and `StoredBranchStagingCandidateReader` (`candidate_reader.py`)
+
+The one entry point of a staging; `api/schema.py::stage_schema` resolves it with `Depends()` through
+`build_schema_change_stager` (research R3).
+
+```python
+class SchemaChangeStager:
+    def __init__(
+        self, *, lock_registry: InfrahubLockRegistry,
+        candidate_reader: StagingCandidateReader, schema_changes: StagedSchemaChangeWriter,
+        event_service: InfrahubEventService, submitter: StagedImpactCalculationSubmitter,
+    ) -> None: ...
+    async def stage(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears,
+        account_id: str, context: InfrahubContext, request_id: str,
+    ) -> SchemaStageResult: ...
+
+
+class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate: ...
+```
+
+`stage`, under the global schema lock, reads the branch as stored (a branch that does not accept
+writes raises `ValidationError`), builds the candidate of the files and stores it with
+`stage_schema_change`. Files that change nothing return a result with no schema change ID and no
+task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
+stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
+calculation through `StagedImpactCalculationSubmitter`, shielded from a cancellation of the caller.
+`SchemaStageResult` holds `schema_change_id`, `task_id`, `diff` and `warnings`; `task_id` is `None`
+when the submitter set the impact to `failed`, and `stage` raises the error of the submission when
+the impact is left `running` (spec FR-010).
+
 ### `StagedApplyStateReader` (`apply_state.py`)
 
 Tells an apply that runs from an apply that stopped (research R19).
@@ -649,7 +683,8 @@ stored position.
 
 ### API and GraphQL
 
-- `api/schema.py`: `stage_schema`; `staged` on the three GET endpoints; `force` on `load_schema`.
+- `api/schema.py`: `stage_schema`, which delegates to `SchemaChangeStager`; `staged` on the three GET
+  endpoints; `force` on `load_schema`.
 - `graphql/mutations/schema_change.py` (new): `SchemaChangeStagedImpactCalculate`,
   `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard`, registered in `graphql/schema.py`.
 - `graphql/mutations/branch.py::BranchMerge`, `graphql/mutations/proposed_change.py::ProposedChangeMerge`,
