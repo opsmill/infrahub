@@ -1638,6 +1638,9 @@ class StagedOnEveryBranch:
     other_branch_id: str
     """The schema change staged on another branch."""
 
+    before: dict[str, StoredSchemaChangeRecord]
+    """Every record, before any discard."""
+
 
 @dataclass(frozen=True)
 class NotStagedOnTheBranchCase:
@@ -1646,19 +1649,16 @@ class NotStagedOnTheBranchCase:
     """The schema change that the discard of the branch names."""
 
 
-NOT_STAGED_ON_THE_BRANCH_CASES = [
+NOT_STAGED_ON_THE_BRANCH_CASES: list[NotStagedOnTheBranchCase] = [
     NotStagedOnTheBranchCase(name="replaced", schema_change_id=lambda staged: staged.replaced_id),
     NotStagedOnTheBranchCase(name="applied", schema_change_id=lambda staged: staged.applied_id),
     NotStagedOnTheBranchCase(name="staged-on-another-branch", schema_change_id=lambda staged: staged.other_branch_id),
 ]
 
 
-@pytest.mark.parametrize(
-    "case", NOT_STAGED_ON_THE_BRANCH_CASES, ids=[case.name for case in NOT_STAGED_ON_THE_BRANCH_CASES]
-)
-async def test_discard_of_a_schema_change_that_is_not_the_staged_one_of_the_branch_deletes_nothing(
-    db: InfrahubDatabase, empty_database: None, case: NotStagedOnTheBranchCase
-) -> None:
+@pytest.fixture(scope="class")
+async def staged_on_every_branch(db: InfrahubDatabase, empty_database_scope_class: None) -> StagedOnEveryBranch:
+    """Store an applied and a replaced schema change and a staged one on the branch, and a staged one on another branch."""
     repository = build_schema_change_repository(db=db)
     operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
     applied = await store_applied_schema_change(
@@ -1667,19 +1667,29 @@ async def test_discard_of_a_schema_change_that_is_not_the_staged_one_of_the_bran
     replaced = await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
     await stage_with_completed_impact(db=db, branch=BRANCH_NAME, operations=operations)
     other_branch = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH_NAME, operations=operations)
-    staged = StagedOnEveryBranch(
+    return StagedOnEveryBranch(
         replaced_id=replaced.schema_change_id,
         applied_id=applied.schema_change_id,
         other_branch_id=other_branch.schema_change_id,
-    )
-    before = await read_schema_change_records(db=db)
-
-    discarded = await repository.discard_staged_schema_change(
-        branch=BRANCH_NAME, schema_change_id=case.schema_change_id(staged)
+        before=await read_schema_change_records(db=db),
     )
 
-    assert discarded is False
-    assert await read_schema_change_records(db=db) == before
+
+class TestDiscardOfASchemaChangeThatIsNotTheStagedOneOfTheBranch:
+    """Every case deletes nothing, so the cases share the records of one fixture."""
+
+    @pytest.mark.parametrize(
+        "case", NOT_STAGED_ON_THE_BRANCH_CASES, ids=[case.name for case in NOT_STAGED_ON_THE_BRANCH_CASES]
+    )
+    async def test_discard_deletes_nothing(
+        self, db: InfrahubDatabase, staged_on_every_branch: StagedOnEveryBranch, case: NotStagedOnTheBranchCase
+    ) -> None:
+        discarded = await build_schema_change_repository(db=db).discard_staged_schema_change(
+            branch=BRANCH_NAME, schema_change_id=case.schema_change_id(staged_on_every_branch)
+        )
+
+        assert discarded is False
+        assert await read_schema_change_records(db=db) == staged_on_every_branch.before
 
 
 async def test_discard_that_waits_for_the_completion_of_the_impact_deletes_its_step_and_records(
