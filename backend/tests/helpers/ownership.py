@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
 
+import pytest
 import ujson
 
 from infrahub.core import registry
@@ -162,7 +162,8 @@ async def assert_filter_agrees_with_resolver(
     assert len(node_ids) > 0
 
     for walk_limit in (len(node_ids), 0):
-        with patch("infrahub.core.ownership.resolver.MAX_NODES_FOR_LINEAGE_WALK", walk_limit):
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr("infrahub.core.ownership.resolver.MAX_NODES_FOR_LINEAGE_WALK", walk_limit)
             resolved = await OwnershipResolver(repository=OwnershipRepository(db=db, branch=branch, at=None)).resolve(
                 node_ids=node_ids
             )
