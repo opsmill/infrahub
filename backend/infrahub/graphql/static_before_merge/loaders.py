@@ -17,7 +17,6 @@ from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 if TYPE_CHECKING:
     from collections.abc import Hashable, Mapping, Sequence
 
-    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeViewFilter
     from infrahub.core.schema_change.models import SchemaChange
     from infrahub.database import InfrahubDatabase
@@ -102,7 +101,7 @@ class StaticSchemaChangeLoaders(SchemaChangeLoaders):
             kept = [
                 validation
                 for validation in validations
-                if constraint_name is None or validation.constraint_name == constraint_name
+                if constraint_name is None or validation.validation.constraint_name == constraint_name
             ]
             pages[parent_id] = SchemaChangeValidationPage(count=len(kept), validations=_slice(kept, limit, offset))
         return StaticDataLoader(values=pages, default=SchemaChangeValidationPage(count=0, validations=[]))
@@ -114,12 +113,6 @@ class StaticSchemaChangeLoaders(SchemaChangeLoaders):
 
     def final_validations(self, *, limit: int, offset: int) -> DataLoader[str, SchemaChangeValidationPage]:
         return self._validation_pages(limit=limit, offset=offset, constraint_name=None)
-
-    def migration_causes(self) -> DataLoader[str, tuple[SchemaItemCause, ...]]:
-        return StaticDataLoader(values=self.records.migration_causes, default=())
-
-    def validation_causes(self) -> DataLoader[str, tuple[SchemaItemCause, ...]]:
-        return StaticDataLoader(values=self.records.validation_causes, default=())
 
     def failing_nodes(
         self,

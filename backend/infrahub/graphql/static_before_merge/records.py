@@ -8,13 +8,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.models import (
+        CausedMigration,
+        CausedValidation,
         SchemaChange,
-        SchemaChangeMigration,
         SchemaChangeStep,
-        SchemaChangeValidationSummary,
     )
 
 
@@ -31,17 +30,11 @@ class StaticSchemaChangeRecords:
     target_versions: Mapping[str, int] = field(default_factory=dict)
     """By step ID."""
 
-    migrations: Mapping[str, Sequence[SchemaChangeMigration]] = field(default_factory=dict)
+    migrations: Mapping[str, Sequence[CausedMigration]] = field(default_factory=dict)
     """By step ID, in the order of position."""
 
-    validations: Mapping[str, Sequence[SchemaChangeValidationSummary]] = field(default_factory=dict)
+    validations: Mapping[str, Sequence[CausedValidation]] = field(default_factory=dict)
     """By step ID, or by application ID for the validations of the final check of a merge."""
 
     failing_nodes: Mapping[str, FailingNodesOfViewer] = field(default_factory=dict)
-    """By validation ID."""
-
-    migration_causes: Mapping[str, tuple[SchemaItemCause, ...]] = field(default_factory=dict)
-    """By migration ID."""
-
-    validation_causes: Mapping[str, tuple[SchemaItemCause, ...]] = field(default_factory=dict)
     """By validation ID."""

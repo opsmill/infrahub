@@ -26,6 +26,8 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.failing_node_filter import FailingNodeOfViewer, FailingNodesOfViewer
 from infrahub.core.schema_change.models import (
+    CausedMigration,
+    CausedValidation,
     SchemaChange,
     SchemaChangeApplication,
     SchemaChangeImpact,
@@ -66,11 +68,9 @@ class _RecordsBuilder:
     steps: dict[str, list[SchemaChangeStep]] = field(default_factory=dict)
     schema_changes: dict[str, SchemaChange] = field(default_factory=dict)
     target_versions: dict[str, int] = field(default_factory=dict)
-    migrations: dict[str, list[SchemaChangeMigration]] = field(default_factory=dict)
-    validations: dict[str, list[SchemaChangeValidationSummary]] = field(default_factory=dict)
+    migrations: dict[str, list[CausedMigration]] = field(default_factory=dict)
+    validations: dict[str, list[CausedValidation]] = field(default_factory=dict)
     failing_nodes: dict[str, FailingNodesOfViewer] = field(default_factory=dict)
-    migration_causes: dict[str, tuple[SchemaItemCause, ...]] = field(default_factory=dict)
-    validation_causes: dict[str, tuple[SchemaItemCause, ...]] = field(default_factory=dict)
 
     def make_id(self, label: str) -> str:
         return str(uuid5(_ID_NAMESPACE, f"{self.branch}/{label}"))
@@ -141,21 +141,23 @@ class _RecordsBuilder:
         migration_id = self.make_id(label)
         siblings = self.migrations.setdefault(step_id, [])
         siblings.append(
-            SchemaChangeMigration(
-                uuid=migration_id,
-                position=len(siblings),
-                migration_name=migration_name,
-                path_type=path_type,
-                schema_kind=schema_kind,
-                status=status,
-                created_at=_CALCULATED_AT,
-                updated_at=_CALCULATED_AT,
-                field_name=field_name,
-                kind_counts=kind_counts,
-                kind_counts_unknown_reason=unknown_reason,
+            CausedMigration(
+                migration=SchemaChangeMigration(
+                    uuid=migration_id,
+                    position=len(siblings),
+                    migration_name=migration_name,
+                    path_type=path_type,
+                    schema_kind=schema_kind,
+                    status=status,
+                    created_at=_CALCULATED_AT,
+                    updated_at=_CALCULATED_AT,
+                    field_name=field_name,
+                    kind_counts=kind_counts,
+                    kind_counts_unknown_reason=unknown_reason,
+                ),
+                causes=causes,
             )
         )
-        self.migration_causes[migration_id] = causes
 
     def add_validation(
         self,
@@ -175,23 +177,25 @@ class _RecordsBuilder:
         validation_id = self.make_id(label)
         siblings = self.validations.setdefault(parent_id, [])
         siblings.append(
-            SchemaChangeValidationSummary(
-                uuid=validation_id,
-                position=len(siblings),
-                constraint_name=constraint_name,
-                path_type=path_type,
-                schema_kind=schema_kind,
-                result=result,
-                failing_nodes_total=failing_nodes.total if failing_nodes is not None else 0,
-                created_at=_CALCULATED_AT,
-                field_name=field_name,
-                property_name=property_name,
-                error=error,
+            CausedValidation(
+                validation=SchemaChangeValidationSummary(
+                    uuid=validation_id,
+                    position=len(siblings),
+                    constraint_name=constraint_name,
+                    path_type=path_type,
+                    schema_kind=schema_kind,
+                    result=result,
+                    failing_nodes_total=failing_nodes.total if failing_nodes is not None else 0,
+                    created_at=_CALCULATED_AT,
+                    field_name=field_name,
+                    property_name=property_name,
+                    error=error,
+                ),
+                causes=causes,
             )
         )
         if failing_nodes is not None:
             self.failing_nodes[validation_id] = failing_nodes
-        self.validation_causes[validation_id] = causes
 
     def build(self) -> StaticSchemaChangeRecords:
         return StaticSchemaChangeRecords(
@@ -201,8 +205,6 @@ class _RecordsBuilder:
             migrations=self.migrations,
             validations=self.validations,
             failing_nodes=self.failing_nodes,
-            migration_causes=self.migration_causes,
-            validation_causes=self.validation_causes,
         )
 
 
