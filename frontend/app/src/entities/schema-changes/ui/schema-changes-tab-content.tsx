@@ -8,11 +8,14 @@ interface SchemaChangesTabContentProps {
   branchName: string;
   /** The tab that compares the schema of the branch with the default branch. */
   schemaDiffUrl: string;
+  /** Whether the tab lists the staged schema change of the branch. Default true. */
+  includeStaged?: boolean;
 }
 
 export function SchemaChangesTabContent({
   branchName,
   schemaDiffUrl,
+  includeStaged = true,
 }: SchemaChangesTabContentProps) {
   const defaultBranch = useDefaultBranch();
 
@@ -20,13 +23,15 @@ export function SchemaChangesTabContent({
     // As tall as the space under the tabs, so the history and the schema change scroll apart.
     <div className="flex h-page-body-tabs flex-col overflow-hidden bg-content">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-2 text-foreground-muted text-sm">
-        Each schema change of this branch, with its operations and migrations.
+        {includeStaged
+          ? "Each schema change of this branch, with its operations and migrations."
+          : "Each schema change of this branch, except a staged schema, with its operations and migrations."}
         <Link to={schemaDiffUrl} className="inline-flex items-center gap-1 text-foreground">
           <Icon icon="mdi:compare-horizontal" className="size-4" aria-hidden />
           Compare the schema with {defaultBranch?.name ?? "the default branch"}
         </Link>
       </p>
-      <SchemaChangesView branchName={branchName} />
+      <SchemaChangesView branchName={branchName} includeStaged={includeStaged} />
     </div>
   );
 }

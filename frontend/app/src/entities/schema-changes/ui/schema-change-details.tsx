@@ -32,6 +32,8 @@ import { StagedImpactValidations } from "@/entities/schema-changes/ui/staged-imp
 
 interface SchemaChangeDetailsProps {
   schemaChangeId: string;
+  /** Whether a staged schema change shows; when false, it shows as left out of this history. */
+  includeStaged: boolean;
   onShowNewest: () => void;
   /** Whether the title takes the focus once the schema change shows, as after a move to it. */
   isTitleFocused: boolean;
@@ -76,6 +78,7 @@ function useRefreshWhenStagedSettles(stagedState: StagedState | null) {
 
 export function SchemaChangeDetails({
   schemaChangeId,
+  includeStaged,
   onShowNewest,
   isTitleFocused,
   navigation,
@@ -118,6 +121,25 @@ export function SchemaChangeDetails({
             message={`Could not load the schema change: ${error.message}`}
             onRetry={refetch}
           />
+        }
+      />
+    );
+  }
+
+  if (!includeStaged && change.status === SchemaChangeStatus.STAGED) {
+    return (
+      <SchemaChangeSummaryFrame
+        navigation={navigation}
+        header={
+          <span className="text-sm">
+            This is the staged schema of the branch. It applies to the branch only, so this list
+            leaves it out.
+          </span>
+        }
+        meta={
+          <Button variant="outline" size="xs" className="self-start" onPress={onShowNewest}>
+            View the newest schema change
+          </Button>
         }
       />
     );

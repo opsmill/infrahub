@@ -9,7 +9,11 @@ export interface SchemaChangesTabProps {
 }
 
 function SchemaChangesTabWithCount({ sourceBranch, proposedChangeId }: SchemaChangesTabProps) {
-  const { isPending, data: count } = useGetSchemaChangeCount({ branchName: sourceBranch });
+  // The tab leaves out the staged schema change, so its count does too.
+  const { isPending, data: count } = useGetSchemaChangeCount({
+    branchName: sourceBranch,
+    includeStaged: false,
+  });
 
   return (
     <ProposedChangeTab

@@ -76,6 +76,29 @@ const OLDEST = generateSummaryWire({
   },
 });
 const NEWEST_TITLE = "Make shortname of LocationSite mandatory";
+const STAGED = generateSummaryWire({
+  id: "staged-1",
+  name: "locationsite_shortname_update",
+  status: "STAGED",
+  version: null,
+  applied_at: null,
+});
+
+/** Answers as the server does for a branch that has a staged schema change besides its history. */
+function mockHistoryWithStaged() {
+  listApiMock.mockImplementation(async ({ includeStaged }) => {
+    const { data } = generateSchemaChangesApiResult(
+      includeStaged ? [STAGED, NEWEST, OLDEST] : [NEWEST, OLDEST]
+    );
+    return { data: { ...data, staged: includeStaged ? { edges: [{ node: STAGED }] } : undefined } };
+  });
+  detailApiMock.mockImplementation(async ({ schemaChangeId }) => {
+    const summary = [STAGED, NEWEST, OLDEST].find(({ id }) => id === schemaChangeId);
+    return generateSchemaChangeApiResult(
+      summary ? generateDetailWire({ ...summary, branch: SOURCE_BRANCH }) : null
+    );
+  });
+}
 
 function mockHistory() {
   listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
@@ -293,6 +316,68 @@ describe("Schema migrations tab", () => {
     expect(listApiMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ branchName: "test-branch" })
     );
+  });
+
+  test("lists the staged schema change first in the branch tab", async () => {
+    // GIVEN
+    mockHistoryWithStaged();
+
+    // WHEN
+    const component = await renderBranchDetails(`/branches/${SOURCE_BRANCH}/schema-changes`);
+
+    // THEN
+    const rows = component.getByRole("complementary").getByRole("button");
+    await expect.element(rows.nth(2)).toBeVisible();
+    expect(rows.first().element().textContent).toMatch(/^staged/);
+    await expect
+      .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
+      .toHaveTextContent("1 / 3");
+    expect(listApiMock).toHaveBeenCalledWith(expect.objectContaining({ includeStaged: true }));
+  });
+
+  test("leaves the staged schema change out of the list, the position and the tab count of a proposed change", async () => {
+    // GIVEN
+    mockHistoryWithStaged();
+
+    // WHEN
+    const component = await renderProposedChange("/proposed-changes/pc-1/schema-changes");
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+    expect(await getTabNames(component)).toContain("Schema migrations2");
+    await expect
+      .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
+      .toHaveTextContent("1 / 2");
+    const history = component.getByRole("complementary");
+    expect(history.getByRole("button").all()).toHaveLength(2);
+    await expect.element(history.getByText(/^staged/)).not.toBeInTheDocument();
+    expect(listApiMock).toHaveBeenCalled();
+    expect(listApiMock).not.toHaveBeenCalledWith(expect.objectContaining({ includeStaged: true }));
+  });
+
+  test("does not show the staged schema change or its actions when a link selects it on a proposed change", async () => {
+    // GIVEN
+    mockHistoryWithStaged();
+
+    // WHEN
+    const component = await renderProposedChange(
+      "/proposed-changes/pc-1/schema-changes?schema_change=staged-1"
+    );
+
+    // THEN
+    await expect
+      .element(component.getByText(/This is the staged schema of the branch/))
+      .toBeVisible();
+    await expect.element(component.getByRole("button", { name: /^Apply/ })).not.toBeInTheDocument();
+    await expect
+      .element(component.getByRole("button", { name: /^Discard/ }))
+      .not.toBeInTheDocument();
+
+    // WHEN
+    await component.getByRole("button", { name: "View the newest schema change" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
   });
 
   test("does not count the schema changes of a proposed change for a visitor who is not logged in", async () => {

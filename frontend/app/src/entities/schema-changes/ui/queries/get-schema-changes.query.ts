@@ -4,12 +4,22 @@ import { getSchemaChanges } from "@/entities/schema-changes/domain/use-cases/get
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 import { SCHEMA_CHANGES_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 
-export function getSchemaChangesQueryOptions({ branchName }: { branchName: string }) {
+export interface SchemaChangesQueryParams {
+  branchName: string;
+  /** Whether the history holds the staged schema change of the branch. Default true. */
+  includeStaged?: boolean;
+}
+
+export function getSchemaChangesQueryOptions({
+  branchName,
+  includeStaged = true,
+}: SchemaChangesQueryParams) {
   const limit = SCHEMA_CHANGES_PAGE_SIZE;
 
   return infiniteQueryOptions({
-    queryKey: schemaChangesQueryKeys.list({ branchName, limit }),
-    queryFn: ({ pageParam }) => getSchemaChanges({ branchName, limit, offset: pageParam }),
+    queryKey: schemaChangesQueryKeys.list({ branchName, limit, includeStaged }),
+    queryFn: ({ pageParam }) =>
+      getSchemaChanges({ branchName, limit, offset: pageParam, includeStaged }),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastOffset) => {
       const nextOffset = lastOffset + limit;
@@ -18,14 +28,14 @@ export function getSchemaChangesQueryOptions({ branchName }: { branchName: strin
   });
 }
 
-export function useGetSchemaChanges({ branchName }: { branchName: string }) {
-  return useInfiniteQuery(getSchemaChangesQueryOptions({ branchName }));
+export function useGetSchemaChanges(params: SchemaChangesQueryParams) {
+  return useInfiniteQuery(getSchemaChangesQueryOptions(params));
 }
 
-/** How many schema changes the branch has, the staged one included, read with the first page of its history. */
-export function useGetSchemaChangeCount({ branchName }: { branchName: string }) {
+/** How many schema changes the history of the branch holds, read with its first page. */
+export function useGetSchemaChangeCount(params: SchemaChangesQueryParams) {
   return useInfiniteQuery({
-    ...getSchemaChangesQueryOptions({ branchName }),
+    ...getSchemaChangesQueryOptions(params),
     select: (data) => data.pages.at(-1)?.count ?? 0,
   });
 }

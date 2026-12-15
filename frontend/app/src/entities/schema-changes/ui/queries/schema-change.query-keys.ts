@@ -1,6 +1,7 @@
 export interface SchemaChangeListKeyParams {
   branchName: string;
   limit: number;
+  includeStaged: boolean;
 }
 
 export interface SchemaChangeKeyParams {

@@ -1,6 +1,7 @@
 import { Button, Spinner } from "@infrahub/ui";
 import { useEffect, useState } from "react";
 
+import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
@@ -18,12 +19,18 @@ import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-cha
 import { SchemaChangePager } from "@/entities/schema-changes/ui/schema-change-pager";
 import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema-changes-branch";
 
-function SchemaChangesHistory({ branchName }: { branchName: string }) {
+interface SchemaChangesViewProps {
+  branchName: string;
+  /** Whether the history lists the staged schema change and offers to apply, recalculate or discard it. Default true. */
+  includeStaged?: boolean;
+}
+
+function SchemaChangesHistory({ branchName, includeStaged }: Required<SchemaChangesViewProps>) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useGetSchemaChanges({ branchName });
+    useGetSchemaChanges({ branchName, includeStaged });
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
   const schemaChangeId = selectedId ?? changes[0]?.id ?? null;
   const isSelectedListed = changes.some((change) => change.id === schemaChangeId);
@@ -32,9 +39,15 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     { enabled: !!schemaChangeId }
   );
 
+  // A history without the staged schema change never lists it, however far it loads.
+  const isSelectionLeftOut = !includeStaged && selected.data?.status === SchemaChangeStatus.STAGED;
   // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it.
   const isSelectionToLoad =
-    !!schemaChangeId && !isSelectedListed && selected.isSuccess && hasNextPage;
+    !!schemaChangeId &&
+    !isSelectedListed &&
+    !isSelectionLeftOut &&
+    selected.isSuccess &&
+    hasNextPage;
   useEffect(() => {
     if (isSelectionToLoad && !isFetchingNextPage) fetchNextPage();
   }, [isSelectionToLoad, isFetchingNextPage, fetchNextPage]);
@@ -65,7 +78,11 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     return (
       <NoDataFound
         title="No schema changes"
-        message={`Branch ${branchName} has no schema change yet.`}
+        message={
+          includeStaged
+            ? `Branch ${branchName} has no schema change yet.`
+            : `Branch ${branchName} has no schema change yet. This list leaves out a staged schema, which applies to the branch only.`
+        }
       />
     );
   }
@@ -106,6 +123,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
+          includeStaged={includeStaged}
           onShowNewest={showNewest}
           isTitleFocused={movedToId === schemaChangeId}
           navigation={
@@ -133,7 +151,7 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
 }
 
 /** The schema changes of a branch, newest first, with the one selected in the URL. */
-export function SchemaChangesView({ branchName }: { branchName: string }) {
+export function SchemaChangesView({ branchName, includeStaged = true }: SchemaChangesViewProps) {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
@@ -144,7 +162,7 @@ export function SchemaChangesView({ branchName }: { branchName: string }) {
 
   return (
     <SchemaChangesBranchProvider branchName={branchName}>
-      <SchemaChangesHistory branchName={branchName} />
+      <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
     </SchemaChangesBranchProvider>
   );
 }
