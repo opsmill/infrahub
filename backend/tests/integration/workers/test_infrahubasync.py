@@ -1,6 +1,6 @@
 import asyncio
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from types import FrameType
 
@@ -33,7 +33,7 @@ SUSPENSION_OBSERVER_ENTRY_POINTS = {
 
 
 @contextmanager
-def record_suspension_observer_calls() -> Iterator[list[str]]:
+def record_suspension_observer_calls() -> Generator[list[str]]:
     """Record every call, in any thread, to an entry point of a suspension observer while the context is open."""
     calls: list[str] = []
 
