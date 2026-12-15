@@ -300,7 +300,7 @@ class InfrahubMutationMixin:
         report = reporter.report(
             selected=selected,
             outcome=_requested_node_outcome(node=obj, action=action, created=created),
-            events=None,
+            events=events if action == MutationAction.DELETED else None,
             known_changelogs=[],
         )
         if mutation is not None:

@@ -148,11 +148,11 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### Infrahub repository: tests for Part 2 (write first)
 
-- [ ] T025 [US2] Create `backend/tests/helpers/affected_nodes.py` with:
+- [X] T025 [US2] Create `backend/tests/helpers/affected_nodes.py` with:
   - `run_mutation_and_capture`: runs one mutation with a new `MemoryInfrahubEvent` service through `prepare_graphql_params`, awaits `gql_params.context.background()`, and returns the response data and the captured events;
   - `expected_entries_from_events`: reduces captured events to a set of `(node_id, action)` pairs with its own implementation of the FR-003 rules, independent of `AffectedNodesBuilder`: a node event gives its action; a group membership event gives UPDATED for the group and each member; one pair per node by the precedence DELETED, then CREATED, then UPDATED.
   Covers: SC-002; research R6.
-- [ ] T026 [US2] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_delete.py`, each case using `run_mutation_and_capture`, asserting that the set of `(id, action)` pairs in the response equals `expected_entries_from_events`, and pinning the literal expected set:
+- [X] T026 [US2] Create `backend/tests/component/graphql/mutations/report_changes/test_affected_nodes_delete.py`, each case using `run_mutation_and_capture`, asserting that the set of `(id, action)` pairs in the response equals `expected_entries_from_events`, and pinning the literal expected set:
   - a node whose peers are removed by cascade delete (for example a person and their cars), and a peer whose schema declares the relationship back: the deleted node and each cascaded node with DELETED, the peer with UPDATED (User Story 2, scenario 1);
   - each cascaded node's `display_label` is its stored label; `hfid` is its stored HFID for a cascaded kind that defines an HFID, and null for a cascaded kind without one;
   - a peer whose schema does not declare the relationship back is not listed;
@@ -163,8 +163,8 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### Infrahub repository: implementation for Part 2
 
-- [ ] T027 [US2] In `backend/infrahub/graphql/mutations/main.py`, `InfrahubMutationMixin.mutate` passes the events returned by `build_node_mutation_events` to `reporter.report` for delete (outcome `None`, `known_changelogs=[]`) and copies `affected_nodes` onto the delete payload instance through `backend/infrahub/graphql/types/mutation_report.py`. The reporter calls the builder only when `affected_nodes` is selected and the events were built (T010). Make T026 pass. Covers: FR-003, FR-004, FR-005, FR-007.
-- [ ] T028 [US2] Run `backend/tests/component/graphql/mutations/report_changes/test_query_counts.py` again and check that the delete case still has equal counters. Covers: FR-007, SC-004.
+- [X] T027 [US2] In `backend/infrahub/graphql/mutations/main.py`, `InfrahubMutationMixin.mutate` passes the events returned by `build_node_mutation_events` to `reporter.report` for delete (outcome `None`, `known_changelogs=[]`) and copies `affected_nodes` onto the delete payload instance through `backend/infrahub/graphql/types/mutation_report.py`. The reporter calls the builder only when `affected_nodes` is selected and the events were built (T010). Make T026 pass. Covers: FR-003, FR-004, FR-005, FR-007.
+- [X] T028 [US2] Run `backend/tests/component/graphql/mutations/report_changes/test_query_counts.py` again and check that the delete case still has equal counters. Covers: FR-007, SC-004.
 
 **Checkpoint**: delete reports its list; the other payloads still return null for `affected_nodes`.
 
