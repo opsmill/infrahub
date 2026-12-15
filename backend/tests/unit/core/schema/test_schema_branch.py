@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -18,6 +19,7 @@ from infrahub.core.schema import (
 )
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.exceptions import ValidationError
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
 
 
@@ -96,6 +98,42 @@ def test_a_schema_is_processed_only_after_process_completes(car_person_schema_ro
     schema.process()
 
     assert schema.is_processed
+
+
+def test_a_schema_is_processed_after_process_raises() -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(
+        schema=SchemaRoot(
+            nodes=[
+                {
+                    "name": "Widget",
+                    "namespace": "Test",
+                    "attributes": [{"name": "size", "kind": "Number", "default_value": "large"}],
+                }
+            ]
+        )
+    )
+
+    with pytest.raises(ValidationError, match=r"^TestWidget: default value large is not a valid Number at size$"):
+        schema.process()
+
+    assert schema.is_processed
+
+
+@pytest.mark.parametrize("processed", [pytest.param(True, id="processed"), pytest.param(False, id="unprocessed")])
+def test_a_schema_rebuilt_from_its_dict_keeps_whether_it_is_processed(
+    car_person_schema_root: SchemaRoot, processed: bool
+) -> None:
+    schema = SchemaBranch(cache={}, name="main")
+    schema.load_schema(schema=car_person_schema_root)
+    if processed:
+        schema.process()
+
+    rebuilt = SchemaBranch.from_dict_schema_object(
+        data=json.loads(json.dumps(schema.to_dict_schema_object(), default=lambda item: item.model_dump()))
+    )
+
+    assert rebuilt.is_processed is processed
 
 
 def test_a_copy_of_a_schema_keeps_whether_it_is_processed(car_person_schema_root: SchemaRoot) -> None:
