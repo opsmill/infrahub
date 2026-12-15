@@ -109,7 +109,10 @@ RELATIONSHIP_OWNERSHIP_DESCRIPTION = (
     "Owners of this field of the node, own or inherited. Null on `ancestors` and `descendants`, which have no owners"
 )
 """Statically defined edges whose `node_metadata` field must be repointed at the dynamic type."""
-ATTRIBUTE_SOURCES_DESCRIPTION = "Sources of this field of the node. A deleted source has is_deleted: true"
+ATTRIBUTE_SOURCES_DESCRIPTION = (
+    "Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored"
+    " source, so a write of `sources` does not remove it. A deleted source has is_deleted: true"
+)
 RELATIONSHIP_SOURCES_DESCRIPTION = (
     "Sources of this field of the node. Empty on `ancestors` and `descendants`, which have no sources."
     " A deleted source has is_deleted: true"

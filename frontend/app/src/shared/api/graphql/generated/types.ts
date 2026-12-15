@@ -218,9 +218,9 @@ export type AnyAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -1405,9 +1405,9 @@ export type CheckboxAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -1422,7 +1422,7 @@ export type CheckboxAttributeCreate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -1437,7 +1437,7 @@ export type CheckboxAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -17602,9 +17602,9 @@ export type Dropdown = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -18605,9 +18605,9 @@ export type IpAddress = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -18667,9 +18667,9 @@ export type IpHost = AttributeInterface & {
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -18698,9 +18698,9 @@ export type IpNetwork = AttributeInterface & {
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
   prefixlen: Maybe<Scalars['Int']['output']>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -20464,9 +20464,9 @@ export type JsonAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -20481,7 +20481,7 @@ export type JsonAttributeCreate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -20496,7 +20496,7 @@ export type JsonAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -20534,9 +20534,9 @@ export type ListAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -20551,7 +20551,7 @@ export type ListAttributeCreate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -20566,7 +20566,7 @@ export type ListAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -20597,9 +20597,9 @@ export type MacAddress = AttributeInterface & {
   permissions: Maybe<PermissionType>;
   /** Format used by UNIX based systems */
   semicolon_notation: Maybe<Scalars['String']['output']>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Format used by PostgreSQL */
   split_notation: Maybe<Scalars['String']['output']>;
@@ -25598,9 +25598,9 @@ export type NumberAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -25616,7 +25616,7 @@ export type NumberAttributeCreate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -25632,7 +25632,7 @@ export type NumberAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -42695,9 +42695,9 @@ export type TextAttribute = AttributeInterface & {
   /** Owners of this field of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
   permissions: Maybe<PermissionType>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source: Maybe<LineageSource>;
-  /** Sources of this field of the node. A deleted source has is_deleted: true */
+  /** Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Date/Time when the attribute was last modified by a user or a system task */
   updated_at: Maybe<Scalars['DateTime']['output']>;
@@ -42712,7 +42712,7 @@ export type TextAttributeCreate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;
@@ -42727,7 +42727,7 @@ export type TextAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. null: inherit. []: no owner. List: own owners */
   owners?: InputMaybe<Array<MetadataNodeInput>>;
-  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
+  /** @deprecated Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute. */
   source?: InputMaybe<Scalars['String']['input']>;
   /** Left out: no change. []: no source. List: own sources. null is refused */
   sources?: InputMaybe<Array<MetadataNodeInput>>;

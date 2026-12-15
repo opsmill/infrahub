@@ -28,6 +28,6 @@ LINK_OWNER_INPUT_DEPRECATION_REASON = (
 )
 SOURCE_DEPRECATION_REASON = (
     "Use `sources` to read and to write the sources of the attribute. "
-    "`source` gives the source of the attribute when it has exactly one, else null. "
-    "A write of `source` replaces the sources of the attribute."
+    "`source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, "
+    "else null. A write of `source` replaces the sources of the attribute."
 )

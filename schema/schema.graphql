@@ -168,9 +168,9 @@ type AnyAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -686,9 +686,9 @@ type CheckboxAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -704,7 +704,7 @@ input CheckboxAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: Boolean
@@ -716,7 +716,7 @@ input CheckboxAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: Boolean
@@ -8625,9 +8625,9 @@ type Dropdown implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -9578,9 +9578,9 @@ type IPAddress implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -9638,9 +9638,9 @@ type IPHost implements AttributeInterface {
   ownership: InfrahubOwnership
   permissions: PermissionType
   prefixlen: Int
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -9669,9 +9669,9 @@ type IPNetwork implements AttributeInterface {
   ownership: InfrahubOwnership
   permissions: PermissionType
   prefixlen: Int
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -10704,9 +10704,9 @@ type JSONAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -10722,7 +10722,7 @@ input JSONAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: GenericScalar
@@ -10734,7 +10734,7 @@ input JSONAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: GenericScalar
@@ -10768,9 +10768,9 @@ type ListAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -10786,7 +10786,7 @@ input ListAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: GenericScalar
@@ -10798,7 +10798,7 @@ input ListAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: GenericScalar
@@ -10825,9 +10825,9 @@ type MacAddress implements AttributeInterface {
   permissions: PermissionType
   """Format used by UNIX based systems"""
   semicolon_notation: String
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """Format used by PostgreSQL"""
@@ -14687,9 +14687,9 @@ type NumberAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -14706,7 +14706,7 @@ input NumberAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: BigInt
@@ -14719,7 +14719,7 @@ input NumberAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: BigInt
@@ -32520,9 +32520,9 @@ type TextAttribute implements AttributeInterface {
   """Owners of this field of the node, own or inherited"""
   ownership: InfrahubOwnership
   permissions: PermissionType
-  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: LineageSource @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """
-  Sources of this field of the node. A deleted source has is_deleted: true
+  Sources of this field of the node. A number pool that tracks the value comes first. The pool is not a stored source, so a write of `sources` does not remove it. A deleted source has is_deleted: true
   """
   sources: [InfrahubMetadataNode!]!
   """
@@ -32538,7 +32538,7 @@ input TextAttributeCreate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: String
@@ -32550,7 +32550,7 @@ input TextAttributeUpdate {
   owner: String @deprecated(reason: "Use `ownership` to read and `owners` to write the owners of the attribute. `owner` gives the own owner of the attribute when it has exactly one, else null. A write of `owner` replaces the own owners of the attribute.")
   """Left out: no change. null: inherit. []: no owner. List: own owners"""
   owners: [MetadataNodeInput!]
-  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
+  source: String @deprecated(reason: "Use `sources` to read and to write the sources of the attribute. `source` gives the number pool that tracks the value, else the source of the attribute when it has exactly one, else null. A write of `source` replaces the sources of the attribute.")
   """Left out: no change. []: no source. List: own sources. null is refused"""
   sources: [MetadataNodeInput!]
   value: String
