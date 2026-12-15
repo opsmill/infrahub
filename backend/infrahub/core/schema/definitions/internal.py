@@ -43,6 +43,7 @@ from infrahub.core.schema.attribute_parameters import (
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.dropdown import DropdownChoice
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.types import ATTRIBUTE_KIND_LABELS
 
@@ -195,6 +196,8 @@ class SchemaAttribute(BaseModel):
             AttributeSchema: "list[AttributeSchema__VARIANT__]",
             RelationshipSchema: "list[RelationshipSchema__VARIANT__]",
             DropdownChoice: "list[DropdownChoice__VARIANT__]",
+            KindMigrateEntry: "list[KindMigrateEntry__VARIANT__]",
+            ElementMigrateEntry: "list[ElementMigrateEntry__VARIANT__]",
             ComputedAttribute: "ComputedAttribute__VARIANT__",
         }
         internal = self.internal_kind
@@ -596,6 +599,19 @@ node_schema = SchemaNode(
             optional=True,
             extra={"update": UpdateSupport.VALIDATE_CONSTRAINT, "visibility": Visibility.WRITE},
         ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=KindMigrateEntry,
+            description="Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
+        ),
     ],
     relationships=[
         SchemaRelationship(
@@ -859,6 +875,19 @@ attribute_schema = SchemaNode(
             optional=True,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=ElementMigrateEntry,
+            description="Previous names of this attribute; a schema load renames the matching stored attribute to this one.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
+        ),
     ],
     relationships=[
         SchemaRelationship(
@@ -1121,6 +1150,19 @@ relationship_schema = SchemaNode(
             optional=True,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
         ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=ElementMigrateEntry,
+            description="Previous names of this relationship; a schema load renames the matching stored relationship to this one.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
+        ),
     ],
     relationships=[
         SchemaRelationship(
@@ -1180,6 +1222,19 @@ generic_schema = SchemaNode(
             optional=True,
             ordered=False,
             extra={"update": UpdateSupport.ALLOWED, "visibility": Visibility.WRITE},
+        ),
+        SchemaAttribute(
+            name="migrate",
+            kind="List",
+            internal_kind=KindMigrateEntry,
+            description="Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one.",
+            optional=True,
+            ordered=False,
+            extra={
+                "update": UpdateSupport.ALLOWED,
+                "visibility": Visibility.WRITE,
+                "keep_in_export": True,
+            },
         ),
     ],
     relationships=[
