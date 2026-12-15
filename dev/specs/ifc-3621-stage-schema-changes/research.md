@@ -456,7 +456,8 @@ because a calculation holds it and then waits for the local schema lock, so an a
 schema lock and waited for the calculation lock would never end:
 
 1. It reads the branch and runs `BranchStatusChecker.check`, and reads the branch's schema through
-   `BranchSchemaReader` (R5), under the schema lock, so no load changes it before the apply ends.
+   `BranchSchemaReader.refresh_registry` (R5), which makes no copy, under the schema lock, so no load
+   changes it before the apply ends.
 2. It reads the staged change again; none, or a staged change other than the one named, is a
    refusal, and so is a `running` application, which under the apply lock is one that an earlier
    apply left (R19).

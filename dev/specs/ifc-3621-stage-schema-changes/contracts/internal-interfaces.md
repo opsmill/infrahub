@@ -285,7 +285,7 @@ type StagedApplyResult = AppliedStagedChange | UnappliedStagedChange
 class StagedSchemaChangeApplier:
     def __init__(
         self, *, gate: StagedApplyGate, locks: StagedApplyLocks, branch_reader: BranchStateReader,
-        status_checker: BranchWriteChecker, schema_reader: BranchSchemaStateReader,
+        status_checker: BranchWriteChecker, schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner, recorder: StagedApplyRecorder,
         update_executor: SchemaUpdateExecutor, announcer: StagedApplyAnnouncer,
         clock: Callable[[], Timestamp],

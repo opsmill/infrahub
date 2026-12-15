@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
+    BranchRegistrySchemaReader,
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
@@ -532,7 +533,7 @@ class FixedBranchReader(BranchStateReader):
         return self.branches[name]
 
 
-class FixedBranchSchemaReader(BranchSchemaStateReader):
+class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
     """Returns the schema and the hash it was built with for each branch, by name."""
 
     def __init__(self, *, states: Mapping[str, BranchSchemaState], journal: list[str]) -> None:
@@ -542,6 +543,10 @@ class FixedBranchSchemaReader(BranchSchemaStateReader):
     async def read(self, *, branch: Branch) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
         return self.states[branch.name]
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        self.journal.append(READ_SCHEMA)
+        return self.states[branch_name].schema
 
 
 class LockingBranchSchemaReader(BranchSchemaStateReader):

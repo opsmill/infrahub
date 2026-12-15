@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.update_coordinator import WorkflowMigrations
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
     from infrahub.core.schema_change.protocols import (
-        BranchSchemaStateReader,
+        BranchRegistrySchemaReader,
         BranchStateReader,
         BranchWriteChecker,
         StagedApplyAnnouncer,
@@ -85,7 +85,7 @@ class StagedSchemaChangeApplier:
         locks: StagedApplyLocks,
         branch_reader: BranchStateReader,
         status_checker: BranchWriteChecker,
-        schema_reader: BranchSchemaStateReader,
+        schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner,
         recorder: StagedApplyRecorder,
         update_executor: SchemaUpdateExecutor,
@@ -163,7 +163,7 @@ class StagedSchemaChangeApplier:
         except BranchStatusError as exc:
             return _refused(error=error_text(exc))
         # The registry of this worker must hold the stored schema of the branch before the update replaces it.
-        await self.schema_reader.read(branch=branch)
+        await self.schema_reader.refresh_registry(branch_name=branch.name)
 
         staged = await self._read_staged(
             branch_name=branch_name, schema_change_id=schema_change_id, holds_apply_lock=True

@@ -545,7 +545,7 @@ Other changes to the branch keep it as it is:
 - An apply that Infrahub refuses, or that fails, keeps it with the impact that the apply calculated.
 - A schema load on the branch keeps it. Infrahub refuses the load unless it is forced. After a forced load, a `DONE` impact is out of date: `out_of_date` is `true`, and the next calculation reports each operation that no longer fits the schema. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged) and [Find the operations that no longer fit the schema](#find-the-operations-that-no-longer-fit-the-schema).
 - A rebase keeps it and does not update the names in its operations. An operation that names a kind, an attribute, or a relationship that the default branch renamed is reported as `ELEMENT_REMOVED` at the next calculation.
-- A merge of the branch does not apply it: Infrahub refuses the merge until the staged schema change is applied or discarded. See [Merges of the branch](#merges-of-the-branch).
+- Infrahub refuses every merge of the branch, so the staged schema change stays until you apply or discard it. See [Merges of the branch](#merges-of-the-branch).
 
 ## Known limitations
 
