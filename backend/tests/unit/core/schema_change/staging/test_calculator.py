@@ -329,7 +329,9 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
 
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
@@ -515,7 +517,9 @@ async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and
         f"{BRANCH_NAME} failed"
     )
     assert case.logged in caplog.text
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     assert await lock.locked() is False
 
 
@@ -550,5 +554,7 @@ async def test_failure_that_cannot_be_stored_raises_and_releases_the_lock(
         await calculation.run()
 
     assert (calculation.store.completions, calculation.store.failures) == ([], [])
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     assert await lock.locked() is False

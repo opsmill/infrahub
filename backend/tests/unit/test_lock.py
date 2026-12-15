@@ -1,4 +1,5 @@
 import operator
+import re
 import time
 from asyncio import Event, create_task, gather, sleep, wait, wait_for
 from dataclasses import dataclass
@@ -391,6 +392,56 @@ def test_a_lock_without_a_time_to_live_cannot_be_renewed() -> None:
 
     with pytest.raises(ValueError, match=r"^The lock renewed\.test is renewed but has no time to live$"):
         registry.get(name="renewed.test", renew=True)
+
+
+@dataclass
+class ExistingLockRequestCase:
+    name: str
+    ttl: int | None
+    renew: bool
+    expected_error: str
+
+
+EXISTING_LOCK_REQUEST_CASES = [
+    ExistingLockRequestCase(
+        name="another-time-to-live",
+        ttl=60,
+        renew=True,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live 60 and renew True"
+        ),
+    ),
+    ExistingLockRequestCase(
+        name="no-time-to-live",
+        ttl=None,
+        renew=False,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live None and renew False"
+        ),
+    ),
+    ExistingLockRequestCase(
+        name="without-renewal",
+        ttl=30,
+        renew=False,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live 30 and renew False"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EXISTING_LOCK_REQUEST_CASES, ids=operator.attrgetter("name"))
+def test_getting_an_existing_lock_with_another_time_to_live_or_renewal_raises(case: ExistingLockRequestCase) -> None:
+    registry = InfrahubLockRegistry(local_only=True)
+    existing = registry.get(name="renewed.test", ttl=30, renew=True)
+
+    with pytest.raises(ValueError, match=f"^{re.escape(case.expected_error)}$"):
+        registry.get(name="renewed.test", ttl=case.ttl, renew=case.renew)
+
+    assert registry.get(name="renewed.test", ttl=30, renew=True) is existing
 
 
 @pytest.mark.usefixtures("without_registry")

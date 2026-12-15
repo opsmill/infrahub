@@ -689,12 +689,24 @@ class InfrahubLockRegistry:
         ttl: int | None = None,
         renew: bool = False,
     ) -> InfrahubLock:
+        """Return the lock of this name, created with the time to live and the renewal it is first requested with.
+
+        Raises:
+            ValueError: When the lock exists with another time to live or renewal than requested, or is renewed and
+                has no time to live.
+
+        """
         lock_name = self.name_generator.generate_name(name=name, namespace=namespace, local=local)
-        existing = self._find(lock_name=lock_name)
-        if existing is not None:
-            return existing
         if ttl is None and lock_name in GLOBAL_INIT_LOCKS:
             ttl = _init_lock_ttl_seconds()
+        existing = self._find(lock_name=lock_name)
+        if existing is not None:
+            if (existing.ttl, existing.renew) != (ttl, renew):
+                raise ValueError(
+                    f"The lock {lock_name} exists with the time to live {existing.ttl} and renew {existing.renew}, "
+                    f"but was requested with the time to live {ttl} and renew {renew}"
+                )
+            return existing
         new_lock = self._create_lock(name=lock_name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
         if lock_name in PROCESS_LOCKS:
             self._process_locks[lock_name] = new_lock

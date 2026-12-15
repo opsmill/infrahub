@@ -75,8 +75,9 @@ change", without the branch, and its `branch_name` parameter names the branch.
   `schema-change-staged-impact`, with a time to live of
   `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock
   `LOCK_RENEWALS_PER_TTL` times per time to live while it runs (`lock.py::RedisLock`, through
-  `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The time to
-  live only releases the lock of a worker that stopped. An impact that is `running` for longer
+  `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
+  raises `ValueError` when a lock that exists in the process is asked for with another time to
+  live or renewal. The time to live only releases the lock of a worker that stopped. An impact that is `running` for longer
   than that time can still be running; only the impact of a worker that stopped is left `running`,
   and a recalculation replaces it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
