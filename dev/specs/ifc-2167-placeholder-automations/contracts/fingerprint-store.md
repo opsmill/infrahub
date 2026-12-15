@@ -13,7 +13,7 @@ Internal contract. Nothing here is exposed through GraphQL, REST or the web inte
 | `insert_missing(records: list[RecordedFingerprint]) -> InsertMissingResult` | Same branch check, with `ON CREATE SET f.uuid = r.uuid, f.fingerprint = r.fingerprint` only | Used by the carry-over and the first-start seed; never overwrites. Returns the number created and the skipped branches |
 | `delete(keys: list[FingerprintKey]) -> None` | `UNWIND $keys AS k MATCH (f:TemplateFingerprint {family: k.family, branch: k.branch, kind: k.kind}) DETACH DELETE f` | One query |
 
-The records of a deleted branch are removed outside the repository: `BranchDataDeleter.delete_branch_data` runs `TemplateFingerprintDeleteBranchQuery` (`MATCH (f:TemplateFingerprint {branch: $branch_name}) DETACH DELETE f`) before it deletes the branch's edges, so a resumed delete also removes them.
+The records of a deleted branch are removed outside the repository: `BranchDataDeleter.delete_branch_data` runs `TemplateFingerprintDeleteBranchQuery` (`MATCH (f:TemplateFingerprint {branch: $branch_name}) DETACH DELETE f`) with its other steps. The branch lock of the write queries orders a write with the deletion, and a delete that resumes after an interruption runs every step again, so it also removes the records.
 
 Every writer, including callers of `insert_missing`, holds the family lock from the read that determines the write until commit or rollback. Branch deletion is the delete-only exception.
 

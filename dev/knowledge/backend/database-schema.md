@@ -404,7 +404,7 @@ A `status="deleted"` edge is terminal: it always keeps `to: NULL`, never receive
 
 ### Branch Deletion
 
-Hard-deletes all edges on the branch and the `Branch` vertex.
+Hard-deletes all edges on the branch and the `Branch` vertex. It also deletes the schema change records of the branch (see [schema-changes.md](schema-changes.md#deleting-a-branch)) and the branch's `TemplateFingerprint` records.
 
 ### Edge Constraints
 
