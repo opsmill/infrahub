@@ -1,0 +1,68 @@
+import { describe, expect, test } from "vitest";
+
+import { mapToBeforeMergeResult } from "@/entities/schema-changes/api/before-merge-result.mappers";
+import { getMergeStop } from "@/entities/schema-changes/domain/rules/before-merge-result";
+
+import {
+  generateBeforeMergeResultWire,
+  generateBeforeMergeStepWire,
+} from "../../../../tests/fake/before-merge-result";
+import {
+  getMergeStopPlace,
+  getMergeStopVersion,
+  getNotCheckedAfterText,
+} from "./result-on-main.view";
+
+type StepWire = ReturnType<typeof generateBeforeMergeStepWire>;
+
+const step = (position: number, status: StepWire["status"], version: number | null) =>
+  generateBeforeMergeStepWire({
+    id: `step-${position}`,
+    position,
+    status,
+    schema_change: { id: `change-${position}`, branch: "add-serial", version },
+  });
+
+function stopOf(steps: StepWire[], count = steps.length) {
+  const wire = generateBeforeMergeResultWire({}, steps);
+  const stop = getMergeStop(mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count } }));
+  if (!stop) throw new Error("The result has no stop");
+  return stop;
+}
+
+describe("the words for where the merge would stop", () => {
+  test("give the version and place of the schema change, and the ones after it that are not checked", () => {
+    const stop = stopOf([
+      step(0, "PASSES", 27),
+      step(1, "CONFLICT", 29),
+      step(2, "NOT_CHECKED", 30),
+    ]);
+
+    expect(getMergeStopVersion(stop)).toBe("00029");
+    expect(getMergeStopPlace(stop)).toBe("2 of 3");
+    expect(getNotCheckedAfterText(stop)).toBe("1 schema change after it isn't checked");
+  });
+
+  test("count several schema changes that are not checked", () => {
+    const stop = stopOf([
+      step(0, "CONFLICT", 1),
+      step(1, "NOT_CHECKED", 2),
+      step(2, "NOT_CHECKED", 3),
+    ]);
+
+    expect(getNotCheckedAfterText(stop)).toBe("2 schema changes after it aren't checked");
+  });
+
+  test("say nothing about the schema changes after it when the check checked them", () => {
+    expect(
+      getNotCheckedAfterText(stopOf([step(0, "WOULD_FAIL", 1), step(1, "PASSES", 2)]))
+    ).toBeNull();
+  });
+
+  test("leave out the total when not every step is read, and the version when the step has none", () => {
+    const stop = stopOf([step(0, "WOULD_FAIL", null)], 80);
+
+    expect(getMergeStopPlace(stop)).toBe("schema change 1");
+    expect(getMergeStopVersion(stop)).toBeNull();
+  });
+});

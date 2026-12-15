@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
@@ -18,8 +18,8 @@ interface SchemaChangeHistoryListProps {
   changes: SchemaChangeSummary[];
   selectedId: string;
   onSelect: (schemaChangeId: string) => void;
-  /** An entry before the schema changes, such as the merge of a proposed change. */
-  leadingEntry?: ReactNode;
+  /** How many schema changes the merge applies, when each row says its place in the merge; the oldest is first. */
+  mergeCount?: number;
 }
 
 function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
@@ -38,7 +38,7 @@ export function SchemaChangeHistoryList({
   changes,
   selectedId,
   onSelect,
-  leadingEntry,
+  mergeCount,
 }: SchemaChangeHistoryListProps) {
   const { formatDate } = useFormatDate();
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -51,8 +51,7 @@ export function SchemaChangeHistoryList({
 
   return (
     <ol className="flex flex-col gap-0.5 p-2">
-      {leadingEntry}
-      {changes.map((change) => {
+      {changes.map((change, index) => {
         const isSelected = change.id === selectedId;
         return (
           <li key={change.id}>
@@ -78,6 +77,11 @@ export function SchemaChangeHistoryList({
                 >
                   {formatDate(getSchemaChangeDate(change), "datetime")}
                 </time>
+                {mergeCount !== undefined && (
+                  <span className="text-foreground-muted text-xs tabular-nums">
+                    {mergeCount - index} of {mergeCount} in the merge
+                  </span>
+                )}
                 <RevisionOnMainLine change={change} />
               </span>
             </button>

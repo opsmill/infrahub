@@ -10,7 +10,12 @@ import {
   generateWouldFailStepWire,
 } from "../../../../../tests/fake/before-merge-result";
 import { generateSchemaChangeOperation } from "../../../../../tests/fake/schema-change";
-import { getMergeCheckState, getOperationOnMain, getRevisionOnMain } from "./before-merge-result";
+import {
+  getMergeCheckState,
+  getMergeStop,
+  getOperationOnMain,
+  getRevisionOnMain,
+} from "./before-merge-result";
 
 const REVISION = { id: "change-2", branch: "add-serial", version: 2, status: "APPLIED" } as const;
 
@@ -176,5 +181,71 @@ describe("getOperationOnMain", () => {
     const step = onlyStep({}, [generateBeforeMergeStepWire({ status: "CONFLICT" })]);
 
     expect(getOperationOnMain(step, 0).state).toBe("NOT_CHECKED");
+  });
+});
+
+describe("getMergeStop", () => {
+  const step = (position: number, status: string, version: number) =>
+    generateBeforeMergeStepWire({
+      id: `step-${position}`,
+      position,
+      status: status as never,
+      schema_change: { id: `change-${version}`, branch: "add-serial", version },
+    });
+
+  test("finds the first schema change that would fail, its place and what comes after it", () => {
+    const stop = getMergeStop(
+      result({}, [
+        step(0, "PASSES", 27),
+        {
+          ...generateWouldFailStepWire(),
+          id: "step-1",
+          position: 1,
+          schema_change: { id: "change-28", branch: "add-serial", version: 28 },
+        },
+        step(2, "PASSES", 29),
+        step(3, "WOULD_FAIL", 30),
+      ])
+    );
+
+    expect(stop?.step.id).toBe("step-1");
+    expect(stop?.place).toBe(2);
+    expect(stop?.total).toBe(4);
+    expect(stop?.failingNodes).toBe(37);
+    expect(stop?.failingAfter).toBe(1);
+    expect(stop?.notCheckedAfter).toBe(0);
+  });
+
+  test("counts the schema changes after a refused one that the check did not check", () => {
+    const stop = getMergeStop(
+      result({}, [
+        step(0, "PASSES", 1),
+        step(1, "CONFLICT", 2),
+        step(2, "NOT_CHECKED", 3),
+        step(3, "NOT_CHECKED", 4),
+      ])
+    );
+
+    expect(stop?.place).toBe(2);
+    expect(stop?.notCheckedAfter).toBe(2);
+  });
+
+  test("does not give a total when the view did not read every step", () => {
+    const wire = generateBeforeMergeResultWire({}, [step(0, "WOULD_FAIL", 1)]);
+    const stop = getMergeStop(
+      mapToBeforeMergeResult({ ...wire, steps: { ...wire.steps, count: 80 } })
+    );
+
+    expect(stop?.place).toBe(1);
+    expect(stop?.total).toBeNull();
+  });
+
+  test("finds no stop for a passing, running or missing check, or a schema change of main", () => {
+    expect(getMergeStop(null)).toBeNull();
+    expect(getMergeStop(result({}, [step(0, "PASSES", 1)]))).toBeNull();
+    expect(getMergeStop(result({ status: "RUNNING" }, [step(0, "WOULD_FAIL", 1)]))).toBeNull();
+    expect(
+      getMergeStop(result({}, [{ ...step(0, "WOULD_FAIL", 1), direction: "DEFAULT_ON_BRANCH" }]))
+    ).toBeNull();
   });
 });

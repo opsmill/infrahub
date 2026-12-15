@@ -6,10 +6,12 @@ import { getOperationOutcome } from "@/entities/schema-changes/domain/rules/befo
 import {
   countResultFailingNodes,
   type MergeCheckState,
+  type MergeStop,
   type OperationOnMain,
   type RevisionOnMain,
   type RevisionOnMainState,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import type { StatusLook } from "@/entities/schema-changes/ui/schema-change.view";
 
@@ -147,3 +149,20 @@ export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
   NO_DATA_CHANGE: "text-foreground-muted",
   NOT_CHECKED: "text-foreground-muted",
 };
+
+/** The version of the schema change where the merge would stop, such as "00029", or null when the step has none. */
+export function getMergeStopVersion({ step }: MergeStop): string | null {
+  const version = step.schema_change?.version;
+  return version === null || version === undefined ? null : formatSchemaChangeVersion(version);
+}
+
+/** The place of the schema change where the merge would stop, such as "5 of 6", or "schema change 5" without a total. */
+export function getMergeStopPlace({ place, total }: MergeStop): string {
+  return total === null ? `schema change ${place}` : `${place} of ${total}`;
+}
+
+/** What the check left after the schema change where the merge would stop, or null when it checked all of them. */
+export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string | null {
+  if (notCheckedAfter === 0) return null;
+  return `${pluralize(notCheckedAfter, "schema change")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
+}

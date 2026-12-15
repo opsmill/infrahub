@@ -37,6 +37,3 @@ export const MERGE_APPLICATION_STEPS_LIMIT = 50;
 
 // How often the last merge is read again while it runs, because no event reports the end.
 export const MERGE_APPLICATION_POLL_INTERVAL_MS = 3000;
-
-// How many schema changes the merge order shows before each Show more, so a long branch stays quick to render.
-export const MERGE_ORDER_SHOWN_STEP = 50;

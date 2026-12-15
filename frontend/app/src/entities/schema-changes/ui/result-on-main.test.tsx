@@ -98,9 +98,7 @@ function mockResult(wire: ReturnType<typeof generateBeforeMergeResultWire> | nul
   resultApiMock.mockResolvedValue(generateBeforeMergeResultApiResult(wire));
 }
 
-/** Selects a schema change through the URL, as the merge entry is selected by default. */
-function renderProposedChangeTab(schemaChangeId = NEWEST.id) {
-  window.history.replaceState(null, "", `?schema_change=${schemaChangeId}`);
+function renderProposedChangeTab() {
   return render(
     <SchemaMigrationsTabContent
       branchName={SOURCE_BRANCH}
@@ -182,6 +180,82 @@ describe("the result of the merge into the default branch", () => {
     );
   });
 
+  test("says where the merge would stop, selects that schema change, and gives each row its place in the merge", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateWouldFailStepWire({
+          id: "step-1",
+          position: 0,
+          schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+        }),
+        generateBeforeMergeStepWire({ id: "step-2", position: 1 }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderProposedChangeTab();
+
+    // THEN
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect
+      .element(band)
+      .toMatchTextContent("Merging into main would fail · 37 objects · stops at 00001, 1 of 2");
+    const history = component.getByRole("complementary");
+    await expect
+      .element(history.getByRole("button", { name: /00002/ }))
+      .toMatchTextContent("2 of 2 in the merge");
+    await expect
+      .element(history.getByRole("button", { name: /00001/ }))
+      .toMatchTextContent("1 of 2 in the merge");
+
+    // WHEN
+    await band.getByRole("button", { name: "00001" }).click();
+
+    // THEN
+    expect(window.location.search).toBe("?schema_change=change-1");
+  });
+
+  test("says how many schema changes after a refused one are not checked", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateBeforeMergeStepWire({
+          id: "step-1",
+          position: 0,
+          status: "CONFLICT",
+          error: "The attribute was renamed on main",
+          schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+        }),
+        generateBeforeMergeStepWire({ id: "step-2", position: 1, status: "NOT_CHECKED" }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderProposedChangeTab();
+
+    // THEN
+    await expect
+      .element(component.getByRole("region", { name: "Merge into main" }))
+      .toMatchTextContent(
+        "Merging into main would be refused · stops at 00001, 1 of 2; 1 schema change after it isn't checked"
+      );
+  });
+
+  test("does not give the place in the merge on the branch tab", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire());
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    await expect
+      .element(component.getByRole("complementary").getByRole("button", { name: /00002/ }))
+      .toBeVisible();
+    await expect.element(component.getByText(/in the merge$/)).not.toBeInTheDocument();
+  });
+
   test("says on a proposed change that the merge and each revision are not checked when no result is stored", async () => {
     // GIVEN
     mockResult(null);
@@ -195,7 +269,7 @@ describe("the result of the merge into the default branch", () => {
       .toMatchTextContent("Not checked against main");
     await expect
       .element(component.getByRole("complementary").getByText("Not checked against main"))
-      .toHaveLength(3);
+      .toHaveLength(2);
   });
 
   test("starts a new check of the merge with Check the merge, and reads the result again", async () => {
@@ -223,12 +297,7 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     await expect.element(component.getByText("Merging into main passes")).toBeVisible();
     await expect
-      .element(
-        component
-          .getByRole("complementary")
-          .getByRole("button", { name: /00002/ })
-          .getByText("Passes on main")
-      )
+      .element(component.getByRole("complementary").getByText("Passes on main"))
       .toBeVisible();
     await expect.element(component.getByRole("button", { name: "Check again" })).toBeVisible();
   });
@@ -626,197 +695,5 @@ describe("the result of the merge into the default branch", () => {
     });
     await expect.element(link).toBeVisible();
     expect(link.element().getAttribute("href")).toBe("/proposed-changes/pc-1/schema-migrations");
-  });
-});
-
-describe("the merge entry of a proposed change", () => {
-  const initialPath = window.location.pathname;
-
-  beforeEach(() => {
-    vi.mocked(getMergeApplicationFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChangeMergeApplication: null },
-    });
-    vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
-      data: { InfrahubSchemaChange: { edges: [] } },
-    });
-    vi.mocked(useAuth).mockReturnValue({
-      accessToken: "token",
-      isAuthenticated: true,
-      setToken: () => {},
-      user: { id: "user-1" },
-    });
-    vi.mocked(useDefaultBranch).mockReturnValue(generateBranch({ name: "main", is_default: true }));
-    vi.mocked(useIsBranchMerged).mockReturnValue(false);
-    mockHistory();
-  });
-
-  afterEach(() => {
-    vi.resetAllMocks();
-    window.history.replaceState(null, "", initialPath);
-  });
-
-  test("is selected first and lists the schema changes in merge order, each with its result on main", async () => {
-    // GIVEN
-    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
-    window.history.replaceState(null, "", initialPath);
-
-    // WHEN
-    const component = await render(
-      <SchemaMigrationsTabContent
-        branchName={SOURCE_BRANCH}
-        schemaDiffUrl="/proposed-changes/pc-1/schema"
-        includeStaged={false}
-        isMergeCheckExpected
-      />
-    );
-
-    // THEN
-    await expect.element(component.getByRole("heading", { name: "Merge into main" })).toBeVisible();
-    const history = component.getByRole("complementary");
-    await expect
-      .element(history.getByRole("button", { name: /^merge/ }))
-      .toHaveAttribute("aria-current", "true");
-    await expect
-      .element(component.getByRole("list", { name: "Result of the merge" }))
-      .toMatchTextContent("Merging into main would fail · 37 objects");
-    const order = component.getByRole("list", {
-      name: `Schema changes of ${SOURCE_BRANCH}, in merge order`,
-    });
-    await expect.element(order.getByRole("listitem").first()).toMatchTextContent(/^1.*00001/);
-    await expect
-      .element(order.getByRole("listitem").nth(1))
-      .toMatchTextContent("Would fail on main · 37 objects");
-
-    // WHEN
-    await order.getByRole("button").first().click();
-
-    // THEN
-    await expect
-      .element(component.getByRole("list", { name: "Result of the schema change" }))
-      .toBeVisible();
-    expect(window.location.search).toBe("?schema_change=change-1");
-  });
-
-  test("moves between the merge and the schema changes with Newer and Older", async () => {
-    // GIVEN
-    mockResult(generateBeforeMergeResultWire());
-    window.history.replaceState(null, "", initialPath);
-    const component = await render(
-      <SchemaMigrationsTabContent
-        branchName={SOURCE_BRANCH}
-        schemaDiffUrl="/proposed-changes/pc-1/schema"
-        includeStaged={false}
-        isMergeCheckExpected
-      />
-    );
-    const pager = component.getByRole("navigation", { name: "Newer and older schema changes" });
-
-    // THEN
-    await expect.element(pager).toHaveTextContent("1 / 3");
-    await expect
-      .element(
-        pager.getByRole("button", { name: "Newer: Merge into main comes first in the history." })
-      )
-      .toHaveAttribute("aria-disabled", "true");
-
-    // WHEN
-    await pager.getByRole("button", { name: /^Older/ }).click();
-
-    // THEN
-    await expect.element(pager).toHaveTextContent("2 / 3");
-    expect(window.location.search).toBe("?schema_change=change-2");
-
-    // WHEN
-    await pager.getByRole("button", { name: "Newer: Merge into main" }).click();
-
-    // THEN
-    await expect.element(component.getByRole("heading", { name: "Merge into main" })).toBeVisible();
-    expect(window.location.search).toBe("?schema_change=merge");
-  });
-
-  test("lists every schema change of the branch in merge order, fifty at a time", async () => {
-    // GIVEN
-    const summaries = Array.from({ length: 52 }, (_, index) =>
-      generateSummaryWire({
-        id: `change-${52 - index}`,
-        name: `${String(52 - index).padStart(5, "0")}_change`,
-        version: 52 - index,
-      })
-    );
-    mockHistory(summaries);
-    vi.mocked(getSchemaChangesFromApi).mockImplementation(async ({ limit, offset }) =>
-      generateSchemaChangesApiResult(
-        summaries.slice(offset ?? 0, (offset ?? 0) + (limit ?? 50)),
-        52
-      )
-    );
-    mockResult(generateBeforeMergeResultWire());
-    window.history.replaceState(null, "", initialPath);
-
-    // WHEN
-    const component = await render(
-      <SchemaMigrationsTabContent
-        branchName={SOURCE_BRANCH}
-        schemaDiffUrl="/proposed-changes/pc-1/schema"
-        includeStaged={false}
-        isMergeCheckExpected
-      />
-    );
-
-    // THEN
-    await expect
-      .element(component.getByRole("heading", { name: "52 schema changes, in merge order" }))
-      .toBeVisible();
-    const order = component.getByRole("list", {
-      name: `Schema changes of ${SOURCE_BRANCH}, in merge order`,
-    });
-    expect(order.getByRole("listitem").elements()).toHaveLength(50);
-    await expect.element(order.getByRole("listitem").first()).toMatchTextContent(/00001/);
-    await expect.element(component.getByText(/scroll the history/)).not.toBeInTheDocument();
-
-    // WHEN
-    await component.getByRole("button", { name: "Show the next 2 schema changes" }).click();
-
-    // THEN
-    await expect.element(order.getByRole("listitem").nth(51)).toMatchTextContent(/00052/);
-    expect(vi.mocked(getSchemaChangesFromApi)).toHaveBeenCalledWith(
-      expect.objectContaining({ offset: 50, includeStaged: false })
-    );
-  });
-
-  test("says when the schema changes of the merge could not be read, and reads them again", async () => {
-    // GIVEN
-    mockResult(generateBeforeMergeResultWire());
-    window.history.replaceState(null, "", initialPath);
-    vi.mocked(getSchemaChangesFromApi)
-      .mockResolvedValueOnce(generateSchemaChangesApiResult([NEWEST, OLDEST]))
-      .mockResolvedValueOnce({
-        data: undefined,
-        errors: [{ message: "Too many requests" }],
-      } as never)
-      .mockResolvedValue(generateSchemaChangesApiResult([NEWEST, OLDEST]));
-
-    // WHEN
-    const component = await render(
-      <SchemaMigrationsTabContent
-        branchName={SOURCE_BRANCH}
-        schemaDiffUrl="/proposed-changes/pc-1/schema"
-        includeStaged={false}
-        isMergeCheckExpected
-      />
-    );
-
-    // THEN
-    await expect
-      .element(component.getByRole("alert"))
-      .toMatchTextContent("Could not load the schema changes of the merge: Too many requests");
-
-    // WHEN
-    await component.getByRole("alert").getByRole("button", { name: "Try again" }).click();
-
-    // THEN
-    await expect
-      .element(component.getByRole("heading", { name: "2 schema changes, in merge order" }))
-      .toBeVisible();
   });
 });

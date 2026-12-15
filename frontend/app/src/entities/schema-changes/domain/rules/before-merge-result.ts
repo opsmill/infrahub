@@ -1,6 +1,7 @@
 import {
   SchemaChangeImpactStatus,
   SchemaChangeStatus,
+  SchemaChangeStepDirection,
   SchemaChangeStepStatus,
 } from "@/shared/api/graphql/generated/types";
 
@@ -50,6 +51,54 @@ export function countStepFailingNodes(step: BeforeMergeStep): number {
   return step.validations.items
     .filter(isFailedValidation)
     .reduce((total, validation) => total + validation.failing_nodes.total, 0);
+}
+
+/** Where the merge would stop: the first schema change of the branch that it would refuse or that would fail. */
+export interface MergeStop {
+  step: BeforeMergeStep;
+  /** Its place among the schema changes of the branch that the merge applies, from 1. */
+  place: number;
+  /** How many schema changes of the branch the merge applies; null when the view did not read every step. */
+  total: number | null;
+  failingNodes: number;
+  /** The schema changes after it that the check did not check. */
+  notCheckedAfter: number;
+  /** The schema changes after it that would fail too. */
+  failingAfter: number;
+}
+
+const STOP_STATUSES: ReadonlySet<string> = new Set([
+  SchemaChangeStepStatus.CONFLICT,
+  SchemaChangeStepStatus.WOULD_FAIL,
+]);
+
+/**
+ * The first schema change of the branch that the merge would refuse or that would fail, from the
+ * steps of the result. Null when none of the steps read is one, or when the first such step runs
+ * a schema change of the default branch on the branch.
+ */
+export function getMergeStop(result: BeforeMergeResult | null): MergeStop | null {
+  if (!result || result.status !== SchemaChangeImpactStatus.DONE) return null;
+
+  const steps = [...result.steps.items].sort((a, b) => a.position - b.position);
+  const first = steps.find((step) => STOP_STATUSES.has(step.status));
+  if (!first || first.direction !== SchemaChangeStepDirection.BRANCH_ON_DEFAULT) return null;
+
+  const ofBranch = steps.filter(
+    (step) => step.direction === SchemaChangeStepDirection.BRANCH_ON_DEFAULT
+  );
+  const index = ofBranch.indexOf(first);
+  const after = ofBranch.slice(index + 1);
+  const isEveryStepRead = steps.length >= result.steps.count;
+  return {
+    step: first,
+    place: index + 1,
+    total: isEveryStepRead ? ofBranch.length : null,
+    failingNodes: countStepFailingNodes(first),
+    notCheckedAfter: after.filter((step) => step.status === SchemaChangeStepStatus.NOT_CHECKED)
+      .length,
+    failingAfter: after.filter((step) => STOP_STATUSES.has(step.status)).length,
+  };
 }
 
 type Revision = Pick<SchemaChangeSummary, "id" | "version" | "status"> & { branch: string };

@@ -3,6 +3,7 @@ import { Spinner } from "@infrahub/ui";
 import { SchemaChangeImpactStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
+import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
@@ -16,7 +17,11 @@ import {
   countMergeOutcomes,
   type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
-import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
+import {
+  getMergeCheckState,
+  getMergeStop,
+  type MergeStop,
+} from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { isCheckedAfterAttempt } from "@/entities/schema-changes/domain/rules/merge-application";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getMergeAttemptEnding } from "@/entities/schema-changes/ui/attempt.view";
@@ -38,6 +43,9 @@ import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import {
   getMergeCheckTitle,
+  getMergeStopPlace,
+  getMergeStopVersion,
+  getNotCheckedAfterText,
   MERGE_CHECK_LOOK,
   OUT_OF_DATE_LOOK,
 } from "@/entities/schema-changes/ui/result-on-main.view";
@@ -56,6 +64,42 @@ function findListedRevision(
     ({ id, version }) =>
       id === change.id ||
       (change.branch === branchName && change.version !== null && version === change.version)
+  );
+}
+
+interface MergeStopTextProps {
+  stop: MergeStop;
+  branchName: string;
+  includeStaged: boolean;
+}
+
+/** Where the merge would stop, with the version of that schema change selecting it when the history lists it. */
+function MergeStopText({ stop, branchName, includeStaged }: MergeStopTextProps) {
+  const [, setSelectedId] = useSelectedSchemaChangeId();
+  const history = useGetSchemaChanges({ branchName, includeStaged });
+  const changes = history.data ? getLoadedSchemaChanges(history.data.pages) : [];
+  const listed = findListedRevision(stop.step, changes, branchName);
+  const version = getMergeStopVersion(stop);
+  const notChecked = getNotCheckedAfterText(stop);
+
+  return (
+    <>
+      {" · stops at "}
+      {version &&
+        (listed ? (
+          <button
+            type="button"
+            onClick={() => setSelectedId(listed.id)}
+            className={classNames(focusVisibleStyle, "rounded-sm font-mono underline")}
+          >
+            {version}
+          </button>
+        ) : (
+          <span className="font-mono">{version}</span>
+        ))}
+      {version ? `, ${getMergeStopPlace(stop)}` : getMergeStopPlace(stop)}
+      {notChecked && `; ${notChecked}`}
+    </>
   );
 }
 
@@ -183,6 +227,7 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
   }
 
   const state = getMergeCheckState(result);
+  const stop = getMergeStop(result);
   const { icon, tone } = MERGE_CHECK_LOOK[state];
   const isChecking = state === "CHECKING";
 
@@ -201,11 +246,16 @@ export function MergeOnMainBand({ branchName, includeStaged }: MergeOnMainBandPr
             ) : (
               <Icon icon={icon} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             )}
-            {getMergeCheckTitle(state, result, main)}
-            {state === "PASSES" &&
-              lastMerge &&
-              isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
-              ` · checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}`}
+            <span>
+              {getMergeCheckTitle(state, result, main)}
+              {stop && (
+                <MergeStopText stop={stop} branchName={branchName} includeStaged={includeStaged} />
+              )}
+              {state === "PASSES" &&
+                lastMerge &&
+                isCheckedAfterAttempt(result?.calculated_at, lastMerge) &&
+                ` · checked again after the last merge ${getMergeAttemptEnding(lastMerge.status)}`}
+            </span>
           </span>
           {result?.refusals.map((refusal) => (
             <span key={refusal} className="break-words pl-5.5">

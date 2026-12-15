@@ -59,8 +59,6 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
   operationCounts: (params: OperationCountsKeyParams) =>
     [...schemaChangesQueryKeys.all, "operation-counts", params] as const,
-  allApplied: (params: StagedSchemaChangeKeyParams) =>
-    [...schemaChangesQueryKeys.all, "all-applied", params] as const,
   list: (params: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.all, "list", params] as const,
   schemaChange: (params: SchemaChangeKeyParams) =>
