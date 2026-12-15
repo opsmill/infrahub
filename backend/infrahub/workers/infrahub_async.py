@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import typer
 from anyio.abc import TaskStatus
@@ -50,6 +50,7 @@ from infrahub.workers.dependencies import (
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 from infrahub.workflows.utils import workflow_type_tags
@@ -127,6 +128,7 @@ class InfrahubWorkerAsync(BaseWorker):
     service: InfrahubServices  # keep a reference to `service` so we can inject it within flows parameters.
     component_type = ComponentType.GIT_AGENT
     _submission_window: SubmissionWindow
+    _startup_completed: bool = False
 
     async def setup(
         self,
@@ -210,6 +212,21 @@ class InfrahubWorkerAsync(BaseWorker):
         await self.service.scheduler.start_schedule()
         self._logger.info("Worker initialization completed .. ")
 
+    async def __aenter__(self) -> Self:
+        worker = await super().__aenter__()
+        self._startup_completed = True
+        return worker
+
+    def is_worker_still_polling(self, query_interval_seconds: float) -> bool:
+        """Report the worker unhealthy until its startup has completed.
+
+        Prefect 3.8.8 and later serve the health check of `prefect worker start --with-healthcheck` from the start of
+        the process, so a readiness check on it would otherwise pass for a worker that then fails its startup.
+        """
+        return self._startup_completed and super().is_worker_still_polling(
+            query_interval_seconds=query_interval_seconds
+        )
+
     async def run(
         self,
         flow_run: FlowRun,
@@ -241,6 +258,7 @@ class InfrahubWorkerAsync(BaseWorker):
             bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
             # A subflow run has no deployment, so it takes the workflow-type tag of the run that calls it from here.
             tags(*workflow_type_tags(flow_run.tags)),
+            skip_flow_run_suspension_observer(flow_run_id=flow_run.id),
         ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client

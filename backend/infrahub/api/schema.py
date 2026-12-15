@@ -325,7 +325,7 @@ async def get_schema_summary(
     return schema_branch.get_hash_full()
 
 
-def get_schema_export_runner(request: Request) -> SchemaExportRunner:
+async def get_schema_export_runner(request: Request) -> SchemaExportRunner:
     return request.app.state.schema_export_runner
 
 
