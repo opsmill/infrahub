@@ -22,7 +22,11 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaChangeRecordLabel, SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.operation_builder import (
+    LaidOverSchema,
+    SchemaOperationBuilder,
+    SchemaOperationBuildResult,
+)
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import UninitializedLockRegistry
@@ -137,9 +141,7 @@ class OperationBuilderThatFailsUnexpectedly(SchemaOperationBuilder):
     def build(
         self,
         *,
-        branch_schema: SchemaBranch,
-        schema_root: SchemaRoot,
-        loaded_schema: SchemaBranch,
+        laid_over: LaidOverSchema,
         default_branch_schema: SchemaBranch,
         cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:

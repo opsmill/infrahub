@@ -35,7 +35,11 @@ from infrahub.core.schema.derived_kinds import get_object_template_kind, get_pro
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.operation_builder import (
+    LaidOverSchema,
+    SchemaOperationBuilder,
+    SchemaOperationBuildResult,
+)
 from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
@@ -310,17 +314,12 @@ def build_operations(
     clears: SchemaFieldClears | None = None,
 ) -> SchemaOperationBuildResult:
     """Build the operations of a schema file as a load does: lay it over a copy of the branch schema, clear its nulls, process it."""
-    loaded_schema = branch_schema.duplicate()
-    loaded_schema.load_schema(schema=schema_root)
+    laid_over = LaidOverSchema.lay_over(branch_schema=branch_schema, schema_root=schema_root)
     clear_result = SchemaFieldClearer().apply(
-        before=branch_schema, candidate=loaded_schema, clears=clears or SchemaFieldClears()
+        before=branch_schema, candidate=laid_over.schema, clears=clears or SchemaFieldClears()
     )
     return SchemaOperationBuilder().build(
-        branch_schema=branch_schema,
-        schema_root=schema_root,
-        loaded_schema=loaded_schema,
-        default_branch_schema=default_branch_schema,
-        cleared=clear_result.cleared,
+        laid_over=laid_over, default_branch_schema=default_branch_schema, cleared=clear_result.cleared
     )
 
 
@@ -1106,19 +1105,11 @@ class FixedOperationsBuilder(SchemaOperationBuilder):
     def build(
         self,
         *,
-        branch_schema: SchemaBranch,
-        schema_root: SchemaRoot,
-        loaded_schema: SchemaBranch,
+        laid_over: LaidOverSchema,
         default_branch_schema: SchemaBranch,
         cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
-        result = super().build(
-            branch_schema=branch_schema,
-            schema_root=schema_root,
-            loaded_schema=loaded_schema,
-            default_branch_schema=default_branch_schema,
-            cleared=cleared,
-        )
+        result = super().build(laid_over=laid_over, default_branch_schema=default_branch_schema, cleared=cleared)
         return SchemaOperationBuildResult(
             operations=self.operations, direct_load_schema=result.direct_load_schema, diff=result.diff
         )
@@ -1131,19 +1122,11 @@ class BrokenRecordOperationBuilder(SchemaOperationBuilder):
     def build(
         self,
         *,
-        branch_schema: SchemaBranch,
-        schema_root: SchemaRoot,
-        loaded_schema: SchemaBranch,
+        laid_over: LaidOverSchema,
         default_branch_schema: SchemaBranch,
         cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
-        result = super().build(
-            branch_schema=branch_schema,
-            schema_root=schema_root,
-            loaded_schema=loaded_schema,
-            default_branch_schema=default_branch_schema,
-            cleared=cleared,
-        )
+        result = super().build(laid_over=laid_over, default_branch_schema=default_branch_schema, cleared=cleared)
         build_record_without_source()
         return result
 

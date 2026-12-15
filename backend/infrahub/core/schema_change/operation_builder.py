@@ -51,6 +51,30 @@ SECTION_PATH_TYPES = {
 
 
 @dataclass(frozen=True)
+class LaidOverSchema:
+    """A schema file laid over a copy of a branch schema, before processing."""
+
+    branch_schema: SchemaBranch
+    """The schema before the load, which is never changed."""
+
+    schema_root: SchemaRoot
+    """The schema file laid over the copy."""
+
+    schema: SchemaBranch
+    """The copy of `branch_schema` with `schema_root` laid over it, which has not been processed."""
+
+    @classmethod
+    def lay_over(cls, *, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> LaidOverSchema:
+        """Lay `schema_root` over a copy of `branch_schema`; build every instance with this method so the file and the copy match.
+
+        Raises the errors that laying a schema file over a schema raises.
+        """
+        schema = branch_schema.duplicate()
+        schema.load_schema(schema=schema_root)
+        return cls(branch_schema=branch_schema, schema_root=schema_root, schema=schema)
+
+
+@dataclass(frozen=True)
 class SchemaOperationBuildResult:
     operations: list[SchemaOperation]
     direct_load_schema: SchemaBranch
@@ -105,19 +129,21 @@ class SchemaOperationBuilder:
     def build(
         self,
         *,
-        branch_schema: SchemaBranch,
-        schema_root: SchemaRoot,
-        loaded_schema: SchemaBranch,
+        laid_over: LaidOverSchema,
         default_branch_schema: SchemaBranch,
         cleared: frozenset[SchemaPath],
     ) -> SchemaOperationBuildResult:
-        """Process `loaded_schema`, the schema file laid over a copy of the branch schema, and return the operations of the file.
+        """Process the laid-over schema and return the operations of the schema file.
 
-        Each path in `cleared` counts as stated, so its operation sets the field to its unset value. Processing changes
-        `loaded_schema` in place, and the result returns it as `direct_load_schema`; `branch_schema` is unchanged. Raises
-        the errors that processing a schema raises.
+        `laid_over.schema` must not have been processed yet: the operations are read from the kinds before processing,
+        and a processed schema holds values that the file does not state, such as the attributes a kind inherits from
+        a generic. Each path in `cleared` counts as stated, so its operation sets the field to its unset value.
+        Processing changes `laid_over.schema` in place, and the result returns it as `direct_load_schema`; the branch
+        schema is unchanged. Raises the errors that processing a schema raises.
         """
-        direct_load_schema = loaded_schema
+        branch_schema = laid_over.branch_schema
+        schema_root = laid_over.schema_root
+        direct_load_schema = laid_over.schema
         stated_kinds = self._stated_kinds(schema_root=schema_root)
         unprocessed = {
             kind: direct_load_schema.get(name=kind) for kind in stated_kinds if direct_load_schema.has(name=kind)

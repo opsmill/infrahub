@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.operation_builder import LaidOverSchema
 from infrahub.core.schema_change.operations import read_kind_name
 from infrahub.exceptions import (
     SchemaNameReusedError,
@@ -101,17 +102,12 @@ class SchemaCandidateBuilder:
         """
         self._refuse_an_unknown_id_for_an_existing_kind(branch_schema=branch_schema, schema_root=schema_root)
         self._refuse_a_new_kind_under_a_renamed_kind(branch_schema=branch_schema, schema_root=schema_root)
-        loaded_schema = branch_schema.duplicate()
-        loaded_schema.load_schema(schema=schema_root)
+        laid_over = LaidOverSchema.lay_over(branch_schema=branch_schema, schema_root=schema_root)
         # Processing copies attribute values to the generated kinds and to the kinds that inherit a generic, so the
         # clear runs before it.
-        clear_result = self.clearer.apply(before=branch_schema, candidate=loaded_schema, clears=clears)
+        clear_result = self.clearer.apply(before=branch_schema, candidate=laid_over.schema, clears=clears)
         build_result = self.operation_builder.build(
-            branch_schema=branch_schema,
-            schema_root=schema_root,
-            loaded_schema=loaded_schema,
-            default_branch_schema=default_branch_schema,
-            cleared=clear_result.cleared,
+            laid_over=laid_over, default_branch_schema=default_branch_schema, cleared=clear_result.cleared
         )
         if not build_result.diff.all and not build_result.operations:
             # Applying no operation rebuilds the branch schema, which the direct load equals when the diff is empty.

@@ -32,14 +32,15 @@ through `api/schema.py::build_candidate_from_schemas`:
    kinds before changed kinds) both find a kind without an ID by its name. Depending on the order
    of the two kinds in the file, the new kind is merged into the renamed kind and lost, or it
    overwrites the stored row of the renamed kind.
-3. The candidate builder lays the merged file over a copy of the branch schema and runs
+3. The candidate builder lays the merged file over a copy of the branch schema with
+   `LaidOverSchema.lay_over`, which the difference builder of a rebase also uses, and runs
    `SchemaFieldClearer` on it, which clears each allow-listed field that the file sets to `null`,
    except `parameters` on a `NumberPool` attribute, which it ignores with an `ignored_value` warning,
    and sets `optional` from the file or, for an existing attribute, from the stored value; the
    candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
-   [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then processes the copy,
-   diffs it against the branch schema, and keeps each path of that diff that the file states as an
-   operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
+   [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then reads the stated kinds from the
+   copy, so the copy must not have been processed yet, processes it, diffs it against the branch
+   schema, and keeps each path of that diff that the file states as an operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
    a field that no file states stays unset and gives no operation. The operation builder counts
    each path that the clearer cleared as stated, so it gives an operation.

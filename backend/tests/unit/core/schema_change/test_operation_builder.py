@@ -17,7 +17,11 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.operation_builder import SchemaOperationBuildResult
+from infrahub.core.schema_change.operation_builder import (
+    LaidOverSchema,
+    SchemaOperationBuilder,
+    SchemaOperationBuildResult,
+)
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
@@ -159,6 +163,26 @@ def test_an_attribute_added_to_a_generic_gives_one_operation_on_the_generic_only
     added = result.operations[0].value
     assert isinstance(added, dict)
     assert (added["name"], added["kind"], added["optional"]) == ("mtu", "Number", True)
+
+
+def test_building_the_operations_processes_the_laid_over_copy_and_leaves_the_branch_schema_unchanged(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    branch_hash = equivalence_base_schema.get_hash()
+    laid_over = LaidOverSchema.lay_over(
+        branch_schema=equivalence_base_schema, schema_root=_add_attribute_to_generic(equivalence_base_schema)
+    )
+
+    result = SchemaOperationBuilder().build(
+        laid_over=laid_over, default_branch_schema=equivalence_base_schema, cleared=frozenset()
+    )
+
+    assert result.direct_load_schema is laid_over.schema
+    assert laid_over.schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is not None
+    assert (
+        equivalence_base_schema.get(name=TestKind.INTERFACE, duplicate=False).get_attribute_or_none(name="mtu") is None
+    )
+    assert equivalence_base_schema.get_hash() == branch_hash
 
 
 def test_turning_on_generate_profile_gives_no_operation_on_a_profile_kind(

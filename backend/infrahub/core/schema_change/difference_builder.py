@@ -12,6 +12,7 @@ from infrahub.core.constants.schema import (
 )
 from infrahub.core.schema import GenericSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema_change.enums import SchemaOperationSection
+from infrahub.core.schema_change.operation_builder import LaidOverSchema
 from infrahub.core.schema_change.operations import INSTANCE_ID_KEY, KindName
 from infrahub.core.schema_change.schema_elements import find_element, find_element_by_id, section_elements
 from infrahub.exceptions import (
@@ -117,12 +118,8 @@ class SchemaDifferenceOperationBuilder:
         self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
     ) -> SchemaOperationBuildResult:
         """Lay `schema_root` over a copy of `branch_schema` and return its operations; the file sets no field to null."""
-        loaded_schema = branch_schema.duplicate()
-        loaded_schema.load_schema(schema=schema_root)
         return self.operation_builder.build(
-            branch_schema=branch_schema,
-            schema_root=schema_root,
-            loaded_schema=loaded_schema,
+            laid_over=LaidOverSchema.lay_over(branch_schema=branch_schema, schema_root=schema_root),
             default_branch_schema=default_branch_schema,
             cleared=frozenset(),
         )
