@@ -4,6 +4,9 @@ NODE_METADATA_TYPE = "InfrahubNodeMetadata"
 RELATIONSHIP_METADATA_TYPE = "InfrahubRelationshipMetadata"
 
 IS_PROTECTED_DEPRECATION_REASON = "Owners replace `is_protected`. Use `ownership` to read the owners of the attribute."
+IS_PROTECTED_FILTER_DEPRECATION_REASON = (
+    "Owners replace `is_protected`. Use `node_metadata__owners__ids` to filter by the owners of the node."
+)
 IS_PROTECTED_INPUT_DEPRECATION_REASON = (
     "Owners replace `is_protected`. Use `owners` to set the owners of the attribute."
 )

@@ -11,7 +11,7 @@ from pydantic import EmailStr, HttpUrl, IPvAnyAddress, Json
 
 from infrahub.core import registry
 from infrahub.core.constants import FlagProperty
-from infrahub.graphql.constants import IS_PROTECTED_DEPRECATION_REASON
+from infrahub.graphql.constants import IS_PROTECTED_FILTER_DEPRECATION_REASON
 
 if TYPE_CHECKING:
     from infrahub.core.attribute import BaseAttribute
@@ -92,7 +92,7 @@ class InfrahubDataType:
 
         for flag_prop in attr_class._flag_properties:
             filters[f"{name}__{flag_prop}"] = graphene.Boolean(
-                deprecation_reason=IS_PROTECTED_DEPRECATION_REASON
+                deprecation_reason=IS_PROTECTED_FILTER_DEPRECATION_REASON
                 if flag_prop == FlagProperty.IS_PROTECTED.value
                 else None
             )
