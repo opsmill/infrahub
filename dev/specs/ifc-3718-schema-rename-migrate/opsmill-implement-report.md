@@ -1,7 +1,7 @@
 # Implementation report: rename schema elements by previous name with a `migrate` block
 
-**Status: INCOMPLETE.** T061 fails on purpose and T069 is partial; both need a decision from the
-user (see "Tasks not completed").
+**Status: DONE.** Every task except the manual tasks T081 to T083 is ticked. T061 and T069 were
+closed after the user's decision on 2026-12-15 (see "Decisions on T061 and T069").
 
 - Feature: IFC-3718, Infrahub work in IFC-3738, SDK work in IHS-326
 - Spec directory: `dev/specs/ifc-3718-schema-rename-migrate`
@@ -77,29 +77,28 @@ Points that the phase subagents reported:
 
 ## Tasks not completed
 
-- T061 (FR-015): the test fails on purpose, and the task is left unticked.
+- T081, T082, T083: manual steps, not run (see "Next steps").
+
+## Decisions on T061 and T069
+
+The user decided both tasks on 2026-12-15.
+
+- T061 (FR-015): the merge plan's refusal is accepted.
   - The merge without a proposed change is refused, and the default branch keeps its own lists.
-    The behaviour decided on 2026-12-15 holds.
-  - The refusal comes from the merge plan (`ConflictDecider`, `MergeSchemaChangesRefusedError`):
-    "Schema change 'testingdog_migrate_update_and_1_more' (version 3): The conflict on the
-    property 'migrate' of the kind 'TestingDog' is not resolved. Select the branch to keep for
-    this conflict in a proposed change, and merge the proposed change."
-  - Research Decision 10 and the spec Assumptions name `RefuseEveryConflictGate`. That gate runs
-    after the plan, so its message never appears, and the test asserts the gate's message.
+  - The refusal comes from the merge plan (`ConflictDecider`), which runs before
+    `RefuseEveryConflictGate`: "Schema change 'testingdog_migrate_update_and_1_more' (version 3):
+    The conflict on the property 'migrate' of the kind 'TestingDog' is not resolved. Select the
+    branch to keep for this conflict in a proposed change, and merge the proposed change."
   - The refusal names only the node, not the attribute, because the plan keeps one refusal per
     schema change.
-  - Decision needed: accept the merge plan's refusal and update the assertion and the spec
-    documents, or change the code.
-- T069: the page was updated except for the NumberPool warning.
-  - The task asks to warn that renaming an attribute used by a NumberPool leaves the pool on the
-    previous name.
-  - The code refuses that rename instead
-    (`backend/infrahub/core/validators/pool/rename.py::NumberPoolRenameChecker`). The page's
-    existing number pool section already says so.
-  - spec.md Out of Scope states the limit, but its own text asks to "check first whether
-    Infrahub 1.12 already" handles it.
-  - Decision needed: confirm that the warning is left out, and correct spec.md Out of Scope.
-- T081, T082, T083: manual steps, not run (see "Next steps").
+  - The test's message assertion now expects this text. Research Decision 10, the spec
+    Assumptions and the T061 text now name `ConflictDecider`. No production code changed.
+- T069: the NumberPool warning stays out of the docs page.
+  - The code refuses renaming a kind or an attribute that a number pool uses
+    (`backend/infrahub/core/validators/pool/rename.py::NumberPoolRenameChecker`), and the page's
+    number pool section already describes that refusal.
+  - The NumberPool line is removed from spec.md Out of Scope and from the bug tickets under
+    Follow-ups, and the T069 text asks for one warning.
 
 ## Local test results
 
@@ -127,7 +126,7 @@ All runs are on 2026-12-15. Integration and functional tests ran under testconta
 | `test_rebase_schema_change_records.py` (4 tests, changed by the orchestrator) | component | `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch> uv run pytest backend/tests/component/core/test_rebase_schema_change_records.py -n 0 -v` | 10:38:40 | testcontainers | `4 passed in 103.46s` |
 | `test_schema_rename_migrate_scenarios.py` (7 classes, 26 tests) | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate_scenarios.py -n 0 -v` | 10:54:32 | testcontainers, enterprise | `26 passed in 125.04s` |
 | `test_schema_rename_migrate_stored.py`: 49 tests | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate_stored.py -n 0 -v -p no:clarity` | 11:09:49 | testcontainers, enterprise | `1 failed, 49 passed in 142.07s` |
-| `TestMigrateChangedOnBothBranchesMerge::test_step_02_merge_is_refused_for_the_conflict` | integration | same as the row above | fails on purpose (T061) | testcontainers, enterprise | `FAILED` |
+| `TestMigrateChangedOnBothBranchesMerge::test_step_02_merge_is_refused_for_the_conflict`, with the message assertion changed after the T061 decision | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate_stored.py -k TestMigrateChangedOnBothBranchesMerge -v` | 2026-12-15T13:49:36+00:00 | testcontainers, enterprise | `3 passed, 47 deselected` |
 | `test_read_schema.py` (12 cases), `test_exporter.py[BRIEF\|FULL]`, `test_variation_schemas.py[migrate_entries]`, `test_field_coverage.py` | unit | `uv run pytest backend/tests/unit/schema/export/ backend/tests/unit/schema/test_read_schema.py -v -n 4` | 11:18:46 | n/a | `107 passed` |
 | `test_schema_export.py` (changed round-trip test) | functional | `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch> uv run pytest backend/tests/functional/api/test_schema_export.py -n 0 -v` | 11:22:23 | testcontainers, enterprise | `40 passed` |
 | `TestSchemaMigrateExportRoundTrip` (whole file) | integration | `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py -n 0 -v` | 11:23:46 | testcontainers, enterprise | `16 passed` |
@@ -145,7 +144,8 @@ The quickstart runs of T080 (11:35 to 11:40) also gave these results:
 - `unit/core/schema/`: 739 passed.
 - `unit/api/`: 203 passed.
 - The three SDK test files: 117 passed.
-- The three integration files: 16 passed, 26 passed, and 49 passed with 1 failed (T061).
+- The three integration files: 16 passed, 26 passed, and 49 passed with 1 failed (T061, which
+  passes since the T061 decision).
 
 After the review fixes, `backend/tests/unit/core` and `backend/tests/unit/api` gave 4088 passed and
 10 xfailed.
@@ -200,21 +200,17 @@ high and fixed them, together with a third finding that two agents reported.
   is expected, and `git restore` does not touch it. `python_sdk` stayed clean.
 - The orchestrator fixed the component test regression from m086 (`c3110abbae`) without
   dispatching a subagent, because the change was three lines in one test file.
-- T061 and T069 stay unticked so that the user decides; see "Tasks not completed".
+- T061 and T069 stayed unticked until the user decided them; see "Decisions on T061 and T069".
 
 ## Next steps
 
-1. Decide on T061: accept the merge plan's refusal and update the assertion and the spec
-   documents, or change the code.
-2. Decide on T069: confirm that the NumberPool warning stays out, and correct spec.md Out of
-   Scope.
-3. Open a bug ticket for renaming a generic's kind and one of its attributes in the same load,
+1. Open a bug ticket for renaming a generic's kind and one of its attributes in the same load,
    which gives inheriting nodes duplicate attributes. Renaming by `id` has the same defect.
-4. T081: push `ihs-326-schema-migrate` and open its pull request against `infrahub-develop`, with
+2. T081: push `ihs-326-schema-migrate` and open its pull request against `infrahub-develop`, with
    `[IHS-326]` in the title. Add an SDK changelog fragment first.
-5. T082: after that pull request merges, bump the `python_sdk` pointer, then run
+3. T082: after that pull request merges, bump the `python_sdk` pointer, then run
    `uv run invoke backend.generate` and `uv run invoke docs.validate`.
-6. Push `ifc-3738-schema-rename-migrate` and open its pull request against
+4. Push `ifc-3738-schema-rename-migrate` and open its pull request against
    `feat-schema-rename-by-name-ifc-3718`, with `[IFC-3738]` in the title.
-7. T083: run `/pre-ci`.
-8. Fix the medium review findings that are still open, as you choose.
+5. T083: run `/pre-ci`.
+6. Fix the medium review findings that are still open, as you choose.
