@@ -41,6 +41,9 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact
@@ -710,6 +713,53 @@ async def test_staging_again_that_waits_for_the_completion_of_the_impact_deletes
             *records[staged_again.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
         ]
     )
+    assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
+
+
+@dataclass(frozen=True)
+class WaitingWriteCase:
+    name: str
+    write: Callable[[SchemaChangeImpactRepository, StagedSchemaChange], Awaitable[bool]]
+    """The write of the impact of the first staged schema change that waits behind the second staging."""
+
+
+WAITING_WRITE_CASES = [
+    WaitingWriteCase(
+        name="completion",
+        write=lambda repository, staged: repository.complete_impact(
+            impact_id=staged.impact_id, built=_built(staged), facts=_facts(), invalid_operations=(), schema_error=None
+        ),
+    ),
+    WaitingWriteCase(
+        name="failure",
+        write=lambda repository, staged: repository.fail_impact(impact_id=staged.impact_id, error=CALCULATION_ERROR),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in WAITING_WRITE_CASES])
+async def test_write_of_an_impact_that_waits_for_a_staging_that_deletes_the_impact_writes_nothing(
+    db: InfrahubDatabase, empty_database: None, test_case: WaitingWriteCase
+) -> None:
+    staged = await _stage(db=db)
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as staging_db:
+            staged_again = await _stage(db=staging_db)
+            waiting = asyncio.create_task(test_case.write(build_schema_change_impact_repository(db=waiting_db), staged))
+            await wait_for_a_blocked_transaction(db=db)
+        written = await waiting
+
+    records = await read_schema_change_records(db=db)
+    assert written is False
+    assert sorted(records) == sorted(
+        [
+            staged_again.schema_change_id,
+            staged_again.impact_id,
+            *records[staged_again.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+        ]
+    )
+    assert records[staged_again.impact_id].properties["status"] == SchemaChangeImpactStatus.RUNNING.value
     assert len(records) == len(["schema change", "impact"]) + BUILT_IMPACT_NBR_OPERATIONS
 
 
