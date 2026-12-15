@@ -21,7 +21,7 @@ def kind_entries(names: list[str] | None) -> list[KindMigrateEntry] | None:
 def element_entries(names: list[str] | None) -> list[ElementMigrateEntry] | None:
     if names is None:
         return None
-    return [ElementMigrateEntry(name=name) for name in names]
+    return [ElementMigrateEntry(name=name.lower()) for name in names]
 
 
 @dataclass
@@ -59,7 +59,7 @@ def test_update_replaces_the_stored_migrate_list(test_case: MigrateHolderTestCas
     stored.update(test_case.build(["Gamma", "Alpha"]))
 
     assert stored.migrate is not None
-    assert [entry.name for entry in stored.migrate] == ["Gamma", "Alpha"]
+    assert [(entry.name or "").lower() for entry in stored.migrate] == ["gamma", "alpha"]
 
 
 @pytest.mark.parametrize("test_case", MIGRATE_HOLDER_TEST_CASES, ids=lambda test_case: test_case.name)

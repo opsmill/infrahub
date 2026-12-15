@@ -536,3 +536,25 @@ def test_unknown_key_in_a_migrate_entry_is_rejected() -> None:
         (("nodes", 0, "attributes", 0, "migrate", 0, "nmae"), "label", "Unknown field, it is not part of the schema"),
         (("nodes", 0, "migrate", 0, "namspace"), "Infra", "Unknown field, it is not part of the schema"),
     ]
+
+
+def test_empty_name_in_a_migrate_entry_is_rejected() -> None:
+    payload = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "namespace": "Dcim",
+                "name": "Device",
+                "migrate": [{"name": ""}],
+                "attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": ""}]}],
+            }
+        ],
+    }
+
+    with pytest.raises(PydanticValidationError, match=r"^2 validation errors for SchemaLoadAPI") as exc_info:
+        SchemaLoadAPI.model_validate(payload)
+
+    assert [(error["loc"], error["msg"]) for error in exc_info.value.errors()] == [
+        (("nodes", 0, "attributes", 0, "migrate", 0, "name"), r"String should match pattern '^[a-z0-9\_]+$'"),
+        (("nodes", 0, "migrate", 0, "name"), "String should match pattern '^[A-Z][a-zA-Z0-9]+$'"),
+    ]
