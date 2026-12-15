@@ -35,6 +35,7 @@ from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact
+from tests.helpers.db_validation import count_branch_edges_since
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
@@ -411,6 +412,8 @@ class TestSchemaChangeStagedDiscard:
         await environment.create_branch(name=f"kept-{case.name}")
         with_both = await read_schema_change_records(db=environment.db)
         await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
+        schema_hash_before = (await Branch.get_by_name(db=environment.db, name=branch_name)).active_schema_hash.main
+        discarded_at = Timestamp().to_string()
 
         try:
             outcome = await environment.run(DISCARD, branch_name=branch_name, requester=case.requester)
@@ -419,6 +422,9 @@ class TestSchemaChangeStagedDiscard:
 
         assert outcome.errors == []
         assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
+        stored_branch = await Branch.get_by_name(db=environment.db, name=branch_name)
+        assert stored_branch.active_schema_hash.main == schema_hash_before
+        assert await count_branch_edges_since(db=environment.db, branch_name=branch_name, at=discarded_at) == 0
         discarded_ids = set(with_staged) - set(before)
         assert await read_schema_change_records(db=environment.db) == {
             uuid: record for uuid, record in with_both.items() if uuid not in discarded_ids
