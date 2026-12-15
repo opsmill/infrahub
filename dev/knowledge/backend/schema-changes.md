@@ -225,14 +225,14 @@ command calls them yet.
   When the schema change given is not stored, is of another branch, or is not `staged`, it returns
   `None` and writes nothing.
 - `complete_impact` (`SchemaChangeImpactCompleteQuery`): sets the impact to `done` with
-  `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores `schema_diff`
-  and one step (direction `direct`, position 0, no `at`, the status given, linked to the impact and
-  to the staged schema change), the migration records of the step with the status `planned` and
-  their `kind_counts`, and its validation records, each with at most
+  `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores one step
+  (direction `direct`, position 0, no `at`, the status given, linked to the impact and to the staged
+  schema change), the migration records of the step with the status `planned` and their
+  `kind_counts`, and its validation records, each with at most
   `SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES` failing nodes. Each record gets one cause edge from
   the operation of the staged schema change at the position of each cause; a cause whose position is
   not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
-  it stores them, and no step and no `schema_diff`.
+  it stores them and no step.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
 - `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
   change of a set by the ID of the schema change.
@@ -241,7 +241,8 @@ A new impact holds `calculated_at` (the time it was requested), `calculated_by`,
 conflict resolution as `resolutions_hash`, and no refusal. No statement sets `task_id`.
 `invalid_operations` is JSON text, `[]` when none: each entry holds the `position` of the operation
 in the staged schema change, the `reason` (`element_removed`, `value_changed`, or `element_exists`),
-and `current_value`. `schema_diff` is JSON text and is not set on a record without one.
+and `current_value`. The impact stores no schema diff: the migrations and validations of the impact,
+with their causes, describe what the change does.
 
 `complete_impact` and `fail_impact` write only to an impact that is `running` and still linked to a
 schema change, and return whether they wrote. Otherwise they write nothing: a calculation that ends
@@ -265,9 +266,7 @@ then deletes nothing.
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
 produces:
 
-- A `running` impact with `branched_from`, `schema_hash`, or `schema_diff`;
-- A `failed` impact with `schema_diff`;
-- `schema_diff` together with `invalid_operations` or `schema_error`;
+- A `running` impact with `branched_from` or `schema_hash`;
 - `schema_error` together with `invalid_operations`.
 
 `complete_impact` raises `ValueError` before any write when it is given a built impact together with

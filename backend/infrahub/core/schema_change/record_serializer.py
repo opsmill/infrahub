@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, TypedDict
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.migrations.shared import MigrationKindCount
-from infrahub.core.models import SchemaDiff
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -433,7 +432,6 @@ class SchemaChangeRecordSerializer:
                 "default_branch_version": record.default_branch_version,
                 "branched_from": record.branched_from,
                 "schema_hash": record.schema_hash,
-                "schema_diff": self.schema_diff_to_text(schema_diff=record.schema_diff),
                 "invalid_operations": self.invalid_operations_to_text(problems=record.invalid_operations),
                 "schema_error": record.schema_error,
                 "resolutions_hash": record.resolutions_hash,
@@ -445,12 +443,11 @@ class SchemaChangeRecordSerializer:
         """Build an impact from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type, or when the schema diff or the
-                invalid operations cannot be read.
+            ValueError: When a property is missing or holds a value of another type, or when the invalid operations
+                cannot be read.
 
         """
         reader = _PropertyReader(record=SchemaChangeImpact.__name__, properties=properties)
-        schema_diff = reader.optional_text("schema_diff")
         return SchemaChangeImpact(
             uuid=reader.text("uuid"),
             impact_type=SchemaChangeImpactType(reader.text("impact_type")),
@@ -464,18 +461,11 @@ class SchemaChangeRecordSerializer:
             default_branch_version=reader.optional_integer("default_branch_version"),
             branched_from=reader.optional_text("branched_from"),
             schema_hash=reader.optional_text("schema_hash"),
-            schema_diff=SchemaDiff.model_validate_json(schema_diff) if schema_diff is not None else None,
             invalid_operations=self.invalid_operations_from_text(text=reader.text("invalid_operations")),
             schema_error=reader.optional_text("schema_error"),
             resolutions_hash=reader.text("resolutions_hash"),
             refusals=reader.texts("refusals"),
         )
-
-    def schema_diff_to_text(self, schema_diff: SchemaDiff | None) -> str | None:
-        """Build the JSON text that an impact stores for its schema diff, or `None` for an impact that has none."""
-        if schema_diff is None:
-            return None
-        return schema_diff.model_dump_json()
 
     def invalid_operations_to_text(self, problems: Sequence[StagedOperationProblem]) -> str:
         """Build the JSON text that an impact stores for its invalid operations, in the order given."""

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from infrahub.core.migrations.shared import MigrationKindCount
-    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema_change.enums import SchemaChangeStepStatus
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -42,8 +42,6 @@ class BuiltImpact:
     """An impact that is calculated and not stored yet."""
 
     steps: tuple[BuiltImpactStep, ...]
-    schema_diff: SchemaDiff
-    """What the steps change in the schema of the branch."""
 
 
 @dataclass(frozen=True)

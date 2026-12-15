@@ -426,10 +426,10 @@ class SchemaChangeImpactRepository(StagedImpactStore):
     ) -> bool:
         """Set a running impact to done with what the calculation read, in one statement.
 
-        With `built`, the statement stores its schema diff, and its one step with the planned migration records and
-        the validation records of the step, each linked to the stored operations that caused it. A validation record
-        stores at most the first failing nodes up to the limit of a record, and the total of all of them. Without
-        `built`, it stores the invalid operations or the schema error, no step and no schema diff.
+        With `built`, the statement stores its one step with the planned migration records and the validation records
+        of the step, each linked to the stored operations that caused it. A validation record stores at most the first
+        failing nodes up to the limit of a record, and the total of all of them. Without `built`, it stores the invalid
+        operations or the schema error and no step.
 
         Returns:
             Whether the impact was written; False when the impact is not stored, is no longer running, or its staged
@@ -460,9 +460,6 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         }
         if schema_error is not None:
             properties["schema_error"] = schema_error
-        schema_diff = self.serializer.schema_diff_to_text(schema_diff=built.schema_diff if built is not None else None)
-        if schema_diff is not None:
-            properties["schema_diff"] = schema_diff
 
         created_at = Timestamp().to_string()
         query = SchemaChangeImpactCompleteQuery(
