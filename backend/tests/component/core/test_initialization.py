@@ -8,6 +8,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.initialization import (
     first_time_initialization,
     get_root_node,
+    initialization,
     reset_deployment_id,
 )
 from infrahub.core.preferences.repository import PreferenceRepository
@@ -24,7 +25,7 @@ async def test_first_time_initialization(db: InfrahubDatabase, default_branch: B
 @pytest.mark.skipif(os.getenv("INFRAHUB_DB_TYPE") != "memgraph", reason="Must use Memgraph to run this test")
 async def test_memgraph_configuration_preserves_storage_mode(db: InfrahubDatabase) -> None:
     before = await db.execute_query(query="SHOW STORAGE INFO")
-    await db.dialect.configure(db=db)
+    await initialization(db=db)
     after = await db.execute_query(query="SHOW STORAGE INFO")
 
     before_mode = next(record["value"] for record in before if record["storage info"] == "global_storage_mode")
