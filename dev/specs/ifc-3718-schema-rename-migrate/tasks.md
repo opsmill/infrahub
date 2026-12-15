@@ -260,10 +260,10 @@ page states before writing it (`AGENTS.md`, Always Do).
 
 **Purpose**: The checks of `AGENTS.md` before pushing.
 
-- [ ] T077 Run `uv run invoke format` and commit any change it makes.
-- [ ] T078 Run `uv run invoke lint` and fix every finding in the code of this feature without adding a suppression (`.agents/rules/python-typing.md`).
-- [ ] T079 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-jsonschema`, `cd frontend/app && pnpm codegen` and `uv run invoke docs.generate`, then `uv run invoke docs.validate`; commit any regenerated file (not `python_sdk`) and confirm `docs.validate` reports no stale file.
-- [ ] T080 Run the automated checks of [quickstart.md](quickstart.md): `uv run pytest backend/tests/unit/core/schema/renames/`, `uv run pytest backend/tests/unit/core/schema/test_cleared_fields.py backend/tests/unit/core/schema/test_cleared_fields_clearer.py`, `uv run pytest backend/tests/unit/core/schema_change/test_operation_builder.py backend/tests/unit/core/schema_change/test_applier.py`, `uv run pytest backend/tests/unit/schema/export/ backend/tests/unit/core/graph/test_graph_version.py`, and (Docker required) `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py`. Report each result.
+- [X] T077 Run `uv run invoke format` and commit any change it makes.
+- [X] T078 Run `uv run invoke lint` and fix every finding in the code of this feature without adding a suppression (`.agents/rules/python-typing.md`).
+- [X] T079 Run `uv run invoke backend.generate`, `uv run invoke schema.generate-jsonschema`, `cd frontend/app && pnpm codegen` and `uv run invoke docs.generate`, then `uv run invoke docs.validate`; commit any regenerated file (not `python_sdk`) and confirm `docs.validate` reports no stale file.
+- [X] T080 Run the automated checks of [quickstart.md](quickstart.md): `uv run pytest backend/tests/unit/core/schema/renames/`, `uv run pytest backend/tests/unit/core/schema/test_cleared_fields.py backend/tests/unit/core/schema/test_cleared_fields_clearer.py`, `uv run pytest backend/tests/unit/core/schema_change/test_operation_builder.py backend/tests/unit/core/schema_change/test_applier.py`, `uv run pytest backend/tests/unit/schema/export/ backend/tests/unit/core/graph/test_graph_version.py`, and (Docker required) `uv run pytest backend/tests/integration/schema_lifecycle/test_schema_rename_migrate.py`. Report each result.
 
 **Checkpoint**: format, lint, tests and generated files are clean locally.
 
