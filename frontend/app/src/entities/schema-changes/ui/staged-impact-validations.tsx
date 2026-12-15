@@ -4,11 +4,11 @@ import { IMPACT_VALIDATIONS_ID } from "@/entities/schema-changes/ui/staged-schem
 
 interface StagedImpactValidationsProps {
   impact: SchemaChangeImpact;
-  /** The branch whose data the impact read, which holds the nodes that would fail. */
+  /** The branch whose data the impact read, which holds the objects that would fail. */
   branchName: string;
 }
 
-/** The validations that the impact ran on the data of the branch, with the nodes that would fail them. */
+/** The validations that the impact ran on the data of the branch, with the objects that would fail them. */
 export function StagedImpactValidations({ impact, branchName }: StagedImpactValidationsProps) {
   const steps = impact.steps.items.filter((step) => step.validations.count > 0);
   if (steps.length === 0) return null;
@@ -25,7 +25,7 @@ export function StagedImpactValidations({ impact, branchName }: StagedImpactVali
           Validations of the impact
         </h2>
         <p className="max-w-prose text-pretty text-foreground-muted text-sm">
-          The checks that the impact ran on the data of the branch, with the nodes that would fail
+          The checks that the impact ran on the data of the branch, with the objects that would fail
           them if the staged schema were applied now.
         </p>
       </div>

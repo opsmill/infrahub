@@ -224,11 +224,11 @@ describe("the staged schema change", () => {
   });
 
   test.each<[string, Partial<DetailWire>, RegExp]>([
-    ["ready", {}, /Ready to applyEvery node meets the staged schema\./],
+    ["ready", {}, /Ready to applyEvery object meets the staged schema\./],
     [
       "would fail",
       { impact: WOULD_FAIL_IMPACT },
-      /Applying would fail1 operation would make 3 nodes fail\..*View the failing nodes/,
+      /Applying would fail1 operation would make 3 objects fail\..*View the failing objects/,
     ],
     [
       "calculating",
@@ -297,11 +297,13 @@ describe("the staged schema change", () => {
     await expect
       .element(rows)
       .toMatchTextContent(
-        "Nodes of the kinds that the impact reads changed since the impact was calculated"
+        "Objects of the kinds that the impact reads changed since the impact was calculated"
       );
     await expect
       .element(rows)
-      .toMatchTextContent("Applying would make 3 nodes fail, delete 38 values and change 52 nodes");
+      .toMatchTextContent(
+        "Applying would make 3 objects fail, delete 38 values and change 52 objects"
+      );
     await expect.element(rows).toMatchTextContent("2 operations · 2 migrations");
   });
 
@@ -322,7 +324,7 @@ describe("the staged schema change", () => {
     await expect.element(sections.nth(1)).toMatchTextContent("Would delete data1");
     await expect
       .element(operations.getByRole("button", { name: /Make shortname of LocationSite mandatory/ }))
-      .toHaveAccessibleName(/3 nodes would fail$/);
+      .toHaveAccessibleName(/3 objects would fail$/);
     await expect
       .element(component.getByRole("region", { name: "Validations of the impact" }))
       .toMatchTextContent(/par1/);
@@ -364,7 +366,7 @@ describe("the staged schema change", () => {
     [
       "would fail",
       { impact: WOULD_FAIL_IMPACT },
-      "Fix the nodes that would fail, then recalculate the impact.",
+      "Fix the objects that would fail, then recalculate the impact.",
     ],
     [
       "is invalid",

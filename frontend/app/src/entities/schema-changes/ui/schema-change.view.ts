@@ -74,9 +74,9 @@ export function getSourceLabel(source: SchemaChangeSource): string {
 const DIRECTION_LABEL: Record<SchemaChangeStepDirection, string> = {
   [SchemaChangeStepDirection.DIRECT]: "Applied to the branch that stores it",
   [SchemaChangeStepDirection.BRANCH_ON_DEFAULT]:
-    "A schema change of the branch, run on the nodes of the default branch",
+    "A schema change of the branch, run on the objects of the default branch",
   [SchemaChangeStepDirection.DEFAULT_ON_BRANCH]:
-    "A schema change of the default branch, run on the nodes that came from the branch",
+    "A schema change of the default branch, run on the objects that came from the branch",
 };
 
 export function getDirectionLabel(direction: SchemaChangeStepDirection): string {
@@ -97,9 +97,9 @@ const MIGRATION_LABEL: Record<string, string> = {
   "node.attribute.add": "Add attribute",
   "node.attribute.remove": "Remove attribute",
   "node.relationship.remove": "Remove relationship",
-  "node.remove": "Remove node kind",
+  "node.remove": "Remove kind",
   "node.inherit_from.update": "Change inherited generics",
-  "node.name.update": "Rename node kind",
+  "node.name.update": "Rename kind",
   "node.namespace.update": "Change namespace",
   "node.uniqueness_constraints.update": "Change uniqueness constraints",
   "attribute.name.update": "Rename attribute",

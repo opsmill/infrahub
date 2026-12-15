@@ -33,9 +33,9 @@ const FAILED_RESULTS: ReadonlySet<SchemaChangeValidationResult> = new Set([
   SchemaChangeValidationResult.ERROR,
 ]);
 
-// The migrations whose deleted count is of nodes or of peers; every other migration deletes attribute values.
+// The migrations whose deleted count is of objects or of peers; every other migration deletes attribute values.
 const DELETED_UNIT_BY_MIGRATION: Record<string, DeletedUnit> = {
-  "node.remove": "node",
+  "node.remove": "object",
   "node.relationship.remove": "peer",
 };
 const NODE_REMOVE_MIGRATION = "node.remove";
@@ -126,7 +126,7 @@ export function getDeletedUnit(migrationName: string): DeletedUnit {
  */
 export function getDataEffect(migrations: MigrationCounts[]): DataEffect {
   const changedByKind = new Map<string, number>();
-  const deleted: DataEffect["deleted"] = { node: 0, value: 0, peer: 0 };
+  const deleted: DataEffect["deleted"] = { object: 0, value: 0, peer: 0 };
 
   for (const migration of migrations) {
     for (const count of migration.kind_counts ?? []) {

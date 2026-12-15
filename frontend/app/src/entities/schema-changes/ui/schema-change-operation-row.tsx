@@ -37,7 +37,7 @@ const EFFECT_TEXT: Record<OperationEffect, string> = {
   NO_MIGRATION: "text-foreground-muted",
 };
 
-const DELETED_UNITS: DeletedUnit[] = ["node", "value", "peer"];
+const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
 function getEffectWords(effect: OperationEffect, migrationCount: number): string {
   if (effect === "FAILED") return "failed";
@@ -58,7 +58,7 @@ function getPlannedEffectWords(
     const failing = impact
       ? countOperationFailingNodes(getImpactValidations(impact), operation.position)
       : 0;
-    return failing > 0 ? `${pluralize(failing, "node")} would fail` : "would fail";
+    return failing > 0 ? `${pluralize(failing, "object")} would fail` : "would fail";
   }
 
   const { changedNodes, deleted } = getDataEffect(operation.migration_counts);
@@ -69,7 +69,7 @@ function getPlannedEffectWords(
       : "would delete data";
   }
   return changedNodes > 0
-    ? `would change ${pluralize(changedNodes, "node")}`
+    ? `would change ${pluralize(changedNodes, "object")}`
     : pluralize(operation.migration_count, "migration");
 }
 

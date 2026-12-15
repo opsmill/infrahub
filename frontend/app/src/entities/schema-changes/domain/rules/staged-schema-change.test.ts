@@ -88,7 +88,7 @@ describe("getStagedState", () => {
 });
 
 describe("getDataEffect", () => {
-  test("counts the deletions by unit, and of each kind the nodes of the migration that changes the most", () => {
+  test("counts the deletions by unit, and of each kind the objects of the migration that changes the most", () => {
     // GIVEN
     const migrations = [
       {
@@ -117,6 +117,6 @@ describe("getDataEffect", () => {
     const effect = getDataEffect(migrations);
 
     // THEN
-    expect(effect).toEqual({ changedNodes: 53, deleted: { node: 8, value: 38, peer: 5 } });
+    expect(effect).toEqual({ changedNodes: 53, deleted: { object: 8, value: 38, peer: 5 } });
   });
 });

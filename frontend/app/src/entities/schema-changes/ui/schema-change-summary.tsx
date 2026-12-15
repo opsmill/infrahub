@@ -115,7 +115,7 @@ function StatusRow({ change }: { change: SchemaChangeDetail }) {
             targetId={getStepCardId(failed.step.id)}
             className={buttonVariants({ variant: "outline", size: "xs" })}
           >
-            {hasFailingNodes(failed.step) ? "View the failing nodes" : "View the failed step"}
+            {hasFailingNodes(failed.step) ? "View the failing objects" : "View the failed step"}
           </JumpLink>
         )}
       </SummaryRow>

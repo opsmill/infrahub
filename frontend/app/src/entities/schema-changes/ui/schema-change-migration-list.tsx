@@ -63,12 +63,12 @@ function PlannedCounts({ migration }: { migration: SchemaChangeMigration }) {
         ? COUNT_UNKNOWN_REASON[unknownReason]
         : "Not counted."
       : kindCounts.length === 0
-        ? "would change no node"
+        ? "would change no object"
         : kindCounts
-            .map(({ kind, node_count: nodes, deleted_count: deleted }) =>
+            .map(({ kind, node_count: objects, deleted_count: deleted }) =>
               deleted > 0
-                ? `would delete ${pluralize(deleted, unit)} on ${pluralize(nodes, "node")} of ${kind}`
-                : `would change ${pluralize(nodes, "node")} of ${kind}`
+                ? `would delete ${pluralize(deleted, unit)} on ${pluralize(objects, "object")} of ${kind}`
+                : `would change ${pluralize(objects, "object")} of ${kind}`
             )
             .join(", ");
 

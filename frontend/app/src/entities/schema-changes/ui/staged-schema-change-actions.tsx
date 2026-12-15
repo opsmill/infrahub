@@ -34,7 +34,7 @@ const APPLY_BLOCKED_REASON: Partial<Record<StagedState, string>> = {
   INVALID:
     "The staged schema is invalid: discard it, stage the schema file again, or recalculate once every operation fits.",
   OUT_OF_DATE: "Recalculate the impact first.",
-  WOULD_FAIL: "Fix the nodes that would fail, then recalculate the impact.",
+  WOULD_FAIL: "Fix the objects that would fail, then recalculate the impact.",
 };
 
 // A calculation whose task stopped leaves the impact running, so the user can always start one again.

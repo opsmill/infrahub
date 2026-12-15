@@ -43,7 +43,7 @@ export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
 
 const JUMP_BUTTON = buttonVariants({ variant: "outline", size: "xs" });
 
-const DELETED_UNITS: DeletedUnit[] = ["node", "value", "peer"];
+const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
 
 /** The steps that record an apply of the staged schema change, in the order they started. */
 export function getApplySteps(change: SchemaChangeDetail): SchemaChangeStep[] {
@@ -179,22 +179,22 @@ function getStatusContent(
         ),
       };
     case "WOULD_FAIL": {
-      const nodes = pluralize(impact ? countFailingNodes(impact) : 0, "node");
+      const objects = pluralize(impact ? countFailingNodes(impact) : 0, "object");
       return {
         title: "Applying would fail",
         sentence:
           failedOperationCount > 0
-            ? `${pluralize(failedOperationCount, "operation")} would make ${nodes} fail. Fix the nodes or the schema file, then recalculate the impact.`
-            : `Applying would make ${nodes} fail. Fix the nodes or the schema file, then recalculate the impact.`,
+            ? `${pluralize(failedOperationCount, "operation")} would make ${objects} fail. Fix the objects or the schema file, then recalculate the impact.`
+            : `Applying would make ${objects} fail. Fix the objects or the schema file, then recalculate the impact.`,
         action: (
           <JumpLink targetId={IMPACT_VALIDATIONS_ID} className={JUMP_BUTTON}>
-            View the failing nodes
+            View the failing objects
           </JumpLink>
         ),
       };
     }
     case "READY":
-      return { title: "Ready to apply", sentence: "Every node meets the staged schema." };
+      return { title: "Ready to apply", sentence: "Every object meets the staged schema." };
   }
 }
 
@@ -285,12 +285,12 @@ export function ImpactDataRow({ change, state }: StagedRowProps) {
   );
 }
 
-/** The nodes of the kinds that the impact reads changed after it was calculated. */
+/** The objects of the kinds that the impact reads changed after it was calculated. */
 export function ChangedSinceRow() {
   return (
     <SummaryRow icon="mdi:update">
       <span className="text-foreground-muted">
-        Nodes of the kinds that the impact reads changed since the impact was calculated
+        Objects of the kinds that the impact reads changed since the impact was calculated
       </span>
     </SummaryRow>
   );
@@ -315,7 +315,7 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   if (failing > 0) {
     clauses.push(
       <>
-        make <Count count={failing} word="node" /> fail
+        make <Count count={failing} word="object" /> fail
       </>
     );
   }
@@ -333,7 +333,7 @@ export function ImpactRow({ impact }: { impact: SchemaChangeImpact }) {
   if (changedNodes > 0) {
     clauses.push(
       <>
-        change <Count count={changedNodes} word="node" />
+        change <Count count={changedNodes} word="object" />
       </>
     );
   }

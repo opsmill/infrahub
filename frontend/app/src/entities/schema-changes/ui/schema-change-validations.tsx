@@ -55,12 +55,12 @@ function FailingNodeList({
       )}
       {notShown > 0 && (
         <p className="px-3 text-foreground-muted text-xs">
-          {pluralize(notShown, "more node")} not shown
+          {pluralize(notShown, "more object")} not shown
         </p>
       )}
       {failingNodes.hidden_count > 0 && (
         <p className="px-3 text-foreground-muted text-xs">
-          {pluralize(failingNodes.hidden_count, "node")} you cannot view
+          {pluralize(failingNodes.hidden_count, "object")} you cannot view
         </p>
       )}
     </div>
@@ -70,7 +70,7 @@ function FailingNodeList({
 interface SchemaChangeValidationsProps {
   title: string;
   validations: Page<SchemaChangeValidation>;
-  /** The branch whose data the validations read, which holds their failing nodes. */
+  /** The branch whose data the validations read, which holds their failing objects. */
   branchName: string;
 }
 
@@ -101,7 +101,7 @@ export function SchemaChangeValidations({
               </span>
               {validation.failing_nodes.total > 0 ? (
                 <span className="text-danger tabular-nums">
-                  {pluralize(validation.failing_nodes.total, "failing node")}
+                  {pluralize(validation.failing_nodes.total, "failing object")}
                 </span>
               ) : (
                 <SchemaChangeStatusText status={validation.result} />

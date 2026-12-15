@@ -312,7 +312,7 @@ describe("SchemaChangesPage", () => {
     );
   });
 
-  test("shows the steps that applied the schema change, with the nodes that fail a validation", async () => {
+  test("shows the steps that applied the schema change, with the objects that fail a validation", async () => {
     // GIVEN
     window.history.replaceState(null, "", "?branch=branch-1");
     mockHistory();
@@ -377,12 +377,12 @@ describe("SchemaChangesPage", () => {
     // THEN
     await expect.element(component.getByText("Merge of branch-1 into main")).toBeVisible();
     await expect.element(component.getByText("2 nodes have no shortname")).toBeVisible();
-    await expect.element(component.getByText("2 failing nodes")).toBeVisible();
+    await expect.element(component.getByText("2 failing objects")).toBeVisible();
     await expect.element(component.getByRole("link", { name: "Paris" })).toBeVisible();
     // The merge validated the data of the default branch, whatever branch the page shows.
     const href = component.getByRole("link", { name: "Paris" }).element().getAttribute("href");
     expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBeNull();
-    await expect.element(component.getByText("1 node you cannot view")).toBeVisible();
+    await expect.element(component.getByText("1 object you cannot view")).toBeVisible();
   });
 
   test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
@@ -524,7 +524,7 @@ describe("SchemaChangesPage", () => {
       .toBeNull();
   });
 
-  test("links a failing node to the branch whose data the load validated", async () => {
+  test("links a failing object to the branch whose data the load validated", async () => {
     // GIVEN
     mockHistory();
     detailApiMock.mockResolvedValue(
@@ -629,7 +629,7 @@ describe("SchemaChangesPage", () => {
       .toBe("schema-change-operations-CHANGED_DATA");
   });
 
-  test("shows the error of a failed schema change with the step that failed, and moves to its failing nodes", async () => {
+  test("shows the error of a failed schema change with the step that failed, and moves to its failing objects", async () => {
     // GIVEN
     window.history.replaceState(null, "", "?branch=branch-1");
     mockHistory();
@@ -681,7 +681,7 @@ describe("SchemaChangesPage", () => {
     await expect.element(result).toMatchTextContent("2 nodes have no shortname");
 
     // WHEN
-    await result.getByRole("link", { name: "View the failing nodes" }).click();
+    await result.getByRole("link", { name: "View the failing objects" }).click();
 
     // THEN
     await expect.poll(() => document.activeElement?.id).toBe("schema-change-step-step-merge");
