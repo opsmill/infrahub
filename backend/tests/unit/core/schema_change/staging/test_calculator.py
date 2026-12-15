@@ -43,6 +43,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
+from tests.helpers.lock import wait_until_waiting
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
 from tests.unit.core.schema_change.staging.helpers import (
@@ -351,9 +352,7 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
         running = asyncio.create_task(calculation.run(), context=contextvars.Context())
-        async with asyncio.timeout(WAIT_TIMEOUT_SECONDS):
-            while timeline.waiting(CALCULATION_LOCK_NAME) == 0:
-                await asyncio.sleep(0)
+        await wait_until_waiting(timeline=timeline, name=CALCULATION_LOCK_NAME)
         written_while_locked = (list(calculation.store.task_ids), list(calculation.journal))
     outcome = await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
