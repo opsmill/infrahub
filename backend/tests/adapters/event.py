@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from infrahub.auth.auth_groups.emitter import AutoCreateEventEmitter
@@ -28,6 +29,23 @@ class FailingInfrahubEvent(MemoryInfrahubEvent):
     async def send(self, event: InfrahubEvent) -> None:
         if isinstance(event, self.failing_kind):
             raise RuntimeError(f"{type(event).__name__} rejected")
+        await super().send(event=event)
+
+
+class HeldInfrahubEvent(MemoryInfrahubEvent):
+    """Holds each event until a test sets `release`, then records it as its parent does.
+
+    `waiting` is set once an event waits.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def send(self, event: InfrahubEvent) -> None:
+        self.waiting.set()
+        await self.release.wait()
         await super().send(event=event)
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.staging.calculation_submitter import SubmittedCalculation
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.protocols import StagedSchemaChangeWriter, StagingCandidateReader
+    from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.event import InfrahubEventService
@@ -84,7 +86,8 @@ class SchemaChangeStager:
 
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
         submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
-        failed, the result has no task.
+        failed, the result has no task. Once the schema change is stored, a cancellation of the caller stops neither
+        the event nor the submission.
 
         Raises:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
@@ -97,6 +100,8 @@ class SchemaChangeStager:
                 schema they build differs from the files laid over the branch schema.
             Exception: The error of the submission when the impact could not be set to failed, so that it is still
                 running; the schema change stays staged.
+            CancelledError: When the caller is cancelled after the schema change was stored, once the event was sent
+                and the calculation submitted.
 
         """
         async with self.lock_registry.global_schema_lock():
@@ -112,17 +117,38 @@ class SchemaChangeStager:
                 branch=reading.branch.name, operations=candidate.operations, at=Timestamp(), user_id=account_id
             )
 
+        task_id = await finish_despite_cancellation(
+            self._announce_and_submit(
+                branch=reading.branch,
+                staged=staged,
+                account_id=account_id,
+                context=context,
+                request_id=request_id,
+            ),
+            failure_event="schema_stage_submission_failed_after_cancellation",
+            branch=reading.branch.name,
+            schema_change_id=staged.schema_change_id,
+        )
+        return SchemaStageResult(
+            schema_change_id=staged.schema_change_id, task_id=task_id, diff=diff, warnings=reading.warnings
+        )
+
+    async def _announce_and_submit(
+        self,
+        branch: Branch,
+        staged: StagedSchemaChange,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+    ) -> str | None:
         await self._send_staged_event(
-            branch=reading.branch,
+            branch=branch,
             schema_change_id=staged.schema_change_id,
             account_id=account_id,
             context=context,
             request_id=request_id,
         )
-        task_id = await self._submit(branch_name=reading.branch.name, impact_id=staged.impact_id, context=context)
-        return SchemaStageResult(
-            schema_change_id=staged.schema_change_id, task_id=task_id, diff=diff, warnings=reading.warnings
-        )
+        return await self._submit(branch_name=branch.name, impact_id=staged.impact_id, context=context)
 
     async def _send_staged_event(
         self, branch: Branch, schema_change_id: str, account_id: str, context: InfrahubContext, request_id: str

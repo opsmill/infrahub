@@ -62,7 +62,9 @@ always has a task or is replaced by a recalculation:
   staging request raises it only when the impact is left `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
-  cancellation is raised.
+  cancellation is raised. The staging request runs the event send and the submission together in
+  `finish_despite_cancellation`, so a cancellation after the schema change is stored still sends
+  the event and submits the calculation.
 
 The submission tags the run with the branch (`WorkflowTag.BRANCH`), so the task queries filtered by
 branch return the run before it starts. The run is named "Calculate the impact of the staged schema

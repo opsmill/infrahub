@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -22,7 +23,7 @@ from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.exceptions import SchemaChangeWithoutOperationError
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
-from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
+from tests.adapters.event import FailingInfrahubEvent, HeldInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
@@ -253,6 +254,28 @@ async def test_stage_whose_event_cannot_be_sent_still_submits_its_calculation(
     )
     assert len(staging.writer.calls) == 1
     assert staging.staged_events() == []
+    assert [(call["workflow"], call["parameters"]) for call in staging.workflow.submit_calls] == [
+        (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})
+    ]
+    assert staging.store.failures == []
+
+
+async def test_stage_cancelled_while_its_event_is_sent_still_submits_its_calculation_then_is_cancelled(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    events = HeldInfrahubEvent()
+    staging = build_staging(candidate=candidate, events=events)
+    request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
+    await events.waiting.wait()
+
+    request.cancel()
+    events.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    assert len(staging.writer.calls) == 1
+    assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert [(call["workflow"], call["parameters"]) for call in staging.workflow.submit_calls] == [
         (SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE, {"branch_name": BRANCH_NAME, "impact_id": staging.impact.uuid})
     ]
