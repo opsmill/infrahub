@@ -213,7 +213,9 @@ hash of that schema, because a later refresh changes the registry's schema in pl
 under `local_schema_lock()` and calls `tasks/registry.py::reload_branch_registry`, the steps that
 `update_branch_registry` runs for a new hash: it loads the schema, replaces the cached branch and
 builds the GraphQL schema, so no reader pairs the new schema with the older cached hash. The calculation (step 3), the apply (R9) and the staged schema view (R14)
-read the schema through it. `wait_for_schema_to_converge` (`workflows/utils.py:73-104`) was
+read the schema through it. The staging request and the check of `data_changed` (R10) call its
+`refresh_registry`, which runs the same check and reload and returns the registry's schema without
+a copy. `wait_for_schema_to_converge` (`workflows/utils.py:73-104`) was
 rejected: it waits until every worker reports the same hash, also when this worker is current, and
 the staged schema view would keep a check of its own.
 

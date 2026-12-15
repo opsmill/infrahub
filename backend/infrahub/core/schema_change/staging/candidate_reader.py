@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from infrahub.branch.status_checker import BranchStatusChecker
     from infrahub.core.schema import SchemaRoot
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
-    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
+    from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
     from infrahub.database import InfrahubDatabase
 
 
@@ -26,22 +26,27 @@ class StoredBranchStagingCandidateReader:
         *,
         db: InfrahubDatabase,
         candidate_builder: SchemaCandidateBuilder,
-        schema_manager: SchemaManager,
+        schema_reader: BranchRegistrySchemaReader,
         branch_status_checker: BranchStatusChecker,
         default_branch_name: str,
     ) -> None:
         self.db = db
         self.candidate_builder = candidate_builder
-        self.schema_manager = schema_manager
+        self.schema_reader = schema_reader
         self.branch_status_checker = branch_status_checker
         self.default_branch_name = default_branch_name
 
     async def read(
         self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
     ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+        """Read the branch as stored and build the candidate of the schema files over the stored schema of the branch.
+
+        The registry of this worker is reloaded first when it holds an older schema of the branch or of the default
+        branch. The caller holds the global schema lock, which holds the schema lock of this worker, so no reload
+        changes those schemas while the candidate is built.
 
         Raises:
+            BranchNotFoundError: When the database does not hold the branch.
             ValidationError: When the branch does not accept writes.
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
@@ -58,8 +63,8 @@ class StoredBranchStagingCandidateReader:
         submitted = await build_candidate_from_submitted_schemas(
             db=self.db,
             candidate_builder=self.candidate_builder,
-            branch_schema=self.schema_manager.get_schema_branch(name=branch.name),
-            default_branch_schema=self.schema_manager.get_schema_branch(name=self.default_branch_name),
+            branch_schema=await self.schema_reader.refresh_registry(branch_name=branch.name),
+            default_branch_schema=await self.schema_reader.refresh_registry(branch_name=self.default_branch_name),
             schemas=schemas,
             clears=clears,
         )

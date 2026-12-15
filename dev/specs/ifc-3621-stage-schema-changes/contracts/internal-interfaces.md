@@ -227,7 +227,13 @@ class BranchSchemaReader:
     ) -> None: ...
     async def read(self, *, branch: Branch) -> BranchSchemaState: ...
     async def read_copy(self, *, branch: Branch) -> BranchSchemaState: ...
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
 ```
+
+`refresh_registry` (protocol `BranchRegistrySchemaReader`) runs the check and the reload of `read`,
+takes the local schema lock only when the hashes differ, and returns the schema of the registry
+without a copy. The staging candidate reader, under the global schema lock, and
+`StagedDataChangeChecker` read the schema through it.
 
 `read_copy` (protocol `BranchSchemaCopyReader`) reads as `read` does and returns a copy made with
 `SchemaBranch.duplicate_with_own_cache` under the same lock, with no await between the read and the
@@ -356,13 +362,19 @@ class SchemaChangeStager:
 
 
 class StoredBranchStagingCandidateReader:   # satisfies StagingCandidateReader
+    def __init__(
+        self, *, db: InfrahubDatabase, candidate_builder: SchemaCandidateBuilder,
+        schema_reader: BranchRegistrySchemaReader, branch_status_checker: BranchStatusChecker,
+        default_branch_name: str,
+    ) -> None: ...
     async def read(
         self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
     ) -> StagingCandidate: ...
 ```
 
 `stage`, under the global schema lock, reads the branch as stored (a branch that does not accept
-writes raises `ValidationError`), builds the candidate of the files and stores it with
+writes raises `ValidationError`), reloads the registry when it holds an older schema of the branch
+or of the default branch, builds the candidate of the files and stores it with
 `stage_schema_change`. Files that change nothing return a result with no schema change ID and no
 task ID. A diff with no operation raises `SchemaChangeWithoutOperationError`. Once the change is
 stored, it sends `SchemaChangeStagedEvent` (a send that raises is logged) and submits the
@@ -487,11 +499,12 @@ its staging.
 
 ```python
 class StagedDataChangeChecker:
-    def __init__(self, db: InfrahubDatabase, schema_manager: SchemaManager, edge_limit: int) -> None: ...
+    def __init__(self, db: InfrahubDatabase, schema_reader: BranchRegistrySchemaReader, edge_limit: int) -> None: ...
     async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None: ...
 ```
 
-Keeps the kinds that the schema of the branch holds and runs `DataChangedQuery` once, on `branch`
+Keeps the kinds that the stored schema of the branch holds, read through
+`BranchSchemaReader.refresh_registry`, and runs `DataChangedQuery` once, on `branch`
 and the global branch, with the kinds as label predicates. The query reads the edges that changed
 after `since` from the indexes on `from` (and on `to` for `IS_RELATED`, `HAS_SOURCE` and
 `HAS_OWNER`), at most `edge_limit` of them, of every branch, and returns `DataChangedQueryResult`;

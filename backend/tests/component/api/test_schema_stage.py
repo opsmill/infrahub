@@ -104,7 +104,10 @@ def application(
 
 
 @pytest.fixture
-async def staging_branch(db: InfrahubDatabase, authentication_base: Node) -> Branch:
+async def staging_branch(db: InfrahubDatabase, default_branch: Branch, authentication_base: Node) -> Branch:
+    # A staging reloads a schema whose hash differs from the stored one, and the registered schemas are not stored.
+    default_branch.update_schema_hash()
+    await default_branch.save(db=db)
     branch = await create_branch(branch_name=BRANCH_NAME, db=db)
     registry.branch[branch.name] = branch
     return branch

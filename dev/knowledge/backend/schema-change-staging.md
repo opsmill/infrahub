@@ -17,6 +17,10 @@ warnings. The request checks the branch and the permissions and reads the files.
 schema lock, it reads the branch, builds the candidate and stores the staged schema change; after
 the lock, it sends the event and submits the calculation.
 
+- The candidate is built over the schema that the database holds. Before it builds the candidate,
+  the request reloads the registry of the worker when it holds an older schema of the branch or of
+  the default branch (`BranchSchemaReader.refresh_registry`, which makes no copy: the global schema
+  lock holds the local schema lock, so no reload changes the schema while the candidate is built).
 - The operations are built as a load builds them. The request reads the files and builds the
   candidate schema over the schema of the branch with the same functions as `POST /api/schema/load`
   ([Schema Change Candidates](schema-change-candidates.md)), so files that are not a valid update
@@ -107,7 +111,9 @@ change", without the branch, and its `branch_name` parameter names the branch.
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
   the schema of the registry in place while the calculation awaits its validations. A calculation
   on a branch other than the default branch reads, and copies, the schema of both branches. The
-  impact stores the hash of the schema it used.
+  impact stores the hash of the schema it used. `refresh_registry` runs the same check and
+  reload, takes the local schema lock only to reload, and returns the schema of the registry
+  without a copy, for a caller that does not await while it uses the schema.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
@@ -248,7 +254,8 @@ The check follows these rules:
 - A renamed kind is read under its current name. A record names a kind as the staged schema
   change leaves it, and the nodes of the branch keep their current label until the schema change
   is applied. A kind that a `node_rename` operation renames is read under the name before the
-  operation. A kind that the schema of the branch does not hold has no node and is left out.
+  operation. A kind that the stored schema of the branch does not hold has no node and is left out;
+  the check reads the schema through `BranchSchemaReader.refresh_registry`.
 - Only the branch and the global branch are read. A branch other than the default branch does
   not read the changes of the default branch, which the validations did not read either. A node
   is of a kind when its vertex has the kind as a label, which holds for its own kind and for each
