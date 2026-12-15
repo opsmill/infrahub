@@ -428,7 +428,7 @@ async def get_schema_summary(
     return schema_branch.get_hash_full()
 
 
-def get_schema_export_runner(request: Request) -> SchemaExportRunner:
+async def get_schema_export_runner(request: Request) -> SchemaExportRunner:
     return request.app.state.schema_export_runner
 
 
@@ -560,7 +560,7 @@ async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, bra
         raise ValidationError(input_value=str(err)) from err
 
 
-def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
+async def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaChangeGuard:
     return build_staged_schema_change_guard(db=db)
 
 
@@ -669,17 +669,22 @@ async def load_schema(
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
 
-def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
+async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
+    """Build the candidate builder on the event loop, since FastAPI runs a sync dependency in a worker thread."""
+    return build_schema_candidate_builder()
+
+
+async def get_staged_schema_change_repository(db: InfrahubDatabase = Depends(get_db)) -> SchemaChangeRepository:
     return build_schema_change_repository(db=db)
 
 
-def get_staged_impact_calculation_submitter(
+async def get_staged_impact_calculation_submitter(
     request: Request, db: InfrahubDatabase = Depends(get_db)
 ) -> StagedImpactCalculationSubmitter:
     return build_staged_impact_calculation_submitter(db=db, workflow=request.app.state.service.workflow)
 
 
-def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
+async def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
     service: InfrahubServices = request.app.state.service
     return build_staged_apply_gate(db=db, cache=service.cache, worker_liveness=service.component)
 
@@ -693,7 +698,7 @@ async def stage_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
-    candidate_builder: SchemaCandidateBuilder = Depends(build_schema_candidate_builder),
+    candidate_builder: SchemaCandidateBuilder = Depends(get_schema_candidate_builder),
     repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
     submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
     apply_gate: StagedApplyGate = Depends(get_staged_apply_gate),

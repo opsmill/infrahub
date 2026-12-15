@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastapi import FastAPI
 
-from infrahub.api.schema import get_staged_apply_gate
+from infrahub.api.schema import get_schema_candidate_builder, get_staged_apply_gate
 from infrahub.core import registry
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
@@ -20,7 +20,6 @@ from infrahub.core.node import Node
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import (
-    build_schema_candidate_builder,
     build_schema_change_impact_repository,
     build_schema_change_repository,
 )
@@ -179,7 +178,7 @@ async def test_stage_of_a_change_that_gives_no_operation_returns_null_ids_with_i
     app = application.client.app
     assert isinstance(app, FastAPI)
     monkeypatch.setitem(
-        app.dependency_overrides, build_schema_candidate_builder, build_operation_dropping_candidate_builder
+        app.dependency_overrides, get_schema_candidate_builder, build_operation_dropping_candidate_builder
     )
 
     response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
