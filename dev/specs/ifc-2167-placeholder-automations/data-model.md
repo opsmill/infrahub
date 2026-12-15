@@ -37,7 +37,7 @@ The values match the `TriggerType` values of the two families so that the carry-
 | `RecordedFingerprint` | `key: FingerprintKey`, `fingerprint: str` | `TemplateFingerprintRepository` reads (the `get_data()` of the Query result) | the decision |
 | `InsertMissingResult` | `created: int`, `skipped_branches: tuple[str, ...]` | `TemplateFingerprintRepository.insert_missing` | the carry-over and the first-start seed |
 | `SchemaFingerprints` | `family`, `by_branch: dict[str, dict[str, str]]` (branch → kind → fingerprint) for the default branch and every branch in scope | the collector, from the schema registry | the decision, the first-start seed |
-| `FingerprintDecision` | `to_recompute: list[str]` (kinds on the event branch), `to_record: list[RecordedFingerprint]`, `to_delete: list[FingerprintKey]`, `skipped_identical: list[str]` (for logging) | the decision | the setup flows |
+| `FingerprintPlan` | `to_recompute: list[str]` (kinds on the event branch), `to_record: list[RecordedFingerprint]`, `to_delete: list[FingerprintKey]`, `skipped_identical: list[str]` (for logging) | the decision | the setup flows |
 
 ## Validation rules
 
