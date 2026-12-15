@@ -18,15 +18,7 @@ uv run pytest backend/tests/unit/core/ownership backend/tests/unit/permissions -
 uv run pytest backend/tests/component/core/ownership backend/tests/component/core/diff/merge backend/tests/component/core/migrations backend/tests/component/graphql/metadata backend/tests/component/permissions -q
 ```
 
-Expected: all tests pass. The existing permission tests pass without changes (SC-007).
-
-## Integration Docker test
-
-```bash
-uv run pytest backend/tests/integration_docker/test_schema_migration.py -q
-```
-
-Expected: the owners follow a kind change and a field rename on the full stack (FR-040, FR-041).
+Expected: all tests pass. The existing permission tests pass without changes (SC-007). The tests in backend/tests/component/core/migrations check that the owners follow a kind change and a rename (FR-040, FR-041).
 
 ## E2E tests
 

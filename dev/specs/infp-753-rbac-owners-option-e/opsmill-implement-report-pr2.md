@@ -80,6 +80,8 @@ Quickstart scenarios of user stories 1 to 5 ran on the same image with a scratch
 
 On 2026-11-27 the maintainer removed tests/e2e/ownership/, because tests/e2e/ is the browser suite and these tests opened no page (provisional-decisions.md, "Decision of 2026-11-27: E2E tests come with the frontend"). The three rows above that name tests/e2e/ownership are runs from before the removal.
 
+On 2026-12-15, test-only changes removed test_graphql_node_owners.py, test_graphql_owner_field.py and the owner test of backend/tests/integration_docker/test_schema_migration.py, because other tests repeat their checks. The rows above record the runs before that change. T026, T107 and T110 in tasks.md name the tests that hold these checks now.
+
 Each test file that a chunk added was proven able to fail: the chunk broke the matching code for a moment and saw the test fail, then restored it. Each review fix test failed before its fix.
 
 ## 5. Review findings
