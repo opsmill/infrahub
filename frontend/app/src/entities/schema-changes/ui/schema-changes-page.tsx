@@ -1,5 +1,5 @@
 import { Button, Card, Spinner } from "@infrahub/ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
@@ -16,9 +16,12 @@ import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-sch
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { SchemaChangeDetails } from "@/entities/schema-changes/ui/schema-change-details";
 import { SchemaChangeHistoryList } from "@/entities/schema-changes/ui/schema-change-history-list";
+import { SchemaChangePager } from "@/entities/schema-changes/ui/schema-change-pager";
 
 function SchemaChangesHistory({ branchName }: { branchName: string }) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
+  // The schema change whose title takes the focus once it shows, after a move with the pager.
+  const [movedToId, setMovedToId] = useState<string | null>(null);
   const { data, error, isPending, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useGetSchemaChanges();
   const changes = data ? getLoadedSchemaChanges(data.pages) : [];
@@ -67,7 +70,11 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
     );
   }
 
-  const select = (id: string) => setSelectedId(id);
+  const count = data.pages.at(-1)?.count ?? changes.length;
+  const select = (id: string) => {
+    setMovedToId(null);
+    setSelectedId(id);
+  };
 
   return (
     <div className="flex min-h-0 grow flex-col lg:flex-row">
@@ -96,12 +103,28 @@ function SchemaChangesHistory({ branchName }: { branchName: string }) {
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
       <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto px-4 py-4 sm:px-8">
+        <SchemaChangePager
+          branchName={branchName}
+          changes={changes}
+          selectedId={schemaChangeId}
+          count={count}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          loadNextPage={async () => {
+            const result = await fetchNextPage({ cancelRefetch: false });
+            return getLoadedSchemaChanges(result.data?.pages ?? []);
+          }}
+          onMove={(id) => {
+            setMovedToId(id);
+            setSelectedId(id);
+          }}
+        />
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
           onShowNewest={showNewest}
           onSelect={select}
-          isTitleFocused={false}
+          isTitleFocused={movedToId === schemaChangeId}
         />
       </article>
     </div>

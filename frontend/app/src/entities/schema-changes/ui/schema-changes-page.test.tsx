@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
@@ -73,6 +74,57 @@ const FAILED = generateSummaryWire({
     ],
   },
 });
+
+const OLDEST = generateSummaryWire({
+  id: "change-0",
+  name: "00001_infradevice_add",
+  version: 1,
+  operations: {
+    count: 1,
+    edges: [
+      {
+        node: generateOperationWire({
+          operation_type: "NODE_ADD",
+          kind: "InfraDevice",
+          node_type: "NODE",
+          section: null,
+          element_name: null,
+          property_name: null,
+        }),
+      },
+    ],
+  },
+});
+
+const HISTORY_PAGE_SIZE = 50;
+
+/** A history of three schema changes; with `isPaged`, the oldest comes on a second page. */
+function mockThreeChanges({ isPaged = false }: { isPaged?: boolean } = {}) {
+  mockHistory();
+  listApiMock.mockImplementation(async ({ offset }) => {
+    if (!isPaged) return generateSchemaChangesApiResult([NEWEST, FAILED, OLDEST]);
+    return offset === 0
+      ? generateSchemaChangesApiResult([NEWEST, FAILED], HISTORY_PAGE_SIZE + 1)
+      : generateSchemaChangesApiResult([OLDEST], HISTORY_PAGE_SIZE + 1);
+  });
+  detailApiMock.mockImplementation(async ({ schemaChangeId }) => {
+    const summary = [NEWEST, FAILED, OLDEST].find(({ id }) => id === schemaChangeId);
+    return generateSchemaChangeApiResult(summary ? generateDetailWire(summary) : null);
+  });
+}
+
+function getPager(component: Awaited<ReturnType<typeof render>>) {
+  const pager = component.getByRole("navigation", { name: "Newer and older schema changes" });
+  return {
+    pager,
+    newer: pager.getByRole("button", { name: /^Newer/ }),
+    older: pager.getByRole("button", { name: /^Older/ }),
+  };
+}
+
+const NEWEST_TITLE = "Make shortname of LocationSite mandatory";
+const FAILED_TITLE = "Add the attribute serial to DcimDevice, and 1 more operation";
+const OLDEST_TITLE = "Add the kind InfraDevice";
 
 function mockHistory() {
   listApiMock.mockResolvedValue(generateSchemaChangesApiResult([NEWEST, FAILED]));
@@ -706,5 +758,126 @@ describe("SchemaChangesPage", () => {
     await expect
       .element(component.getByRole("button", { name: /LocationSite\.shortname/ }))
       .toBeVisible();
+  });
+
+  test("moves to the older and then the newer schema change, and focuses its title", async () => {
+    // GIVEN
+    mockThreeChanges();
+    const component = await render(<SchemaChangesPage />);
+    const { pager, newer, older } = getPager(component);
+    await expect.element(pager.getByText("1 of 3", { exact: true })).toBeVisible();
+
+    // WHEN
+    await older.click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toHaveFocus();
+    await expect.element(pager.getByText("2 of 3", { exact: true })).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+    await expect
+      .element(component.getByRole("complementary").getByRole("button", { name: /DcimDevice/ }))
+      .toHaveAttribute("aria-current", "true");
+
+    // WHEN
+    await newer.click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toHaveFocus();
+    await expect.element(pager.getByText("1 of 3", { exact: true })).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-2");
+  });
+
+  test("disables the button that leads past either end of the history, and says why", async () => {
+    // GIVEN
+    mockThreeChanges();
+
+    // WHEN
+    const component = await render(<SchemaChangesPage />);
+
+    // THEN
+    const { newer, older } = getPager(component);
+    await expect.element(newer).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(newer)
+      .toHaveAccessibleName("Newer: This is the newest schema change of test-branch.");
+    await expect.element(older).not.toHaveAttribute("aria-disabled");
+
+    // WHEN
+    await older.click();
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+    await older.click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+    await expect.element(older).toHaveAttribute("aria-disabled", "true");
+    await expect
+      .element(older)
+      .toHaveAccessibleName("Older: This is the oldest schema change of test-branch.");
+    await expect.element(newer).not.toHaveAttribute("aria-disabled");
+  });
+
+  test("moves with the ] and [ keys", async () => {
+    // GIVEN
+    mockThreeChanges();
+    const component = await render(<SchemaChangesPage />);
+    await expect.element(component.getByRole("heading", { name: NEWEST_TITLE })).toBeVisible();
+
+    // WHEN
+    await userEvent.keyboard("]");
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+
+    // WHEN
+    await userEvent.keyboard("]");
+    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+    await userEvent.keyboard("[[");
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+    expect(new URLSearchParams(window.location.search).get("schema_change")).toBe("change-1");
+  });
+
+  test("loads the next page of the history to move past the last schema change loaded", async () => {
+    // GIVEN
+    mockThreeChanges({ isPaged: true });
+    window.history.replaceState(null, "", "?schema_change=change-1");
+    const component = await render(<SchemaChangesPage />);
+    const { pager, older } = getPager(component);
+    await expect.element(pager.getByText("2 of 51", { exact: true })).toBeVisible();
+
+    // WHEN
+    await older.click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+    await expect.element(pager.getByText("3 of 51", { exact: true })).toBeVisible();
+    expect(listApiMock).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: HISTORY_PAGE_SIZE, offset: HISTORY_PAGE_SIZE })
+    );
+  });
+
+  test("keeps the labels and the places of the buttons when it moves", async () => {
+    // GIVEN
+    mockThreeChanges();
+    window.history.replaceState(null, "", "?schema_change=change-1");
+    const component = await render(<SchemaChangesPage />);
+    const { newer, older } = getPager(component);
+    await expect.element(component.getByRole("heading", { name: FAILED_TITLE })).toBeVisible();
+    const before = [newer, older].map((button) => ({
+      text: button.element().textContent,
+      box: button.element().getBoundingClientRect().toJSON(),
+    }));
+
+    // WHEN
+    await older.click();
+    await expect.element(component.getByRole("heading", { name: OLDEST_TITLE })).toBeVisible();
+
+    // THEN
+    const after = [newer, older].map((button) => ({
+      text: button.element().textContent,
+      box: button.element().getBoundingClientRect().toJSON(),
+    }));
+    expect(after).toEqual(before);
   });
 });

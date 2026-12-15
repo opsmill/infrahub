@@ -86,3 +86,13 @@ export function getLoadedSchemaChanges<TChange extends Pick<SchemaChangeSummary,
       return true;
     });
 }
+
+/** How the history and the buttons that move through it name a schema change: "00029 — Make height of Rack mandatory". */
+export function getSchemaChangeLabel(
+  change: Pick<
+    SchemaChangeSummary,
+    "version" | "status" | "summary" | "operation_count" | "first_operation"
+  >
+): string {
+  return `${getSchemaChangeVersionLabel(change)} — ${getSchemaChangeTitle(change)}`;
+}
