@@ -194,7 +194,7 @@ class StagedImpactCalculator:
             )
         except ImpactValidationError as exc:
             raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR) from exc
-        # What is left of a build after its validations pairs each migration with its counts.
+        # Outside its validations, a build counts the migrations on the database and raises many types.
         except Exception as exc:
             raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR) from exc
 

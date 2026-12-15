@@ -75,10 +75,6 @@ class ImpactValidationError(Exception):
     """The validations of a planned step could not run."""
 
 
-class ImpactMigrationCountError(Exception):
-    """The migrations of a planned step could not be counted."""
-
-
 class SchemaChangeImpactBuilder:
     """Builds the impact of planned steps on a branch: what each would migrate, and whether its validations pass.
 
@@ -108,8 +104,7 @@ class SchemaChangeImpactBuilder:
         Raises:
             ValueError: When a step has no candidate.
             ImpactValidationError: When the validations of a step raise; the error they raised is its cause.
-            ImpactMigrationCountError: When the count of the migrations of a step raises; the error it raised is
-                its cause.
+            Exception: The error that the count of the migrations of a step raises, as it raised it.
 
         """
         built_steps = [
@@ -144,19 +139,13 @@ class SchemaChangeImpactBuilder:
             migrations=migrations, previous_schema=step.origin_schema, new_schema=candidate.schema
         )
         counted_positions = [position for position, reason in enumerate(unknown_reasons) if reason is None]
-        try:
-            kind_counts = await self.migration_counter.count(
-                branch=branch,
-                previous_schema=step.origin_schema,
-                new_schema=candidate.schema,
-                migrations=[migrations[position] for position in counted_positions],
-                at=at,
-            )
-        # A count builds the queries of a migration and reads the database, so no narrower type covers what it raises.
-        except Exception as exc:
-            raise ImpactMigrationCountError(
-                f"The migrations of the schema change {schema_change_id} could not be counted"
-            ) from exc
+        kind_counts = await self.migration_counter.count(
+            branch=branch,
+            previous_schema=step.origin_schema,
+            new_schema=candidate.schema,
+            migrations=[migrations[position] for position in counted_positions],
+            at=at,
+        )
 
         counts_by_position = dict(zip(counted_positions, kind_counts, strict=True))
         planned = tuple(
