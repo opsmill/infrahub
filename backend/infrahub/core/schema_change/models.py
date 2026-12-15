@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
+
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
+
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
         SchemaChangeImpactType,
+        SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
         SchemaChangeMigrationStatus,
         SchemaChangeSource,
@@ -67,7 +74,7 @@ class SchemaChangeOperation:
 
 @dataclass(frozen=True)
 class SchemaChangeApplication:
-    """One load, merge or rebase that applied one or more schema changes to a branch."""
+    """One load, merge, rebase or apply of a staged schema change that applied one or more schema changes to a branch."""
 
     uuid: str
     branch: str
@@ -89,6 +96,8 @@ class SchemaChangeApplication:
     """The `branched_from` that the branch had before a rebase; set for a rebase only."""
 
     error: str | None = None
+    branch_schema_changed_at: str | None = None
+    """The time the schema of the branch last changed before the apply of a staged schema change; set for such an apply only."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +150,12 @@ class SchemaChangeMigration:
     property_name: str | None = None
     nbr_migrations_executed: int | None = None
     errors: tuple[str, ...] = ()
+    kind_counts: tuple[MigrationKindCount, ...] = ()
+    """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
+
+    def __post_init__(self) -> None:
+        if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(self.kind_counts)):
+            raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
 
 
 @dataclass(frozen=True)
@@ -188,28 +203,92 @@ class SchemaChangeValidationSummary:
 
 
 @dataclass(frozen=True)
+class StagedOperationProblem:
+    """One operation of a staged schema change that no longer fits the schema of its branch."""
+
+    position: int
+    """The stored position of the operation in its schema change."""
+
+    reason: SchemaChangeInvalidOperationReason
+    current_value: JsonValue
+    """What the branch holds now, by reason.
+
+    `None` for `element_removed`; for `value_changed`, the value of the property, or the name and the namespace of the
+    node for a rename of a node; for `element_exists`, the definition of the element.
+    """
+
+
+@dataclass(frozen=True)
 class SchemaChangeImpact:
     """What one or more schema changes would run on a branch, calculated without applying them."""
 
     uuid: str
     impact_type: SchemaChangeImpactType
     branch: str
+    status: SchemaChangeImpactStatus
     calculated_at: str
-    calculated_by: str
-    branched_from: str
-    """The `branched_from` of the branch at the calculation."""
+    """The time the calculation was requested while it runs, then the time it started reading."""
 
+    calculated_by: str
     resolutions_hash: str
     """A hash of the resolutions of the conflicts on schema vertices at the calculation."""
 
     refusals: tuple[str, ...]
     """The refusals that belong to no step; the impact is refused when it holds one."""
 
+    branched_from: str | None = None
+    """The `branched_from` of the branch at the calculation; set only when the calculation is done."""
+
     branch_version: int | None = None
     """The highest applied version of the branch at the calculation."""
 
     default_branch_version: int | None = None
     """The highest applied version of the default branch at the calculation."""
+
+    error: str | None = None
+    """Set only when the calculation failed."""
+
+    task_id: str | None = None
+    """The ID of the task that calculates the impact."""
+
+    schema_hash: str | None = None
+    """The hash of the schema of the branch at the calculation; set only when the calculation is done."""
+
+    invalid_operations: tuple[StagedOperationProblem, ...] = ()
+    """One entry for each operation that no longer fits the schema of the branch."""
+
+    schema_error: str | None = None
+    """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
+
+    def __post_init__(self) -> None:
+        holds_calculation = (
+            self.branched_from is not None
+            or self.schema_hash is not None
+            or bool(self.invalid_operations)
+            or self.schema_error is not None
+        )
+        match self.status:
+            case SchemaChangeImpactStatus.RUNNING:
+                if holds_calculation or self.error is not None:
+                    raise ValueError(
+                        "A running impact holds no branched_from, schema hash, invalid operations, schema error or error"
+                    )
+            case SchemaChangeImpactStatus.DONE:
+                if self.branched_from is None or self.schema_hash is None:
+                    raise ValueError("A done impact holds a branched_from and a schema hash")
+                if self.error is not None:
+                    raise ValueError("A done impact holds no error")
+            case SchemaChangeImpactStatus.FAILED:
+                if self.error is None:
+                    raise ValueError("A failed impact holds an error")
+                if holds_calculation:
+                    raise ValueError(
+                        "A failed impact holds no branched_from, schema hash, invalid operations or schema error"
+                    )
+            case _:
+                assert_never(self.status)
+        if self.schema_error is not None and self.invalid_operations:
+            raise ValueError("An impact holds no schema error together with invalid operations")
 
 
 @dataclass(frozen=True)

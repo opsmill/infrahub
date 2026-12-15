@@ -14,20 +14,27 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import build_schema_change_history_reader
-from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
+from infrahub.core.schema_change.history_reader import SchemaChangeCountQuery, SchemaChangeListQuery, SchemaOperationKey
 from infrahub.core.schema_change.models import StoredLeftOutOperation
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import (
+    BUILT_IMPACT_NBR_OPERATIONS,
+    BUILT_IMPACT_SUMMARY,
     SEEDED_FAILING_NODE_DETAIL,
     SEEDED_FAILING_NODE_ID,
+    STAGING_USER_ID,
     MigrationRecordSeed,
     StepSeed,
     ValidationRecordSeed,
     read_load_step_id,
     seed_application_with_steps,
     seed_impact_with_steps,
+    stage_with_completed_impact,
 )
+from tests.helpers.planner_statistics import refresh_planner_statistics
+from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
     SEEDED_SUMMARY,
@@ -35,6 +42,7 @@ from tests.helpers.schema_change import (
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    build_seeded_operations,
     derived_cause,
     seed_schema_change_history,
     seeded_operation_value,
@@ -50,7 +58,7 @@ if TYPE_CHECKING:
         SchemaChangeValidationPage,
         SchemaOperationMigrationPage,
     )
-    from infrahub.core.timestamp import Timestamp
+    from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.database import InfrahubDatabase
     from tests.component.core.schema_change.helpers import SeededStepParent
 
@@ -63,6 +71,8 @@ OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
 UNKNOWN_STEP_ID = "7a1d4c9e-2b6f-4e83-a5c0-9d3f1b8e6a24"
+UNKNOWN_IMPACT_ID = "9b2e6d1c-3f5a-4d78-b0c4-6e1a2f3d4c5b"
+BRANCH_WITH_RUNNING_IMPACT = "branch-with-running-impact"
 UNKNOWN_VALIDATION_ID = "c5e8a2f1-4b7d-4a39-8e60-1f2d3c4b5a69"
 VALIDATION_ERROR = "The validation could not read the nodes"
 FIRST_FAILING_NODE = ("18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d", "The value red is duplicated")
@@ -286,6 +296,7 @@ class BranchMergeAndImpact:
 
     merge_at: Timestamp
     impact: SeededStepParent
+    """Its three steps are created out of the order of their position."""
 
 
 @pytest.fixture(scope="class")
@@ -342,16 +353,19 @@ async def branch_merge_and_impact(
         steps=[
             StepSeed(
                 direction="branch_on_default",
-                status="passes",
-                schema_change_id=applied_4.id,
-                migrations=[MigrationRecordSeed(field_name="planned", status="planned", causes=((0, "stated"),))],
+                status="skipped",
+                schema_change_id=applied_5.id,
+                position=1,
+                left_out_operations=LEFT_OUT_OPERATIONS,
             ),
             StepSeed(
                 direction="branch_on_default",
-                status="skipped",
-                schema_change_id=applied_5.id,
-                left_out_operations=LEFT_OUT_OPERATIONS,
+                status="passes",
+                schema_change_id=applied_4.id,
+                position=0,
+                migrations=[MigrationRecordSeed(field_name="planned", status="planned", causes=((0, "stated"),))],
             ),
+            StepSeed(direction="default_on_branch", status="not_checked", schema_change_id=main_change.id, position=2),
         ],
     )
     return BranchMergeAndImpact(merge=merge, merge_at=merge_at, impact=impact)
@@ -439,6 +453,86 @@ class TestSchemaChangeHistoryReader:
         )
 
         assert (page.count, _ids(page)) == (2, [running.id, failed.id])
+
+    async def test_list_filters_by_id_and_counts_the_schema_changes_it_returns(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1, _, _, running, _ = seeded_history.on_branch(MAIN)
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(branch=MAIN, limit=10, offset=0, ids=[applied_1.id, running.id])
+        count = await reader.count_schema_changes(branch=MAIN, ids=[applied_1.id, running.id])
+
+        assert (page.count, _ids(page)) == (2, [running.id, applied_1.id])
+        assert count == 2
+
+    async def test_list_by_id_keeps_the_schema_changes_with_a_status_given_and_pages_them(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1, failed, _, running, _ = seeded_history.on_branch(MAIN)
+        reader = build_schema_change_history_reader(db=db)
+        ids = [applied_1.id, failed.id, running.id]
+        statuses = [SchemaChangeStatus.FAILED, SchemaChangeStatus.RUNNING]
+
+        first_page = await reader.list_schema_changes(branch=MAIN, limit=1, offset=0, ids=ids, statuses=statuses)
+        second_page = await reader.list_schema_changes(branch=MAIN, limit=1, offset=1, ids=ids, statuses=statuses)
+
+        assert (first_page.count, _ids(first_page)) == (2, [running.id])
+        assert (second_page.count, _ids(second_page)) == (2, [failed.id])
+
+    async def test_list_by_id_leaves_out_the_schema_changes_of_another_branch(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1 = seeded_history.on_branch(MAIN)[0]
+        other_branch_change = seeded_history.on_branch(BRANCH_WITH_CHANGES)[0]
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(
+            branch=MAIN, limit=10, offset=0, ids=[applied_1.id, other_branch_change.id, UNKNOWN_SCHEMA_CHANGE_ID]
+        )
+        other_branch_only = await reader.list_schema_changes(
+            branch=MAIN, limit=10, offset=0, ids=[other_branch_change.id]
+        )
+
+        assert (page.count, _ids(page)) == (1, [applied_1.id])
+        assert (other_branch_only.count, _ids(other_branch_only)) == (0, [])
+
+    async def test_list_with_an_empty_list_of_ids_returns_no_schema_change(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        reader = build_schema_change_history_reader(db=db)
+
+        page = await reader.list_schema_changes(branch=MAIN, limit=10, offset=0, ids=[])
+        count = await reader.count_schema_changes(branch=MAIN, ids=[])
+
+        assert (page.count, _ids(page), count) == (0, [], 0)
+
+    async def test_list_and_count_by_id_start_from_the_index_of_the_schema_change_id(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1 = seeded_history.on_branch(MAIN)[0]
+        await refresh_planner_statistics(db=db)
+        list_query = await SchemaChangeListQuery.init(
+            db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id], limit=10, offset=0
+        )
+        count_query = await SchemaChangeCountQuery.init(db=db, branch_name=MAIN, statuses=None, ids=[applied_1.id])
+
+        for query in (list_query, count_query):
+            plan_operators = await explain_plan_operators(db=db, query=query)
+            operator_types = [operator.partition(": ")[0] for operator in plan_operators]
+
+            uuid_seeks = [
+                operator
+                for operator in plan_operators
+                if "IndexSeek" in operator.partition(": ")[0] and "SchemaChange(uuid)" in operator
+            ]
+            assert len(uuid_seeks) == 1, plan_operators
+            assert [operator for operator in plan_operators if "SchemaChange(branch)" in operator] == []
+            assert [
+                operator_type
+                for operator_type in operator_types
+                if operator_type.startswith(("AllNodesScan", "NodeByLabelScan"))
+            ] == [], plan_operators
 
     async def test_list_returns_the_schema_changes_of_the_branch_only(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
@@ -911,6 +1005,36 @@ class TestSchemaChangeHistoryReader:
         }
         assert [link.migration.uuid for link in pages[key].links] == merge_steps[1].migration_ids
 
+    async def test_steps_of_an_impact_come_in_pages_in_the_order_of_position_with_their_count(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        main_change = seeded_history.applied_on_branch(MAIN)[1]
+        _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+        impact = branch_merge_and_impact.impact
+        impact_step_ids = {step.position: step.id for step in impact.steps}
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_impact_steps(impact_ids=[impact.id], limit=2, offset=0)
+        second_pages = await reader.list_impact_steps(impact_ids=[impact.id], limit=2, offset=2)
+
+        assert {key: _describe_impact_steps(page) for key, page in first_pages.items()} == {
+            impact.id: (
+                3,
+                [
+                    (0, "branch_on_default", "passes", None, SEEDED_SUMMARY, applied_4.id),
+                    (1, "branch_on_default", "skipped", None, SEEDED_SUMMARY, applied_5.id),
+                ],
+            )
+        }
+        assert {key: _describe_impact_steps(page) for key, page in second_pages.items()} == {
+            impact.id: (3, [(2, "default_on_branch", "not_checked", None, SEEDED_SUMMARY, main_change.id)])
+        }
+        assert [step.uuid for step in first_pages[impact.id].steps] == [impact_step_ids[0], impact_step_ids[1]]
+        assert [step.uuid for step in second_pages[impact.id].steps] == [impact_step_ids[2]]
+
     async def test_schema_change_of_each_step_comes_from_one_call_and_a_step_linked_to_none_has_no_key(
         self,
         db: InfrahubDatabase,
@@ -921,7 +1045,7 @@ class TestSchemaChangeHistoryReader:
         main_change = seeded_history.applied_on_branch(MAIN)[1]
         _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
         merge_step_ids = {step.position: step.id for step in branch_merge_and_impact.merge.steps}
-        first_impact_step, second_impact_step = branch_merge_and_impact.impact.steps
+        impact_step_ids = {step.position: step.id for step in branch_merge_and_impact.impact.steps}
         application_of_deleted_branch = await seed_application_with_steps(
             db=db,
             branch=MAIN,
@@ -945,8 +1069,9 @@ class TestSchemaChangeHistoryReader:
                 merge_step_ids[0],
                 merge_step_ids[1],
                 merge_step_ids[2],
-                first_impact_step.id,
-                second_impact_step.id,
+                impact_step_ids[0],
+                impact_step_ids[1],
+                impact_step_ids[2],
                 step_without_schema_change.id,
                 UNKNOWN_STEP_ID,
             ]
@@ -959,8 +1084,9 @@ class TestSchemaChangeHistoryReader:
             merge_step_ids[0]: (main_change.id, MAIN, 2, "applied"),
             merge_step_ids[1]: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
             merge_step_ids[2]: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
-            first_impact_step.id: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
-            second_impact_step.id: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+            impact_step_ids[0]: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
+            impact_step_ids[1]: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+            impact_step_ids[2]: (main_change.id, MAIN, 2, "applied"),
         }
 
     async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
@@ -1154,4 +1280,128 @@ class TestSchemaChangeValidationReader:
             passed_of_step: (0, (), ()),
             error_of_step: (0, (), ()),
             failed_of_merge: (1, (SEEDED_FAILING_NODE_ID,), (SEEDED_FAILING_NODE_DETAIL,)),
+        }
+
+
+@dataclass(frozen=True)
+class StagedChangesWithImpacts:
+    staged: StagedSchemaChange
+    """Its impact is completed with one step, which holds two validation records of different constraints."""
+
+    other_staged: StagedSchemaChange
+    """A staged schema change of another branch, whose impact is completed in the same way."""
+
+    running: StagedSchemaChange
+    """A staged schema change of a third branch, whose impact is still running and has no step."""
+
+
+@pytest.fixture(scope="class")
+async def staged_changes_with_impacts(
+    db: InfrahubDatabase, empty_database_scope_class: None
+) -> StagedChangesWithImpacts:
+    operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    staged = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_CHANGES, operations=operations)
+    other_staged = await stage_with_completed_impact(db=db, branch=BRANCH_WITH_RUNNING_CHANGE, operations=operations)
+    running = await build_schema_change_repository(db=db).stage_schema_change(
+        branch=BRANCH_WITH_RUNNING_IMPACT, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+    )
+    return StagedChangesWithImpacts(staged=staged, other_staged=other_staged, running=running)
+
+
+def _describe_impact_steps(
+    page: SchemaChangeStepPage,
+) -> tuple[int, list[tuple[int, str, str, str | None, str, str]]]:
+    return page.count, [
+        (step.position, step.direction.value, step.status.value, step.at, step.summary, step.source_schema_change_id)
+        for step in page.steps
+    ]
+
+
+def _describe_constraints(page: SchemaChangeValidationPage) -> tuple[int, list[tuple[int, str, str | None, str]]]:
+    return page.count, [
+        (validation.position, validation.constraint_name, validation.field_name, validation.result.value)
+        for validation in page.validations
+    ]
+
+
+class TestSchemaChangeImpactReader:
+    async def test_steps_of_impacts_come_in_pages_with_the_count_of_each_impact(
+        self, db: InfrahubDatabase, staged_changes_with_impacts: StagedChangesWithImpacts
+    ) -> None:
+        staged = staged_changes_with_impacts.staged
+        other_staged = staged_changes_with_impacts.other_staged
+        running = staged_changes_with_impacts.running
+        impact_ids = [staged.impact_id, other_staged.impact_id, running.impact_id, UNKNOWN_IMPACT_ID]
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_impact_steps(impact_ids=impact_ids, limit=1, offset=0)
+        pages_past_the_end = await reader.list_impact_steps(impact_ids=impact_ids, limit=1, offset=1)
+
+        assert {key: _describe_impact_steps(page) for key, page in first_pages.items()} == {
+            staged.impact_id: (1, [(0, "direct", "would_fail", None, BUILT_IMPACT_SUMMARY, staged.schema_change_id)]),
+            other_staged.impact_id: (
+                1,
+                [(0, "direct", "would_fail", None, BUILT_IMPACT_SUMMARY, other_staged.schema_change_id)],
+            ),
+            running.impact_id: (0, []),
+        }
+        assert {key: _describe_impact_steps(page) for key, page in pages_past_the_end.items()} == {
+            staged.impact_id: (1, []),
+            other_staged.impact_id: (1, []),
+            running.impact_id: (0, []),
+        }
+        (step,) = first_pages[staged.impact_id].steps
+        (other_step,) = first_pages[other_staged.impact_id].steps
+        linked = await reader.list_step_schema_changes(step_ids=[step.uuid, other_step.uuid])
+        assert {step_id: schema_change.uuid for step_id, schema_change in linked.items()} == {
+            step.uuid: staged.schema_change_id,
+            other_step.uuid: other_staged.schema_change_id,
+        }
+
+    async def test_validations_of_a_step_with_a_constraint_name_are_those_of_that_constraint_with_their_count(
+        self, db: InfrahubDatabase, staged_changes_with_impacts: StagedChangesWithImpacts
+    ) -> None:
+        staged = staged_changes_with_impacts.staged
+        other_staged = staged_changes_with_impacts.other_staged
+        reader = build_schema_change_history_reader(db=db)
+        steps = await reader.list_impact_steps(impact_ids=[staged.impact_id, other_staged.impact_id], limit=1, offset=0)
+        (step,) = steps[staged.impact_id].steps
+        (other_step,) = steps[other_staged.impact_id].steps
+        step_ids = [step.uuid, other_step.uuid, UNKNOWN_STEP_ID]
+
+        every_validation = await reader.list_validations(step_ids=step_ids, limit=10, offset=0)
+        of_optional = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="attribute.optional.update"
+        )
+        of_kind = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="attribute.kind.update"
+        )
+        of_kind_past_the_end = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=1, constraint_name="attribute.kind.update"
+        )
+        of_no_record = await reader.list_validations(
+            step_ids=step_ids, limit=10, offset=0, constraint_name="node.parent.update"
+        )
+
+        optional_validation = (0, "attribute.optional.update", "color", "failed")
+        kind_validation = (1, "attribute.kind.update", "name", "passed")
+        assert {key: _describe_constraints(page) for key, page in every_validation.items()} == {
+            step.uuid: (2, [optional_validation, kind_validation]),
+            other_step.uuid: (2, [optional_validation, kind_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_optional.items()} == {
+            step.uuid: (1, [optional_validation]),
+            other_step.uuid: (1, [optional_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_kind.items()} == {
+            step.uuid: (1, [kind_validation]),
+            other_step.uuid: (1, [kind_validation]),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_kind_past_the_end.items()} == {
+            step.uuid: (1, []),
+            other_step.uuid: (1, []),
+        }
+        assert {key: _describe_constraints(page) for key, page in of_no_record.items()} == {
+            step.uuid: (0, []),
+            other_step.uuid: (0, []),
         }

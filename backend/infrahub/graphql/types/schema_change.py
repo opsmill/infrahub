@@ -96,6 +96,7 @@ SchemaChangeApplicationType = Enum.from_enum(
                 "A schema load, a dropdown or enum mutation, or the core schema update."
             ),
             SchemaChangeApplicationTypeEnum.REBASE: "No application has this type yet.",
+            SchemaChangeApplicationTypeEnum.APPLY: "An apply of a staged schema change.",
         },
     ),
 )
