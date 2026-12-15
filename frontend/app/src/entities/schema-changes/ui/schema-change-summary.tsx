@@ -391,9 +391,9 @@ export function SchemaChangeSummaryFrame({
       className="flex flex-col overflow-hidden rounded-lg border bg-content"
     >
       <div className="flex flex-col gap-2 p-4 sm:p-5">
-        <div className="flex min-h-7 items-center gap-3">
+        <div className="flex min-h-7 items-start gap-3">
           {header}
-          <div className="ml-auto shrink-0">{navigation}</div>
+          <div className="ml-auto flex h-7 shrink-0 items-center">{navigation}</div>
         </div>
         {meta}
       </div>
@@ -435,22 +435,22 @@ export function SchemaChangeSummary({
       header={
         <>
           {change.version !== null && (
-            <span className="shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs dark:bg-neutral-200 dark:text-neutral-900">
+            <span className="mt-1 shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs dark:bg-neutral-200 dark:text-neutral-900">
               <span className="sr-only">Revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>
           )}
-          {/* One line, so a long title never pushes the control at the end of the line. */}
+          {/* At most two lines, so a long title never moves the control at the end of the first line. */}
           <h2
             ref={titleRef}
             id="schema-change-title"
             tabIndex={-1}
             title={title}
-            className="min-w-0 grow truncate font-semibold text-lg leading-snug outline-none"
+            className="line-clamp-2 min-w-0 grow text-pretty break-words font-semibold text-lg leading-7 outline-none"
           >
             {title}
           </h2>
-          <Badge variant={STATUS_BADGE[tone]} className="shrink-0 gap-1">
+          <Badge variant={STATUS_BADGE[tone]} className="mt-0.5 shrink-0 gap-1">
             <Icon icon={icon} aria-hidden="true" />
             {formatEnumValue(change.status)}
           </Badge>
