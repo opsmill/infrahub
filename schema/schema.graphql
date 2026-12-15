@@ -470,6 +470,8 @@ interface BuiltinIPAddress {
 
 """IPv4 or IPv6 address"""
 type BuiltinIPAddressUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinIPAddress
   ok: Boolean
 }
@@ -505,6 +507,8 @@ interface BuiltinIPNamespace {
 
 """A generic container for IP prefixes and IP addresses"""
 type BuiltinIPNamespaceUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinIPNamespace
   ok: Boolean
 }
@@ -562,6 +566,8 @@ interface BuiltinIPPrefix {
 
 """IPv4 or IPv6 prefix also referred as network"""
 type BuiltinIPPrefixUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinIPPrefix
   ok: Boolean
 }
@@ -605,6 +611,8 @@ type BuiltinTag implements CoreNode {
 Standard Tag object to attach to other objects to provide some context.
 """
 type BuiltinTagCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinTag
   ok: Boolean
 }
@@ -623,6 +631,7 @@ input BuiltinTagCreateInput {
 Standard Tag object to attach to other objects to provide some context.
 """
 type BuiltinTagDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -630,6 +639,8 @@ type BuiltinTagDelete {
 Standard Tag object to attach to other objects to provide some context.
 """
 type BuiltinTagUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinTag
   ok: Boolean
 }
@@ -649,6 +660,8 @@ input BuiltinTagUpdateInput {
 Standard Tag object to attach to other objects to provide some context.
 """
 type BuiltinTagUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: BuiltinTag
   ok: Boolean
 }
@@ -788,6 +801,8 @@ type CoreAccount implements CoreGenericAccount & CoreNode & LineageOwner & Linea
 
 """User Account for Infrahub"""
 type CoreAccountCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccount
   ok: Boolean
 }
@@ -808,6 +823,7 @@ input CoreAccountCreateInput {
 
 """User Account for Infrahub"""
 type CoreAccountDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -838,6 +854,8 @@ type CoreAccountGroup implements CoreGroup & LineageOwner & LineageSource {
 
 """A group of users to manage common permissions"""
 type CoreAccountGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountGroup
   ok: Boolean
 }
@@ -859,11 +877,14 @@ input CoreAccountGroupCreateInput {
 
 """A group of users to manage common permissions"""
 type CoreAccountGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A group of users to manage common permissions"""
 type CoreAccountGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountGroup
   ok: Boolean
 }
@@ -886,6 +907,8 @@ input CoreAccountGroupUpdateInput {
 
 """A group of users to manage common permissions"""
 type CoreAccountGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountGroup
   ok: Boolean
 }
@@ -923,6 +946,8 @@ type CoreAccountRole implements CoreNode {
 
 """A role defines a set of permissions to grant to a group of accounts"""
 type CoreAccountRoleCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountRole
   ok: Boolean
 }
@@ -939,11 +964,14 @@ input CoreAccountRoleCreateInput {
 
 """A role defines a set of permissions to grant to a group of accounts"""
 type CoreAccountRoleDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A role defines a set of permissions to grant to a group of accounts"""
 type CoreAccountRoleUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountRole
   ok: Boolean
 }
@@ -961,6 +989,8 @@ input CoreAccountRoleUpdateInput {
 
 """A role defines a set of permissions to grant to a group of accounts"""
 type CoreAccountRoleUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccountRole
   ok: Boolean
 }
@@ -978,6 +1008,8 @@ input CoreAccountRoleUpsertInput {
 
 """User Account for Infrahub"""
 type CoreAccountUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccount
   ok: Boolean
 }
@@ -999,6 +1031,8 @@ input CoreAccountUpdateInput {
 
 """User Account for Infrahub"""
 type CoreAccountUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAccount
   ok: Boolean
 }
@@ -1036,6 +1070,8 @@ interface CoreAction {
 
 """An action that can be executed by a trigger"""
 type CoreActionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreAction
   ok: Boolean
 }
@@ -1125,6 +1161,8 @@ type CoreArtifactCheck implements CoreCheck & CoreNode {
 
 """A check related to an artifact"""
 type CoreArtifactCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactCheck
   ok: Boolean
 }
@@ -1163,11 +1201,14 @@ input CoreArtifactCheckCreateInput {
 
 """A check related to an artifact"""
 type CoreArtifactCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check related to an artifact"""
 type CoreArtifactCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactCheck
   ok: Boolean
 }
@@ -1207,6 +1248,8 @@ input CoreArtifactCheckUpdateInput {
 
 """A check related to an artifact"""
 type CoreArtifactCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactCheck
   ok: Boolean
 }
@@ -1248,6 +1291,8 @@ input CoreArtifactCheckUpsertInput {
 A file generated by a transformation, associated with a specific object
 """
 type CoreArtifactCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifact
   ok: Boolean
 }
@@ -1304,6 +1349,8 @@ type CoreArtifactDefinition implements CoreNode & CoreTaskTarget {
 Defines how artifacts are generated from a transformation for a group of targets
 """
 type CoreArtifactDefinitionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactDefinition
   ok: Boolean
 }
@@ -1333,6 +1380,7 @@ input CoreArtifactDefinitionCreateInput {
 Defines how artifacts are generated from a transformation for a group of targets
 """
 type CoreArtifactDefinitionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -1340,6 +1388,8 @@ type CoreArtifactDefinitionDelete {
 Defines how artifacts are generated from a transformation for a group of targets
 """
 type CoreArtifactDefinitionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactDefinition
   ok: Boolean
 }
@@ -1370,6 +1420,8 @@ input CoreArtifactDefinitionUpdateInput {
 Defines how artifacts are generated from a transformation for a group of targets
 """
 type CoreArtifactDefinitionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactDefinition
   ok: Boolean
 }
@@ -1400,6 +1452,7 @@ input CoreArtifactDefinitionUpsertInput {
 A file generated by a transformation, associated with a specific object
 """
 type CoreArtifactDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -1417,6 +1470,8 @@ interface CoreArtifactTarget {
 
 """Extend a node to be associated with artifacts"""
 type CoreArtifactTargetUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactTarget
   ok: Boolean
 }
@@ -1454,6 +1509,8 @@ type CoreArtifactThread implements CoreNode & CoreThread {
 
 """A thread related to an artifact on a proposed change"""
 type CoreArtifactThreadCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactThread
   ok: Boolean
 }
@@ -1478,11 +1535,14 @@ input CoreArtifactThreadCreateInput {
 
 """A thread related to an artifact on a proposed change"""
 type CoreArtifactThreadDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A thread related to an artifact on a proposed change"""
 type CoreArtifactThreadUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactThread
   ok: Boolean
 }
@@ -1508,6 +1568,8 @@ input CoreArtifactThreadUpdateInput {
 
 """A thread related to an artifact on a proposed change"""
 type CoreArtifactThreadUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactThread
   ok: Boolean
 }
@@ -1535,6 +1597,8 @@ input CoreArtifactThreadUpsertInput {
 A file generated by a transformation, associated with a specific object
 """
 type CoreArtifactUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifact
   ok: Boolean
 }
@@ -1563,6 +1627,8 @@ input CoreArtifactUpdateInput {
 A file generated by a transformation, associated with a specific object
 """
 type CoreArtifactUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifact
   ok: Boolean
 }
@@ -1665,6 +1731,8 @@ type CoreArtifactValidator implements CoreNode & CoreValidator {
 
 """A validator related to the artifacts"""
 type CoreArtifactValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactValidator
   ok: Boolean
 }
@@ -1690,11 +1758,14 @@ input CoreArtifactValidatorCreateInput {
 
 """A validator related to the artifacts"""
 type CoreArtifactValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A validator related to the artifacts"""
 type CoreArtifactValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactValidator
   ok: Boolean
 }
@@ -1721,6 +1792,8 @@ input CoreArtifactValidatorUpdateInput {
 
 """A validator related to the artifacts"""
 type CoreArtifactValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreArtifactValidator
   ok: Boolean
 }
@@ -1762,6 +1835,8 @@ interface CoreBasePermission {
 
 """A permission grants right to an account"""
 type CoreBasePermissionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreBasePermission
   ok: Boolean
 }
@@ -1792,6 +1867,8 @@ type CoreChangeComment implements CoreComment & CoreNode {
 
 """A comment on proposed change"""
 type CoreChangeCommentCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeComment
   ok: Boolean
 }
@@ -1808,11 +1885,14 @@ input CoreChangeCommentCreateInput {
 
 """A comment on proposed change"""
 type CoreChangeCommentDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A comment on proposed change"""
 type CoreChangeCommentUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeComment
   ok: Boolean
 }
@@ -1830,6 +1910,8 @@ input CoreChangeCommentUpdateInput {
 
 """A comment on proposed change"""
 type CoreChangeCommentUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeComment
   ok: Boolean
 }
@@ -1863,6 +1945,8 @@ type CoreChangeThread implements CoreNode & CoreThread {
 
 """A thread on proposed change"""
 type CoreChangeThreadCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeThread
   ok: Boolean
 }
@@ -1881,11 +1965,14 @@ input CoreChangeThreadCreateInput {
 
 """A thread on proposed change"""
 type CoreChangeThreadDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A thread on proposed change"""
 type CoreChangeThreadUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeThread
   ok: Boolean
 }
@@ -1905,6 +1992,8 @@ input CoreChangeThreadUpdateInput {
 
 """A thread on proposed change"""
 type CoreChangeThreadUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreChangeThread
   ok: Boolean
 }
@@ -1980,6 +2069,8 @@ type CoreCheckDefinition implements CoreNode & CoreTaskTarget {
 
 """Defines a user-defined check that validates data in a proposed change"""
 type CoreCheckDefinitionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCheckDefinition
   ok: Boolean
 }
@@ -2008,11 +2099,14 @@ input CoreCheckDefinitionCreateInput {
 
 """Defines a user-defined check that validates data in a proposed change"""
 type CoreCheckDefinitionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Defines a user-defined check that validates data in a proposed change"""
 type CoreCheckDefinitionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCheckDefinition
   ok: Boolean
 }
@@ -2042,6 +2136,8 @@ input CoreCheckDefinitionUpdateInput {
 
 """Defines a user-defined check that validates data in a proposed change"""
 type CoreCheckDefinitionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCheckDefinition
   ok: Boolean
 }
@@ -2073,6 +2169,8 @@ input CoreCheckDefinitionUpsertInput {
 A check result within a validator that reports on specific validation outcomes
 """
 type CoreCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCheck
   ok: Boolean
 }
@@ -2115,6 +2213,8 @@ interface CoreComment {
 
 """A comment on a Proposed Change"""
 type CoreCommentUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreComment
   ok: Boolean
 }
@@ -2145,6 +2245,8 @@ interface CoreCredential {
 
 """A credential that could be referenced to access external services."""
 type CoreCredentialUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCredential
   ok: Boolean
 }
@@ -2191,6 +2293,8 @@ type CoreCustomWebhook implements CoreNode & CoreTaskTarget & CoreWebhook {
 
 """A webhook that connects to an external integration"""
 type CoreCustomWebhookCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCustomWebhook
   ok: Boolean
 }
@@ -2223,11 +2327,14 @@ input CoreCustomWebhookCreateInput {
 
 """A webhook that connects to an external integration"""
 type CoreCustomWebhookDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A webhook that connects to an external integration"""
 type CoreCustomWebhookUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCustomWebhook
   ok: Boolean
 }
@@ -2261,6 +2368,8 @@ input CoreCustomWebhookUpdateInput {
 
 """A webhook that connects to an external integration"""
 type CoreCustomWebhookUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreCustomWebhook
   ok: Boolean
 }
@@ -2326,6 +2435,8 @@ type CoreDataCheck implements CoreCheck & CoreNode {
 
 """A check related to some Data"""
 type CoreDataCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataCheck
   ok: Boolean
 }
@@ -2360,11 +2471,14 @@ input CoreDataCheckCreateInput {
 
 """A check related to some Data"""
 type CoreDataCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check related to some Data"""
 type CoreDataCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataCheck
   ok: Boolean
 }
@@ -2400,6 +2514,8 @@ input CoreDataCheckUpdateInput {
 
 """A check related to some Data"""
 type CoreDataCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataCheck
   ok: Boolean
 }
@@ -2510,6 +2626,8 @@ type CoreDataValidator implements CoreNode & CoreValidator {
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataValidator
   ok: Boolean
 }
@@ -2534,11 +2652,14 @@ input CoreDataValidatorCreateInput {
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataValidator
   ok: Boolean
 }
@@ -2564,6 +2685,8 @@ input CoreDataValidatorUpdateInput {
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreDataValidator
   ok: Boolean
 }
@@ -2612,6 +2735,8 @@ type CoreEnvKeyValue implements CoreKeyValue & CoreNode {
 A key-value pair whose value is resolved from an environment variable at send time
 """
 type CoreEnvKeyValueCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreEnvKeyValue
   ok: Boolean
 }
@@ -2635,6 +2760,7 @@ input CoreEnvKeyValueCreateInput {
 A key-value pair whose value is resolved from an environment variable at send time
 """
 type CoreEnvKeyValueDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -2642,6 +2768,8 @@ type CoreEnvKeyValueDelete {
 A key-value pair whose value is resolved from an environment variable at send time
 """
 type CoreEnvKeyValueUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreEnvKeyValue
   ok: Boolean
 }
@@ -2666,6 +2794,8 @@ input CoreEnvKeyValueUpdateInput {
 A key-value pair whose value is resolved from an environment variable at send time
 """
 type CoreEnvKeyValueUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreEnvKeyValue
   ok: Boolean
 }
@@ -2718,6 +2848,8 @@ type CoreFileCheck implements CoreCheck & CoreNode {
 
 """A check related to a file in a Git Repository"""
 type CoreFileCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileCheck
   ok: Boolean
 }
@@ -2750,11 +2882,14 @@ input CoreFileCheckCreateInput {
 
 """A check related to a file in a Git Repository"""
 type CoreFileCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check related to a file in a Git Repository"""
 type CoreFileCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileCheck
   ok: Boolean
 }
@@ -2788,6 +2923,8 @@ input CoreFileCheckUpdateInput {
 
 """A check related to a file in a Git Repository"""
 type CoreFileCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileCheck
   ok: Boolean
 }
@@ -2842,6 +2979,8 @@ interface CoreFileObject {
 
 """A file object for storing and managing file attachments"""
 type CoreFileObjectUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileObject
   ok: Boolean
 }
@@ -2879,6 +3018,8 @@ type CoreFileThread implements CoreNode & CoreThread {
 
 """A thread related to a file on a proposed change"""
 type CoreFileThreadCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileThread
   ok: Boolean
 }
@@ -2904,11 +3045,14 @@ input CoreFileThreadCreateInput {
 
 """A thread related to a file on a proposed change"""
 type CoreFileThreadDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A thread related to a file on a proposed change"""
 type CoreFileThreadUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileThread
   ok: Boolean
 }
@@ -2935,6 +3079,8 @@ input CoreFileThreadUpdateInput {
 
 """A thread related to a file on a proposed change"""
 type CoreFileThreadUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreFileThread
   ok: Boolean
 }
@@ -2978,6 +3124,8 @@ type CoreGeneratorAction implements CoreAction & CoreNode {
 
 """An action that runs a generator definition once triggered"""
 type CoreGeneratorActionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAction
   ok: Boolean
 }
@@ -3001,11 +3149,14 @@ input CoreGeneratorActionCreateInput {
 
 """An action that runs a generator definition once triggered"""
 type CoreGeneratorActionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """An action that runs a generator definition once triggered"""
 type CoreGeneratorActionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAction
   ok: Boolean
 }
@@ -3030,6 +3181,8 @@ input CoreGeneratorActionUpdateInput {
 
 """An action that runs a generator definition once triggered"""
 type CoreGeneratorActionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAction
   ok: Boolean
 }
@@ -3074,6 +3227,8 @@ type CoreGeneratorAwareGroup implements CoreGroup {
 
 """Group of nodes that are created by a generator. (Aware)"""
 type CoreGeneratorAwareGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAwareGroup
   ok: Boolean
 }
@@ -3094,11 +3249,14 @@ input CoreGeneratorAwareGroupCreateInput {
 
 """Group of nodes that are created by a generator. (Aware)"""
 type CoreGeneratorAwareGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Group of nodes that are created by a generator. (Aware)"""
 type CoreGeneratorAwareGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAwareGroup
   ok: Boolean
 }
@@ -3120,6 +3278,8 @@ input CoreGeneratorAwareGroupUpdateInput {
 
 """Group of nodes that are created by a generator. (Aware)"""
 type CoreGeneratorAwareGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorAwareGroup
   ok: Boolean
 }
@@ -3169,6 +3329,8 @@ type CoreGeneratorCheck implements CoreCheck & CoreNode {
 
 """A check related to a Generator instance"""
 type CoreGeneratorCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorCheck
   ok: Boolean
 }
@@ -3199,11 +3361,14 @@ input CoreGeneratorCheckCreateInput {
 
 """A check related to a Generator instance"""
 type CoreGeneratorCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check related to a Generator instance"""
 type CoreGeneratorCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorCheck
   ok: Boolean
 }
@@ -3235,6 +3400,8 @@ input CoreGeneratorCheckUpdateInput {
 
 """A check related to a Generator instance"""
 type CoreGeneratorCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorCheck
   ok: Boolean
 }
@@ -3312,6 +3479,8 @@ type CoreGeneratorDefinition implements CoreNode & CoreTaskTarget {
 Defines a generator that creates or updates objects based on a GraphQL query
 """
 type CoreGeneratorDefinitionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorDefinition
   ok: Boolean
 }
@@ -3356,6 +3525,7 @@ input CoreGeneratorDefinitionCreateInput {
 Defines a generator that creates or updates objects based on a GraphQL query
 """
 type CoreGeneratorDefinitionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -3363,6 +3533,8 @@ type CoreGeneratorDefinitionDelete {
 Defines a generator that creates or updates objects based on a GraphQL query
 """
 type CoreGeneratorDefinitionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorDefinition
   ok: Boolean
 }
@@ -3408,6 +3580,8 @@ input CoreGeneratorDefinitionUpdateInput {
 Defines a generator that creates or updates objects based on a GraphQL query
 """
 type CoreGeneratorDefinitionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorDefinition
   ok: Boolean
 }
@@ -3471,6 +3645,8 @@ type CoreGeneratorGroup implements CoreGroup {
 
 """Group of nodes that are created by a generator. (local)"""
 type CoreGeneratorGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorGroup
   ok: Boolean
 }
@@ -3491,11 +3667,14 @@ input CoreGeneratorGroupCreateInput {
 
 """Group of nodes that are created by a generator. (local)"""
 type CoreGeneratorGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Group of nodes that are created by a generator. (local)"""
 type CoreGeneratorGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorGroup
   ok: Boolean
 }
@@ -3517,6 +3696,8 @@ input CoreGeneratorGroupUpdateInput {
 
 """Group of nodes that are created by a generator. (local)"""
 type CoreGeneratorGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorGroup
   ok: Boolean
 }
@@ -3555,6 +3736,8 @@ type CoreGeneratorInstance implements CoreNode & CoreTaskTarget {
 
 """An instance of a generator execution for a specific object"""
 type CoreGeneratorInstanceCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorInstance
   ok: Boolean
 }
@@ -3572,11 +3755,14 @@ input CoreGeneratorInstanceCreateInput {
 
 """An instance of a generator execution for a specific object"""
 type CoreGeneratorInstanceDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """An instance of a generator execution for a specific object"""
 type CoreGeneratorInstanceUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorInstance
   ok: Boolean
 }
@@ -3595,6 +3781,8 @@ input CoreGeneratorInstanceUpdateInput {
 
 """An instance of a generator execution for a specific object"""
 type CoreGeneratorInstanceUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorInstance
   ok: Boolean
 }
@@ -3689,6 +3877,8 @@ type CoreGeneratorValidator implements CoreNode & CoreValidator {
 
 """A validator related to generators"""
 type CoreGeneratorValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorValidator
   ok: Boolean
 }
@@ -3714,11 +3904,14 @@ input CoreGeneratorValidatorCreateInput {
 
 """A validator related to generators"""
 type CoreGeneratorValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A validator related to generators"""
 type CoreGeneratorValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorValidator
   ok: Boolean
 }
@@ -3745,6 +3938,8 @@ input CoreGeneratorValidatorUpdateInput {
 
 """A validator related to generators"""
 type CoreGeneratorValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGeneratorValidator
   ok: Boolean
 }
@@ -3793,6 +3988,8 @@ interface CoreGenericAccount {
 
 """User Account for Infrahub"""
 type CoreGenericAccountUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGenericAccount
   ok: Boolean
 }
@@ -3858,6 +4055,8 @@ interface CoreGenericRepository {
 
 """A Git Repository integrated with Infrahub"""
 type CoreGenericRepositoryUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGenericRepository
   ok: Boolean
 }
@@ -3924,6 +4123,8 @@ type CoreGlobalPermission implements CoreBasePermission & CoreNode {
 
 """A permission that grants global rights to perform actions in Infrahub"""
 type CoreGlobalPermissionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGlobalPermission
   ok: Boolean
 }
@@ -3943,11 +4144,14 @@ input CoreGlobalPermissionCreateInput {
 
 """A permission that grants global rights to perform actions in Infrahub"""
 type CoreGlobalPermissionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A permission that grants global rights to perform actions in Infrahub"""
 type CoreGlobalPermissionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGlobalPermission
   ok: Boolean
 }
@@ -3968,6 +4172,8 @@ input CoreGlobalPermissionUpdateInput {
 
 """A permission that grants global rights to perform actions in Infrahub"""
 type CoreGlobalPermissionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGlobalPermission
   ok: Boolean
 }
@@ -4022,6 +4228,8 @@ type CoreGraphQLQuery implements CoreNode {
 
 """A pre-defined GraphQL Query"""
 type CoreGraphQLQueryCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQuery
   ok: Boolean
 }
@@ -4044,6 +4252,7 @@ input CoreGraphQLQueryCreateInput {
 
 """A pre-defined GraphQL Query"""
 type CoreGraphQLQueryDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -4072,6 +4281,8 @@ type CoreGraphQLQueryGroup implements CoreGroup {
 
 """Group of nodes associated with a given GraphQLQuery."""
 type CoreGraphQLQueryGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQueryGroup
   ok: Boolean
 }
@@ -4095,11 +4306,14 @@ input CoreGraphQLQueryGroupCreateInput {
 
 """Group of nodes associated with a given GraphQLQuery."""
 type CoreGraphQLQueryGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Group of nodes associated with a given GraphQLQuery."""
 type CoreGraphQLQueryGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQueryGroup
   ok: Boolean
 }
@@ -4124,6 +4338,8 @@ input CoreGraphQLQueryGroupUpdateInput {
 
 """Group of nodes associated with a given GraphQLQuery."""
 type CoreGraphQLQueryGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQueryGroup
   ok: Boolean
 }
@@ -4148,6 +4364,8 @@ input CoreGraphQLQueryGroupUpsertInput {
 
 """A pre-defined GraphQL Query"""
 type CoreGraphQLQueryUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQuery
   ok: Boolean
 }
@@ -4171,6 +4389,8 @@ input CoreGraphQLQueryUpdateInput {
 
 """A pre-defined GraphQL Query"""
 type CoreGraphQLQueryUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGraphQLQuery
   ok: Boolean
 }
@@ -4239,6 +4459,8 @@ type CoreGroupAction implements CoreAction & CoreNode {
 A group action that adds or removes members from a group once triggered
 """
 type CoreGroupActionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupAction
   ok: Boolean
 }
@@ -4268,6 +4490,7 @@ input CoreGroupActionCreateInput {
 A group action that adds or removes members from a group once triggered
 """
 type CoreGroupActionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -4275,6 +4498,8 @@ type CoreGroupActionDelete {
 A group action that adds or removes members from a group once triggered
 """
 type CoreGroupActionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupAction
   ok: Boolean
 }
@@ -4305,6 +4530,8 @@ input CoreGroupActionUpdateInput {
 A group action that adds or removes members from a group once triggered
 """
 type CoreGroupActionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupAction
   ok: Boolean
 }
@@ -4364,6 +4591,8 @@ type CoreGroupTriggerRule implements CoreNode & CoreTriggerRule {
 A trigger rule that matches against updates to memberships within groups
 """
 type CoreGroupTriggerRuleCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupTriggerRule
   ok: Boolean
 }
@@ -4397,6 +4626,7 @@ input CoreGroupTriggerRuleCreateInput {
 A trigger rule that matches against updates to memberships within groups
 """
 type CoreGroupTriggerRuleDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -4404,6 +4634,8 @@ type CoreGroupTriggerRuleDelete {
 A trigger rule that matches against updates to memberships within groups
 """
 type CoreGroupTriggerRuleUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupTriggerRule
   ok: Boolean
 }
@@ -4438,6 +4670,8 @@ input CoreGroupTriggerRuleUpdateInput {
 A trigger rule that matches against updates to memberships within groups
 """
 type CoreGroupTriggerRuleUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroupTriggerRule
   ok: Boolean
 }
@@ -4470,6 +4704,8 @@ input CoreGroupTriggerRuleUpsertInput {
 
 """Generic Group Object."""
 type CoreGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreGroup
   ok: Boolean
 }
@@ -4514,6 +4750,8 @@ type CoreIPAddressPool implements CoreIPPool & CoreNode & CoreResourcePool & Lin
 
 """A pool of IP address resources"""
 type CoreIPAddressPoolCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPAddressPool
   ok: Boolean
 }
@@ -4537,11 +4775,14 @@ input CoreIPAddressPoolCreateInput {
 
 """A pool of IP address resources"""
 type CoreIPAddressPoolDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A pool of IP address resources"""
 type CoreIPAddressPoolUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPAddressPool
   ok: Boolean
 }
@@ -4566,6 +4807,8 @@ input CoreIPAddressPoolUpdateInput {
 
 """A pool of IP address resources"""
 type CoreIPAddressPoolUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPAddressPool
   ok: Boolean
 }
@@ -4601,6 +4844,8 @@ interface CoreIPPool {
 
 """A pool of IP resources (prefixes or addresses)."""
 type CoreIPPoolUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPPool
   ok: Boolean
 }
@@ -4638,6 +4883,8 @@ type CoreIPPrefixPool implements CoreIPPool & CoreNode & CoreResourcePool & Line
 
 """A pool of IP prefix resources"""
 type CoreIPPrefixPoolCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPPrefixPool
   ok: Boolean
 }
@@ -4663,11 +4910,14 @@ input CoreIPPrefixPoolCreateInput {
 
 """A pool of IP prefix resources"""
 type CoreIPPrefixPoolDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A pool of IP prefix resources"""
 type CoreIPPrefixPoolUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPPrefixPool
   ok: Boolean
 }
@@ -4694,6 +4944,8 @@ input CoreIPPrefixPoolUpdateInput {
 
 """A pool of IP prefix resources"""
 type CoreIPPrefixPoolUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreIPPrefixPool
   ok: Boolean
 }
@@ -4743,6 +4995,8 @@ interface CoreKeyValue {
 A reusable key-value pair for associating named values with other objects
 """
 type CoreKeyValueUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreKeyValue
   ok: Boolean
 }
@@ -4841,6 +5095,8 @@ type CoreMenuItem implements CoreMenu & CoreNode {
 
 """Menu Item"""
 type CoreMenuItemCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreMenuItem
   ok: Boolean
 }
@@ -4877,11 +5133,14 @@ input CoreMenuItemCreateInput {
 
 """Menu Item"""
 type CoreMenuItemDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Menu Item"""
 type CoreMenuItemUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreMenuItem
   ok: Boolean
 }
@@ -4919,6 +5178,8 @@ input CoreMenuItemUpdateInput {
 
 """Menu Item"""
 type CoreMenuItemUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreMenuItem
   ok: Boolean
 }
@@ -4956,6 +5217,8 @@ input CoreMenuItemUpsertInput {
 
 """Element of the Menu"""
 type CoreMenuUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreMenu
   ok: Boolean
 }
@@ -5026,6 +5289,8 @@ type CoreNodeTriggerAttributeMatch implements CoreNode & CoreNodeTriggerMatch {
 
 """A trigger match that matches against attribute changes on a node"""
 type CoreNodeTriggerAttributeMatchCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerAttributeMatch
   ok: Boolean
 }
@@ -5051,11 +5316,14 @@ input CoreNodeTriggerAttributeMatchCreateInput {
 
 """A trigger match that matches against attribute changes on a node"""
 type CoreNodeTriggerAttributeMatchDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A trigger match that matches against attribute changes on a node"""
 type CoreNodeTriggerAttributeMatchUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerAttributeMatch
   ok: Boolean
 }
@@ -5082,6 +5350,8 @@ input CoreNodeTriggerAttributeMatchUpdateInput {
 
 """A trigger match that matches against attribute changes on a node"""
 type CoreNodeTriggerAttributeMatchUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerAttributeMatch
   ok: Boolean
 }
@@ -5124,6 +5394,8 @@ interface CoreNodeTriggerMatch {
 A trigger match condition related to changes to nodes within the Infrahub database
 """
 type CoreNodeTriggerMatchUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerMatch
   ok: Boolean
 }
@@ -5160,6 +5432,8 @@ type CoreNodeTriggerRelationshipMatch implements CoreNode & CoreNodeTriggerMatch
 
 """A trigger match that matches against relationship changes on a node"""
 type CoreNodeTriggerRelationshipMatchCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRelationshipMatch
   ok: Boolean
 }
@@ -5183,11 +5457,14 @@ input CoreNodeTriggerRelationshipMatchCreateInput {
 
 """A trigger match that matches against relationship changes on a node"""
 type CoreNodeTriggerRelationshipMatchDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A trigger match that matches against relationship changes on a node"""
 type CoreNodeTriggerRelationshipMatchUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRelationshipMatch
   ok: Boolean
 }
@@ -5212,6 +5489,8 @@ input CoreNodeTriggerRelationshipMatchUpdateInput {
 
 """A trigger match that matches against relationship changes on a node"""
 type CoreNodeTriggerRelationshipMatchUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRelationshipMatch
   ok: Boolean
 }
@@ -5269,6 +5548,8 @@ type CoreNodeTriggerRule implements CoreNode & CoreTriggerRule {
 A trigger rule that evaluates modifications to nodes within the Infrahub database
 """
 type CoreNodeTriggerRuleCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRule
   ok: Boolean
 }
@@ -5306,6 +5587,7 @@ input CoreNodeTriggerRuleCreateInput {
 A trigger rule that evaluates modifications to nodes within the Infrahub database
 """
 type CoreNodeTriggerRuleDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -5313,6 +5595,8 @@ type CoreNodeTriggerRuleDelete {
 A trigger rule that evaluates modifications to nodes within the Infrahub database
 """
 type CoreNodeTriggerRuleUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRule
   ok: Boolean
 }
@@ -5351,6 +5635,8 @@ input CoreNodeTriggerRuleUpdateInput {
 A trigger rule that evaluates modifications to nodes within the Infrahub database
 """
 type CoreNodeTriggerRuleUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNodeTriggerRule
   ok: Boolean
 }
@@ -5387,6 +5673,8 @@ input CoreNodeTriggerRuleUpsertInput {
 
 """Base Node in Infrahub."""
 type CoreNodeUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNode
   ok: Boolean
 }
@@ -5435,6 +5723,8 @@ type CoreNumberPool implements CoreNode & CoreResourcePool & LineageSource {
 
 """A pool of number resources"""
 type CoreNumberPoolCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPool
   ok: Boolean
 }
@@ -5467,6 +5757,7 @@ input CoreNumberPoolCreateInput {
 
 """A pool of number resources"""
 type CoreNumberPoolDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -5492,6 +5783,8 @@ type CoreNumberPoolRange implements CoreNode & CoreWeightedPoolResource {
 
 """A range of numbers a number pool allocates from"""
 type CoreNumberPoolRangeCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPoolRange
   ok: Boolean
 }
@@ -5514,11 +5807,14 @@ input CoreNumberPoolRangeCreateInput {
 
 """A range of numbers a number pool allocates from"""
 type CoreNumberPoolRangeDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A range of numbers a number pool allocates from"""
 type CoreNumberPoolRangeUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPoolRange
   ok: Boolean
 }
@@ -5542,6 +5838,8 @@ input CoreNumberPoolRangeUpdateInput {
 
 """A range of numbers a number pool allocates from"""
 type CoreNumberPoolRangeUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPoolRange
   ok: Boolean
 }
@@ -5565,6 +5863,8 @@ input CoreNumberPoolRangeUpsertInput {
 
 """A pool of number resources"""
 type CoreNumberPoolUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPool
   ok: Boolean
 }
@@ -5598,6 +5898,8 @@ input CoreNumberPoolUpdateInput {
 
 """A pool of number resources"""
 type CoreNumberPoolUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreNumberPool
   ok: Boolean
 }
@@ -5644,6 +5946,8 @@ interface CoreObjectComponentTemplate {
 
 """Component template to create pre-shaped objects."""
 type CoreObjectComponentTemplateUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectComponentTemplate
   ok: Boolean
 }
@@ -5689,6 +5993,8 @@ type CoreObjectPermission implements CoreBasePermission & CoreNode {
 
 """A permission that grants rights to perform actions on objects"""
 type CoreObjectPermissionCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectPermission
   ok: Boolean
 }
@@ -5717,11 +6023,14 @@ input CoreObjectPermissionCreateInput {
 
 """A permission that grants rights to perform actions on objects"""
 type CoreObjectPermissionDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A permission that grants rights to perform actions on objects"""
 type CoreObjectPermissionUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectPermission
   ok: Boolean
 }
@@ -5751,6 +6060,8 @@ input CoreObjectPermissionUpdateInput {
 
 """A permission that grants rights to perform actions on objects"""
 type CoreObjectPermissionUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectPermission
   ok: Boolean
 }
@@ -5793,6 +6104,8 @@ interface CoreObjectTemplate {
 
 """Template to create pre-shaped objects."""
 type CoreObjectTemplateUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectTemplate
   ok: Boolean
 }
@@ -5827,6 +6140,8 @@ type CoreObjectThread implements CoreNode & CoreThread {
 
 """A thread related to an object on a proposed change"""
 type CoreObjectThreadCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectThread
   ok: Boolean
 }
@@ -5847,11 +6162,14 @@ input CoreObjectThreadCreateInput {
 
 """A thread related to an object on a proposed change"""
 type CoreObjectThreadDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A thread related to an object on a proposed change"""
 type CoreObjectThreadUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectThread
   ok: Boolean
 }
@@ -5873,6 +6191,8 @@ input CoreObjectThreadUpdateInput {
 
 """A thread related to an object on a proposed change"""
 type CoreObjectThreadUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreObjectThread
   ok: Boolean
 }
@@ -5912,6 +6232,8 @@ type CorePasswordCredential implements CoreCredential & CoreNode {
 
 """Username/Password based credential"""
 type CorePasswordCredentialCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CorePasswordCredential
   ok: Boolean
 }
@@ -5930,11 +6252,14 @@ input CorePasswordCredentialCreateInput {
 
 """Username/Password based credential"""
 type CorePasswordCredentialDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Username/Password based credential"""
 type CorePasswordCredentialUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CorePasswordCredential
   ok: Boolean
 }
@@ -5954,6 +6279,8 @@ input CorePasswordCredentialUpdateInput {
 
 """Username/Password based credential"""
 type CorePasswordCredentialUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CorePasswordCredential
   ok: Boolean
 }
@@ -5990,6 +6317,8 @@ interface CoreProfile {
 
 """Base Profile in Infrahub."""
 type CoreProfileUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreProfile
   ok: Boolean
 }
@@ -6041,6 +6370,8 @@ type CoreProposedChange implements CoreNode & CoreTaskTarget {
 
 """Metadata related to a proposed change"""
 type CoreProposedChangeCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreProposedChange
   ok: Boolean
 }
@@ -6068,11 +6399,14 @@ input CoreProposedChangeCreateInput {
 
 """Metadata related to a proposed change"""
 type CoreProposedChangeDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Metadata related to a proposed change"""
 type CoreProposedChangeUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreProposedChange
   ok: Boolean
 }
@@ -6101,6 +6435,8 @@ input CoreProposedChangeUpdateInput {
 
 """Metadata related to a proposed change"""
 type CoreProposedChangeUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreProposedChange
   ok: Boolean
 }
@@ -6179,6 +6515,8 @@ type CoreReadOnlyRepository implements CoreGenericRepository & CoreNode & CoreTa
 A Git Repository integrated with Infrahub, Git-side will not be updated
 """
 type CoreReadOnlyRepositoryCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreReadOnlyRepository
   ok: Boolean
 }
@@ -6229,6 +6567,7 @@ input CoreReadOnlyRepositoryCreateInput {
 A Git Repository integrated with Infrahub, Git-side will not be updated
 """
 type CoreReadOnlyRepositoryDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -6236,6 +6575,8 @@ type CoreReadOnlyRepositoryDelete {
 A Git Repository integrated with Infrahub, Git-side will not be updated
 """
 type CoreReadOnlyRepositoryUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreReadOnlyRepository
   ok: Boolean
 }
@@ -6287,6 +6628,8 @@ input CoreReadOnlyRepositoryUpdateInput {
 A Git Repository integrated with Infrahub, Git-side will not be updated
 """
 type CoreReadOnlyRepositoryUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreReadOnlyRepository
   ok: Boolean
 }
@@ -6414,6 +6757,8 @@ type CoreRepository implements CoreGenericRepository & CoreNode & CoreTaskTarget
 
 """A Git Repository integrated with Infrahub"""
 type CoreRepositoryCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepository
   ok: Boolean
 }
@@ -6464,6 +6809,7 @@ input CoreRepositoryCreateInput {
 
 """A Git Repository integrated with Infrahub"""
 type CoreRepositoryDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -6492,6 +6838,8 @@ type CoreRepositoryGroup implements CoreGroup {
 
 """Group of nodes associated with a given repository."""
 type CoreRepositoryGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryGroup
   ok: Boolean
 }
@@ -6515,11 +6863,14 @@ input CoreRepositoryGroupCreateInput {
 
 """Group of nodes associated with a given repository."""
 type CoreRepositoryGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Group of nodes associated with a given repository."""
 type CoreRepositoryGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryGroup
   ok: Boolean
 }
@@ -6544,6 +6895,8 @@ input CoreRepositoryGroupUpdateInput {
 
 """Group of nodes associated with a given repository."""
 type CoreRepositoryGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryGroup
   ok: Boolean
 }
@@ -6568,6 +6921,8 @@ input CoreRepositoryGroupUpsertInput {
 
 """A Git Repository integrated with Infrahub"""
 type CoreRepositoryUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepository
   ok: Boolean
 }
@@ -6619,6 +6974,8 @@ input CoreRepositoryUpdateInput {
 
 """A Git Repository integrated with Infrahub"""
 type CoreRepositoryUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepository
   ok: Boolean
 }
@@ -6746,6 +7103,8 @@ type CoreRepositoryValidator implements CoreNode & CoreValidator {
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryValidator
   ok: Boolean
 }
@@ -6771,11 +7130,14 @@ input CoreRepositoryValidatorCreateInput {
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryValidator
   ok: Boolean
 }
@@ -6802,6 +7164,8 @@ input CoreRepositoryValidatorUpdateInput {
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreRepositoryValidator
   ok: Boolean
 }
@@ -6845,6 +7209,8 @@ interface CoreResourcePool {
 The resource manager contains pools of resources to allow for automatic assignments.
 """
 type CoreResourcePoolUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreResourcePool
   ok: Boolean
 }
@@ -6891,6 +7257,8 @@ type CoreSchemaCheck implements CoreCheck & CoreNode {
 
 """A check related to the schema"""
 type CoreSchemaCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaCheck
   ok: Boolean
 }
@@ -6923,11 +7291,14 @@ input CoreSchemaCheckCreateInput {
 
 """A check related to the schema"""
 type CoreSchemaCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A check related to the schema"""
 type CoreSchemaCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaCheck
   ok: Boolean
 }
@@ -6961,6 +7332,8 @@ input CoreSchemaCheckUpdateInput {
 
 """A check related to the schema"""
 type CoreSchemaCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaCheck
   ok: Boolean
 }
@@ -7069,6 +7442,8 @@ type CoreSchemaValidator implements CoreNode & CoreValidator {
 
 """A validator related to the schema"""
 type CoreSchemaValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaValidator
   ok: Boolean
 }
@@ -7093,11 +7468,14 @@ input CoreSchemaValidatorCreateInput {
 
 """A validator related to the schema"""
 type CoreSchemaValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A validator related to the schema"""
 type CoreSchemaValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaValidator
   ok: Boolean
 }
@@ -7123,6 +7501,8 @@ input CoreSchemaValidatorUpdateInput {
 
 """A validator related to the schema"""
 type CoreSchemaValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreSchemaValidator
   ok: Boolean
 }
@@ -7174,6 +7554,8 @@ type CoreStandardCheck implements CoreCheck & CoreNode {
 
 """A standard check"""
 type CoreStandardCheckCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardCheck
   ok: Boolean
 }
@@ -7202,11 +7584,14 @@ input CoreStandardCheckCreateInput {
 
 """A standard check"""
 type CoreStandardCheckDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A standard check"""
 type CoreStandardCheckUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardCheck
   ok: Boolean
 }
@@ -7236,6 +7621,8 @@ input CoreStandardCheckUpdateInput {
 
 """A standard check"""
 type CoreStandardCheckUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardCheck
   ok: Boolean
 }
@@ -7285,6 +7672,8 @@ type CoreStandardGroup implements CoreGroup {
 
 """Group of nodes of any kind."""
 type CoreStandardGroupCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardGroup
   ok: Boolean
 }
@@ -7305,11 +7694,14 @@ input CoreStandardGroupCreateInput {
 
 """Group of nodes of any kind."""
 type CoreStandardGroupDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Group of nodes of any kind."""
 type CoreStandardGroupUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardGroup
   ok: Boolean
 }
@@ -7331,6 +7723,8 @@ input CoreStandardGroupUpdateInput {
 
 """Group of nodes of any kind."""
 type CoreStandardGroupUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardGroup
   ok: Boolean
 }
@@ -7380,6 +7774,8 @@ type CoreStandardWebhook implements CoreNode & CoreTaskTarget & CoreWebhook {
 
 """A webhook that connects to an external integration"""
 type CoreStandardWebhookCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardWebhook
   ok: Boolean
 }
@@ -7411,11 +7807,14 @@ input CoreStandardWebhookCreateInput {
 
 """A webhook that connects to an external integration"""
 type CoreStandardWebhookDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A webhook that connects to an external integration"""
 type CoreStandardWebhookUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardWebhook
   ok: Boolean
 }
@@ -7448,6 +7847,8 @@ input CoreStandardWebhookUpdateInput {
 
 """A webhook that connects to an external integration"""
 type CoreStandardWebhookUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStandardWebhook
   ok: Boolean
 }
@@ -7499,6 +7900,8 @@ type CoreStaticKeyValue implements CoreKeyValue & CoreNode {
 
 """A key-value pair with a plain-text value"""
 type CoreStaticKeyValueCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStaticKeyValue
   ok: Boolean
 }
@@ -7520,11 +7923,14 @@ input CoreStaticKeyValueCreateInput {
 
 """A key-value pair with a plain-text value"""
 type CoreStaticKeyValueDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A key-value pair with a plain-text value"""
 type CoreStaticKeyValueUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStaticKeyValue
   ok: Boolean
 }
@@ -7547,6 +7953,8 @@ input CoreStaticKeyValueUpdateInput {
 
 """A key-value pair with a plain-text value"""
 type CoreStaticKeyValueUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreStaticKeyValue
   ok: Boolean
 }
@@ -7580,6 +7988,8 @@ interface CoreTaskTarget {
 
 """Extend a node to be associated with tasks"""
 type CoreTaskTargetUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTaskTarget
   ok: Boolean
 }
@@ -7624,6 +8034,8 @@ type CoreThreadComment implements CoreComment & CoreNode {
 
 """A comment on thread within a Proposed Change"""
 type CoreThreadCommentCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreThreadComment
   ok: Boolean
 }
@@ -7640,11 +8052,14 @@ input CoreThreadCommentCreateInput {
 
 """A comment on thread within a Proposed Change"""
 type CoreThreadCommentDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A comment on thread within a Proposed Change"""
 type CoreThreadCommentUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreThreadComment
   ok: Boolean
 }
@@ -7662,6 +8077,8 @@ input CoreThreadCommentUpdateInput {
 
 """A comment on thread within a Proposed Change"""
 type CoreThreadCommentUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreThreadComment
   ok: Boolean
 }
@@ -7679,6 +8096,8 @@ input CoreThreadCommentUpsertInput {
 
 """A thread on a Proposed Change"""
 type CoreThreadUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreThread
   ok: Boolean
 }
@@ -7730,6 +8149,8 @@ type CoreTransformJinja2 implements CoreNode & CoreTransformation {
 
 """A file rendered from a Jinja2 template"""
 type CoreTransformJinja2Create {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformJinja2
   ok: Boolean
 }
@@ -7764,11 +8185,14 @@ input CoreTransformJinja2CreateInput {
 
 """A file rendered from a Jinja2 template"""
 type CoreTransformJinja2Delete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A file rendered from a Jinja2 template"""
 type CoreTransformJinja2Update {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformJinja2
   ok: Boolean
 }
@@ -7804,6 +8228,8 @@ input CoreTransformJinja2UpdateInput {
 
 """A file rendered from a Jinja2 template"""
 type CoreTransformJinja2Upsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformJinja2
   ok: Boolean
 }
@@ -7875,6 +8301,8 @@ type CoreTransformPython implements CoreNode & CoreTransformation {
 
 """A transform function written in Python"""
 type CoreTransformPythonCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformPython
   ok: Boolean
 }
@@ -7913,11 +8341,14 @@ input CoreTransformPythonCreateInput {
 
 """A transform function written in Python"""
 type CoreTransformPythonDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A transform function written in Python"""
 type CoreTransformPythonUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformPython
   ok: Boolean
 }
@@ -7957,6 +8388,8 @@ input CoreTransformPythonUpdateInput {
 
 """A transform function written in Python"""
 type CoreTransformPythonUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformPython
   ok: Boolean
 }
@@ -8026,6 +8459,8 @@ interface CoreTransformation {
 
 """Generic Transformation Object."""
 type CoreTransformationUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTransformation
   ok: Boolean
 }
@@ -8087,6 +8522,8 @@ interface CoreTriggerRule {
 A rule that allows you to define a trigger and map it to an action that runs once the trigger condition is met.
 """
 type CoreTriggerRuleUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreTriggerRule
   ok: Boolean
 }
@@ -8192,6 +8629,8 @@ type CoreUserValidator implements CoreNode & CoreValidator {
 
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidatorCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreUserValidator
   ok: Boolean
 }
@@ -8218,11 +8657,14 @@ input CoreUserValidatorCreateInput {
 
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidatorDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreUserValidator
   ok: Boolean
 }
@@ -8250,6 +8692,8 @@ input CoreUserValidatorUpdateInput {
 
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidatorUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreUserValidator
   ok: Boolean
 }
@@ -8352,6 +8796,8 @@ interface CoreValidator {
 
 """A validator that runs checks against a proposed change"""
 type CoreValidatorUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreValidator
   ok: Boolean
 }
@@ -8403,6 +8849,8 @@ interface CoreWebhook {
 
 """A webhook that connects to an external integration"""
 type CoreWebhookUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreWebhook
   ok: Boolean
 }
@@ -8452,6 +8900,8 @@ interface CoreWeightedPoolResource {
 Resource to be used in a pool, its weight is used to determine its priority on allocation.
 """
 type CoreWeightedPoolResourceUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: CoreWeightedPoolResource
   ok: Boolean
 }
@@ -9827,6 +10277,15 @@ input InfrahubAccountUpdateSelfInput {
   password: String
 }
 
+"""A node that a mutation created, updated or deleted."""
+type InfrahubAffectedNode {
+  action: InfrahubNodeMutationAction!
+  display_label: String
+  hfid: [String!]
+  id: String!
+  kind: String!
+}
+
 """InfrahubBranch"""
 type InfrahubBranch {
   branched_from: NonRequiredStringValueField
@@ -9960,6 +10419,14 @@ input InfrahubNodeMetadataOrder {
   created_at: OrderDirection = null
   """Order by updated timestamp"""
   updated_at: OrderDirection = null
+}
+
+"""What a mutation did to a node, as the GraphQL payload reports it."""
+enum InfrahubNodeMutationAction {
+  CREATED
+  DELETED
+  UNCHANGED
+  UPDATED
 }
 
 """
@@ -10696,6 +11163,8 @@ type IpamNamespace implements BuiltinIPNamespace & CoreNode {
 
 """A namespace that segments IPAM"""
 type IpamNamespaceCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: IpamNamespace
   ok: Boolean
 }
@@ -10714,11 +11183,14 @@ input IpamNamespaceCreateInput {
 
 """A namespace that segments IPAM"""
 type IpamNamespaceDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """A namespace that segments IPAM"""
 type IpamNamespaceUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: IpamNamespace
   ok: Boolean
 }
@@ -10738,6 +11210,8 @@ input IpamNamespaceUpdateInput {
 
 """A namespace that segments IPAM"""
 type IpamNamespaceUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: IpamNamespace
   ok: Boolean
 }
@@ -15997,6 +16471,8 @@ type ProfileBuiltinIPAddress implements CoreNode & CoreProfile & LineageSource {
 
 """Profile for BuiltinIPAddress"""
 type ProfileBuiltinIPAddressCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPAddress
   ok: Boolean
 }
@@ -16021,11 +16497,14 @@ input ProfileBuiltinIPAddressCreateInput {
 
 """Profile for BuiltinIPAddress"""
 type ProfileBuiltinIPAddressDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Profile for BuiltinIPAddress"""
 type ProfileBuiltinIPAddressUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPAddress
   ok: Boolean
 }
@@ -16051,6 +16530,8 @@ input ProfileBuiltinIPAddressUpdateInput {
 
 """Profile for BuiltinIPAddress"""
 type ProfileBuiltinIPAddressUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPAddress
   ok: Boolean
 }
@@ -16103,6 +16584,8 @@ type ProfileBuiltinIPPrefix implements CoreNode & CoreProfile & LineageSource {
 
 """Profile for BuiltinIPPrefix"""
 type ProfileBuiltinIPPrefixCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPPrefix
   ok: Boolean
 }
@@ -16131,11 +16614,14 @@ input ProfileBuiltinIPPrefixCreateInput {
 
 """Profile for BuiltinIPPrefix"""
 type ProfileBuiltinIPPrefixDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Profile for BuiltinIPPrefix"""
 type ProfileBuiltinIPPrefixUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPPrefix
   ok: Boolean
 }
@@ -16165,6 +16651,8 @@ input ProfileBuiltinIPPrefixUpdateInput {
 
 """Profile for BuiltinIPPrefix"""
 type ProfileBuiltinIPPrefixUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinIPPrefix
   ok: Boolean
 }
@@ -16214,6 +16702,8 @@ type ProfileBuiltinTag implements CoreNode & CoreProfile & LineageSource {
 
 """Profile for BuiltinTag"""
 type ProfileBuiltinTagCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinTag
   ok: Boolean
 }
@@ -16235,11 +16725,14 @@ input ProfileBuiltinTagCreateInput {
 
 """Profile for BuiltinTag"""
 type ProfileBuiltinTagDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Profile for BuiltinTag"""
 type ProfileBuiltinTagUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinTag
   ok: Boolean
 }
@@ -16262,6 +16755,8 @@ input ProfileBuiltinTagUpdateInput {
 
 """Profile for BuiltinTag"""
 type ProfileBuiltinTagUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileBuiltinTag
   ok: Boolean
 }
@@ -16306,6 +16801,8 @@ type ProfileIpamNamespace implements CoreNode & CoreProfile & LineageSource {
 
 """Profile for IpamNamespace"""
 type ProfileIpamNamespaceCreate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileIpamNamespace
   ok: Boolean
 }
@@ -16329,11 +16826,14 @@ input ProfileIpamNamespaceCreateInput {
 
 """Profile for IpamNamespace"""
 type ProfileIpamNamespaceDelete {
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
 """Profile for IpamNamespace"""
 type ProfileIpamNamespaceUpdate {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileIpamNamespace
   ok: Boolean
 }
@@ -16358,6 +16858,8 @@ input ProfileIpamNamespaceUpdateInput {
 
 """Profile for IpamNamespace"""
 type ProfileIpamNamespaceUpsert {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   object: ProfileIpamNamespace
   ok: Boolean
 }
@@ -31767,6 +32269,8 @@ type Relationship {
 }
 
 type RelationshipAdd {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -31803,6 +32307,8 @@ type RelationshipProperty {
 }
 
 type RelationshipRemove {
+  action: InfrahubNodeMutationAction
+  affected_nodes: [InfrahubAffectedNode!]
   ok: Boolean
 }
 
@@ -32670,14 +33176,17 @@ input TextAttributeUpdate {
 }
 
 type UpdateComputedAttribute {
+  action: InfrahubNodeMutationAction
   ok: Boolean
 }
 
 type UpdateDisplayLabel {
+  action: InfrahubNodeMutationAction
   ok: Boolean
 }
 
 type UpdateHFID {
+  action: InfrahubNodeMutationAction
   ok: Boolean
 }
 
