@@ -5,7 +5,7 @@ import pytest
 from prefect.client.schemas.objects import FlowRun
 
 from infrahub.task_manager.flow_run.tags import WorkflowTagDecoder
-from infrahub.workflows.constants import WorkflowTag
+from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag, WorkflowType
 
 
 def make_flow_run(tags: list[str]) -> FlowRun:
@@ -95,7 +95,47 @@ RELATED_NODE_CASES = [
 ]
 
 
+@dataclass
+class WorkflowTypeCase:
+    name: str
+    tags: list[str]
+    expected: WorkflowType | None
+
+
+WORKFLOW_TYPE_CASES = [
+    WorkflowTypeCase(
+        name="internal",
+        tags=[WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.INTERNAL.value)],
+        expected=WorkflowType.INTERNAL,
+    ),
+    WorkflowTypeCase(
+        name="core_among_other_tags",
+        tags=[
+            TAG_NAMESPACE,
+            WorkflowTag.BRANCH.render(identifier="main"),
+            WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.CORE.value),
+        ],
+        expected=WorkflowType.CORE,
+    ),
+    WorkflowTypeCase(
+        name="no_workflow_type_tag",
+        tags=[WorkflowTag.BRANCH.render(identifier="main")],
+        expected=None,
+    ),
+    WorkflowTypeCase(
+        name="unknown_workflow_type",
+        tags=[WorkflowTag.WORKFLOWTYPE.render(identifier="other")],
+        expected=None,
+    ),
+    WorkflowTypeCase(name="no_tags", tags=[], expected=None),
+]
+
+
 class TestWorkflowTagDecoder:
+    @pytest.mark.parametrize("case", WORKFLOW_TYPE_CASES, ids=[c.name for c in WORKFLOW_TYPE_CASES])
+    def test_workflow_type(self, case: WorkflowTypeCase) -> None:
+        assert WorkflowTagDecoder().workflow_type(make_flow_run(tags=case.tags)) == case.expected
+
     @pytest.mark.parametrize("case", BRANCH_CASES, ids=[c.name for c in BRANCH_CASES])
     def test_branch_name(self, case: BranchCase) -> None:
         assert WorkflowTagDecoder().branch_name(make_flow_run(tags=case.tags)) == case.expected

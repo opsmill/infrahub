@@ -8,12 +8,20 @@ const TASK_COUNT = graphql(`
     $branchName: String
     $state: [StateType]
     $relatedNodeIds: [String]
+    $workflowType: [WorkflowType]
+    $workflow: [String]
+    $expectedStartAfter: DateTime
+    $expectedStartBefore: DateTime
   ) {
     InfrahubTask(
       q: $search
       branch: $branchName
       state: $state
       related_node__ids: $relatedNodeIds
+      workflow_type: $workflowType
+      workflow: $workflow
+      expected_start_after: $expectedStartAfter
+      expected_start_before: $expectedStartBefore
     ) {
       count
     }

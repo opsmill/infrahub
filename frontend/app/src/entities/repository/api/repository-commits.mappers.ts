@@ -1,4 +1,5 @@
-import { toDateTime, toDateTimeOrNull } from "@/entities/repository/api/date-time.mappers";
+import { toDateTime, toDateTimeOrNull } from "@/shared/api/graphql/date-time.mappers";
+
 import type { RepositoryCommitsResponse } from "@/entities/repository/api/get-repository-commits-from-api";
 import type {
   RepositoryCommit,
