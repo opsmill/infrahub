@@ -19,9 +19,13 @@ export function RevisionOnMainText({ onMain, mainBranchName, className }: Revisi
   const { icon, tone } = REVISION_ON_MAIN_LOOK[onMain.state];
   return (
     <span
-      className={classNames("inline-flex items-center gap-1", STATUS_TONE_TEXT[tone], className)}
+      className={classNames(
+        "inline-flex items-center gap-1 leading-none",
+        STATUS_TONE_TEXT[tone],
+        className
+      )}
     >
-      <Icon icon={icon} aria-hidden="true" className="shrink-0" />
+      <Icon icon={icon} aria-hidden="true" className="block size-[1.15em] shrink-0" />
       {getRevisionOnMainText(onMain, mainBranchName)}
     </span>
   );
