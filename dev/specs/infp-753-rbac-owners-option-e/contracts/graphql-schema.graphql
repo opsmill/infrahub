@@ -172,6 +172,10 @@ input NodeMetadataInput {
 # The `source` input and output of an attribute stay, deprecated for clients. `sources` is the plural of `source`
 # (decision of 2026-12-01). The `source` output gives the source when the list holds exactly one, else null.
 # Since 2026-12-11, `source` reads the own list only, so it gives null when the attribute inherits (FR-055).
+# Since 2026-12-15, when a number pool tracks the value, `source` gives that pool before these rules, and the
+# `sources` output starts with that pool, then the own sources. A stored source that is the same pool is listed
+# once. The pool is not stored, so a write of `sources` does not remove it, and the `<attribute>__source__id`
+# filter, the diff and the activity log do not show it.
 # How the API gives the state and the origin of the sources of a field is not decided.
 # A write of `source` replaces the list with that one source. When one input gives `source` and `sources`,
 # `sources` is written and `source` is ignored.

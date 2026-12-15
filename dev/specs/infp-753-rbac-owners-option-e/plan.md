@@ -270,7 +270,7 @@ Product reviewed the GraphQL shape on 2026-11-30, and the maintainer decided the
 | Remove `field_owners` from `NodeMetadataInput`. `FieldOwnersInput` stays for `target_field_owners` | GraphQL | 2 |
 | Each relationship input becomes an object: `peer` or `peers`, `owners` and `sources`. Breaking change, in one release, with no deprecated copy of the current inputs | GraphQL, mutations | 2 |
 | A `sources` input next to `value` on each attribute, and a `sources` output on each attribute and relationship field type | GraphQL | 2 |
-| The attribute `source` output and input are deprecated. The output gives the source when the list holds exactly one, else `null` | GraphQL | 2 |
+| The attribute `source` output and input are deprecated. The output gives the number pool that tracks the value, else the source when the list holds exactly one, else `null`. `sources` lists that pool first (2026-12-15) | GraphQL | 2 |
 | Several `HAS_SOURCE` edges from an attribute vertex, with the write and the read (R-23) | Database | 1 |
 | The sources of a relationship: `HAS_SOURCE` edges from its `LineageSet` vertex (decision of 2026-12-01, R-23) | Database | 1 |
 | Rename `OwnerSet` to `LineageSet`, `HAS_OWNER_SET` to `HAS_LINEAGE_SET` and `HAS_TARGET_OWNER_SET` to `HAS_TARGET_LINEAGE_SET`, with the indexes, classes, files and tests that carry the name. No migration: pull request 1 is not released | Database | 1 |
