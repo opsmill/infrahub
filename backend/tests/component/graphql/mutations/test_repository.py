@@ -152,61 +152,7 @@ async def test_repository_update(
     assert repo_main.commit.value == commit_id
 
 
-async def test_repository_create_sends_its_owners_in_the_event(
-    db: InfrahubDatabase, register_core_models_schema: None, default_branch: Branch, session_admin: AccountSession
-) -> None:
-    group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
-    await group.new(db=db, name="git-team")
-    await group.save(db=db)
-    event_service = MemoryInfrahubEvent()
-    service = await InfrahubServices.new(
-        database=db, message_bus=ReachableRemoteBus(), workflow=WorkflowRecorder(), event=event_service
-    )
-    default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(
-        db=db, branch=default_branch, service=service, account_session=session_admin
-    )
-
-    result = await graphql(
-        schema=gql_params.schema,
-        source="""
-        mutation($owners: [MetadataNodeInput!]) {
-            CoreRepositoryCreate(
-                data: {name: {value: "owned-repo"}, location: {value: "/tmp/owned-repo"}, node_metadata: {owners: $owners}}
-            ) { object { id } }
-        }
-        """,
-        context_value=gql_params.context,
-        variable_values={"owners": [{"id": group.id}]},
-    )
-    assert result.errors is None, result.errors
-    assert result.data
-    assert gql_params.context.background
-    await gql_params.context.background()
-    repository_id = result.data["CoreRepositoryCreate"]["object"]["id"]
-
-    owners_in_created_events = {
-        event.node_id: attribute.value if (attribute := event.changelog.attributes.get(NODE_OWNERS_FIELD)) else None
-        for event in event_service.events
-        if isinstance(event, NodeCreatedEvent)
-    }
-    assert owners_in_created_events == {repository_id: f'["{group.id}"]'}
-    result = await graphql(
-        schema=gql_params.schema,
-        source="""
-        query($ids: [ID]) {
-            CoreRepository(ids: $ids) { edges { node_metadata { ownership { owners { id } } } } }
-        }
-        """,
-        context_value=gql_params.context,
-        variable_values={"ids": [repository_id]},
-    )
-    assert result.errors is None, result.errors
-    assert result.data
-    assert result.data["CoreRepository"]["edges"] == [{"node_metadata": {"ownership": {"owners": [{"id": group.id}]}}}]
-
-
-async def test_repository_create_sends_the_owner_and_the_source_of_an_attribute_in_the_event(
+async def test_repository_create_sends_its_owners_and_the_owner_and_source_of_an_attribute_in_the_event(
     db: InfrahubDatabase, register_core_models_schema: None, default_branch: Branch, session_admin: AccountSession
 ) -> None:
     group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
@@ -227,8 +173,9 @@ async def test_repository_create_sends_the_owner_and_the_source_of_an_attribute_
         mutation($group: [MetadataNodeInput!]) {
             CoreRepositoryCreate(
                 data: {
-                    name: {value: "repo-with-a-named-owner", owners: $group, sources: $group}
-                    location: {value: "/tmp/repo-with-a-named-owner"}
+                    name: {value: "owned-repo", owners: $group, sources: $group}
+                    location: {value: "/tmp/owned-repo"}
+                    node_metadata: {owners: $group}
                 }
             ) { object { id } }
         }
@@ -242,18 +189,31 @@ async def test_repository_create_sends_the_owner_and_the_source_of_an_attribute_
     await gql_params.context.background()
     repository_id = result.data["CoreRepositoryCreate"]["object"]["id"]
 
-    name_changes_in_created_events = {
-        event.node_id: event.changelog.attributes.get("name")
-        for event in event_service.events
-        if isinstance(event, NodeCreatedEvent)
-    }
-    assert list(name_changes_in_created_events) == [repository_id]
-    name_change = name_changes_in_created_events[repository_id]
+    created_events = [event for event in event_service.events if isinstance(event, NodeCreatedEvent)]
+    assert [event.node_id for event in created_events] == [repository_id]
+    changelog = created_events[0].changelog
+    owners_change = changelog.attributes.get(NODE_OWNERS_FIELD)
+    name_change = changelog.attributes.get("name")
+    assert owners_change is not None
+    assert owners_change.value == f'["{group.id}"]'
     assert name_change is not None
     assert {name: (change.value, change.value_previous) for name, change in name_change.properties.items()} == {
         "owner": (group.id, None),
         "source": (group.id, None),
     }
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        query($ids: [ID]) {
+            CoreRepository(ids: $ids) { edges { node_metadata { ownership { owners { id } } } } }
+        }
+        """,
+        context_value=gql_params.context,
+        variable_values={"ids": [repository_id]},
+    )
+    assert result.errors is None, result.errors
+    assert result.data
+    assert result.data["CoreRepository"]["edges"] == [{"node_metadata": {"ownership": {"owners": [{"id": group.id}]}}}]
 
 
 @pytest.mark.parametrize(

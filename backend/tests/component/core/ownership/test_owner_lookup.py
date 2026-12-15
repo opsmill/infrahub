@@ -16,13 +16,17 @@ def _parser(db: InfrahubDatabase, branch: Branch, schema_branch: SchemaBranch) -
     return OwnerInputParser(schema_branch=schema_branch, lookup=lookup, default_branch_lookup=lookup)
 
 
-async def test_parse_finds_accounts_and_account_groups_in_the_database(
+async def test_parse_finds_the_accounts_and_account_groups_that_the_database_holds_and_refuses_other_owners(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-emea")
     other_group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-emea")
     account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="jane", password="a-password")
+    tag = await add_node(db=db, kind=InfrahubKind.TAG, name="blue")
+    deleted_group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="deleted-team")
+    await deleted_group.delete(db=db)
     parser = _parser(db=db, branch=default_branch, schema_branch=register_core_models_schema)
+    schema = register_core_models_schema.get(name=InfrahubKind.TAG, duplicate=False)
 
     states = await parser.parse(
         node_metadata={
@@ -34,32 +38,22 @@ async def test_parse_finds_accounts_and_account_groups_in_the_database(
                 {"id": group.id},
             ]
         },
-        schema=register_core_models_schema.get(name=InfrahubKind.TAG, duplicate=False),
+        schema=schema,
     )
-
-    assert states == {NODE_HOLDER: StoredOwnerState(owner_ids=(group.id, other_group.id, account.id))}
-
-
-async def test_parse_refuses_owners_that_the_database_does_not_hold_as_accounts_or_account_groups(
-    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
-) -> None:
-    tag = await add_node(db=db, kind=InfrahubKind.TAG, name="blue")
-    deleted_group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="dc-emea")
-    await deleted_group.delete(db=db)
-    parser = _parser(db=db, branch=default_branch, schema_branch=register_core_models_schema)
-    schema = register_core_models_schema.get(name=InfrahubKind.TAG, duplicate=False)
-
     with pytest.raises(ValidationError) as tag_exc:
         await parser.parse(node_metadata={"owners": [{"id": tag.id}]}, schema=schema)
     with pytest.raises(ValidationError) as deleted_id_exc:
         await parser.parse(node_metadata={"owners": [{"id": deleted_group.id}]}, schema=schema)
     with pytest.raises(ValidationError) as deleted_hfid_exc:
         await parser.parse(
-            node_metadata={"owners": [{"kind": InfrahubKind.ACCOUNTGROUP, "hfid": ["dc-emea"]}]}, schema=schema
+            node_metadata={"owners": [{"kind": InfrahubKind.ACCOUNTGROUP, "hfid": ["deleted-team"]}]}, schema=schema
         )
 
+    assert states == {NODE_HOLDER: StoredOwnerState(owner_ids=(group.id, other_group.id, account.id))}
     assert tag_exc.value.message == (
         f"Only an account or an account group can be an owner, not: {tag.id} at node_metadata.owners"
     )
     assert deleted_id_exc.value.message == f"Owner not found: {deleted_group.id} at node_metadata.owners"
-    assert deleted_hfid_exc.value.message == "Owner not found: CoreAccountGroup ['dc-emea'] at node_metadata.owners"
+    assert deleted_hfid_exc.value.message == (
+        "Owner not found: CoreAccountGroup ['deleted-team'] at node_metadata.owners"
+    )

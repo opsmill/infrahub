@@ -1735,7 +1735,6 @@ TEMPLATE_OWNER_INPUT_TEST_CASES = [
     TemplateOwnerInputTestCase(
         name="inherit_keeps_the_owners_of_the_template", owners=None, expected=("template-team",)
     ),
-    TemplateOwnerInputTestCase(name="no_owner_replaces_the_owners_of_the_template", owners=[], expected=()),
     TemplateOwnerInputTestCase(
         name="owners_replace_the_owners_of_the_template", owners=["network-team"], expected=("network-team",)
     ),

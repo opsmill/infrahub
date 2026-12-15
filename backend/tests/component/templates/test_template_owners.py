@@ -371,11 +371,25 @@ async def test_component_created_at_a_given_time_gets_the_owners_of_its_subtempl
     }
 
 
+@dataclass
+class GivenOwnerStateTestCase:
+    name: str
+    owners: tuple[str, ...]
+    """The names of the groups that the create gives as owners; none gives the "no owner" state."""
+
+
+GIVEN_OWNER_STATE_TEST_CASES = [
+    GivenOwnerStateTestCase(name="owners", owners=("network-emea",)),
+    GivenOwnerStateTestCase(name="no_owner", owners=()),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in GIVEN_OWNER_STATE_TEST_CASES])
 async def test_owner_states_given_to_a_create_at_a_given_time_replace_the_copy_from_the_template(
-    db: InfrahubDatabase, dataset: TemplateDataset
+    db: InfrahubDatabase, dataset: TemplateDataset, test_case: GivenOwnerStateTestCase
 ) -> None:
     template = await _device_template(db=db, dataset=dataset, name="emea-leaf", owners=dataset.owners("dc-emea"))
-    owner_ids = dataset.owners("network-emea")
+    owner_ids = dataset.owners(*test_case.owners)
     create_at = Timestamp()
 
     device = await create_node(
