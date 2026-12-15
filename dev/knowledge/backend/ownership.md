@@ -277,11 +277,11 @@ rules are in `core/ownership/resolution.py`.
 - The walk and the read of one node find the parent with two different Cypher patterns. So the resolver checks the
   result: when a parent or a profile that the rules need is not in the result, the resolver reads it with one more
   query for each level (`_needed`). The results are then the same if the walk misses a node.
-- A change of the rules must reach three places: `core/ownership/resolution.py`, `_needed`, and the walk. The
-  first two give the result. The walk only
-  reads ahead: it copies the rules so that one query reads all the nodes. When the walk misses a node that the
-  rules need, `_needed` reads that node with one more query, so a walk that does not follow a change of the rules
-  costs queries but does not change the result.
+- A change of the rules must reach four places: `core/ownership/resolution.py`, `_needed`, `OwnerFilter`, and the
+  walk. The first three give the result. The walk only reads ahead: it copies the rules so that one query reads all
+  the nodes. When the walk misses a node that the rules need, `_needed` reads that node with one more query, so a
+  walk that does not follow a change of the rules costs queries but does not change the result. `OwnerFilter` has
+  no such fallback, so a change of the rules that it does not follow changes the result of the filter.
 
 The owners that apply to a node come from the first level that has a state:
 
@@ -321,10 +321,33 @@ stored sources, so they do not show the pool. A client that writes back the `sou
 source. The pool code does not clear that source, so it stays after the pool releases the number. While the pool
 tracks the value, `sources` lists it once.
 
+A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
+any active source edge to a profile as that mark (`is_from_profile`). If no profile of the node sets the attribute,
+the profile applier of the next update resets the value to its default. The deprecated `source` input has the same
+effect.
+
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
   gets no inherited owner, and the resolver logs a warning with the ID of the node.
 - A deleted owner stays in the list.
 - `state` is always what the item itself stores, whatever the origin of the owners that apply.
+
+## List Filters
+
+`NodeGetListQuery` applies three filters before the pagination, so the count and the pages agree:
+
+| Filter | Built by | Start of the Cypher |
+|---|---|---|
+| `node_metadata__owners__ids` | `OwnerFilter` (`core/ownership/filter.py`) | The given owners, then down to the nodes that inherit from them |
+| `node_metadata__owners__isnull` | `OwnerFilter` | Every node that takes a live owner. With `true`, the nodes of the kind that are not in that set |
+| `node_metadata__sources__ids` | `SourceFilter` (`core/ownership/sources.py`) | The given sources, or the nodes that the owner filter bound |
+
+- A list query with one of these filters has no index start and no `USING SCAN` hint, because the filter binds the
+  nodes first.
+- `OwnerFilter` gives each node the answer of the resolver: the same parent for each kind, the same depth limit and
+  the same order of profiles.
+- A deleted owner does not count: the owner filter needs an active `IS_PART_OF` edge of the owner. A deleted source
+  counts: the source filter checks only the source edge, as the `sources` field lists a deleted source with
+  `is_deleted: true`.
 
 ## Diff and Merge
 
@@ -549,7 +572,8 @@ the row of that branch, and a peer that another branch added shows in it too.
 | `core/ownership/queries.py` | The read query, the write query and the close query |
 | `core/ownership/repository.py` | `OwnershipRepository`: the reads and writes as one branch does them |
 | `core/ownership/resolver.py`, `resolution.py` | The owners that apply, and the node limit of the walk |
-| `core/ownership/sources.py` | The source edges |
+| `core/ownership/filter.py` | `OwnerFilter`: the owner filters of a list query |
+| `core/ownership/sources.py` | `SourceFilter` and the source edges |
 | `core/ownership/input.py` | The kinds that can be an owner, and the checks of owner references |
 | `core/ownership/writer.py` | `OwnershipWriter`: the write of one holder of a saved node |
 | `core/ownership/fields.py` | The reserved field names in both directions, the value and the labels of an owner list, for the changelog and the diff |
