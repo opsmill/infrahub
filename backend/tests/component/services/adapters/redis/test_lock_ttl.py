@@ -50,3 +50,51 @@ async def test_release_reraises_when_lock_lost_without_ttl(redis: dict[int, int]
         await lock_obj.release()
 
     assert not lock_obj.held_by_current_task()
+
+
+RENEWED_LOCK_TTL_SECONDS = 1
+
+
+async def test_a_renewed_lock_keeps_its_key_past_its_time_to_live_while_it_is_held(
+    redis: dict[int, int] | None,
+) -> None:
+    registry = InfrahubLockRegistry(local_only=False)
+    connection = registry.connection
+    assert connection is not None
+    lock_obj = registry.get(name="global.renewed.test", ttl=RENEWED_LOCK_TTL_SECONDS, renew=True)
+    redis_key = f"{LOCK_PREFIX}.global.renewed.test"
+
+    await lock_obj.acquire()
+    try:
+        token = await connection.get(redis_key)
+        await asyncio.sleep(RENEWED_LOCK_TTL_SECONDS * 2)
+        held_token = await connection.get(redis_key)
+    finally:
+        await lock_obj.release()
+
+    assert token is not None
+    assert held_token == token
+    assert await connection.get(redis_key) is None
+
+
+async def test_a_renewed_lock_leaves_alone_the_key_that_another_holder_took_after_it_expired(
+    redis: dict[int, int] | None,
+) -> None:
+    registry = InfrahubLockRegistry(local_only=False)
+    connection = registry.connection
+    assert connection is not None
+    lock_obj = registry.get(name="global.renewed.taken.test", ttl=RENEWED_LOCK_TTL_SECONDS, renew=True)
+    redis_key = f"{LOCK_PREFIX}.global.renewed.taken.test"
+
+    await lock_obj.acquire()
+    try:
+        await connection.set(redis_key, "another-holder")
+        await asyncio.sleep(RENEWED_LOCK_TTL_SECONDS)
+        ttl_while_held = await connection.ttl(redis_key)
+    finally:
+        await lock_obj.release()
+
+    # -1 means the key has no expiry, so no renewal of the first holder set one on the key of the second.
+    assert ttl_while_held == -1
+    assert await connection.get(redis_key) == b"another-holder"
+    await connection.delete(redis_key)

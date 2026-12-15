@@ -220,10 +220,10 @@ class ReleaseFailingLockRegistry(InfrahubLockRegistry):
         super().__init__(local_only=True)
         self.failing_lock_name = failing_lock_name
 
-    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
         if name == self.failing_lock_name:
-            return ReleaseFailingLock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
-        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
+            return ReleaseFailingLock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
+        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
 
 
 async def test_multi_lock_releases_every_lock_it_took_when_one_fails_to_release(
@@ -386,6 +386,13 @@ async def test_regular_locks_have_no_ttl() -> None:
     assert regular_lock.remote.ttl is None
 
 
+def test_a_lock_without_a_time_to_live_cannot_be_renewed() -> None:
+    registry = InfrahubLockRegistry(local_only=False)
+
+    with pytest.raises(ValueError, match=r"^The lock renewed\.test is renewed but has no time to live$"):
+        registry.get(name="renewed.test", renew=True)
+
+
 @pytest.mark.usefixtures("without_registry")
 async def test_reentrant_lock_allows_nested_acquisitions() -> None:
     lock.initialize_lock(local_only=True)
@@ -543,7 +550,7 @@ async def test_acquiring_the_global_graph_lock_before_initialization_raises() ->
 @pytest.mark.usefixtures("without_registry")
 def test_creating_a_lock_before_initialization_raises() -> None:
     with pytest.raises(InitializationError, match="lock registry has not been initialized"):
-        lock.registry._create_lock(name="repository.my-repository", in_multi=False, metrics=True, ttl=None)
+        lock.registry._create_lock(name="repository.my-repository", in_multi=False, metrics=True, ttl=None, renew=False)
 
 
 @pytest.mark.usefixtures("without_registry")

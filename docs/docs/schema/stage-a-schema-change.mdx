@@ -166,7 +166,7 @@ Read `impact.status` to know whether the numbers are ready:
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
-| `RUNNING` | The task `task_id` is calculating the impact | Query again. An impact that is `RUNNING` for longer than 30 minutes did not finish: [recalculate it](#recalculate-the-impact) |
+| `RUNNING` | The task `task_id` is calculating the impact | Query again. A calculation can run for longer than 30 minutes. Only the impact of a worker that stopped is left `RUNNING`: [recalculate it](#recalculate-the-impact), and the new calculation starts at most 30 minutes after the worker stopped |
 | `DONE` | The calculation finished | Read the rest of the impact |
 | `FAILED` | The calculation stopped on an error, or Infrahub could not start it | Read `error`, then [recalculate](#recalculate-the-impact). For most errors, `error` names the stage of the calculation that failed, and the log of the task `task_id` holds the details. Two errors name no stage: the reason why Infrahub refuses to plan the staged schema change, and `The calculation could not be started.`, with which `task_id` is `null` |
 

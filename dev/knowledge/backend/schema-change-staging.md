@@ -58,9 +58,16 @@ always has a task or is replaced by a recalculation:
 
 - One calculation runs on a branch at a time. It holds the lock of the branch in the namespace
   `schema-change-staged-impact`, with a time to live of
-  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, so the lock of a worker that stopped is released.
-  An impact that is `running` for longer than that time did not finish, and a recalculation
-  replaces it.
+  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock
+  `LOCK_RENEWALS_PER_TTL` times per time to live while it runs (`lock.py::RedisLock`, through
+  `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The time to
+  live only releases the lock of a worker that stopped. An impact that is `running` for longer
+  than that time can still be running; only the impact of a worker that stopped is left `running`,
+  and a recalculation replaces it and waits for the lock.
+- A renewal that fails is logged and tried again at the next interval. When the key no longer
+  holds the token of the calculation, because the lock expired, the renewal stops and the
+  calculation runs on without the lock; a recalculation that took the lock in the meantime
+  replaced its impact, so it stores nothing.
 - A calculation of a replaced impact stores nothing. It stops when the impact or the staged
   schema change is not stored, or when `set_impact_task_id` writes nothing, and each later write
   matches a `running` impact only.

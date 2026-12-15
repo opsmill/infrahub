@@ -18,7 +18,7 @@ from infrahub.core.schema_change.protocols import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
@@ -256,6 +256,17 @@ class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
         if self.error is not None:
             raise self.error
         return self.staged.get(branch)
+
+
+class PausingStagedSchemaChangeReader(StagedSchemaChangeReader):
+    """Awaits the pause it was built with before it answers that the branch has no staged schema change."""
+
+    def __init__(self, *, pause: Callable[[], Awaitable[None]]) -> None:
+        self.pause = pause
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        await self.pause()
+        return None
 
 
 class FixedImpactRecordKindReader(ImpactRecordKindReader):

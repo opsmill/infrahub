@@ -145,7 +145,10 @@ class StagedImpactCalculator:
 
         """
         lock = self.lock_registry.get(
-            name=branch_name, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=self.lock_ttl_seconds
+            name=branch_name,
+            namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+            ttl=self.lock_ttl_seconds,
+            renew=True,
         )
         async with lock:
             try:
