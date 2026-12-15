@@ -1341,10 +1341,10 @@ PLANNED_MIGRATION_KIND_COUNTS = (
 
 def test_planned_migration_stores_its_counts_in_the_order_given_and_reads_them_back() -> None:
     serializer = SchemaChangeRecordSerializer()
-    properties = serializer.migration_to_properties(record=PLANNED_MIGRATION)
+    expected: dict[str, CypherValue] = {**PLANNED_MIGRATION_PROPERTIES, "kind_counts": PLANNED_MIGRATION_KIND_COUNTS}
 
-    assert properties == {**PLANNED_MIGRATION_PROPERTIES, "kind_counts": PLANNED_MIGRATION_KIND_COUNTS}
-    assert serializer.migration_from_properties(properties=properties) == PLANNED_MIGRATION
+    assert serializer.migration_to_properties(record=PLANNED_MIGRATION) == expected
+    assert serializer.migration_from_properties(properties=expected) == PLANNED_MIGRATION
 
 
 def test_migration_whose_stored_counts_are_an_empty_list_reads_no_count() -> None:
