@@ -1,6 +1,6 @@
 # Staged Schema Changes
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-candidates.md](schema-change-candidates.md), [branch-status.md](branch-status.md), [async-tasks.md](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-candidates.md](schema-change-candidates.md), [branch-status.md](branch-status.md), [async-tasks.md](async-tasks.md), [schema-change-data-changed.md](schema-change-data-changed.md)
 
 A staged schema change is a `SchemaChange` with the status `staged`: its operations are stored, and
 nothing is applied to the schema or the data of the branch. Its impact is a `SchemaChangeImpact` of
@@ -243,57 +243,11 @@ changes of one branch. Both read nothing for a `running` or `failed` impact, and
 - `out_of_date` reads the branch from the database, not from the registry of the worker, and is
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
   stores (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
-- `data_changed` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`.
-  It reads the kinds that the migration and validation records of the impact name, through
-  `list_impact_record_kinds`, then asks `StagedDataChangeChecker` (`staging/data_change_checker.py`)
-  whether the impact's branch or the global branch changed a node of one of these kinds after
-  `calculated_at`. It is false for an impact with no record.
-
-The check follows these rules:
-
-- A renamed kind is read under its current name. A record names a kind as the staged schema
-  change leaves it, and the nodes of the branch keep their current label until the schema change
-  is applied. A kind that a `node_rename` operation renames is read under the name before the
-  operation. A kind that the stored schema of the branch does not hold has no node and is left out;
-  the check reads the schema through `BranchSchemaReader.refresh_registry`.
-- Only the branch and the global branch are read. A branch other than the default branch does
-  not read the changes of the default branch, which the validations did not read either. A node
-  is of a kind when its vertex has the kind as a label, which holds for its own kind and for each
-  generic that its kind inherits from. A change to a peer of another kind is not read, although a
-  constraint can involve it.
-- A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
-  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
-  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Some changes only set `to`
-  on an edge and write none: removing a relationship on the default branch ends its `IS_RELATED`
-  edges, and clearing the source or the owner of an attribute or of a relationship ends its
-  `HAS_SOURCE` or `HAS_OWNER` edge on the default branch, and on a branch when that branch wrote
-  the edge (`AttributeClearNodePropertyQuery`, `RelationshipUpdatePropertyQuery`). An edge of these
-  three types whose `to` is after `calculated_at` and whose `from` is not also counts.
-  `test_edges_of_a_change.py` runs the checker after each kind of change, on a branch and on the
-  default branch.
-- `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
-  three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
-  otherwise seeks the edges that started before the time. The reads have no order, and the result
-  needs none: an edge read that changed such a node is a real change, and a false result needs every
-  changed edge to be read, which the second read below checks, so which edges are read decides only
-  between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
-  so that the planner does not expand the edges of other branches, maps each edge to its node
-  (either end of an edge of the node vertex, or the node of the attribute or relationship that a
-  property edge starts from), keeps a node that has one of the kinds as a label predicate in the
-  pattern, and stops at the first match.
-- The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
-  the query reads the edges that every branch wrote after the calculation. It reads at most
-  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
-  none of them changed a node of the kinds and more edges changed after the calculation,
-  `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
-  than the limit, to tell; that read does not map the edges, and took about half the time of the
-  first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
-  leads to at most two nodes.
-- A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
-  with many nodes it reads all of them before a node that a branch created, because the label index
-  is ordered by the internal ID; and it expands every edge of each node, which a kind with many
-  peers makes large. The start from the edges reads in proportion to what every branch wrote after
-  the calculation instead.
+- `data_changed` is true when the impact's branch or the global branch changed a node of a kind
+  that the migration and validation records of the impact name after `calculated_at`, and null
+  when the check read `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges without finding such a
+  change while more edges changed. What counts as a change, the query and its plan, and the edge
+  limit are in [Data Changes After a Staged Impact](schema-change-data-changed.md).
 
 ## Discarding
 

@@ -119,8 +119,8 @@ graph migration.
   impact, and the pages of its steps.
 - The indexes on `from` and on `to` of each edge type of the data graph:
   `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
-  some kinds after a time ([Staged Schema
-  Changes](schema-change-staging.md#fields-calculated-when-the-impact-is-read)).
+  some kinds after a time ([Data Changes After a Staged
+  Impact](schema-change-data-changed.md#the-query-and-its-plan)).
 
 Operations have no index, because every query reaches them through the edge from their schema
 change. Migration records have no index either: the pages of a step and of an operation reach them
