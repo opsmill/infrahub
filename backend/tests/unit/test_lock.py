@@ -1,10 +1,12 @@
-from asyncio import Event, create_task, gather, sleep, wait, wait_for
+import operator
+import re
+from asyncio import CancelledError, Event, create_task, gather, sleep, wait, wait_for
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pytest
-from redis.exceptions import RedisError
+from redis.exceptions import LockNotOwnedError, RedisError
 
 from infrahub import config, lock
 from infrahub.config import CacheSettings
@@ -24,7 +26,9 @@ from infrahub.lock import (
     get_requested_at_from_lock_token,
     get_worker_id_from_lock_token,
     initialize_lock,
+    renew_until_cancelled,
 )
+from tests.adapters.lock.renewal import RENEW, WAIT, CancellingWait, FailingRenewal, RecordingRenewal
 from tests.helpers.log import find_logged_events
 from tests.helpers.metrics import bucket_bounds
 
@@ -213,10 +217,10 @@ class ReleaseFailingLockRegistry(InfrahubLockRegistry):
         super().__init__(local_only=True)
         self.failing_lock_name = failing_lock_name
 
-    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
         if name == self.failing_lock_name:
-            return ReleaseFailingLock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
-        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl)
+            return ReleaseFailingLock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
+        return super()._create_lock(name=name, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
 
 
 async def test_multi_lock_releases_every_lock_it_took_when_one_fails_to_release(
@@ -377,6 +381,123 @@ async def test_regular_locks_have_no_ttl() -> None:
 
     assert regular_lock.ttl is None
     assert regular_lock.remote.ttl is None
+
+
+def test_a_lock_without_a_time_to_live_cannot_be_renewed() -> None:
+    registry = InfrahubLockRegistry(local_only=False)
+
+    with pytest.raises(ValueError, match=r"^The lock renewed\.test is renewed but has no time to live$"):
+        registry.get(name="renewed.test", renew=True)
+
+
+RENEWED_TTL_SECONDS = 30
+RENEWAL_DELAY_SECONDS = 10.0
+
+
+async def test_renewal_renews_three_times_per_time_to_live_until_cancelled() -> None:
+    journal: list[str] = []
+    wait = CancellingWait(journal=journal, cancel_at=3)
+
+    with pytest.raises(CancelledError):
+        await renew_until_cancelled(
+            renew=RecordingRenewal(journal=journal), ttl_seconds=RENEWED_TTL_SECONDS, lock_name="renewed", wait=wait
+        )
+
+    assert journal == [WAIT, RENEW, WAIT, RENEW, WAIT]
+    assert wait.delays == [RENEWAL_DELAY_SECONDS] * 3
+
+
+async def test_renewal_stops_once_the_lock_is_no_longer_owned(caplog: pytest.LogCaptureFixture) -> None:
+    journal: list[str] = []
+    renew = FailingRenewal(journal=journal, error=LockNotOwnedError("Cannot renew a lock that is no longer owned"))
+
+    with caplog.at_level("WARNING", logger="infrahub"):
+        await renew_until_cancelled(
+            renew=renew,
+            ttl_seconds=RENEWED_TTL_SECONDS,
+            lock_name="renewed",
+            wait=CancellingWait(journal=journal, cancel_at=3),
+        )
+
+    assert journal == [WAIT, RENEW]
+    assert (
+        len(
+            find_logged_events(
+                caplog,
+                event="The lock expired or was taken by another holder before it was renewed",
+                lock="renewed",
+            )
+        )
+        == 1
+    )
+
+
+async def test_renewal_that_fails_is_logged_and_tried_again_after_the_next_wait(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    journal: list[str] = []
+    renew = FailingRenewal(journal=journal, error=RedisError("Connection reset by peer"))
+
+    with caplog.at_level("ERROR", logger="infrahub"), pytest.raises(CancelledError):
+        await renew_until_cancelled(
+            renew=renew,
+            ttl_seconds=RENEWED_TTL_SECONDS,
+            lock_name="renewed",
+            wait=CancellingWait(journal=journal, cancel_at=3),
+        )
+
+    assert journal == [WAIT, RENEW, WAIT, RENEW, WAIT]
+    assert len(find_logged_events(caplog, event="Failed to renew a lock", lock="renewed")) == 2
+
+
+@dataclass
+class ExistingLockRequestCase:
+    name: str
+    ttl: int | None
+    renew: bool
+    expected_error: str
+
+
+EXISTING_LOCK_REQUEST_CASES = [
+    ExistingLockRequestCase(
+        name="another-time-to-live",
+        ttl=60,
+        renew=True,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live 60 and renew True"
+        ),
+    ),
+    ExistingLockRequestCase(
+        name="no-time-to-live",
+        ttl=None,
+        renew=False,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live None and renew False"
+        ),
+    ),
+    ExistingLockRequestCase(
+        name="without-renewal",
+        ttl=30,
+        renew=False,
+        expected_error=(
+            "The lock renewed.test exists with the time to live 30 and renew True, "
+            "but was requested with the time to live 30 and renew False"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EXISTING_LOCK_REQUEST_CASES, ids=operator.attrgetter("name"))
+def test_getting_an_existing_lock_with_another_time_to_live_or_renewal_raises(case: ExistingLockRequestCase) -> None:
+    registry = InfrahubLockRegistry(local_only=True)
+    existing = registry.get(name="renewed.test", ttl=30, renew=True)
+
+    with pytest.raises(ValueError, match=f"^{re.escape(case.expected_error)}$"):
+        registry.get(name="renewed.test", ttl=case.ttl, renew=case.renew)
+
+    assert registry.get(name="renewed.test", ttl=30, renew=True) is existing
 
 
 @pytest.mark.usefixtures("without_registry")
@@ -542,7 +663,7 @@ async def test_acquiring_the_global_graph_lock_before_initialization_raises() ->
 @pytest.mark.usefixtures("without_registry")
 def test_creating_a_lock_before_initialization_raises() -> None:
     with pytest.raises(InitializationError, match="lock registry has not been initialized"):
-        lock.registry._create_lock(name="repository.my-repository", in_multi=False, metrics=True, ttl=None)
+        lock.registry._create_lock(name="repository.my-repository", in_multi=False, metrics=True, ttl=None, renew=False)
 
 
 @pytest.mark.usefixtures("without_registry")
