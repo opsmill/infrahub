@@ -30,6 +30,7 @@ from tests.component.core.schema_change.helpers import (
     ValidationRecordSeed,
     read_load_step_id,
     seed_application_with_steps,
+    seed_apply_of_staged_schema_change,
     seed_impact_with_steps,
     stage_with_completed_impact,
 )
@@ -1509,3 +1510,28 @@ class TestSchemaChangeImpactReader:
             ("attribute.optional.update", [(0, "stated")]),
             ("attribute.kind.update", [(1, "derived"), (2, "stated")]),
         ]
+
+
+async def test_migrations_of_an_operation_list_the_records_of_its_applications_then_those_of_its_impact(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    staged = await stage_with_completed_impact(
+        db=db,
+        branch=BRANCH_WITH_CHANGES,
+        operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS),
+    )
+    await seed_apply_of_staged_schema_change(
+        db=db, branch=BRANCH_WITH_CHANGES, schema_change_id=staged.schema_change_id, status="failed"
+    )
+    key = SchemaOperationKey(schema_change_id=staged.schema_change_id, position=0)
+    reader = build_schema_change_history_reader(db=db)
+
+    whole_page = await reader.list_operation_migrations(operations=[key], limit=10, offset=0)
+    first_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=0)
+    second_page = await reader.list_operation_migrations(operations=[key], limit=1, offset=1)
+
+    applied_record = ("color", "node.attribute.add", 0, "waiting", "stated")
+    planned_record = ("color", "node.attribute.add", 0, "planned", "stated")
+    assert _describe_links(whole_page[key]) == (2, [applied_record, planned_record])
+    assert _describe_links(first_page[key]) == (2, [applied_record])
+    assert _describe_links(second_page[key]) == (2, [planned_record])
