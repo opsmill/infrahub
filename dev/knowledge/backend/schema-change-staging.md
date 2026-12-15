@@ -185,7 +185,6 @@ the staged schema change:
   finds the staged schema changes of the branch, and no index on `created_at` is needed to order
   them.
 
-
 The query orders the operations by `position` in Cypher, and the serializer raises `ValueError`
 when the positions it reads are not 0 to the number of operations minus 1, in order.
 `SchemaChangeAppliedListQuery` orders the operations of each applied schema change the same way.
@@ -229,8 +228,9 @@ calculation that ends after its staged schema change or its impact was replaced,
 statement closed the impact, does not change the records.
 
 The statements of `stage_schema_change`, `replace_staged_impact`, `complete_impact`, `fail_impact`,
-and `set_impact_task_id` first set and remove a property on the impact, which takes the write lock of the vertex, and read the status or the steps of the impact
-only after that. Two statements on one impact therefore run one after the other, and the second
+and `set_impact_task_id` first set and remove a property on the impact, which takes the write lock
+of the vertex, and read the status or the steps of the impact only after that. Two statements on
+one impact therefore run one after the other, and the second
 reads what the first committed: a completion that waits behind a failure finds the impact `failed`
 and writes nothing, and a replacement that waits behind a completion deletes the step the completion
 created.

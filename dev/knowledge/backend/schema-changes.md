@@ -10,10 +10,11 @@ GraphQL query returns them, one branch at a time. The code and its Cypher are in
 `schema_change.py` modules of `backend/infrahub/graphql/`. How a merge applies the schema changes of
 both branches, and what it records, is in [Schema Changes at Merge](schema-change-merge.md). How a
 load, a check and a mutation build their operations and their schema is in [Schema Change
-Candidates](schema-change-candidates.md). How the impact of a staged schema change is calculated, and
-the statements that write and read a staged schema change and its impact, are in [Staged Schema
-Changes](schema-change-staging.md). How a load records its schema change, the order of the migrations, the statuses, and the versions are in [Recording a
-Schema Change](schema-change-recording.md). How the causes of a migration are calculated is in
+Candidates](schema-change-candidates.md). How the impact of a staged schema change is calculated,
+and the statements that write and read a staged schema change and its impact, are in [Staged
+Schema Changes](schema-change-staging.md). How a load records its schema change, the order of the
+migrations, the statuses, and the versions are in [Recording a Schema
+Change](schema-change-recording.md). How the causes of a migration are calculated is in
 [Schema Change Causes](schema-change-causes.md); read it before adding or changing a step of schema
 processing.
 

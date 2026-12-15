@@ -159,11 +159,13 @@ factory and returns nothing.
 1. Takes the lock `lock.registry.get(name=<branch>, namespace="schema-change-staged-impact",
    ttl=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS, renew=True)`, so one calculation runs on a
    branch at a time (spec FR-005), and the lock is renewed while the calculation runs.
-2. Reads the impact by its ID. When it is gone, it stops: the change was replaced, discarded or
-   applied (spec FR-010). Otherwise it stores the ID of its own task run on the impact as
-   `task_id`, by the match of step 6 (`StagedImpactStore.set_impact_task_id`); when that match
-   writes nothing, it stops. The caller passes the task ID to `calculate`: the flow passes the ID of
-   its flow run, and an apply that calculates inline passes the apply's task ID.
+2. Reads the staged schema change of the branch. When the branch holds none, it stops: the change
+   was discarded or applied (spec FR-010). Otherwise it stores the ID of its own task run on the
+   impact as `task_id`, by the match of step 6 (`StagedImpactStore.set_impact_task_id`); when that
+   match writes nothing, because the impact is not stored, is no longer running or is no longer
+   linked to its staged schema change, it stops. It does not read the impact by its ID. The caller
+   passes the task ID to `calculate`: the flow passes the ID of its flow run, and an apply that
+   calculates inline passes the apply's task ID.
 3. Reads, at one time that becomes `calculated_at`, the branch with its `branched_from`, and the
    schema of the branch and of the default branch through `BranchSchemaReader` (below), with their
    hashes, so that `branched_from` and the hash come from one read of the branch. The impact stores
@@ -183,7 +185,7 @@ factory and returns nothing.
    (constitution VI), as the design document decided for the merge. A failed apply keeps the
    error of a load (`core/schema_change/application_runner.py:62-66`, spec FR-012), because its
    migration errors hold text the schema owner needs.
-   The reads of step 2 and the task ID write belong to the stage of reading the branch and its
+   The read of step 2 and the task ID write belong to the stage of reading the branch and its
    schema; the `fail_impact` of a refused step and `complete_impact` belong to the stage of storing
    the impact; a planned step with no refusal and no candidate fails the planning stage; any other
    error of the build after its validations fails the stage of the migration counts. When

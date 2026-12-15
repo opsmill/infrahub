@@ -201,9 +201,9 @@ error.
 - `default_branch_name` names the branch whose schema the operation check reads as the schema of
   the default branch.
 - A stage that raises becomes an `ImpactStageError` (`calculator.py`) that holds the fixed text of the
-  stage. The reads of the impact and of the staged change, and the task ID write, are part of the
-  read stage. When `fail_impact` itself raises, `calculate` raises that error. Taking the lock of the
-  branch and reading the branch and its schema each have a text of their own,
+  stage. The read of the staged change and the task ID write are part of the read stage. When
+  `fail_impact` itself raises, `calculate` raises that error. Taking the lock of the branch and
+  reading the branch and its schema each have a text of their own,
   `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR` and `SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`.
 - The staged schema change is planned with the version 0 (`STAGED_SCHEMA_CHANGE_PLANNING_VERSION`).
 
