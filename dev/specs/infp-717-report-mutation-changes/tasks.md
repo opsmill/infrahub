@@ -209,7 +209,7 @@ The three parts below set the order of work. They are not separate deliveries.
   Make T030 pass. Covers: FR-003, FR-004, FR-007; research R1, R3.
 - [X] T033 [US3] Run `backend/tests/component/graphql/mutations/report_changes/test_query_counts.py` again and check that every case has equal counters now that all lists are built. Covers: FR-007, SC-004.
 - [X] T034 [US3] In `backend/tests/component/graphql/mutations/report_changes/test_from_pool_upsert.py`, add the assertion that the second upsert returns `affected_nodes` `[]`. Covers: FR-008.
-- [ ] T035 [US3] Run `backend/tests/component/graphql/mutations/`, `backend/tests/component/graphql/test_manager.py`, `backend/tests/component/core/`, `backend/tests/unit/events/` and `backend/tests/unit/graphql/`; they pass without changes to existing assertions. Covers: SC-003.
+- [X] T035 [US3] Run `backend/tests/component/graphql/mutations/`, `backend/tests/component/graphql/test_manager.py`, `backend/tests/component/core/`, `backend/tests/unit/events/` and `backend/tests/unit/graphql/`; they pass without changes to existing assertions. Covers: SC-003.
 
 ### Infrahub repository: SDK tests against this branch's server
 
