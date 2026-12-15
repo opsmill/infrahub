@@ -1,0 +1,19 @@
+frontend/app/src/entities/events/ui/event-details.test.tsx
+  s_dc8a0f8ba6567c::t_0c47eecf5e6826 19,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1539e13423a761b714c364da54c9ced5d4c3faff",
+  "prompts": {},
+  "sessions": {
+    "s_dc8a0f8ba6567c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced26ae7-489b-441f-9b9e-b4a5c286e551",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
