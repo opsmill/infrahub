@@ -3,15 +3,12 @@ import {
   getSchemaChangesFromApi,
 } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 import { mapToSchemaChangeSummaryPage } from "@/entities/schema-changes/api/schema-change.mappers";
-import type {
-  Page,
-  SchemaChangeSummary,
-} from "@/entities/schema-changes/domain/model/schema-change";
+import type { SchemaChangeHistoryPage } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 
 export type GetSchemaChangesParams = GetSchemaChangesFromApiParams;
 
-export type GetSchemaChangesResult = Page<SchemaChangeSummary>;
+export type GetSchemaChangesResult = SchemaChangeHistoryPage;
 
 export type GetSchemaChanges = (params: GetSchemaChangesParams) => Promise<GetSchemaChangesResult>;
 
@@ -47,5 +44,5 @@ export const getSchemaChanges: GetSchemaChanges = async (params) => {
     throw new Error("The schema change response carried no data");
   }
 
-  return mapToSchemaChangeSummaryPage(data.InfrahubSchemaChange);
+  return mapToSchemaChangeSummaryPage(data);
 };

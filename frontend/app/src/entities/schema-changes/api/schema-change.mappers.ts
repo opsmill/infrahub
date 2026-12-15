@@ -15,6 +15,7 @@ import type {
   OperationMigration,
   Page,
   SchemaChangeDetail,
+  SchemaChangeHistoryPage,
   SchemaChangeImpact,
   SchemaChangeMigration,
   SchemaChangeOperation,
@@ -97,12 +98,12 @@ export function mapToSchemaChangeSummary(node: SummaryWire): SchemaChangeSummary
   };
 }
 
-export function mapToSchemaChangeSummaryPage(
-  wire: SchemaChangesResponse["InfrahubSchemaChange"]
-): Page<SchemaChangeSummary> {
+export function mapToSchemaChangeSummaryPage(wire: SchemaChangesResponse): SchemaChangeHistoryPage {
+  const staged = wire.staged?.edges[0]?.node;
   return {
-    count: wire.count,
-    items: wire.edges.map(({ node }) => mapToSchemaChangeSummary(node)),
+    count: wire.InfrahubSchemaChange.count,
+    items: wire.InfrahubSchemaChange.edges.map(({ node }) => mapToSchemaChangeSummary(node)),
+    staged: staged ? mapToSchemaChangeSummary(staged) : null,
   };
 }
 

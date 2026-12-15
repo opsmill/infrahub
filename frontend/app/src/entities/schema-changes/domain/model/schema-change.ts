@@ -43,6 +43,11 @@ export interface SchemaChangeSummary {
   first_operation: SchemaChangeOperation | null;
 }
 
+/** A page of the history; the first page also carries the staged schema change of the branch, if any. */
+export interface SchemaChangeHistoryPage extends Page<SchemaChangeSummary> {
+  staged: SchemaChangeSummary | null;
+}
+
 export interface SchemaChangeParent {
   id: string;
   name: string;

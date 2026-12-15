@@ -136,4 +136,18 @@ describe("getLoadedSchemaChanges", () => {
     // THEN
     expect(changes.map(({ id }) => id)).toEqual(["change-3", "change-2", "change-1"]);
   });
+
+  test("lists the staged schema change first, once, wherever its creation date puts it", () => {
+    // GIVEN
+    const pages = [
+      { items: [{ id: "change-3" }, { id: "staged" }], staged: { id: "staged" } },
+      { items: [{ id: "change-1" }] },
+    ];
+
+    // WHEN
+    const changes = getLoadedSchemaChanges(pages);
+
+    // THEN
+    expect(changes.map(({ id }) => id)).toEqual(["staged", "change-3", "change-1"]);
+  });
 });

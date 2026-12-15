@@ -16,6 +16,7 @@ export function useDiscardStagedSchemaChange() {
           ? {
               ...data,
               pages: data.pages.map((page) => ({
+                staged: page.staged?.id === schemaChangeId ? null : page.staged,
                 count: page.items.some(({ id }) => id === schemaChangeId)
                   ? page.count - 1
                   : page.count,
