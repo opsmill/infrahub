@@ -9795,7 +9795,7 @@ type InfrahubSchemaChangeImpact {
   """
   data_changed: Boolean
   """
-  The stage at which the calculation failed. The log of the task task_id holds the details.
+  Why the calculation failed. When it names a stage, the log of the task task_id holds the details.
   """
   error: String
   id: String!
@@ -9813,7 +9813,7 @@ type InfrahubSchemaChangeImpact {
   """
   schema_error: String
   """
-  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run SchemaChangeStagedImpactCalculate to replace it.
+  RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped.
   """
   status: SchemaChangeImpactStatus!
   steps(
@@ -9919,7 +9919,7 @@ type InfrahubSchemaChangeNode {
   branch: String!
   created_at: DateTime!
   """
-  The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged.
+  The version an apply would assign when this field is read. Null when the schema change is not staged.
   """
   expected_version: Int
   id: ID!
@@ -29162,7 +29162,7 @@ type SchemaChangeEvent implements EventNodeInterface {
 }
 
 """
-Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, the time to live of the calculation lock, did not finish and can be recalculated.
+Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING.
 """
 enum SchemaChangeImpactStatus {
   DONE

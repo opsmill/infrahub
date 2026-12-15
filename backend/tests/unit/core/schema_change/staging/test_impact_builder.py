@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -7,7 +8,7 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationCountUnknownReason,
@@ -19,11 +20,7 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import (
-    ImpactMigrationCountError,
-    ImpactValidationError,
-    SchemaChangeImpactBuilder,
-)
+from infrahub.core.schema_change.staging.impact_builder import ImpactValidationError, SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.timestamp import Timestamp
 from tests.constants import TestKind
@@ -72,8 +69,8 @@ PART_NUMBER_OPTIONAL_PATH = SchemaPath(
     property_name="optional",
 )
 WEIGHT_COUNTS = (
-    MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=12),
     MigrationKindCount(kind=f"Template{TestKind.DEVICE}", node_count=2, deleted_count=1),
+    MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=12),
 )
 SERIAL_COUNTS = (MigrationKindCount(kind=TestKind.DEVICE, node_count=12, deleted_count=0),)
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
@@ -347,9 +344,7 @@ async def test_validations_that_raise_are_reported_as_the_validations_of_the_sch
     assert counter.calls == []
 
 
-async def test_migration_count_that_raises_is_reported_as_the_count_of_the_schema_change(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
+async def test_migration_count_that_raises_lets_its_error_propagate(equivalence_base_schema: SchemaBranch) -> None:
     steps = plan_directly(equivalence_base_schema, [REMOVE_WEIGHT])
     error = RuntimeError(DATABASE_ERROR)
     builder = SchemaChangeImpactBuilder(
@@ -358,10 +353,7 @@ async def test_migration_count_that_raises_is_reported_as_the_count_of_the_schem
         migration_counter=RecordingMigrationCounter(error=error),
     )
 
-    with pytest.raises(
-        ImpactMigrationCountError,
-        match=r"^The migrations of the schema change schema-change-1 could not be counted$",
-    ) as raised:
+    with pytest.raises(RuntimeError, match=f"^{re.escape(DATABASE_ERROR)}$") as raised:
         await builder.build(steps=steps, branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
 
-    assert raised.value.__cause__ is error
+    assert raised.value is error

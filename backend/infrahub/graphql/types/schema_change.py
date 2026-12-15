@@ -214,8 +214,8 @@ SchemaChangeImpactStatus = Enum.from_enum(
     SchemaChangeImpactStatusEnum,
     description=(
         "Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than "
-        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes, "
-        "the time to live of the calculation lock, did not finish and can be recalculated."
+        f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running; an impact whose calculation stopped "
+        "before it could store its result is also left RUNNING."
     ),
 )
 
@@ -766,8 +766,10 @@ class InfrahubSchemaChangeImpact(ObjectType):
         required=True,
         description=(
             "RUNNING, DONE or FAILED. An impact RUNNING for longer than "
-            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes did not finish: run "
-            "SchemaChangeStagedImpactCalculate to replace it."
+            f"{_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes can still be running. An impact is also left RUNNING when "
+            "its calculation stopped before it could store its result: its worker stopped, or the impact could not "
+            "be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at "
+            f"most {_STAGED_IMPACT_LOCK_TTL_MINUTES} minutes after a worker stopped."
         ),
     )
     calculated_at = DateTime(
@@ -783,7 +785,7 @@ class InfrahubSchemaChangeImpact(ObjectType):
     )
     error = String(
         required=False,
-        description="The stage at which the calculation failed. The log of the task task_id holds the details.",
+        description="Why the calculation failed. When it names a stage, the log of the task task_id holds the details.",
     )
     out_of_date = Boolean(
         required=False,
@@ -899,10 +901,7 @@ class InfrahubSchemaChangeNode(ObjectType):
     )
     expected_version = Int(
         required=False,
-        description=(
-            "The version an apply would assign when this field is read: the branch's highest applied version plus "
-            "one. Null when the schema change is not staged."
-        ),
+        description="The version an apply would assign when this field is read. Null when the schema change is not staged.",
         resolver=schema_change_expected_version_resolver,
     )
 

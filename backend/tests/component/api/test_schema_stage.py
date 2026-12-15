@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastapi import FastAPI
 
-from infrahub.api.schema import get_schema_candidate_builder, get_staged_apply_gate
+from infrahub.api.schema import get_schema_candidate_builder, get_staged_apply_gate, get_staging_event_service
 from infrahub.core import registry
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
@@ -55,6 +55,10 @@ BRANCH_NAME = "staging"
 UNPRIVILEGED_TOKEN = "unprivileged"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
+NO_OPERATION_ERROR = (
+    f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
+    "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
+)
 WIDGET = {
     "name": "Widget",
     "namespace": "Testing",
@@ -65,7 +69,6 @@ WIDGET_DIFF: dict[str, Any] = {
     "changed": {},
     "removed": {},
 }
-EMPTY_DIFF: dict[str, Any] = {"added": {}, "changed": {}, "removed": {}}
 GADGET = {
     "name": "Gadget",
     "namespace": "Testing",
@@ -102,18 +105,22 @@ class StagingApplication:
 
 @pytest.fixture
 def application(
-    client: TestClient,
-    dependency_provider: Provider,
-    authentication_base: Node,
-    monkeypatch: pytest.MonkeyPatch,
+    client: TestClient, dependency_provider: Provider, authentication_base: Node
 ) -> Iterator[StagingApplication]:
-    with override_workflow(ContextRecordingWorkflow(), dependency_provider=dependency_provider) as workflow, client:
-        app = client.app
-        assert isinstance(app, FastAPI)
-        service: InfrahubServices = app.state.service
-        events = MemoryInfrahubEvent()
-        monkeypatch.setattr(service, "event", events)
-        yield StagingApplication(client=client, service=service, workflow=workflow, events=events)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    events = MemoryInfrahubEvent()
+
+    async def get_recording_event_service() -> MemoryInfrahubEvent:
+        return events
+
+    app.dependency_overrides[get_staging_event_service] = get_recording_event_service
+    try:
+        with override_workflow(ContextRecordingWorkflow(), dependency_provider=dependency_provider) as workflow, client:
+            service: InfrahubServices = app.state.service
+            yield StagingApplication(client=client, service=service, workflow=workflow, events=events)
+    finally:
+        app.dependency_overrides.pop(get_staging_event_service, None)
 
 
 @pytest.fixture
@@ -147,19 +154,27 @@ async def test_stage_stores_the_schema_change_with_a_running_impact_submits_its_
     assert not registry.schema.get_schema_branch(name=BRANCH_NAME).has(name="TestingWidget")
 
 
-async def test_stage_of_a_file_that_changes_nothing_returns_null_ids_and_stores_nothing(
+async def test_stage_whose_submission_raises_answers_without_a_task_and_leaves_the_impact_failed(
     db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
 ) -> None:
-    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[])
+    application.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+
+    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
 
     assert response.status_code == 202
-    assert response.json() == {"schema_change_id": None, "task_id": None, "diff": EMPTY_DIFF, "warnings": []}
-    assert await read_schema_change_records(db=db) == {}
+    body = response.json()
+    schema_change_id = body["schema_change_id"]
+    assert body == {"schema_change_id": schema_change_id, "task_id": None, "diff": WIDGET_DIFF, "warnings": []}
+    impacts = await build_schema_change_impact_repository(db=db).get_schema_change_impacts(
+        schema_change_ids=[schema_change_id]
+    )
+    impact = impacts[schema_change_id]
+    assert (impact.status, impact.error) == (SchemaChangeImpactStatus.FAILED, NOT_STARTED_ERROR)
+    assert application.staged_events() == [(BRANCH_NAME, schema_change_id)]
     assert application.workflow.submit_calls == []
-    assert application.staged_events() == []
 
 
-async def test_stage_of_a_change_that_gives_no_operation_returns_null_ids_with_its_diff_and_stores_nothing(
+async def test_stage_of_changes_that_give_no_operation_answers_422_and_stores_nothing(
     db: InfrahubDatabase,
     staging_branch: Branch,
     application: StagingApplication,
@@ -174,30 +189,11 @@ async def test_stage_of_a_change_that_gives_no_operation_returns_null_ids_with_i
 
     response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
 
-    assert response.status_code == 202
-    assert response.json() == {"schema_change_id": None, "task_id": None, "diff": WIDGET_DIFF, "warnings": []}
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [NO_OPERATION_ERROR]
     assert await read_schema_change_records(db=db) == {}
     assert application.workflow.submit_calls == []
     assert application.staged_events() == []
-
-
-async def test_stage_whose_submission_raises_leaves_the_impact_failed_and_has_sent_its_event(
-    db: InfrahubDatabase, staging_branch: Branch, application: StagingApplication, admin_headers: dict[str, str]
-) -> None:
-    application.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
-
-    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
-        application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
-
-    [(event_branch, schema_change_id)] = application.staged_events()
-    assert event_branch == BRANCH_NAME
-    impacts = await build_schema_change_impact_repository(db=db).get_schema_change_impacts(
-        schema_change_ids=[schema_change_id]
-    )
-    impact = impacts[schema_change_id]
-    assert impact.status == SchemaChangeImpactStatus.FAILED
-    assert impact.error == NOT_STARTED_ERROR
-    assert application.workflow.submit_calls == []
 
 
 class BranchState(StrEnum):

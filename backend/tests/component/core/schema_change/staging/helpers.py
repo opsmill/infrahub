@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep

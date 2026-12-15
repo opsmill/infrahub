@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from infrahub.cancellation import finish_despite_cancellation
+from infrahub.core.schema_change.staging.calculation_submitter import SubmittedCalculation
+from infrahub.core.timestamp import Timestamp
+from infrahub.events import EventMeta
+from infrahub.events.schema_change_action import SchemaChangeStagedEvent
+from infrahub.exceptions import SchemaChangeWithoutOperationError
+from infrahub.log import get_logger
+from infrahub.worker import WORKER_IDENTITY
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.context import InfrahubContext
+    from infrahub.core.branch import Branch
+    from infrahub.core.models import SchemaDiff
+    from infrahub.core.schema import SchemaRoot, SchemaWarning
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
+    from infrahub.core.schema_change.candidate import SchemaCandidate
+    from infrahub.core.schema_change.protocols import StagedSchemaChangeWriter, StagingCandidateReader
+    from infrahub.core.schema_change.repository import StagedSchemaChange
+    from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+    from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
+    from infrahub.lock import InfrahubLockRegistry
+    from infrahub.services.adapters.event import InfrahubEventService
+
+log = get_logger()
+
+
+@dataclass(frozen=True)
+class StagingCandidate:
+    """The branch as stored once the global schema lock is held, and the candidate of the files over its schema."""
+
+    branch: Branch
+    candidate: SchemaCandidate
+    warnings: list[SchemaWarning]
+    """The warnings about the IDs of the files and about the candidate."""
+
+
+@dataclass(frozen=True)
+class SchemaStageResult:
+    """The schema change that a staging stored and the task of its calculation, with the diff and warnings of the files."""
+
+    schema_change_id: str | None
+    """The ID of the staged schema change; none when the files change nothing on the branch."""
+
+    task_id: str | None
+    """The ID of the task that calculates the impact; none when nothing was staged or the calculation did not start."""
+
+    diff: SchemaDiff
+    warnings: list[SchemaWarning]
+
+
+class SchemaChangeStager:
+    """Stages the schema change of submitted schema files on a branch, sends its event and submits its calculation.
+
+    A staging is refused while an apply of the staged schema change runs, and after one stopped with its worker.
+    """
+
+    def __init__(
+        self,
+        *,
+        lock_registry: InfrahubLockRegistry,
+        apply_gate: StagedApplyGate,
+        candidate_reader: StagingCandidateReader,
+        schema_changes: StagedSchemaChangeWriter,
+        event_service: InfrahubEventService,
+        submitter: StagedImpactCalculationSubmitter,
+    ) -> None:
+        self.lock_registry = lock_registry
+        self.apply_gate = apply_gate
+        self.candidate_reader = candidate_reader
+        self.schema_changes = schema_changes
+        self.event_service = event_service
+        self.submitter = submitter
+
+    async def stage(
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+    ) -> SchemaStageResult:
+        """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
+
+        Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
+        submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
+        failed, the result has no task. Once the schema change is stored, a cancellation of the caller stops neither
+        the event nor the submission.
+
+        Raises:
+            StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
+                its worker; nothing is staged.
+            SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
+                no operation; nothing is staged.
+            ValidationError: When the branch does not accept writes once the global schema lock is held.
+            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
+            Exception: The error of the submission when the impact could not be set to failed, so that it is still
+                running; the schema change stays staged.
+            CancelledError: When the caller is cancelled after the schema change was stored, once the event was sent
+                and the calculation submitted.
+
+        """
+        # An apply holds the global schema lock until it ends, and a stopped one never releases it.
+        await self.apply_gate.refuse_unfinished_apply(branch_name=branch_name)
+        async with self.lock_registry.global_schema_lock():
+            reading = await self.candidate_reader.read(branch_name=branch_name, schemas=schemas, clears=clears)
+            await self.apply_gate.refuse_unfinished_apply(branch_name=reading.branch.name)
+            candidate = reading.candidate
+            diff = candidate.validation.diff
+            if not diff.all:
+                return SchemaStageResult(schema_change_id=None, task_id=None, diff=diff, warnings=reading.warnings)
+            if not candidate.operations:
+                log.error("schema_stage_changes_without_operation", branch=reading.branch.name, diff=diff.all)
+                raise SchemaChangeWithoutOperationError(branch_name=reading.branch.name)
+            staged = await self.schema_changes.stage_schema_change(
+                branch=reading.branch.name, operations=candidate.operations, at=Timestamp(), user_id=account_id
+            )
+            if staged is None:
+                await self.apply_gate.refuse_apply_found_running(branch_name=reading.branch.name)
+
+        task_id = await finish_despite_cancellation(
+            self._announce_and_submit(
+                branch=reading.branch,
+                staged=staged,
+                account_id=account_id,
+                context=context,
+                request_id=request_id,
+            ),
+            failure_event="schema_stage_submission_failed_after_cancellation",
+            branch=reading.branch.name,
+            schema_change_id=staged.schema_change_id,
+        )
+        return SchemaStageResult(
+            schema_change_id=staged.schema_change_id, task_id=task_id, diff=diff, warnings=reading.warnings
+        )
+
+    async def _announce_and_submit(
+        self,
+        branch: Branch,
+        staged: StagedSchemaChange,
+        account_id: str,
+        context: InfrahubContext,
+        request_id: str,
+    ) -> str | None:
+        await self._send_staged_event(
+            branch=branch,
+            schema_change_id=staged.schema_change_id,
+            account_id=account_id,
+            context=context,
+            request_id=request_id,
+        )
+        return await self._submit(branch_name=branch.name, impact_id=staged.impact_id, context=context)
+
+    async def _send_staged_event(
+        self, branch: Branch, schema_change_id: str, account_id: str, context: InfrahubContext, request_id: str
+    ) -> None:
+        event = SchemaChangeStagedEvent(
+            branch_name=branch.name,
+            schema_change_id=schema_change_id,
+            meta=EventMeta(
+                initiator_id=WORKER_IDENTITY,
+                request_id=request_id,
+                account_id=account_id,
+                branch=branch,
+                context=context.to_event_context(),
+            ),
+        )
+        try:
+            await self.event_service.send(event=event)
+        # The schema change is stored, so a failed send must not stop its calculation from being submitted.
+        except Exception:
+            log.exception("schema_stage_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
+
+    async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> str | None:
+        submission = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
+        if isinstance(submission, SubmittedCalculation):
+            return str(submission.task.id)
+        # An impact left running would report neither a task nor an error, so the request must fail instead.
+        if submission.is_impact_left_running:
+            raise submission.error
+        return None

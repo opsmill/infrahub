@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeMigrationStatus
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
@@ -19,7 +20,6 @@ if TYPE_CHECKING:
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
         SchemaChangeMigrationCountUnknownReason,
-        SchemaChangeMigrationStatus,
         SchemaChangeSource,
         SchemaChangeStatus,
         SchemaChangeStepDirection,
@@ -156,9 +156,23 @@ class SchemaChangeMigration:
     """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
 
     kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
-    """Why a planned migration was not counted; `kind_counts` is then empty."""
+    """Why a planned migration was not counted; `kind_counts` is then empty. Null for a record that is not planned."""
 
     def __post_init__(self) -> None:
+        """Refuse the counts by kind out of order, and the count fields that no write of the status produces.
+
+        Raises:
+            ValueError: When the counts are not ordered by kind with each kind once, when a record that is not planned
+                holds counts or a reason, or when a record holds both.
+
+        """
+        if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(self.kind_counts)):
+            raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
+        if self.status is not SchemaChangeMigrationStatus.PLANNED:
+            if self.kind_counts:
+                raise ValueError(f"A {self.status.value} migration holds no count")
+            if self.kind_counts_unknown_reason is not None:
+                raise ValueError(f"A {self.status.value} migration holds no reason why it was not counted")
         if self.kind_counts_unknown_reason is not None and self.kind_counts:
             raise ValueError("A migration that was not counted holds no count")
 
@@ -216,7 +230,11 @@ class StagedOperationProblem:
 
     reason: SchemaChangeInvalidOperationReason
     current_value: JsonValue
-    """What the branch holds now: `None` for an element that was removed, and the definition of the element for one that exists."""
+    """What the branch holds now, by reason.
+
+    `None` for `element_removed`; for `value_changed`, the value of the property, or the name and the namespace of the
+    node for a rename of a node; for `element_exists`, the definition of the element.
+    """
 
 
 @dataclass(frozen=True)
@@ -238,7 +256,7 @@ class SchemaChangeImpact:
     """The refusals that belong to no step; the impact is refused when it holds one."""
 
     branched_from: str | None = None
-    """The `branched_from` of the branch at the calculation; not set while the calculation runs."""
+    """The `branched_from` of the branch at the calculation; set only when the calculation is done."""
 
     branch_version: int | None = None
     """The highest applied version of the branch at the calculation."""
@@ -247,13 +265,13 @@ class SchemaChangeImpact:
     """The highest applied version of the default branch at the calculation."""
 
     error: str | None = None
-    """Set when the calculation failed."""
+    """Set only when the calculation failed."""
 
     task_id: str | None = None
     """The ID of the task that calculates the impact."""
 
     schema_hash: str | None = None
-    """The hash of the schema of the branch at the calculation; not set while the calculation runs."""
+    """The hash of the schema of the branch at the calculation; set only when the calculation is done."""
 
     invalid_operations: tuple[StagedOperationProblem, ...] = ()
     """One entry for each operation that no longer fits the schema of the branch."""
@@ -262,10 +280,32 @@ class SchemaChangeImpact:
     """The error of a schema that the operations produce but that is not valid; set only when every operation fits."""
 
     def __post_init__(self) -> None:
-        if self.status is SchemaChangeImpactStatus.RUNNING and (
-            self.branched_from is not None or self.schema_hash is not None
-        ):
-            raise ValueError("A running impact holds no branched_from and no schema hash")
+        holds_calculation = (
+            self.branched_from is not None
+            or self.schema_hash is not None
+            or bool(self.invalid_operations)
+            or self.schema_error is not None
+        )
+        match self.status:
+            case SchemaChangeImpactStatus.RUNNING:
+                if holds_calculation or self.error is not None:
+                    raise ValueError(
+                        "A running impact holds no branched_from, schema hash, invalid operations, schema error or error"
+                    )
+            case SchemaChangeImpactStatus.DONE:
+                if self.branched_from is None or self.schema_hash is None:
+                    raise ValueError("A done impact holds a branched_from and a schema hash")
+                if self.error is not None:
+                    raise ValueError("A done impact holds no error")
+            case SchemaChangeImpactStatus.FAILED:
+                if self.error is None:
+                    raise ValueError("A failed impact holds an error")
+                if holds_calculation:
+                    raise ValueError(
+                        "A failed impact holds no branched_from, schema hash, invalid operations or schema error"
+                    )
+            case _:
+                assert_never(self.status)
         if self.schema_error is not None and self.invalid_operations:
             raise ValueError("An impact holds no schema error together with invalid operations")
 

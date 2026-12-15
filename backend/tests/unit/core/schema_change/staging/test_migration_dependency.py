@@ -5,6 +5,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations import MIGRATION_MAP
+from infrahub.core.models import SchemaUpdateMigrationInfo
+from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeMigrationCountUnknownReason, SchemaOperationSection
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
@@ -98,6 +102,21 @@ DEPENDENCY_CASES: list[DependencyCase] = [
             f"node.attribute.add schema/{TestKind.INTERFACE_HOLDER}/location": INHERITANCE_CHANGED,
             f"node.attribute.add schema/{TestKind.TAG}/location": None,
             f"node.attribute.add schema/{TestKind.DEVICE}/location": None,
+        },
+    ),
+    DependencyCase(
+        name="inherit_from_update_then_attribute_add_on_the_removed_generic",
+        operations=[
+            set_kind_property(kind=TestKind.DEVICE, property_name="inherit_from", value=[]),
+            add_element(
+                kind=TestKind.INTERFACE_HOLDER,
+                section=ATTRIBUTES,
+                definition={"name": "location", "kind": "Text", "optional": True},
+            ),
+        ],
+        expected={
+            f"node.inherit_from.update schema/{TestKind.DEVICE}": None,
+            f"node.attribute.add schema/{TestKind.INTERFACE_HOLDER}/location": INHERITANCE_CHANGED,
         },
     ),
     DependencyCase(
@@ -222,3 +241,77 @@ def test_no_migration_gives_no_reason(equivalence_base_schema: SchemaBranch) -> 
         )
         == []
     )
+
+
+LATER_MIGRATION_NAME = "attribute.unique.update"
+"""A migration of the last phase, so it runs after a migration of any other phase on the same attribute."""
+
+
+@dataclass(frozen=True)
+class EarlierWriteCase:
+    name: str
+    migration_name: str
+    expected_reason: SchemaChangeMigrationCountUnknownReason | None
+    """The reason of a later migration on the same attribute, which tells what this migration writes that the later
+    one selects nodes by; none when it writes nothing that the later one selects by."""
+
+    later_migration_name: str = LATER_MIGRATION_NAME
+
+
+EARLIER_WRITE_CASES: list[EarlierWriteCase] = [
+    EarlierWriteCase(name="node_remove", migration_name="node.remove", expected_reason=KIND_REMOVED),
+    EarlierWriteCase(name="node_attribute_add", migration_name="node.attribute.add", expected_reason=None),
+    EarlierWriteCase(name="node_attribute_remove", migration_name="node.attribute.remove", expected_reason=None),
+    EarlierWriteCase(
+        name="node_inherit_from_update",
+        migration_name="node.inherit_from.update",
+        expected_reason=INHERITANCE_CHANGED,
+        later_migration_name="node.name.update",
+    ),
+    EarlierWriteCase(name="node_name_update", migration_name="node.name.update", expected_reason=KIND_RENAMED),
+    EarlierWriteCase(
+        name="node_namespace_update", migration_name="node.namespace.update", expected_reason=KIND_RENAMED
+    ),
+    EarlierWriteCase(name="node_relationship_remove", migration_name="node.relationship.remove", expected_reason=None),
+    EarlierWriteCase(
+        name="node_uniqueness_constraints_update",
+        migration_name="node.uniqueness_constraints.update",
+        expected_reason=None,
+    ),
+    EarlierWriteCase(
+        name="attribute_name_update", migration_name="attribute.name.update", expected_reason=ATTRIBUTE_RENAMED
+    ),
+    EarlierWriteCase(name="attribute_kind_update", migration_name="attribute.kind.update", expected_reason=None),
+    EarlierWriteCase(
+        name="attribute_optional_update", migration_name="attribute.optional.update", expected_reason=None
+    ),
+    EarlierWriteCase(
+        name="attribute_read_only_update", migration_name="attribute.read_only.update", expected_reason=None
+    ),
+    EarlierWriteCase(name="attribute_unique_update", migration_name="attribute.unique.update", expected_reason=None),
+]
+"""Each migration name that maps to a class. A name added to the map needs a case here, and a dependency rule when
+its migration writes a kind or an attribute name that a later migration selects nodes by."""
+
+
+def test_every_migration_name_with_a_class_has_a_case_of_what_it_writes() -> None:
+    assert {case.migration_name for case in EARLIER_WRITE_CASES} == {
+        name for name, migration_class in MIGRATION_MAP.items() if migration_class is not None
+    }
+
+
+@pytest.mark.parametrize("case", EARLIER_WRITE_CASES, ids=lambda case: case.name)
+def test_a_later_migration_on_the_same_attribute_has_the_reason_of_what_the_earlier_one_writes(
+    equivalence_base_schema: SchemaBranch, case: EarlierWriteCase
+) -> None:
+    path = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.SFP, field_name="part_number")
+    migrations = [
+        SchemaUpdateMigrationInfo(path=path, migration_name=case.migration_name),
+        SchemaUpdateMigrationInfo(path=path, migration_name=case.later_migration_name),
+    ]
+
+    reasons = MigrationCountDependencyDetector().detect(
+        migrations=migrations, previous_schema=equivalence_base_schema, new_schema=equivalence_base_schema
+    )
+
+    assert reasons == [None, case.expected_reason]

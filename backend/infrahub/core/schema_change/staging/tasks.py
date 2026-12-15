@@ -26,11 +26,9 @@ from infrahub.workflows.utils import add_tags
 
 @flow(
     name="schema-change-staged-impact-calculate",
-    flow_run_name="Calculate the impact of the schema change staged on branch {branch_name}",
+    flow_run_name="Calculate the impact of the staged schema change",
 )
 async def calculate_staged_impact(branch_name: str, impact_id: str, context: InfrahubContext) -> None:  # noqa: ARG001
-    await add_tags(branches=[branch_name])
-
     database = await get_database()
     lock_registry = lock.registry
 

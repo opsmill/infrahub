@@ -11,7 +11,7 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE
@@ -40,6 +40,7 @@ from infrahub.core.schema_change.staging.migration_dependency import MigrationCo
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLockRegistry
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
@@ -53,6 +54,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     FixedStagedSchemaChangeReader,
     ImpactFailure,
     ImpactStoreErrors,
+    PausingStagedSchemaChangeReader,
     RaisingOperationChecker,
     RaisingStepPlanner,
     RecordingImpactStore,
@@ -65,7 +67,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChangeImpact
-    from infrahub.core.schema_change.protocols import SchemaChangeStepPlanner, StagedOperationFitChecker
+    from infrahub.core.schema_change.protocols import (
+        SchemaChangeStepPlanner,
+        StagedOperationFitChecker,
+        StagedSchemaChangeReader,
+    )
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 DEFAULT_BRANCH_NAME = "main"
@@ -174,7 +180,6 @@ class CalculationSetup:
     impact_status: SchemaChangeImpactStatus = SchemaChangeImpactStatus.RUNNING
     validator: RecordingStepValidator | None = None
     counter: RecordingMigrationCounter | None = None
-    impact_read_error: Exception | None = None
     staged_read_error: Exception | None = None
     task_error: Exception | None = None
     branch_read_error: Exception | None = None
@@ -182,22 +187,26 @@ class CalculationSetup:
     planner: SchemaChangeStepPlanner | None = None
     completion_error: Exception | None = None
     failure_error: Exception | None = None
+    schema_changes: StagedSchemaChangeReader | None = None
+    lock_registry: InfrahubLockRegistry | None = None
 
 
 def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calculation:
     """Return a calculation on a branch whose schema and whose default branch schema are `schema`."""
     journal: list[str] = []
-    impact = replace(
-        build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID),
-        status=setup.impact_status,
-    )
+    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    if setup.impact_status is SchemaChangeImpactStatus.DONE:
+        impact = replace(
+            impact, status=setup.impact_status, branched_from=BRANCHED_FROM, schema_hash=BRANCH_SCHEMA_HASH
+        )
+    else:
+        impact = replace(impact, status=setup.impact_status)
     branch = Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM)
     default_branch = Branch(name=DEFAULT_BRANCH_NAME, is_default=True)
     store = RecordingImpactStore(
         impact=impact if setup.is_impact_stored else None,
         journal=journal,
         errors=ImpactStoreErrors(
-            read=setup.impact_read_error,
             task=setup.task_error,
             completion=setup.completion_error,
             failure=setup.failure_error,
@@ -211,13 +220,15 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
         else setup.operation_checker
     )
     planner = build_schema_replay_planner() if setup.planner is None else setup.planner
-    lock_registry = InfrahubLockRegistry(local_only=True)
+    lock_registry = InfrahubLockRegistry(local_only=True) if setup.lock_registry is None else setup.lock_registry
     calculator = StagedImpactCalculator(
         impacts=store,
         schema_changes=FixedStagedSchemaChangeReader(
             staged={} if setup.operations is None else {BRANCH_NAME: build_staged(setup.operations)},
             error=setup.staged_read_error,
-        ),
+        )
+        if setup.schema_changes is None
+        else setup.schema_changes,
         branch_reader=FixedBranchReader(
             branches=[branch, default_branch], journal=journal, error=setup.branch_read_error
         ),
@@ -328,7 +339,9 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
 
     async with lock:
         # A task that copies the context of the holder would enter the lock again without waiting.
@@ -342,6 +355,37 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     assert outcome.is_stored is True
     assert len(calculation.store.completions) == 1
     assert await lock.locked() is False
+
+
+CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
+READING_THE_STAGED_CHANGE = "reading the staged schema change"
+
+
+async def test_calculation_holds_a_renewed_lock_of_its_branch_while_it_runs(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    timeline = LockTimeline()
+    lock_registry = RecordingLockRegistry(timeline=timeline)
+    locks_read: list[tuple[int | None, bool] | None] = []
+
+    async def read_the_lock() -> None:
+        lock = lock_registry.get_existing(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+        locks_read.append(None if lock is None else (lock.ttl, lock.renew))
+        timeline.checkpoint(READING_THE_STAGED_CHANGE)
+
+    calculation = build_calculation(
+        schema=equivalence_base_schema,
+        setup=CalculationSetup(
+            schema_changes=PausingStagedSchemaChangeReader(pause=read_the_lock), lock_registry=lock_registry
+        ),
+    )
+
+    await calculation.run()
+
+    assert locks_read == [(LOCK_TTL_SECONDS, True)]
+    timeline.assert_held_at_checkpoint(CALCULATION_LOCK_NAME, READING_THE_STAGED_CHANGE)
+    assert timeline.acquire_sequence() == [CALCULATION_LOCK_NAME]
+    assert timeline.currently_held() == set()
 
 
 @dataclass(frozen=True)
@@ -439,11 +483,6 @@ class FailedStageCase:
 
 FAILED_STAGE_CASES: list[FailedStageCase] = [
     FailedStageCase(
-        name="reading_the_impact",
-        error=READ_ERROR,
-        setup=CalculationSetup(impact_read_error=RuntimeError(DATABASE_ERROR)),
-    ),
-    FailedStageCase(
         name="reading_the_staged_change",
         error=READ_ERROR,
         setup=CalculationSetup(staged_read_error=RuntimeError(DATABASE_ERROR)),
@@ -519,7 +558,9 @@ async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and
         f"{BRANCH_NAME} failed"
     )
     assert case.logged in caplog.text
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     assert await lock.locked() is False
 
 
@@ -554,5 +595,7 @@ async def test_failure_that_cannot_be_stored_raises_and_releases_the_lock(
         await calculation.run()
 
     assert (calculation.store.completions, calculation.store.failures) == ([], [])
-    lock = calculation.lock_registry.get(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
     assert await lock.locked() is False

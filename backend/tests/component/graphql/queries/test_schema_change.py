@@ -14,7 +14,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import PermissionDecision, SchemaPathType
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.query.node_duplicate import NodeDuplicateQuery, SchemaNodeInfo
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
@@ -3373,8 +3373,8 @@ class TestStagedSchemaChangeQuery:
                             PlannedMigration(
                                 migration=attribute_migration(kind=TAG_KIND, causes=[stated_cause(position=0)]),
                                 kind_counts=(
-                                    MigrationKindCount(kind=TAG_KIND, node_count=12, deleted_count=0),
                                     MigrationKindCount(kind="ProfileTestingTag", node_count=3, deleted_count=3),
+                                    MigrationKindCount(kind=TAG_KIND, node_count=12, deleted_count=0),
                                 ),
                             ),
                             PlannedMigration(

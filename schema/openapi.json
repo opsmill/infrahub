@@ -11147,7 +11147,7 @@
                             }
                         ],
                         "title": "Task Id",
-                        "description": "The ID of the task that calculates the impact; null when the files change nothing"
+                        "description": "The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports"
                     },
                     "diff": {
                         "$ref": "#/components/schemas/SchemaDiff",

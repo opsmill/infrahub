@@ -423,6 +423,13 @@ class SchemaNamespaceNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaNotValidError(Error):
+    HTTP_CODE = 422
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
 class SchemaNotFoundError(Error):
     HTTP_CODE: int = 422
 
@@ -590,6 +597,21 @@ class SchemaChangeStepNotFoundError(Error):
         self.step_id = step_id
         self.status = status
         self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
+        super().__init__(self.message)
+
+
+class SchemaChangeWithoutOperationError(Error):
+    """Schema files change the schema of a branch, but no operation was built from their changes."""
+
+    # Not a 5XX: clients retry those, and the same input always gives the same result.
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema files change the schema of the branch {branch_name}, but their changes gave no operation, so "
+            "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
+        )
         super().__init__(self.message)
 
 

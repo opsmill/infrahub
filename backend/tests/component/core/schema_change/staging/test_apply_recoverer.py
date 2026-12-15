@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.api.schema import build_candidate_from_schemas
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.branch.status_checker import BranchStatusChecker
@@ -46,6 +45,7 @@ from infrahub.core.schema_change.staging.apply_recoverer import (
     StagedApplyRecoveryReport,
 )
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, InfrahubLockRegistry, get_lock_cache_key

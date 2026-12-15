@@ -8,9 +8,8 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub import config
-from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
-from infrahub.core.migrations.shared import MigrationKindCount
+from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
@@ -38,6 +37,7 @@ from infrahub.core.schema_change.staging.impact_builder import (
     ImpactCalculationFacts,
     PlannedMigration,
 )
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, derived_cause, stated_cause
 from tests.helpers.schema_load import build_direct_coordinator
@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
+SEEDED_SCHEMA_HASH = "0f343b0931126a20f133d67c2b018a3b"
 NO_RESOLUTION_HASH = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 """The hash that the impact of a staged schema change stores, which has no conflict resolution."""
 
@@ -269,8 +270,12 @@ async def seed_impact_with_steps(
     branched_from: Timestamp,
     impact_type: str = "before_merge",
     refusals: Sequence[str] = (),
+    schema_change_id: str | None = None,
 ) -> SeededStepParent:
-    """Create an impact with its steps and their records, as the stored values of each field."""
+    """Create an impact with its steps and their records, as the stored values of each field.
+
+    With `schema_change_id`, the impact is also linked to that schema change.
+    """
     created_at = Timestamp().to_string()
     impact_id = str(UUIDT())
     await db.execute_query(
@@ -284,6 +289,7 @@ async def seed_impact_with_steps(
                 "calculated_at": calculated_at.to_string(),
                 "calculated_by": SYSTEM_USER_ID,
                 "branched_from": branched_from.to_string(),
+                "schema_hash": SEEDED_SCHEMA_HASH,
                 "resolutions_hash": SEEDED_RESOLUTIONS_HASH,
                 "refusals": list(refusals),
                 "invalid_operations": "[]",
@@ -303,6 +309,16 @@ async def seed_impact_with_steps(
         params={"impact_id": impact_id, "step_ids": [step.id for step in seeded_steps]},
         name="test_seed_schema_change_impact_steps",
     )
+    if schema_change_id is not None:
+        await db.execute_query(
+            query="""
+            MATCH (impact:SchemaChangeImpact {uuid: $impact_id})
+            MATCH (schema_change:SchemaChange {uuid: $schema_change_id})
+            CREATE (impact)-[:SCHEMA_IMPACT_HAS_SCHEMA_CHANGE]->(schema_change)
+            """,
+            params={"impact_id": impact_id, "schema_change_id": schema_change_id},
+            name="test_seed_schema_change_impact_schema_change",
+        )
     return SeededStepParent(id=impact_id, steps=seeded_steps, final_validation_ids=[])
 
 
@@ -755,6 +771,8 @@ def apply_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], started
 
 BLOCKED_TRANSACTION_MAX_POLLS = 200
 BLOCKED_TRANSACTION_POLL_SECONDS = 0.05
+WAITING_WRITE_DEADLINE_SECONDS = 30
+"""How long a write that waited for a lock may take to end once the transaction holding the lock ended."""
 
 
 async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:

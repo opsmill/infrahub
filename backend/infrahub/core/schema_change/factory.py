@@ -59,6 +59,7 @@ from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
+from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
@@ -67,11 +68,13 @@ from infrahub.core.schema_change.staging.impact_data_change_reader import Staged
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.recorder import StagedSchemaChangeRecorder
+from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
+    from infrahub.branch.status_checker import BranchStatusChecker
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
@@ -88,6 +91,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.cache import InfrahubCache
+    from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
     from infrahub.services.protocols import WorkerLiveness
 
@@ -396,4 +400,49 @@ def build_staged_apply_recoverer(
         ),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
         clock=Timestamp,
+    )
+
+
+def build_stored_branch_staging_candidate_reader(
+    *,
+    db: InfrahubDatabase,
+    candidate_builder: SchemaCandidateBuilder,
+    schema_manager: SchemaManager,
+    branch_status_checker: BranchStatusChecker,
+    default_branch_name: str,
+) -> StoredBranchStagingCandidateReader:
+    return StoredBranchStagingCandidateReader(
+        db=db,
+        candidate_builder=candidate_builder,
+        schema_manager=schema_manager,
+        branch_status_checker=branch_status_checker,
+        default_branch_name=default_branch_name,
+    )
+
+
+def build_schema_change_stager(
+    *,
+    db: InfrahubDatabase,
+    lock_registry: InfrahubLockRegistry,
+    candidate_builder: SchemaCandidateBuilder,
+    schema_manager: SchemaManager,
+    branch_status_checker: BranchStatusChecker,
+    default_branch_name: str,
+    event_service: InfrahubEventService,
+    workflow: InfrahubWorkflow,
+    apply_gate: StagedApplyGate,
+) -> SchemaChangeStager:
+    return SchemaChangeStager(
+        lock_registry=lock_registry,
+        apply_gate=apply_gate,
+        candidate_reader=build_stored_branch_staging_candidate_reader(
+            db=db,
+            candidate_builder=candidate_builder,
+            schema_manager=schema_manager,
+            branch_status_checker=branch_status_checker,
+            default_branch_name=default_branch_name,
+        ),
+        schema_changes=build_schema_change_repository(db=db),
+        event_service=event_service,
+        submitter=build_staged_impact_calculation_submitter(db=db, workflow=workflow),
     )

@@ -18799,7 +18799,7 @@ export type InfrahubSchemaChangeImpact = {
   calculated_by: Scalars['String']['output'];
   /** True when an object of a kind that a migration or validation of this impact names, or of a kind that inherits from it, was created, changed or deleted after the calculation on this branch or on the global branch. A change to a peer of another kind is not read, although a constraint can involve it. Null while the calculation runs or when it failed. The changes made on every branch after the calculation are read up to a limit, so null also when none of the changes read changes an object of these kinds and more changes were made after the calculation. */
   data_changed: Maybe<Scalars['Boolean']['output']>;
-  /** The stage at which the calculation failed. The log of the task task_id holds the details. */
+  /** Why the calculation failed. When it names a stage, the log of the task task_id holds the details. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   impact_type: SchemaChangeImpactType;
@@ -18809,7 +18809,7 @@ export type InfrahubSchemaChangeImpact = {
   out_of_date: Maybe<Scalars['Boolean']['output']>;
   /** When every operation fits, the error of the schema they produce when that schema is not valid. The staged schema change cannot be applied while it is set. */
   schema_error: Maybe<Scalars['String']['output']>;
-  /** RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes did not finish: run SchemaChangeStagedImpactCalculate to replace it. */
+  /** RUNNING, DONE or FAILED. An impact RUNNING for longer than 30 minutes can still be running. An impact is also left RUNNING when its calculation stopped before it could store its result: its worker stopped, or the impact could not be set to FAILED. Run SchemaChangeStagedImpactCalculate to replace it; the new calculation starts at most 30 minutes after a worker stopped. */
   status: SchemaChangeImpactStatus;
   steps: InfrahubSchemaChangeSteps;
   /** The ID of the task that calculates this impact. Its log holds the details of a failed calculation. */
@@ -18903,7 +18903,7 @@ export type InfrahubSchemaChangeNode = {
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
   created_at: Scalars['DateTime']['output'];
-  /** The version an apply would assign when this field is read: the branch's highest applied version plus one. Null when the schema change is not staged. */
+  /** The version an apply would assign when this field is read. Null when the schema change is not staged. */
   expected_version: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
   /** The impact of this schema change, or null when it has none. Only a staged schema change has an impact. */
@@ -40730,7 +40730,7 @@ export type SchemaChangeEvent = EventNodeInterface & {
   schema_change_id: Scalars['String']['output'];
 };
 
-/** Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes, the time to live of the calculation lock, did not finish and can be recalculated. */
+/** Whether the calculation of an impact runs, ended, or failed. An impact RUNNING for longer than 30 minutes can still be running; an impact whose calculation stopped before it could store its result is also left RUNNING. */
 export const SchemaChangeImpactStatus = {
   DONE: 'DONE',
   FAILED: 'FAILED',

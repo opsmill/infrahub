@@ -21,18 +21,25 @@ from infrahub.core.schema_change.protocols import (
     StagedOperationFitChecker,
     StagedSchemaChangeDiscardStore,
     StagedSchemaChangeReader,
+    StagedSchemaChangeWriter,
+    StagingCandidateReader,
     StepValidator,
 )
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.unit.core.schema_change.helpers import RELEASE_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
+    from typing import Any
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
-    from infrahub.core.migrations.shared import MigrationKindCount
+    from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeStepDirection
     from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
@@ -40,15 +47,21 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
     from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
     from infrahub.core.timestamp import Timestamp
+    from infrahub.events import InfrahubEvent
+    from infrahub.events.models import EventContext
     from infrahub.lock import InfrahubLockRegistry
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
+    from tests.adapters.lock import LockTimeline
 
 
 @dataclass(frozen=True)
@@ -173,7 +186,6 @@ class ImpactStoreErrors:
     """The error that each call of an impact store raises; none for a call that raises nothing."""
 
     replacement: Exception | None = None
-    read: Exception | None = None
     task: Exception | None = None
     completion: Exception | None = None
     failure: Exception | None = None
@@ -183,7 +195,7 @@ class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
     A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a
-    replacement, a read, a task, a completion or a failure, that call raises it instead.
+    replacement, a task, a completion or a failure, that call raises it instead.
     """
 
     def __init__(
@@ -231,8 +243,6 @@ class RecordingImpactStore(StagedImpactStore):
         return self.impact.uuid
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
-        if self.errors.read is not None:
-            raise self.errors.read
         if self.impact is None or self.impact.uuid != impact_id:
             return None
         return self.impact
@@ -361,6 +371,63 @@ class RecordingDiscardStore(StagedSchemaChangeDiscardStore):
     async def discard_staged_schema_change(self, *, branch: str, schema_change_id: str) -> bool:
         self.discards.append((branch, schema_change_id))
         return self.deletes
+
+
+class PausingStagedSchemaChangeReader(StagedSchemaChangeReader):
+    """Awaits the pause it was built with before it answers that the branch has no staged schema change."""
+
+    def __init__(self, *, pause: Callable[[], Awaitable[None]]) -> None:
+        self.pause = pause
+
+    async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
+        await self.pause()
+        return None
+
+
+@dataclass(frozen=True)
+class StagingCall:
+    branch: str
+    operations: tuple[SchemaOperation, ...]
+    at: Timestamp
+    user_id: str
+
+
+class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
+    """Returns the staged schema change it was built with for each staging, and keeps each staging.
+
+    Built with none, it answers each staging as a statement that found a running apply and stored nothing.
+    """
+
+    def __init__(self, *, staged: StagedSchemaChange | None) -> None:
+        self.staged = staged
+        self.calls: list[StagingCall] = []
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange | None:
+        self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
+        return self.staged
+
+
+@dataclass(frozen=True)
+class CandidateReadCall:
+    branch_name: str
+    schemas: tuple[SchemaRoot, ...]
+    clears: SchemaFieldClears
+
+
+class FixedStagingCandidateReader(StagingCandidateReader):
+    """Returns the reading it was built with for each read, and keeps each read."""
+
+    def __init__(self, *, reading: StagingCandidate) -> None:
+        self.reading = reading
+        self.calls: list[CandidateReadCall] = []
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        self.calls.append(CandidateReadCall(branch_name=branch_name, schemas=tuple(schemas), clears=clears))
+        return self.reading
 
 
 class FixedImpactRecordKindReader(ImpactRecordKindReader):
@@ -753,4 +820,71 @@ class RecordingStagedApplyAnnouncer(StagedApplyAnnouncer):
             AppliedAnnouncement(
                 branch=branch, schema_change_id=schema_change_id, version=version, diff=diff, context=context
             )
+        )
+
+
+READ_CANDIDATE = "read_candidate"
+STORE_STAGED_CHANGE = "store_staged_change"
+SEND_EVENT = "send_event"
+SUBMIT_CALCULATION = "submit_calculation"
+
+
+class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
+    """Marks each read on the lock timeline, then reads as its parent does."""
+
+    def __init__(self, *, reading: StagingCandidate, timeline: LockTimeline) -> None:
+        super().__init__(reading=reading)
+        self.timeline = timeline
+
+    async def read(
+        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+    ) -> StagingCandidate:
+        self.timeline.checkpoint(READ_CANDIDATE)
+        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears)
+
+
+class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Marks each staging on the lock timeline, then stages as its parent does."""
+
+    def __init__(self, *, staged: StagedSchemaChange, timeline: LockTimeline) -> None:
+        super().__init__(staged=staged)
+        self.timeline = timeline
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange | None:
+        self.timeline.checkpoint(STORE_STAGED_CHANGE)
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
+
+
+class CheckpointingEventService(MemoryInfrahubEvent):
+    """Marks each event on the lock timeline, then records it as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def send(self, event: InfrahubEvent) -> None:
+        self.timeline.checkpoint(SEND_EVENT)
+        await super().send(event=event)
+
+
+class CheckpointingWorkflow(ContextRecordingWorkflow):
+    """Marks each submission on the lock timeline, then submits as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        self.timeline.checkpoint(SUBMIT_CALCULATION)
+        return await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )

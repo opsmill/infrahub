@@ -189,7 +189,9 @@ the operations of the staged schema change that caused it, so `causes` of a migr
 `core/schema_change/queries/staged_apply.py`:
 
 - `start_staged_apply` (`SchemaChangeStagedApplyStartQuery`): creates a `running` application of
-  type `apply` at the timestamp given, with `branch_schema_changed_at`, and one `running` `direct`
+  type `apply` at the timestamp given, with `branch_schema_changed_at`, the `schema_changed_at` of
+  the branch before the apply (not set when the branch had none; a load or a merge never sets it),
+  and one `running` `direct`
   step with the same timestamp, linked to the staged schema change, whose summary it takes. The
   application keeps that timestamp as the start of the apply. The schema change stays `staged`. It
   returns `None` and creates nothing when the schema change is not stored, is not `staged` on the
@@ -226,6 +228,11 @@ recalculation that waits behind the start of an apply finds its `running` applic
 nothing. A start that waits behind a discard finds no schema change and creates nothing. Of two
 statements that end the same apply, the second finds the application no longer `running` and writes
 nothing. `mark_staged_applied` takes the lock of the schema change, then that of the impact.
+
+An applied staged schema change keeps the `created_at` of its staging, so `created_at` does not give
+the order of the versions: a load forced between the staging and the apply has a lower version and
+a later `created_at`. The history lists it by `applied_at`, as every applied schema change
+([Reading the history](schema-changes.md#reading-the-history)).
 
 The application and its step are set:
 

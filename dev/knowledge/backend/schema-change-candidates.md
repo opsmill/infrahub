@@ -14,11 +14,12 @@ with `SchemaCandidateBuilder`, which `factory.py::build_schema_candidate_builder
 candidate schema is the schema that `SchemaChangeApplier` builds from the operations, except when a
 schema file changes nothing (see step 3 below).
 
-A schema load and a schema check call `api/schema.py::build_candidate_from_submitted_schemas`.
-It first passes the files through `SubmittedSchemaIdResolver`, which keeps only the IDs that the
-branch holds for the same element, removes or skips the others with a warning, or refuses the load
-(see *IDs in a submitted schema* in `schema-definitions.md`). It then calls `from_schema_root`
-through `api/schema.py::build_candidate_from_schemas`:
+A schema load and a schema check call
+`core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`. It first
+passes the files through `SubmittedSchemaIdResolver`, which keeps only the IDs that the branch
+holds for the same element, removes or skips the others with a warning, or refuses the load (see
+*IDs in a submitted schema* in `schema-definitions.md`). It then calls `from_schema_root` through
+`build_candidate_from_schemas` of the same module:
 
 1. When the file gives a kind of the branch schema an ID that the branch schema does not hold, it
    raises `SchemaNotFoundError` before any operation is built. Laying that file over the branch

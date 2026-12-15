@@ -321,7 +321,7 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
     """Return one page of the migration records of each step of a set, in the order of position, with their causes.
 
     Each record is returned as its properties under `record` and the position and cause of each operation that
-    caused it under `causes`.
+    caused it under `causes`, in the order of position.
     """
 
     name = "schema-change-migration-page"
@@ -340,6 +340,8 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
             LIMIT $page_limit
             CALL (record) {
                 MATCH (stored_operation:%(operation_label)s)-[link:%(caused_migration)s]->(record)
+                WITH stored_operation, link
+                ORDER BY stored_operation.position
                 RETURN collect({position: stored_operation.position, cause: link.cause}) AS causes
             }
             WITH record, causes
@@ -355,8 +357,8 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
 
     The records are returned with their total of failing nodes and without the properties that store their failing
     nodes, so that a page does not read the stored IDs and details of every record. Each record is returned as those
-    properties under `record` and the position and cause of each operation that caused it under `causes`. With a
-    constraint name, the page and the count read only the records of that constraint.
+    properties under `record` and the position and cause of each operation that caused it under `causes`, in the
+    order of position. With a constraint name, the page and the count read only the records of that constraint.
     """
 
     name = "schema-change-step-validation-page"
@@ -377,6 +379,8 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
             LIMIT $page_limit
             CALL (record) {
                 MATCH (stored_operation:%(operation_label)s)-[link:%(caused_validation)s]->(record)
+                WITH stored_operation, link
+                ORDER BY stored_operation.position
                 RETURN collect({position: stored_operation.position, cause: link.cause}) AS causes
             }
             WITH record, causes
@@ -402,7 +406,8 @@ class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
 
     The records are returned with their total of failing nodes and without the properties that store their failing
     nodes, so that a page does not read the stored IDs and details of every record. Each record is returned as those
-    properties under `record` and the position and cause of each operation that caused it under `causes`.
+    properties under `record` and the position and cause of each operation that caused it under `causes`, in the
+    order of position.
     """
 
     name = "schema-change-application-validation-page"
@@ -421,6 +426,8 @@ class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
             LIMIT $page_limit
             CALL (record) {
                 MATCH (stored_operation:%(operation_label)s)-[link:%(caused_validation)s]->(record)
+                WITH stored_operation, link
+                ORDER BY stored_operation.position
                 RETURN collect({position: stored_operation.position, cause: link.cause}) AS causes
             }
             WITH record, causes
@@ -592,7 +599,7 @@ class SchemaOperationMigrationPageQuery(Query):
     first, in the order of the `at` of the application of each record, then the `uuid` of the application, then the
     position of the step, then the position of the record; then those of the impact, in the order of the position
     of the step, then the position of the record. Each record comes with the position and cause of every operation
-    that caused it.
+    that caused it, in the order of position.
     """
 
     name = "schema-operation-migration-page"
@@ -647,6 +654,8 @@ class SchemaOperationMigrationPageQuery(Query):
             LIMIT $page_limit
             CALL (record) {
                 MATCH (cause_operation:%(operation_label)s)-[cause_link:%(caused_migration)s]->(record)
+                WITH cause_operation, cause_link
+                ORDER BY cause_operation.position
                 RETURN collect({position: cause_operation.position, cause: cause_link.cause}) AS causes
             }
             WITH link, record, step, holder_order, holder_at, holder_id, causes

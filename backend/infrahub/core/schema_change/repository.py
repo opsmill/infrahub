@@ -259,6 +259,8 @@ class SchemaChangeRepository:
 
         The staged schema change that the branch holds is deleted in the same statement, with its operations and its
         impact. The new records are created at `at`; the schema change has no version, no step and no application.
+        The caller does not stage on one branch twice at the same time: the statement locks nothing when the branch
+        holds no staged schema change, so two stagings that run at the same time would each create one.
 
         Returns:
             The IDs of the records; none when the staged schema change that the branch holds has a running application
@@ -309,7 +311,8 @@ class SchemaChangeRepository:
         """Return the staged schema change of a branch with its operations in their stored order, or none.
 
         Raises:
-            ValueError: When a stored record cannot be read.
+            ValueError: When a stored record cannot be read, or when the positions of the operations are not 0 to the
+                number of operations minus 1.
 
         """
         query = SchemaChangeStagedQuery(branch_name=branch)
@@ -317,13 +320,12 @@ class SchemaChangeRepository:
         stored = query.get_data()
         if stored is None:
             return None
-        operations = sorted(
-            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
-            key=lambda operation: operation.position,
-        )
+        schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
         return StagedSchemaChangeState(
-            schema_change=self.serializer.schema_change_from_properties(properties=stored.schema_change),
-            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+            schema_change=schema_change,
+            operations=self.serializer.operations_from_properties(
+                schema_change_id=schema_change.uuid, properties=stored.operations
+            ),
             running_apply_started_at=Timestamp(stored.running_apply_at)
             if stored.running_apply_at is not None
             else None,
@@ -669,7 +671,8 @@ class SchemaChangeRepository:
         Every range is read in one query, and each branch of a range has an entry.
 
         Raises:
-            ValueError: When two ranges name the same branch, or when a stored record cannot be read.
+            ValueError: When two ranges name the same branch, when a stored record cannot be read, or when the positions
+                of the operations of a schema change are not 0 to the number of its operations minus 1.
 
         """
         branches = [applied_range.branch for applied_range in ranges]
@@ -713,16 +716,14 @@ class SchemaChangeRepository:
         schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
         if schema_change.version is None:
             raise ValueError(f"The applied schema change {schema_change.uuid} has no version")
-        operations = sorted(
-            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
-            key=lambda operation: operation.position,
-        )
         return StoredSchemaChange(
             schema_change_id=schema_change.uuid,
             version=schema_change.version,
             summary=schema_change.summary,
             source=schema_change.source,
-            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+            operations=self.serializer.operations_from_properties(
+                schema_change_id=schema_change.uuid, properties=stored.operations
+            ),
         )
 
     async def move_operation_names(
@@ -774,12 +775,14 @@ class SchemaChangeRepository:
         parent_id: str | None,
         at: Timestamp,
     ) -> list[str]:
-        """Delete the schema changes of a branch and store one applied schema change with the source `upgrade` for each group that holds an operation.
+        """Delete the schema changes of a branch that are not staged, and store an applied `upgrade` schema change per group of operations.
 
-        The first one stored takes `version` and `parent_id`, and each next one the next version and the one before
-        it as its parent. They have no step and no application, and are created and applied at `at` by the system
-        user. The deleted schema changes go with their operations, and with the steps, the applications and the
-        records of their loads, in one statement without batches, so that the caller can run it in its transaction.
+        A group without operations stores nothing. The first one stored takes `version` and `parent_id`, and each next
+        one the next version and the one before it as its parent. They have no step and no application, and are
+        created and applied at `at` by the system user. The deleted schema changes go with their operations, and with
+        the steps, the applications and the records of their loads, in one statement without batches, so that the
+        caller can run it in its transaction. The staged schema change of the branch is kept with its operations and
+        its impact.
 
         Returns:
             The ID of each schema change stored, in the order of the groups.

@@ -148,6 +148,50 @@ record. A mutation whose diff is empty stores nothing.
 - When a migration reports an error or raises, the other groups of the phase start no new migration,
   the runner waits for the migrations already running, and no later phase runs.
 
+## The counts of a planned migration
+
+The calculation of the impact of a staged schema change ([How the impact is
+calculated](schema-change-staging.md#how-the-impact-is-calculated)) counts each migration it plans,
+on the graph as it is before any write, so the order of the migrations decides which counts are
+true.
+
+`SchemaMigration.count_changes` builds the queries that the migration would run and asks each for
+its counts, so the count and the write select the same nodes. For each kind, `kind_counts` holds the
+number of nodes the migration would change (`node_count`) and the number of items it would delete
+(`deleted_count`): the nodes for a node removal, else their values or peers. A kind that several
+queries of the migration select gets the highest node count of them, because they select the same
+nodes, and the sum of their deleted counts, because each query deletes other items. A kind with no
+node to change has no entry.
+
+The entries are ordered by kind. Each query of the migration returns its entries ordered by kind in
+Cypher, `count_changes` sorts the entries it merges from several queries, and
+`MigrationImpactCounter` and `SchemaChangeImpactBuilder` keep the order of each migration's entries.
+`SchemaChangeMigration` raises `ValueError` when its entries are not in strictly increasing order of
+kind, so a record with a repeated or unordered kind can be neither built nor read.
+
+Every migration is counted on the graph as it is at `calculated_at`, before any write. A migration
+that selects nodes by what a migration that runs before it (in an earlier phase of
+`core/migrations/schema/phases.py`, or earlier in the same phase in the order of
+`core/migrations/schema/scheduler.py::migration_sort_key`) of the same schema change writes would be
+counted before that write, and its count would not be what applying the schema change changes.
+`staging/migration_dependency.py::MigrationCountDependencyDetector` finds these migrations from the
+migrations of the candidate and the schemas before and after it. `SchemaChangeImpactBuilder` does
+not count them: their record has no `kind_counts` entry and a `kind_counts_unknown_reason`, and
+GraphQL returns `kind_counts` as null with the reason. `SchemaChangeMigration` raises `ValueError`
+for a record that holds both an entry and a reason. The other migrations keep their counts. A
+migration is not counted when a migration that runs before it:
+
+| Earlier migration | Later migration not counted | Reason |
+| --- | --- | --- |
+| Renames a kind (`node.name.update`, `node.namespace.update`) | A migration of a later phase on the renamed kind, which selects by the new name, or on a generic that the kind inherits from before or after the change, which selects its profiles and templates from the kinds that use the generic | `kind_renamed` |
+| Renames an attribute (`attribute.name.update`) | A migration of a later phase on the same kind: on that attribute, which selects it by the new name; on the previous name, such as the addition of a new attribute that takes it, whose count reads the graph before the rename; or on the kind as a whole (a schema path of type `node`, such as `node.uniqueness_constraints.update`) | `attribute_renamed` |
+| Changes `inherit_from` (`node.inherit_from.update`) | A migration of a later phase on a generic that the kind gains or loses, whose label the nodes gain or lose in the kind update | `inheritance_changed` |
+| Removes a kind (`node.remove`) | A migration of a later phase on the removed kind or on a generic that it inherits from, and a relationship removal whose peer is one of them, which would count values that the removal deleted | `kind_removed` |
+| Renames a kind or changes its `inherit_from` | Another of these updates of the same kind, which runs after it in the same phase, in the order of `migration_sort_key` | The reason of the earlier migration: `kind_renamed` or `inheritance_changed` |
+
+A migration that is alone on its kind and its field in the schema change is counted. Counting a
+migration under the names before a rename is not implemented.
+
 ## When each status is set
 
 Schema change, and the application and step of a load:

@@ -163,8 +163,9 @@ class SchemaChangeStagedQueryResult:
 class SchemaChangeStagedQuery(Query):
     """Return the staged schema change of a branch with its operations, and the time of the apply of it that is running.
 
-    The operations come in no order. The time is that of a running application of an apply that holds a step of the
-    schema change, or none. A branch that holds more than one staged schema change gives the one created last.
+    The operations come in the order of their position. The time is that of a running application of an apply that
+    holds a step of the schema change, or none. A branch that holds more than one staged schema change gives the one
+    created last.
     """
 
     name = "schema-change-staged"
@@ -181,10 +182,12 @@ class SchemaChangeStagedQuery(Query):
             """
         MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
         WITH schema_change
-        ORDER BY schema_change.uuid DESC
+        ORDER BY schema_change.created_at DESC, schema_change.uuid DESC
         LIMIT 1
         CALL (schema_change) {
             MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            WITH operation
+            ORDER BY operation.position
             RETURN collect(operation {.*}) AS operations
         }
         CALL (schema_change) {

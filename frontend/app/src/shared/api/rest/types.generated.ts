@@ -4270,7 +4270,7 @@ export interface components {
             schema_change_id: string | null;
             /**
              * Task Id
-             * @description The ID of the task that calculates the impact; null when the files change nothing
+             * @description The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports
              */
             task_id: string | null;
             /** @description The modifications to the schema that the staged schema change holds */

@@ -13,13 +13,14 @@ from infrahub.core.schema_change.factory import (
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_discarder,
 )
+from infrahub.core.schema_change.staging.calculation_submitter import UnsubmittedCalculation
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
-from infrahub.log import get_log_data
+from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 
     from ..initialization import GraphqlContext
+
+log = get_logger()
 
 
 def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
@@ -97,10 +100,12 @@ class SchemaChangeStagedImpactCalculate(Mutation):
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
 
         submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
-        workflow = await submitter.submit(
+        submission = await submitter.submit(
             branch_name=branch.name, impact_id=impact_id, context=graphql_context.get_context()
         )
-        return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
+        if isinstance(submission, UnsubmittedCalculation):
+            raise submission.error
+        return SchemaChangeStagedTaskResult(ok=True, task={"id": submission.task.id})
 
 
 REVIEWED_SCHEMA_CHANGE_DESCRIPTION = (
@@ -176,17 +181,20 @@ class SchemaChangeStagedDiscard(Mutation):
         )
         await discarder.discard(branch_name=branch.name, schema_change_id=schema_change_id)
 
-        await graphql_context.active_service.event.send(
-            event=SchemaChangeDiscardedEvent(
-                branch_name=branch.name,
-                schema_change_id=schema_change_id,
-                meta=EventMeta(
-                    initiator_id=WORKER_IDENTITY,
-                    request_id=get_log_data().get("request_id", ""),
-                    account_id=graphql_context.active_account_session.account_id,
-                    branch=branch,
-                    context=graphql_context.to_event_context(),
-                ),
-            )
+        event = SchemaChangeDiscardedEvent(
+            branch_name=branch.name,
+            schema_change_id=schema_change_id,
+            meta=EventMeta(
+                initiator_id=WORKER_IDENTITY,
+                request_id=get_log_data().get("request_id", ""),
+                account_id=graphql_context.active_account_session.account_id,
+                branch=branch,
+                context=graphql_context.to_event_context(),
+            ),
         )
+        try:
+            await graphql_context.active_service.event.send(event=event)
+        # The discard is written, so a failed send must not report it as failed: a retry would find nothing to discard.
+        except Exception:
+            log.exception("schema_change_discard_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
         return SchemaChangeStagedDiscardResult(ok=True)

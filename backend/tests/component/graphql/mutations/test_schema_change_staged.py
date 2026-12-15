@@ -36,7 +36,7 @@ from infrahub.services import InfrahubServices
 from infrahub.services.component import InfrahubComponent
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY, SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.cache import MemoryCache
-from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact, pinned_apply_grace_period
@@ -194,9 +194,18 @@ class StagingEnvironment:
         return impacts[schema_change_id]
 
     async def run(
-        self, query: str, *, branch_name: str, requester: Requester, variables: dict[str, str] | None = None
+        self,
+        query: str,
+        *,
+        branch_name: str,
+        requester: Requester,
+        variables: dict[str, str] | None = None,
+        events: MemoryInfrahubEvent | None = None,
     ) -> MutationOutcome:
-        """Run a mutation as the GraphQL endpoint does: the permission checkers, then the branch status middleware."""
+        """Run a mutation as the GraphQL endpoint does: the permission checkers, then the branch status middleware.
+
+        The events go to `events` when given, otherwise to the events of the environment.
+        """
         self.workflow.reset()
         self.workflow.task_ids.clear()
         self.events.events.clear()
@@ -208,7 +217,7 @@ class StagingEnvironment:
             database=self.db,
             message_bus=message_bus,
             cache=self.cache,
-            event=self.events,
+            event=self.events if events is None else events,
             workflow=self.workflow,
             component=InfrahubComponent(
                 cache=self.cache, db=self.db, message_bus=message_bus, component_type=ComponentType.API_SERVER
@@ -332,14 +341,16 @@ REPLACED = RefusalCase(
     ),
 )
 
+DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH = RefusalCase(
+    name="default-branch-without-edit-default-branch",
+    requester=Requester.BRANCH_SCHEMA_OWNER,
+    on_default_branch=True,
+    expected_error="You are not allowed to change data in the default branch",
+)
+
 BLOCKED_BRANCHES: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
-    RefusalCase(
-        name="default-branch-without-edit-default-branch",
-        requester=Requester.BRANCH_SCHEMA_OWNER,
-        on_default_branch=True,
-        expected_error="You are not allowed to change data in the default branch",
-    ),
+    DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH,
     NO_STAGED_CHANGE,
     MERGED_BRANCH,
     RefusalCase(
@@ -358,6 +369,7 @@ CALCULATE_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPP
 APPLY_REFUSALS: list[RefusalCase] = [*BLOCKED_BRANCHES, AFTER_AN_APPLY_STOPPED, REPLACED]
 DISCARD_REFUSALS: list[RefusalCase] = [
     WITHOUT_MANAGE_SCHEMA,
+    DEFAULT_BRANCH_WITHOUT_EDIT_DEFAULT_BRANCH,
     NO_STAGED_CHANGE,
     MERGED_BRANCH,
     AFTER_AN_APPLY_STOPPED,
@@ -591,6 +603,24 @@ class TestSchemaChangeStagedDiscard:
         assert event.get_payload() == {"branch_name": branch_name, "schema_change_id": staged.schema_change_id}
         assert event.meta.account_id == environment.sessions[case.requester].account_id
         assert event.meta.context.branch.name == branch_name
+
+    async def test_discard_whose_event_cannot_be_sent_still_succeeds(self, environment: StagingEnvironment) -> None:
+        branch_name = "discard-event-not-sent"
+        before = await read_schema_change_records(db=environment.db)
+        staged = await environment.create_branch(name=branch_name)
+        assert staged is not None
+
+        outcome = await environment.run(
+            DISCARD,
+            branch_name=branch_name,
+            requester=Requester.BRANCH_SCHEMA_OWNER,
+            variables={"schema_change_id": staged.schema_change_id},
+            events=FailingInfrahubEvent(failing_kind=SchemaChangeDiscardedEvent),
+        )
+
+        assert outcome.errors == []
+        assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
+        assert await read_schema_change_records(db=environment.db) == before
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DISCARD_REFUSALS])
     @pytest.mark.usefixtures("apply_grace_period")

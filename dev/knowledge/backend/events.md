@@ -90,6 +90,7 @@ Events are organized by domain in `backend/infrahub/events/`:
 | Branch | `BranchCreatedEvent`, `BranchDeletedEvent`, `BranchMergedEvent`, `BranchRebasedEvent` | `branch_action.py` |
 | Group | `GroupMemberAddedEvent`, `GroupMemberRemovedEvent`, `GroupAutoCreatedEvent`, `GroupAutoCreateRejectedEvent`, `GroupAutoCreateCappedEvent` | `group_action.py` |
 | Schema | `SchemaUpdatedEvent` | `schema_action.py` |
+| Schema change | `SchemaChangeStagedEvent`, `SchemaChangeDiscardedEvent` | `schema_change_action.py` |
 | Artifact | `ArtifactCreatedEvent`, `ArtifactUpdatedEvent` | `artifact_action.py` |
 | Validator | `ValidatorStartedEvent`, `ValidatorPassedEvent`, `ValidatorFailedEvent` | `validator_action.py` |
 | Proposed Change | Lifecycle events | `proposed_change_action.py` |
@@ -212,6 +213,7 @@ Webhook branch scoping matches an event against `meta.context.branch` (see [Webh
 - `branch.merged` is stamped to the default branch as well, since the merge lands there. Its payload still carries the merged branch in `branch_name` / `branch_id`; only the scoping branch is the default one.
 - `branch.created` and `branch.deleted` are stamped to the global branch, pending a general rule for branch-agnostic node events.
 - `branch.rebased` and `branch.migrated` inherit the caller's context branch; they are not overridden.
+- `schema_change.staged` and `schema_change.discarded` keep the branch of the caller's context, which is the branch of the request that stages or discards the schema change; their payload carries that branch in `branch_name`.
 
 ## Querying Events
 

@@ -99,10 +99,10 @@ class RebaseSchemaChangeUpdater:
         """Update the stored schema changes of a branch that was rebased at `rebase_at`.
 
         A branch whose graph version is lower than the version of the records, or that has none, gets its schema
-        changes replaced by the difference between the schema of the default branch at `rebase_at` and its rebased
-        schema. Any
-        other branch gets the kinds, attributes and relationships that the default branch renamed since
-        `previous_branched_from` renamed in its stored operations.
+        changes that are not staged replaced by the difference between the schema of the default branch at
+        `rebase_at` and its rebased schema; its staged schema change is kept. Any other branch gets the kinds,
+        attributes and relationships that the default branch renamed since `previous_branched_from` renamed in the
+        operations of its applied schema changes.
 
         Args:
             branch: The branch after its rebase, with the graph version that it had before.
