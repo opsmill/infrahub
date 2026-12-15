@@ -19040,7 +19040,7 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
-  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. Null for a step of a staged impact and for a step of an application. */
+  /** Version of the schema change on the branch that the step applies it to. For a step of a before-merge result: the version it would get on the default branch if the merge ran now. For an applied step with the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for a step that is not applied yet, for the other directions, and for a step of a staged impact. */
   target_version: Maybe<Scalars['Int']['output']>;
   /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
   validations: InfrahubSchemaChangeValidations;

@@ -487,6 +487,7 @@ def _running_merge(builder: _RecordsBuilder, default_branch: str) -> SchemaChang
         status=SchemaChangeStepStatus.APPLIED,
         summary="Make serial mandatory on InfraDevice",
         version=3,
+        target_version=14,
         at=_MERGE_AT,
     )
     builder.add_migration(

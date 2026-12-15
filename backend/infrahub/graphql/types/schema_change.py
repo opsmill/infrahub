@@ -664,8 +664,9 @@ class InfrahubSchemaChangeStep(ObjectType):
         required=False,
         description=(
             "Version of the schema change on the branch that the step applies it to. For a step of a before-merge "
-            "result: the version it would get on the default branch if the merge ran now. Null for a step of a "
-            "staged impact and for a step of an application."
+            "result: the version it would get on the default branch if the merge ran now. For an applied step with "
+            "the direction BRANCH_ON_DEFAULT: the version of the default branch's copy. Null for a skipped step, for "
+            "a step that is not applied yet, for the other directions, and for a step of a staged impact."
         ),
         resolver=schema_change_step_target_version_resolver,
     )
