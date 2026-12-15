@@ -21,8 +21,20 @@ export interface SchemaChangeStepMigrationsKeyParams extends SchemaChangePageKey
   stepId: string;
 }
 
+export interface StagedSchemaChangeKeyParams {
+  branchName: string;
+}
+
+export interface ApplyProgressKeyParams extends SchemaChangeKeyParams {
+  stepId: string;
+}
+
 export const schemaChangesQueryKeys = {
   all: ["schema-changes"] as const,
+  staged: (params: StagedSchemaChangeKeyParams) =>
+    [...schemaChangesQueryKeys.all, "staged", params] as const,
+  applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
+    [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
   list: (params: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.all, "list", params] as const,
   schemaChange: (params: SchemaChangeKeyParams) =>
