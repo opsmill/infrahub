@@ -22,7 +22,9 @@ the ID, because a new staging replaces the staged schema change and the apply wo
 a change that its user did not review. It is refused while an apply runs and after an apply stopped
 ([the states that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)). The mutation
 writes no record: the flow creates the application of the apply, and checks the ID again, because a
-staging can replace the schema change between the mutation and the flow.
+staging can replace the schema change between the mutation and the flow. The submission tags the
+run with the branch (`WorkflowTag.BRANCH`), as the submission of a calculation does, and the run is
+named "Apply the staged schema change", without the branch.
 
 The flow raises `StagedSchemaChangeNotAppliedError` for every apply that the applier returns as not
 applied: a refusal, or a failure that it records without an error to raise, such as an impact that

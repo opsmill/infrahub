@@ -24,6 +24,7 @@ from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY
+from infrahub.workflows.constants import WorkflowTag
 
 from ..types.task import TaskInfo
 
@@ -150,6 +151,7 @@ class SchemaChangeStagedApply(Mutation):
             workflow=SCHEMA_CHANGE_STAGED_APPLY,
             context=graphql_context.get_context(),
             parameters={"branch_name": branch.name, "schema_change_id": schema_change_id},
+            tags=[WorkflowTag.BRANCH.render(identifier=branch.name)],
         )
         return SchemaChangeStagedTaskResult(ok=True, task={"id": workflow.id})
 

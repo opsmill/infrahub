@@ -21,7 +21,6 @@ from infrahub.exceptions import StagedSchemaChangeNotAppliedError
 from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaUpdateNotifier
 from infrahub.tasks.registry import reload_branch_registry
 from infrahub.workers.dependencies import get_cache, get_component, get_database, get_event_service, get_workflow
-from infrahub.workflows.utils import add_tags
 
 
 @flow(
@@ -49,7 +48,7 @@ async def calculate_staged_impact(branch_name: str, impact_id: str, context: Inf
 
 @flow(
     name="schema-change-staged-apply",
-    flow_run_name="Apply the schema change staged on branch {branch_name}",
+    flow_run_name="Apply the staged schema change",
 )
 async def apply_staged_schema_change(branch_name: str, schema_change_id: str, context: InfrahubContext) -> None:
     """Apply the schema change staged on a branch, when it is still the one that the request named.
@@ -59,8 +58,6 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
             schema and the data of the branch are not changed.
 
     """
-    await add_tags(branches=[branch_name])
-
     database = await get_database()
     lock_registry = lock.registry
     workflow = get_workflow()

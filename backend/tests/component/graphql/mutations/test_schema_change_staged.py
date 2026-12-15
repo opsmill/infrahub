@@ -520,8 +520,12 @@ class TestSchemaChangeStagedApply:
         )
 
         assert outcome.errors == []
-        assert [(call["workflow"], call["parameters"]) for call in environment.workflow.submit_calls] == [
-            (SCHEMA_CHANGE_STAGED_APPLY, {"branch_name": branch_name, "schema_change_id": staged.schema_change_id})
+        assert [(call["workflow"], call["parameters"], call["tags"]) for call in environment.workflow.submit_calls] == [
+            (
+                SCHEMA_CHANGE_STAGED_APPLY,
+                {"branch_name": branch_name, "schema_change_id": staged.schema_change_id},
+                [f"infrahub.app/branch/{branch_name}"],
+            )
         ]
         context = environment.workflow.contexts[-1]
         assert isinstance(context, InfrahubContext)
