@@ -3723,6 +3723,34 @@
                 ],
                 "title": "DropdownChoiceWrite"
             },
+            "ElementMigrateEntryRead": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name",
+                        "description": "Previous name of the attribute or relationship."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "ElementMigrateEntryRead"
+            },
+            "ElementMigrateEntryWrite": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name",
+                        "description": "Previous name of the attribute or relationship."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "ElementMigrateEntryWrite"
+            },
             "EncryptBatchRequest": {
                 "properties": {
                     "identifiers": {
@@ -4112,6 +4140,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -4383,6 +4426,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -4653,6 +4711,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
                     },
                     "parameters": {
                         "anyOf": [
@@ -4982,6 +5055,21 @@
                         "title": "Restricted Namespaces",
                         "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                    },
                     "kind": {
                         "type": "string",
                         "title": "Kind",
@@ -5284,6 +5372,21 @@
                         ],
                         "title": "Restricted Namespaces",
                         "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
                     }
                 },
                 "type": "object",
@@ -5581,6 +5684,21 @@
                         ],
                         "title": "Restricted Namespaces",
                         "description": "Nodes inheriting from this Generic schema must belong to one of the listed namespaces"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
                     }
                 },
                 "type": "object",
@@ -5837,6 +5955,66 @@
                     "type"
                 ],
                 "title": "JSONSchema"
+            },
+            "KindMigrateEntryRead": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name",
+                        "description": "Previous name of the node or generic; defaults to the current name when not set."
+                    },
+                    "namespace": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Namespace",
+                        "description": "Previous namespace of the node or generic; defaults to the current namespace when not set."
+                    }
+                },
+                "type": "object",
+                "title": "KindMigrateEntryRead"
+            },
+            "KindMigrateEntryWrite": {
+                "properties": {
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Name",
+                        "description": "Previous name of the node or generic; defaults to the current name when not set."
+                    },
+                    "namespace": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Namespace",
+                        "description": "Previous namespace of the node or generic; defaults to the current namespace when not set."
+                    }
+                },
+                "type": "object",
+                "title": "KindMigrateEntryWrite"
             },
             "LDAPAuthErrorResponse": {
                 "properties": {
@@ -6211,6 +6389,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -6463,6 +6656,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -6714,6 +6922,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
                     },
                     "parameters": {
                         "anyOf": [
@@ -7380,6 +7603,21 @@
                         "title": "Children",
                         "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
+                    },
                     "kind": {
                         "type": "string",
                         "title": "Kind",
@@ -7699,6 +7937,21 @@
                         ],
                         "title": "Children",
                         "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
                     }
                 },
                 "type": "object",
@@ -8013,6 +8266,21 @@
                         ],
                         "title": "Children",
                         "description": "Expected Kind for the children nodes in a Hierarchy, default to the main generic defined if not defined."
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/KindMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names or namespaces of this schema; a schema load renames the matching stored schema to this one."
                     }
                 },
                 "type": "object",
@@ -8347,6 +8615,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -8599,6 +8882,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -8850,6 +9148,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
                     },
                     "parameters": {
                         "anyOf": [
@@ -9109,6 +9422,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -9361,6 +9689,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -9612,6 +9955,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
                     },
                     "parameters": {
                         "anyOf": [
@@ -10447,6 +10805,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this relationship; a schema load renames the matching stored relationship to this one."
                     }
                 },
                 "type": "object",
@@ -10651,6 +11024,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the relationship is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this relationship; a schema load renames the matching stored relationship to this one."
                     }
                 },
                 "type": "object",
@@ -11126,7 +11514,9 @@
                 "enum": [
                     "deprecation",
                     "ignored_value",
-                    "kept_value"
+                    "kept_value",
+                    "renamed",
+                    "migrate_not_found"
                 ],
                 "title": "SchemaWarningType"
             },
@@ -11894,6 +12284,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryRead"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -12149,6 +12554,21 @@
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
                     },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
+                    },
                     "parameters": {
                         "anyOf": [
                             {
@@ -12403,6 +12823,21 @@
                         "$ref": "#/components/schemas/SchemaAttributeDisplay",
                         "description": "Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
                         "default": "default"
+                    },
+                    "migrate": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ElementMigrateEntryWrite"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Migrate",
+                        "description": "Previous names of this attribute; a schema load renames the matching stored attribute to this one."
                     },
                     "parameters": {
                         "anyOf": [
