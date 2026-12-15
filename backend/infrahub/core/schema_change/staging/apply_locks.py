@@ -9,7 +9,7 @@ from infrahub.core.schema_change.constants import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.lock import InfrahubLockRegistry
 
@@ -28,7 +28,7 @@ class StagedApplyLocks:
         self.impact_lock_ttl_seconds = impact_lock_ttl_seconds
 
     @asynccontextmanager
-    async def hold(self, *, branch_name: str) -> AsyncIterator[None]:
+    async def hold(self, *, branch_name: str) -> AsyncGenerator[None]:
         """Hold the impact lock of the branch, then its apply lock, then the global schema lock, until the block ends."""
         impact_lock = self.lock_registry.get(
             name=branch_name,

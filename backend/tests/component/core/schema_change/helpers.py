@@ -43,7 +43,7 @@ from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, der
 from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -805,7 +805,7 @@ STOPPED_APPLY_GRACE_PERIOD_SECONDS = 60
 
 
 @contextmanager
-def pinned_apply_grace_period(seconds: int = STOPPED_APPLY_GRACE_PERIOD_SECONDS) -> Iterator[None]:
+def pinned_apply_grace_period(seconds: int = STOPPED_APPLY_GRACE_PERIOD_SECONDS) -> Generator[None]:
     """Hold the grace period of an apply at `seconds` whatever the environment sets, by default below the hour since a stopped apply started."""
     original = config.SETTINGS.main.merge_failure_grace_period_seconds
     config.SETTINGS.main.merge_failure_grace_period_seconds = seconds
