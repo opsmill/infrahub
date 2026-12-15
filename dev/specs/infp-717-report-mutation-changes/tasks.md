@@ -124,8 +124,8 @@ The three parts below set the order of work. They are not separate deliveries.
 
 ### SDK repository: implementation for Part 1
 
-- [ ] T021 [US1] Create `python_sdk/infrahub_sdk/node/mutation_result.py` with `NodeMutationAction` (`str` enum: CREATED, UPDATED, DELETED, UNCHANGED, values equal to the GraphQL enum), and the Pydantic models `AffectedNode` (`id: str`, `kind: str`, `action: NodeMutationAction`, `display_label: str | None`, `hfid: list[str] | None`), `MutationResult` (`affected_nodes: list[AffectedNode]`), `SaveResult(MutationResult)` (`outcome: NodeMutationAction`, "CREATED, UPDATED or UNCHANGED") and `DeleteResult(MutationResult)`, as in [contracts/sdk.md](contracts/sdk.md). Export them by name from `python_sdk/infrahub_sdk/node/__init__.py` (no star import). Covers: FR-011.
-- [ ] T022 [US1] In `python_sdk/infrahub_sdk/node/node.py`, for `InfrahubNode` and `InfrahubNodeSync`:
+- [X] T021 [US1] Create `python_sdk/infrahub_sdk/node/mutation_result.py` with `NodeMutationAction` (`str` enum: CREATED, UPDATED, DELETED, UNCHANGED, values equal to the GraphQL enum), and the Pydantic models `AffectedNode` (`id: str`, `kind: str`, `action: NodeMutationAction`, `display_label: str | None`, `hfid: list[str] | None`), `MutationResult` (`affected_nodes: list[AffectedNode]`), `SaveResult(MutationResult)` (`outcome: NodeMutationAction`, "CREATED, UPDATED or UNCHANGED") and `DeleteResult(MutationResult)`, as in [contracts/sdk.md](contracts/sdk.md). Export them by name from `python_sdk/infrahub_sdk/node/__init__.py` (no star import). Covers: FR-011.
+- [X] T022 [US1] In `python_sdk/infrahub_sdk/node/node.py`, for `InfrahubNode` and `InfrahubNodeSync`:
   - add the keyword-only parameter `report_changes: bool = False` (after `*,`, existing parameters keep their positions) and the three `@overload` signatures from [contracts/sdk.md](contracts/sdk.md) to `save`, `create`, `update` and `delete`;
   - `_generate_mutation_query` adds `action` and `affected_nodes { id kind action display_label hfid }` only when `report_changes` is `True`; `delete` adds `affected_nodes { ... }` to `{"ok": None}` only when it is `True`;
   - `_process_mutation_result` builds `SaveResult` for `create` and `update` when `report_changes` is `True`. `delete` builds `DeleteResult` itself from `response[f"{kind}Delete"]["affected_nodes"]`: the delete payload has no `object` field, and `delete` does not call `_process_mutation_result`;
@@ -133,8 +133,8 @@ The three parts below set the order of work. They are not separate deliveries.
   - `save` keeps its steps after the mutation (group context, client store) and then returns the result;
   - no client setting and no server version check.
   Make T018 pass. Covers: FR-009, FR-010, FR-011, FR-012.
-- [ ] T023 [US1] In `python_sdk/infrahub_sdk/protocols_base.py`, declare the same overloads of `save`, `create`, `update` and `delete` on `CoreNode` and `CoreNodeSync`, the bases of the generated node protocols, with `report_changes` keyword-only (`*,`) as in [contracts/sdk.md](contracts/sdk.md), and the implementation signature with the body `...`: they are plain classes, not `Protocol` classes, so the type checkers require it. Make T019 pass. Covers: FR-009.
-- [ ] T024 [US1] In `python_sdk/`, run `uv run invoke format lint-code` and `uv run pytest tests/unit/`; fix every finding. The existing unit tests pass without changes to their assertions. Covers: SC-003.
+- [X] T023 [US1] In `python_sdk/infrahub_sdk/protocols_base.py`, declare the same overloads of `save`, `create`, `update` and `delete` on `CoreNode` and `CoreNodeSync`, the bases of the generated node protocols, with `report_changes` keyword-only (`*,`) as in [contracts/sdk.md](contracts/sdk.md), and the implementation signature with the body `...`: they are plain classes, not `Protocol` classes, so the type checkers require it. Make T019 pass. Covers: FR-009.
+- [X] T024 [US1] In `python_sdk/`, run `uv run invoke format lint-code` and `uv run pytest tests/unit/`; fix every finding. The existing unit tests pass without changes to their assertions. Covers: SC-003.
 
 **Checkpoint**: `action` works on every payload in scope; the SDK sends the new fields only on request; `affected_nodes` is null everywhere until Parts 2 and 3.
 
