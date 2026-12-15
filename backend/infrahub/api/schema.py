@@ -349,7 +349,7 @@ async def build_candidate_from_submitted_schemas(
     return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
 
-def get_staged_schema_provider(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaProvider:
+async def get_staged_schema_provider(db: InfrahubDatabase = Depends(get_db)) -> StagedSchemaProvider:
     return build_staged_schema_provider(
         db=db,
         schema_manager=registry.schema,
@@ -669,6 +669,11 @@ async def load_schema(
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
 
+async def get_staged_schemas() -> StagedSchemaCache:
+    """Return the staged schema cache on the event loop, since FastAPI runs a sync dependency in a worker thread."""
+    return get_staged_schema_cache()
+
+
 async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
     """Build the candidate builder on the event loop, since FastAPI runs a sync dependency in a worker thread."""
     return build_schema_candidate_builder()
@@ -702,7 +707,7 @@ async def stage_schema(
     repository: SchemaChangeRepository = Depends(get_staged_schema_change_repository),
     submitter: StagedImpactCalculationSubmitter = Depends(get_staged_impact_calculation_submitter),
     apply_gate: StagedApplyGate = Depends(get_staged_apply_gate),
-    staged_schemas: StagedSchemaCache = Depends(get_staged_schema_cache),
+    staged_schemas: StagedSchemaCache = Depends(get_staged_schemas),
 ) -> SchemaStageResponse:
     service: InfrahubServices = request.app.state.service
     branch_status_checker = BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
