@@ -1,5 +1,5 @@
 import { Button, Spinner } from "@infrahub/ui";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { Col } from "@/shared/components/container";
@@ -12,6 +12,8 @@ import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getLoadedSchemaChanges } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { useSchemaChangesLocation } from "@/entities/schema-changes/ui/hooks/use-schema-changes-location";
+import { MergeOnMainBand } from "@/entities/schema-changes/ui/merge-on-main-band";
+import { OperationTargetProvider } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
 import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { ResultOnMainProvider } from "@/entities/schema-changes/ui/result-on-main";
@@ -22,6 +24,8 @@ import { SchemaChangesBranchProvider } from "@/entities/schema-changes/ui/schema
 
 interface SchemaChangesViewProps {
   branchName: string;
+  /** The line that says what the view lists, above the overview of the merge. */
+  intro: ReactNode;
   /** Whether the history lists the staged schema change and offers to apply, recalculate or discard it. Default true. */
   includeStaged?: boolean;
   /** Whether each revision says that the merge into the default branch was not checked when no result is stored, as a proposed change does. Default false. */
@@ -31,7 +35,7 @@ interface SchemaChangesViewProps {
 function SchemaChangesHistory({
   branchName,
   includeStaged,
-}: Required<Omit<SchemaChangesViewProps, "isMergeCheckExpected">>) {
+}: Pick<Required<SchemaChangesViewProps>, "branchName" | "includeStaged">) {
   const { selectedId, setSelectedId, showNewest } = useSchemaChangesLocation(branchName);
   // The schema change whose title takes the focus once it shows, after a move with the pager.
   const [movedToId, setMovedToId] = useState<string | null>(null);
@@ -104,7 +108,8 @@ function SchemaChangesHistory({
   };
 
   return (
-    <div className="flex min-h-0 grow flex-col lg:flex-row">
+    // Once the header above scrolls away, the two columns fill the scrolling area and scroll apart.
+    <div className="flex shrink-0 flex-col lg:h-full lg:flex-row">
       <aside
         aria-label={`Schema changes of ${branchName}`}
         className="flex max-h-72 shrink-0 flex-col border-b lg:max-h-none lg:w-72 lg:border-r lg:border-b-0 xl:w-80"
@@ -129,7 +134,7 @@ function SchemaChangesHistory({
         </InfiniteScroll>
       </aside>
       {/* Relative, so the visually hidden text inside stays inside this scrolling area. */}
-      <article className="relative flex min-h-0 min-w-0 grow flex-col gap-4 overflow-auto p-4 sm:p-6">
+      <article className="relative flex min-w-0 grow flex-col gap-4 p-4 sm:p-6 lg:min-h-0 lg:overflow-auto">
         <SchemaChangeDetails
           key={schemaChangeId}
           schemaChangeId={schemaChangeId}
@@ -163,6 +168,7 @@ function SchemaChangesHistory({
 /** The schema changes of a branch, newest first, with the one selected in the URL. */
 export function SchemaChangesView({
   branchName,
+  intro,
   includeStaged = true,
   isMergeCheckExpected = false,
 }: SchemaChangesViewProps) {
@@ -170,14 +176,23 @@ export function SchemaChangesView({
 
   if (!isAuthenticated) {
     return (
-      <UnauthorizedScreen message="Log in to view the schema changes of a branch." defaultOpen />
+      <>
+        <div className="shrink-0 border-b">{intro}</div>
+        <UnauthorizedScreen message="Log in to view the schema changes of a branch." defaultOpen />
+      </>
     );
   }
 
   return (
     <SchemaChangesBranchProvider branchName={branchName}>
       <ResultOnMainProvider branchName={branchName} isShownWhenNotChecked={isMergeCheckExpected}>
-        <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
+        <OperationTargetProvider>
+          <div className="shrink-0 border-b">
+            {intro}
+            <MergeOnMainBand branchName={branchName} includeStaged={includeStaged} />
+          </div>
+          <SchemaChangesHistory branchName={branchName} includeStaged={includeStaged} />
+        </OperationTargetProvider>
       </ResultOnMainProvider>
     </SchemaChangesBranchProvider>
   );

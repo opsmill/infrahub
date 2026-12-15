@@ -1,10 +1,14 @@
 import { pluralize } from "@/shared/utils/string";
 
-import type {
-  MergeCheckState,
-  OperationOnMain,
-  RevisionOnMain,
-  RevisionOnMainState,
+import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
+import type { MergeOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
+import { getOperationOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
+import {
+  countResultFailingNodes,
+  type MergeCheckState,
+  type OperationOnMain,
+  type RevisionOnMain,
+  type RevisionOnMainState,
 } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { getDataEffect } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import type { StatusLook } from "@/entities/schema-changes/ui/schema-change.view";
@@ -34,10 +38,10 @@ export const MERGE_CHECK_LOOK: Record<MergeCheckState, StatusLook> = {
 
 export const OUT_OF_DATE_LOOK: StatusLook = { icon: "mdi:alert-outline", tone: "warning" };
 
-/** What the merge into the default branch would do with a revision, in a few words. */
 /** Keeps a count with its unit when the line wraps. */
 const NO_BREAK_SPACE = "\u00a0";
 
+/** What the merge into the default branch would do with a revision, in a few words. */
 export function getRevisionOnMainText({ state, failingNodes }: RevisionOnMain, main: string) {
   switch (state) {
     case "CHECKING":
@@ -76,13 +80,12 @@ export function getOperationOnMainText(
     case "LEFT_OUT":
       return { text: `left out on ${main}`, className: "text-foreground-muted" };
     case "PASSES": {
-      const { changedNodes, deleted } = getDataEffect(
-        onMain.migrations.map(({ migration }) => migration)
-      );
-      if (deleted.object + deleted.value + deleted.peer > 0) {
+      const outcome = getOperationOutcome(onMain);
+      if (outcome === "WOULD_DELETE_DATA") {
         return { text: `would delete data on ${main}`, className: "text-warning-strong" };
       }
-      if (changedNodes > 0) {
+      if (outcome === "WOULD_CHANGE_DATA") {
+        const { changedNodes } = getDataEffect(onMain.migrations.map(({ migration }) => migration));
         return {
           text: `would change ${pluralize(changedNodes, "object")} on ${main}`,
           className: "text-foreground-muted",
@@ -92,3 +95,55 @@ export function getOperationOnMainText(
     }
   }
 }
+
+/** The result of the whole merge into the default branch, in one line. */
+export function getMergeCheckTitle(
+  state: MergeCheckState,
+  result: BeforeMergeResult | null,
+  main: string
+): string {
+  switch (state) {
+    case "NOT_CHECKED":
+      return `Not checked against ${main}`;
+    case "CHECKING":
+      return `Checking the merge into ${main}…`;
+    case "CHECK_FAILED":
+      return `The check of the merge into ${main} could not finish`;
+    case "REFUSED":
+      return `The merge into ${main} would be refused`;
+    case "WOULD_FAIL": {
+      const failing = result ? countResultFailingNodes(result) : 0;
+      return failing > 0
+        ? `The merge into ${main} would fail · ${pluralize(failing, "object").replace(" ", NO_BREAK_SPACE)}`
+        : `The merge into ${main} would fail`;
+    }
+    case "PASSES":
+      return `The merge into ${main} passes`;
+  }
+}
+
+/** The words after the number of operations with an outcome, which read the same for one operation and for several. */
+export const MERGE_OUTCOME_LABEL: Record<MergeOutcome, string> = {
+  WOULD_FAIL: "would fail",
+  WOULD_DELETE_DATA: "would delete data",
+  WOULD_CHANGE_DATA: "would change data",
+  NO_DATA_CHANGE: "would change no data",
+  NOT_CHECKED: "not checked or left out",
+};
+
+/** The colour of an outcome's section of the bar, from the app's status tones. */
+export const MERGE_OUTCOME_FILL: Record<MergeOutcome, string> = {
+  WOULD_FAIL: "bg-danger",
+  WOULD_DELETE_DATA: "bg-warning",
+  WOULD_CHANGE_DATA: "bg-info",
+  NO_DATA_CHANGE: "bg-border-strong",
+  NOT_CHECKED: "border border-border-strong border-dashed",
+};
+
+export const MERGE_OUTCOME_TEXT: Record<MergeOutcome, string> = {
+  WOULD_FAIL: "text-danger",
+  WOULD_DELETE_DATA: "text-warning-strong",
+  WOULD_CHANGE_DATA: "text-info",
+  NO_DATA_CHANGE: "text-foreground-muted",
+  NOT_CHECKED: "text-foreground-muted",
+};

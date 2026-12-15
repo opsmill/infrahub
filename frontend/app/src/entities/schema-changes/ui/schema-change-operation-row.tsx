@@ -29,7 +29,10 @@ import {
 import { useGetSchemaChangeOperationMigrations } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-migrations.query";
 import { SCHEMA_CHANGE_MIGRATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { getOperationOnMainText } from "@/entities/schema-changes/ui/result-on-main.view";
-import type { EffectTense } from "@/entities/schema-changes/ui/schema-change.view";
+import {
+  type EffectTense,
+  getOperationRowId,
+} from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeMigrationList } from "@/entities/schema-changes/ui/schema-change-migration-list";
 import {
   SchemaChangeOperationDiff,
@@ -138,13 +141,14 @@ export function SchemaChangeOperationRow({
   return (
     <li>
       <button
+        id={getOperationRowId(operation.position)}
         type="button"
         aria-expanded={isOpen}
         aria-controls={panelId}
         onClick={onToggle}
         className={classNames(
           focusVisibleStyle,
-          "flex min-h-11 w-full items-start gap-3 px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-muted"
+          "flex min-h-11 w-full scroll-mt-4 items-start gap-3 px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-content-muted"
         )}
       >
         <Icon

@@ -8,19 +8,13 @@ import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/b
 interface CheckMergeButtonProps {
   /** The last check of the merge; null when none is stored. */
   result: BeforeMergeResult | null;
-  mainBranchName: string;
   /** Whether the request that starts a check is on its way. */
   isPending: boolean;
   onPress: () => void;
 }
 
-/** Starts a check of the merge into the default branch, and waits while a check runs. */
-export function CheckMergeButton({
-  result,
-  mainBranchName,
-  isPending,
-  onPress,
-}: CheckMergeButtonProps) {
+/** Starts a check of the merge into the default branch; disabled while a check runs, which the result line says. */
+export function CheckMergeButton({ result, isPending, onPress }: CheckMergeButtonProps) {
   const isChecking = result?.status === SchemaChangeImpactStatus.RUNNING;
 
   return (
@@ -33,11 +27,7 @@ export function CheckMergeButton({
       onPress={onPress}
     >
       <Icon icon="mdi:reload" aria-hidden="true" />
-      {isChecking
-        ? `Checking against ${mainBranchName}…`
-        : result
-          ? "Check again"
-          : "Check the merge"}
+      {result ? "Check again" : "Check the merge"}
     </Button>
   );
 }

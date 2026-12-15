@@ -7,6 +7,7 @@ import { calculateBeforeMergeResultFromApi } from "@/entities/schema-changes/api
 import { getBeforeMergeFailingNodesFromApi } from "@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api";
 import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
 import { getSchemaChangeFromApi } from "@/entities/schema-changes/api/get-schema-change-from-api";
+import { getSchemaChangeOperationCountsFromApi } from "@/entities/schema-changes/api/get-schema-change-operation-counts-from-api";
 import { getSchemaChangeOperationsFromApi } from "@/entities/schema-changes/api/get-schema-change-operations-from-api";
 import { getSchemaChangesFromApi } from "@/entities/schema-changes/api/get-schema-changes-from-api";
 
@@ -39,6 +40,7 @@ vi.mock("@/entities/branches/ui/hooks/use-is-branch-merged");
 vi.mock("@/entities/schema-changes/api/get-schema-changes-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-from-api");
 vi.mock("@/entities/schema-changes/api/get-schema-change-operations-from-api");
+vi.mock("@/entities/schema-changes/api/get-schema-change-operation-counts-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
 vi.mock("@/entities/schema-changes/api/get-before-merge-failing-nodes-from-api");
 vi.mock("@/entities/schema-changes/api/calculate-before-merge-result-from-api");
@@ -74,6 +76,17 @@ function mockHistory(summaries = [NEWEST, OLDEST]) {
       generateOperationWire({ position: 0 }),
       generateOperationWire({ position: 1, element_name: "serial", property_name: "label" }),
     ])
+  );
+  vi.mocked(getSchemaChangeOperationCountsFromApi).mockImplementation(
+    async ({ schemaChangeIds }) => ({
+      data: {
+        InfrahubSchemaChange: {
+          edges: summaries
+            .filter(({ id }) => schemaChangeIds.includes(id))
+            .map(({ id }) => ({ node: { id, operations: { count: 2 } } })),
+        },
+      },
+    })
   );
 }
 
@@ -132,7 +145,7 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
 
     // THEN
-    const check = component.getByRole("region", { name: "Check of the merge into main" });
+    const check = component.getByRole("region", { name: "Merge into main" });
     await expect.element(check).toMatchTextContent("The merge into main would fail · 37 objects");
     await expect.element(check).toMatchTextContent(/Checked/);
     const history = component.getByRole("complementary");
@@ -158,7 +171,9 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderProposedChangeTab();
 
     // THEN
-    await expect.element(component.getByText("The merge into main is not checked")).toBeVisible();
+    await expect
+      .element(component.getByRole("region", { name: "Merge into main" }))
+      .toMatchTextContent("Not checked against main");
     await expect
       .element(component.getByRole("complementary").getByText("Not checked against main"))
       .toHaveLength(2);
@@ -233,7 +248,7 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(
         component
-          .getByRole("region", { name: "Check of the merge into main" })
+          .getByRole("region", { name: "Merge into main" })
           .getByText(/Out of date: the schema of add-serial or main changed/)
       )
       .toBeVisible();
@@ -341,7 +356,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(component.getByText("Already exists on default branch")).toBeVisible();
   });
 
-  test("shows the result of each applied revision on the branch tab when a result is stored for the branch, without the check of the whole merge", async () => {
+  test("shows the result of the whole merge and of each applied revision on the branch tab", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
 
@@ -350,11 +365,84 @@ describe("the result of the merge into the default branch", () => {
 
     // THEN
     await expect
+      .element(component.getByRole("region", { name: "Merge into main" }))
+      .toMatchTextContent("The merge into main would fail · 37 objects");
+    await expect
       .element(component.getByRole("complementary").getByText("Would fail on main · 37 objects"))
       .toBeVisible();
+    expect(component.getByRole("button", { name: "Check again" }).elements()).toHaveLength(1);
+  });
+
+  test("counts the operations of the merge by their outcome on the default branch", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateWouldFailStepWire(),
+        generateBeforeMergeStepWire({
+          id: "before-merge-step-2",
+          position: 1,
+          schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+          left_out_operations: [
+            {
+              reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+              operation: generateSchemaChangeOperation({ position: 0 }),
+            },
+          ],
+        }),
+      ])
+    );
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    const bar = component.getByRole("list", { name: "Operations of the merge by outcome on main" });
     await expect
-      .element(component.getByRole("region", { name: "Check of the merge into main" }))
-      .not.toBeInTheDocument();
+      .element(bar.getByRole("button", { name: "1 operation would fail on main" }))
+      .toBeVisible();
+    await expect
+      .element(bar.getByRole("button", { name: "2 operations would change no data on main" }))
+      .toBeVisible();
+    await expect
+      .element(bar.getByRole("button", { name: "1 operation not checked or left out on main" }))
+      .toBeVisible();
+    expect(bar.getByRole("button").elements()).toHaveLength(3);
+  });
+
+  test("opens the first revision with an outcome at its operation when its section is pressed", async () => {
+    // GIVEN
+    mockResult(
+      generateBeforeMergeResultWire({}, [
+        generateBeforeMergeStepWire(),
+        generateBeforeMergeStepWire({
+          id: "before-merge-step-2",
+          position: 1,
+          schema_change: { id: "change-1", branch: SOURCE_BRANCH, version: 1 },
+          left_out_operations: [
+            {
+              reason: "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+              operation: generateSchemaChangeOperation({ position: 1 }),
+            },
+          ],
+        }),
+      ])
+    );
+    const component = await renderBranchTab();
+
+    // WHEN
+    await component
+      .getByRole("button", { name: "1 operation not checked or left out on main" })
+      .click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("complementary").getByRole("button", { name: /00001/ }))
+      .toHaveAttribute("aria-current", "true");
+    const row = component
+      .getByRole("region", { name: "2 operations" })
+      .getByRole("button", { name: /LocationSite\.serial/ });
+    await expect.element(row).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row).toHaveFocus();
   });
 
   test("offers to check the merge on the branch tab when no result is stored, and lists no result in the history", async () => {
@@ -367,21 +455,28 @@ describe("the result of the merge into the default branch", () => {
     // THEN
     const summary = component.getByRole("list", { name: "Result of the schema change" });
     await expect.element(summary).toMatchTextContent("Not checked against main");
-    await expect.element(summary.getByRole("button", { name: "Check the merge" })).toBeVisible();
+    await expect
+      .element(
+        component
+          .getByRole("region", { name: "Merge into main" })
+          .getByRole("button", { name: "Check the merge" })
+      )
+      .toBeVisible();
+    expect(summary.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
     expect(component.getByRole("complementary").element().textContent).not.toMatch(/main/);
     expect(document.body.textContent).not.toMatch(
       /(Passes|Would fail|Left out|Refused|passes|would fail|left out) on main|Would become revision/
     );
   });
 
-  test("starts a new check of the merge from the summary of a revision on the branch tab", async () => {
+  test("starts a new check of the merge from the overview on the branch tab", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
     const component = await renderBranchTab();
-    const summary = component.getByRole("list", { name: "Result of the schema change" });
+    const band = component.getByRole("region", { name: "Merge into main" });
 
     // WHEN
-    await summary.getByRole("button", { name: "Check again" }).click();
+    await band.getByRole("button", { name: "Check again" }).click();
 
     // THEN
     await vi.waitFor(() =>
@@ -398,10 +493,10 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderBranchTab();
 
     // THEN
-    const summary = component.getByRole("list", { name: "Result of the schema change" });
-    await expect
-      .element(summary.getByRole("button", { name: "Checking against main…" }))
-      .toBeDisabled();
+    const band = component.getByRole("region", { name: "Merge into main" });
+    await expect.element(band).toMatchTextContent("Checking the merge into main…");
+    await expect.element(band.getByRole("button", { name: "Check again" })).toBeDisabled();
+    expect(band.getByText(/Checking/).elements()).toHaveLength(1);
   });
 
   test("says why the check of the merge could not start", async () => {
@@ -428,11 +523,13 @@ describe("the result of the merge into the default branch", () => {
     const component = await renderBranchTab();
 
     // THEN
-    const summary = component.getByRole("list", { name: "Result of the schema change" });
     await expect
-      .element(summary)
+      .element(component.getByRole("region", { name: "Merge into main" }))
       .toMatchTextContent("add-serial is merged into main, so its merge cannot be checked again.");
-    expect(summary.getByRole("button").elements()).toHaveLength(0);
+    await expect
+      .element(component.getByRole("list", { name: "Result of the schema change" }))
+      .toBeVisible();
+    expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
   });
 
   test("offers one check of the merge on a proposed change, above the history", async () => {
@@ -466,10 +563,9 @@ describe("the result of the merge into the default branch", () => {
     expect(history.getByRole("button", { name: /^staged/ }).element().textContent).not.toMatch(
       /main/
     );
-    await expect
-      .element(component.getByRole("list", { name: "Result of the schema change" }))
-      .toBeVisible();
-    expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
+    const summary = component.getByRole("list", { name: "Result of the schema change" });
+    await expect.element(summary).toBeVisible();
+    expect(summary.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
   });
 
   test("does not read a result for the default branch, which merges into no other branch", async () => {
@@ -485,6 +581,7 @@ describe("the result of the merge into the default branch", () => {
     await expect.element(component.getByRole("heading", { name: OPERATION_TITLE })).toBeVisible();
     expect(resultApiMock).not.toHaveBeenCalled();
     expect(component.getByRole("button", { name: /^Check/ }).elements()).toHaveLength(0);
+    expect(component.getByRole("region", { name: "Merge into main" }).elements()).toHaveLength(0);
   });
 
   test("sums up the result of the merge on the overview of a proposed change, linked to the Schema migrations tab", async () => {

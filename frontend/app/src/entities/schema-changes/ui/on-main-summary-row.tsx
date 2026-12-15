@@ -7,18 +7,11 @@ import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { useIsBranchMerged } from "@/entities/branches/ui/hooks/use-is-branch-merged";
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
-import {
-  CheckMergeButton,
-  CheckMergeStartError,
-} from "@/entities/schema-changes/ui/check-merge-button";
-import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
-import { useIsMergeCheckShown } from "@/entities/schema-changes/ui/result-on-main";
 import {
   getRevisionOnMainText,
   OUT_OF_DATE_LOOK,
@@ -68,11 +61,6 @@ export function CheckTime({
 /** A line of the summary of an applied revision: what the merge into the default branch would do with it. */
 export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
   const defaultBranch = useDefaultBranch();
-  // A proposed change checks the whole merge above the history, with its own button.
-  const isMergeCheckShown = useIsMergeCheckShown();
-  // The merge of a merged branch is done, and the check of it is refused.
-  const isMerged = useIsBranchMerged(change.branch);
-  const calculate = useCalculateBeforeMergeResult();
   // The default branch merges into no other branch, so it has nothing to check.
   const isMergeable = !!defaultBranch && change.branch !== defaultBranch.name;
   const { data: result } = useGetBeforeMergeResult(
@@ -117,21 +105,7 @@ export function OnMainSummaryRow({ change }: { change: SchemaChangeDetail }) {
         {result && (
           <CheckTime result={result} branchName={change.branch} mainBranchName={mainBranchName} />
         )}
-        {!isMergeCheckShown && isMerged && (
-          <span className="text-foreground-muted text-xs">
-            {change.branch} is merged into {mainBranchName}, so its merge cannot be checked again.
-          </span>
-        )}
-        {calculate.error && <CheckMergeStartError error={calculate.error} />}
       </div>
-      {!isMergeCheckShown && !isMerged && (
-        <CheckMergeButton
-          result={result}
-          mainBranchName={mainBranchName}
-          isPending={calculate.isPending}
-          onPress={() => calculate.mutate({ branch: change.branch })}
-        />
-      )}
     </SummaryRow>
   );
 }

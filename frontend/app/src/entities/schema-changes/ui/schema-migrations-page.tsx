@@ -10,17 +10,22 @@ export function SchemaMigrationsPage() {
   return (
     <Content.Card className="flex min-h-0 grow flex-col overflow-hidden">
       <Content.CardTitle title="Schema migrations" />
-      <div className="flex min-h-0 grow flex-col bg-content">
-        <SchemaMigrationsIntro>
-          <span>
-            Each schema change of{" "}
-            <span className="wrap-anywhere font-mono text-foreground text-xs">
-              {currentBranch.name}
-            </span>
-            , with its operations and migrations.
-          </span>
-        </SchemaMigrationsIntro>
-        <SchemaChangesView branchName={currentBranch.name} />
+      {/* One scrolling area: the header scrolls away, then the history and the schema change fill it. */}
+      <div className="flex min-h-0 grow flex-col overflow-y-auto bg-content">
+        <SchemaChangesView
+          branchName={currentBranch.name}
+          intro={
+            <SchemaMigrationsIntro>
+              <span>
+                Each schema change of{" "}
+                <span className="wrap-anywhere font-mono text-foreground text-xs">
+                  {currentBranch.name}
+                </span>
+                , with its operations and migrations.
+              </span>
+            </SchemaMigrationsIntro>
+          }
+        />
       </div>
     </Content.Card>
   );

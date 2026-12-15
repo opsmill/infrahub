@@ -36,6 +36,11 @@ export interface BeforeMergeFailingNodesKeyParams extends BeforeMergeKeyParams {
   offset: number;
 }
 
+export interface OperationCountsKeyParams {
+  branchName: string;
+  schemaChangeIds: string[];
+}
+
 export interface ApplyProgressKeyParams extends SchemaChangeKeyParams {
   stepId: string;
 }
@@ -50,6 +55,8 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.beforeMerge({ branchName }), "failing-nodes", page] as const,
   applyProgress: ({ stepId, ...params }: ApplyProgressKeyParams) =>
     [...schemaChangesQueryKeys.schemaChange(params), "apply-progress", { stepId }] as const,
+  operationCounts: (params: OperationCountsKeyParams) =>
+    [...schemaChangesQueryKeys.all, "operation-counts", params] as const,
   list: (params: SchemaChangeListKeyParams) =>
     [...schemaChangesQueryKeys.all, "list", params] as const,
   schemaChange: (params: SchemaChangeKeyParams) =>

@@ -1,5 +1,5 @@
 import { Button } from "@infrahub/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   SchemaChangeMigrationCause,
@@ -18,6 +18,7 @@ import {
   type OperationFailures,
 } from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 import type { OnMainLocation } from "@/entities/schema-changes/ui/operation-on-main";
+import { useOperationTarget } from "@/entities/schema-changes/ui/operation-target";
 import { useGetSchemaChangeOperations } from "@/entities/schema-changes/ui/queries/get-schema-change-operations.query";
 import { SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
@@ -25,6 +26,7 @@ import {
   EFFECT_TITLE,
   getEffectGroupTitleId,
   getEffectTense,
+  getOperationRowId,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { CauseTag } from "@/entities/schema-changes/ui/schema-change-migration-list";
@@ -60,6 +62,35 @@ export function SchemaChangeOperations({
     schemaChangeId,
     offset: getOffset(page, SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE),
   });
+
+  const { target, setTarget } = useOperationTarget();
+  // The operation whose row scrolls into view once it renders open.
+  const [scrollPosition, setScrollPosition] = useState<number | null>(null);
+  const targetPosition = target?.schemaChangeId === schemaChangeId ? target.position : null;
+  const isTargetShown = !!data?.items.some(({ position }) => position === targetPosition);
+
+  // The overview of the merge selects an operation: its page loads, its row opens and takes the focus.
+  useEffect(() => {
+    if (targetPosition === null) return;
+    const targetPage = Math.floor(targetPosition / SCHEMA_CHANGE_OPERATIONS_PAGE_SIZE) + 1;
+    if (page !== targetPage) {
+      setPage(targetPage);
+      return;
+    }
+    if (!isTargetShown) return;
+    setOpenPosition(targetPosition);
+    setIsNoMigrationShown(true);
+    setScrollPosition(targetPosition);
+    setTarget(null);
+  }, [targetPosition, page, isTargetShown, setTarget]);
+
+  useEffect(() => {
+    if (scrollPosition === null) return;
+    const row = document.getElementById(getOperationRowId(scrollPosition));
+    row?.scrollIntoView({ block: "start" });
+    row?.focus({ preventScroll: true });
+    setScrollPosition(null);
+  }, [scrollPosition]);
 
   const groups = data ? groupOperationsByEffect(data.items, failures) : [];
   const firstFailed = groups.find((group) => group.effect === "FAILED")?.operations[0];

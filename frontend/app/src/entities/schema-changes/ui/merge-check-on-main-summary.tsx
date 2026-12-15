@@ -5,10 +5,12 @@ import { classNames } from "@/shared/utils/common";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getMergeCheckState } from "@/entities/schema-changes/domain/rules/before-merge-result";
-import { getMergeCheckTitle } from "@/entities/schema-changes/ui/merge-check-on-main";
 import { CheckTime } from "@/entities/schema-changes/ui/on-main-summary-row";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
-import { MERGE_CHECK_LOOK } from "@/entities/schema-changes/ui/result-on-main.view";
+import {
+  getMergeCheckTitle,
+  MERGE_CHECK_LOOK,
+} from "@/entities/schema-changes/ui/result-on-main.view";
 import { STATUS_TONE_TEXT } from "@/entities/schema-changes/ui/schema-change.view";
 
 interface MergeCheckOnMainSummaryProps {

@@ -147,6 +147,11 @@ export function getEffectGroupTitleId(effect: OperationEffect): string {
   return `schema-change-operations-${effect}`;
 }
 
+/** The ID of the button of an operation's row, which the overview of the merge scrolls to. */
+export function getOperationRowId(position: number): string {
+  return `schema-change-operation-row-${position}`;
+}
+
 /** The ID of the card of a step, which the summary links to. */
 export function getStepCardId(stepId: string): string {
   return `schema-change-step-${stepId}`;
