@@ -87,8 +87,9 @@ its impact, and compare the branch's schema hash and node count per kind before 
 ### User Story 2 - Apply a staged schema change (Priority: P2)
 
 The schema owner fixes the failing nodes and applies the staged change. While the change is
-staged, a merge of the branch, a schema load through the API, and dropdown and enum mutations on
-that branch are refused unless the user passes `force`.
+staged, a merge of the branch is refused until the change is applied or discarded, and a schema
+load through the API and dropdown and enum mutations on that branch are refused unless the user
+passes `force`.
 
 **Why this priority**: applying turns the viewed impact into the branch's schema. It needs User
 Story 1.
@@ -105,9 +106,9 @@ nodes, apply again, and read the branch's schema history.
 2. **Given** a staged change whose apply fails partway, **When** the apply fails, **Then** the
    branch's schema and data are rolled back completely, and the schema change stays staged with
    the error and the impact recalculated at the apply.
-3. **Given** a staged change on `add-serial`, **When** a user merges `add-serial` without `force`,
-   **Then** the merge is refused. **When** they merge with `force`, **Then** the merge is accepted
-   and the change stays staged.
+3. **Given** a staged change on `add-serial`, **When** a user merges `add-serial`, directly or
+   through a proposed change, **Then** the merge is refused and the proposed change stays `open`.
+   **When** they apply or discard the change and merge again, **Then** the merge is accepted.
 4. **Given** a staged change on `add-serial`, **When** a user loads a schema through the API or
    runs a dropdown or enum mutation on `add-serial` without `force`, **Then** it is refused; with
    `force` it is accepted and the change stays staged.
@@ -151,8 +152,6 @@ the schema without it, and compare.
 - A merge into main runs while someone stages on main: the branch status check refuses the
   staging, because the merge changes main's schema one step at a time and the operations would be
   built against a half-merged schema.
-- A branch merged with `force` while a change is staged: the change stays until the branch is
-  deleted, and discard is refused, because a merged branch accepts no changes.
 - Data changes after the calculation: the field of FR-008 returns true. A constraint that
   involves a relationship to a peer of another kind is not covered.
 - A checker raises an exception: the validation is stored as an error. Today the merge
@@ -376,32 +375,38 @@ Each requirement is followed by how it is verified.
 - **FR-014**: Stage, recalculate, apply and discard MUST need the `manage_schema` permission, plus
   `edit_default_branch` on the default branch. *Verify:* an account without the permission is
   refused for each.
-- **FR-015**: While a change is staged on a branch, the following MUST be refused unless the user
-  passes `force`, which needs the permission of the action itself:
+- **FR-015**: While a change is staged on a branch, the following MUST be refused:
   - a merge of that branch, through `BranchMerge`, through `ProposedChangeMerge` of a proposed
     change of that branch, or through the update of such a proposed change to the state `merged`,
-    which the merge button of the web interface sends (owner, 2026-12-12). The update takes no
-    `force`; its refusal says to merge with `CoreProposedChangeMerge(force: true)` or
-    `BranchMerge(force: true)`. All three paths call the same check before the proposed change is
-    set to `merging`, so a refusal leaves it open. The merge flow checks again under the merge lock,
-    before it writes anything, unless the request passed `force`, so a change staged after the
-    request was accepted and before the merge starts also refuses the merge; that refusal leaves the
-    branch open and the proposed change `open`, and reaches a caller that waits for the merge as the
-    error of the request;
-  - a schema load through the API on that branch that changes the schema of the branch. A load that
-    changes nothing is accepted and returns the unchanged hash;
-  - a dropdown or enum mutation on that branch.
+    which the merge button of the web interface sends (owner, 2026-12-12). No argument overrides
+    this refusal: the user applies or discards the staged change, then merges (owner, 2026-12-15).
+    All three paths call the same check before the proposed change is set to `merging`, so a
+    refusal leaves it `open`. The merge flow checks again under the merge lock, before it writes
+    anything, so a change staged after the request was accepted and before the merge starts also
+    refuses the merge; that refusal leaves the branch open and the proposed change `open`, and
+    reaches a caller that waits for the merge as the error of the request;
+  - unless the user passes `force`, which needs the permission of the action itself, a schema load
+    through the API on that branch that changes the schema of the branch. A load that changes
+    nothing is accepted and returns the unchanged hash;
+  - unless the user passes `force`, a dropdown or enum mutation on that branch.
 
-  The refusal MUST be the same generic message for every action, which names the branch and gives
-  no detail of the staged change, because the user may not have the permission to view it (owner,
-  2026-12-12): "A schema change is staged on branch '<branch>'. Apply it with
-  SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to
-  true." The refusal of the update of a proposed change ends with "or merge the proposed change
-  with CoreProposedChangeMerge(force: true) or BranchMerge(force: true)." in place of the force
-  sentence. The staged change MUST stay staged after a forced action. *Verify:* each is refused
-  without `force` and accepted with it; a refused merge of a proposed change leaves it `open`; a
-  merge whose flow starts after a change was staged is refused without `force`; a load that
-  changes nothing is accepted; the refusal holds no ID, author or time of the staged change.
+  Each refusal MUST name the branch and give no detail of the staged change, because the user may
+  not have the permission to view it (owner, 2026-12-12):
+  - a schema load and a dropdown or enum mutation: "A schema change is staged on branch
+    '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
+    SchemaChangeStagedDiscard, or retry with force set to true.";
+  - `BranchMerge` and the merge flow: "A schema change is staged on branch '<branch>'. Apply it
+    with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
+    branch.";
+  - `ProposedChangeMerge` and the update of a proposed change to `merged`: "A schema change is
+    staged on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
+    SchemaChangeStagedDiscard before you merge the proposed change."
+
+  The staged change MUST stay staged after a forced load or mutation. *Verify:* each merge path is
+  refused and takes no `force`; a refused merge of a proposed change leaves it `open`; a merge whose
+  flow starts after a change was staged is refused; a load and each dropdown and enum mutation are
+  refused without `force` and accepted with it; a load that changes nothing is accepted; no
+  refusal holds the ID, author or time of the staged change.
 - **FR-016**: A schema load from a Git repository sync MUST pass `force`, because no person takes
   part in a sync who could pass it. The sync loads its schema through the SDK's `schema.load`
   (`backend/infrahub/git/integrator.py:1215`), which takes no `force` argument today
@@ -546,9 +551,8 @@ Each requirement is followed by how it is verified.
 - Front-end work, and SDK methods and `infrahubctl` commands other than `force` on `schema.load`
   and `--force` on `infrahubctl schema load` (FR-016), including `infrahubctl schema load --stage`.
   The server command `infrahub recover apply` (FR-021) is in scope. The front-end project adds a
-  `force` option to the merge of a proposed change and to the dropdown and enum changes (owner,
-  2026-12-12); it sends `ProposedChangeMerge` or `BranchMerge` with `force`, because the update of
-  a proposed change takes none (FR-015).
+  `force` option to the dropdown and enum changes (owner, 2026-12-12). A merge takes no `force`
+  (FR-015).
 - An Integration Docker test (owner, 2026-12-12). The recovery of FR-021 is tested by hand on a
   local stack. If such a test is written later, it must not run on every pull request.
 - Staging more than one schema change on a branch at once.
@@ -569,9 +573,8 @@ The owner accepted each gate crossed.
 - **Database schema or migration changes**: new fields on records that no release holds yet, and
   perhaps an index. No data migration.
 - **GraphQL schema modifications**: a query, three mutations (recalculate, apply, discard), the
-  impact type, `force` arguments on `BranchMerge`, on `ProposedChangeMerge` and on the dropdown and enum
-  mutations, and the GraphQL event type of the three events of FR-022 (owner, 2026-12-12).
-  The REST API also changes: the staging endpoint, `staged=true` on three GET endpoints, and
+  impact type, `force` arguments on the dropdown and enum mutations, and the GraphQL event type of
+  the three events of FR-022 (owner, 2026-12-12). The REST API also changes: the staging endpoint, `staged=true` on three GET endpoints, and
   `force` on `POST /api/schema/load`. `schema/schema.graphql` and `schema/openapi.json` are
   regenerated.
 - **Authentication or authorization changes**: no new permission, but new checks and
@@ -583,7 +586,7 @@ Not crossed: new dependencies, CI/CD workflow changes (the benchmarks go in
 ### Constitution alignment
 
 - **II, branch-safe by default**: merge behavior is specified: a merge ignores staged changes, and
-  a merge of the branch is refused without `force`. Discard, replacement and branch deletion
+  a merge of a branch with a staged change is refused until the change is applied or discarded. Discard, replacement and branch deletion
   permanently delete standalone records that branches do not version, as the impact replacement in
   the IFC-3623 work already does.
 - **IV, test discipline**: no Integration Docker test, although the apply runs schema migrations

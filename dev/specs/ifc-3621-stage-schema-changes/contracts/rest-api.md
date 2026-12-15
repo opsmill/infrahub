@@ -85,8 +85,8 @@ New query parameter:
 | `force` | boolean | `false` | load the schema although a schema change is staged on the branch |
 
 Without `force`, a load that changes the schema of a branch that holds a staged schema change is
-refused with `422` and the generic message of every refusal of spec FR-015, which gives no detail of
-the staged change: "A schema change is staged on branch '<branch>'. Apply it with
+refused with `422` and the message of spec FR-015 for a schema load and the dropdown and enum
+mutations, which gives no detail of the staged change: "A schema change is staged on branch '<branch>'. Apply it with
 SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to
 true." The check runs under the schema lock, after the candidate schema is built and before the
 validation, the migrations and any write, so a load that changes nothing is accepted with `200` and

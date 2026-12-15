@@ -512,16 +512,19 @@ the records to their names on the branch and calls it.
 class StagedSchemaChangeGuard:
     def __init__(self, schema_changes: StagedSchemaChangeReader) -> None: ...
     async def refuse_unless_forced(self, *, branch: str, force: bool) -> None: ...
-    async def refuse_proposed_change_update_to_merged(self, *, branch: str) -> None: ...
+    async def refuse_branch_merge(self, *, branch: str) -> None: ...
+    async def refuse_proposed_change_merge(self, *, branch: str) -> None: ...
 ```
 
-Raises `StagedSchemaChangeRefusedError` (`exceptions.py`, a `ValidationError`) when the branch has a
-staged change and `force` is false; `refuse_proposed_change_update_to_merged` raises it with the
-text of the update, which takes no force. The one check of every merge path (`BranchMerge`,
-`ProposedChangeMerge`, and the update of a proposed change to `merged`), called before the
-proposed change is set to `merging`, and again in the merge flow `merge_branch` under the global
-merge lock unless the request passed `force`; and of the schema load, after the early return of an
-empty diff, and the dropdown and enum mutations (research R11).
+Each method raises `StagedSchemaChangeRefusedError` (`exceptions.py`, a `ValidationError`) when the
+branch has a staged change, with the text of spec FR-015 for its action.
+`refuse_unless_forced` raises it only when `force` is false; it is the check of the schema load,
+after the early return of an empty diff, and of the dropdown and enum mutations. The two merge
+methods take no `force`: a merge of a branch with a staged change is always refused.
+`refuse_branch_merge` is the check of `BranchMerge` and of the merge flow `merge_branch`, under the
+global merge lock; `refuse_proposed_change_merge` is the check of `ProposedChangeMerge` and of the
+update of a proposed change to `merged`, called before the proposed change is set to `merging`
+(research R11).
 
 ### `StagedSchemaProvider` and its cache (`staged_schema.py`, `staged_schema_cache.py`, `staged_schema_cache_registry.py`)
 
@@ -700,16 +703,14 @@ stored position.
   endpoints; `force` on `load_schema`.
 - `graphql/mutations/schema_change.py` (new): `SchemaChangeStagedImpactCalculate`,
   `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard`, registered in `graphql/schema.py`.
-- `graphql/mutations/branch.py::BranchMerge`, `graphql/mutations/proposed_change.py::ProposedChangeMerge`,
-  and the four mutations of `graphql/mutations/schema.py`: the argument `force`. The two merge
-  mutations pass it to their flow.
-- `graphql/mutations/proposed_change.py::InfrahubProposedChangeMutation.mutate_update`:
-  `refuse_proposed_change_update_to_merged` when the state changes to `merged`, and `force` false
-  passed to the merge flow.
-- The flows `graphql/mutations/tasks.py::merge_branch_mutation`,
-  `proposed_change/tasks.py::merge_proposed_change` and `core/branch/tasks.py::merge_branch`: a
-  parameter `force: bool = False`, passed down to `merge_branch`, which calls the guard again under
-  the global merge lock.
+- The four mutations of `graphql/mutations/schema.py`: the argument `force`.
+- `graphql/mutations/branch.py::BranchMerge`: `refuse_branch_merge`, with no new argument.
+- `graphql/mutations/proposed_change.py::ProposedChangeMerge`, and
+  `InfrahubProposedChangeMutation.mutate_update` when the state changes to `merged`:
+  `refuse_proposed_change_merge`, with no new argument.
+- `core/branch/tasks.py::merge_branch`: `refuse_branch_merge` under the global merge lock. The flows
+  `graphql/mutations/tasks.py::merge_branch_mutation` and
+  `proposed_change/tasks.py::merge_proposed_change` get no new parameter.
 - `graphql/middleware.py`: `SchemaChangeStagedDiscard` in `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH`
   and `ALLOWED_MUTATIONS_DURING_MERGE`.
 - `graphql/types/schema_change.py`, `resolvers/schema_change.py`, `loaders/schema_change.py`: the

@@ -161,14 +161,14 @@ Run Docker-backed suites one at a time when they share a database.
 
 ## 5. Refusals while a change is staged (User Story 2)
 
-On a branch with a staged change. A forced merge leaves the branch `MERGED`, so use one new branch
-for each merge row, and another one for the rows after them:
+On a branch with a staged change. The three merge actions take no `force` argument; GraphQL
+refuses an unknown argument before the mutation runs:
 
 | Action | Without `force` | With `force` |
 | --- | --- | --- |
-| `BranchMerge` of the branch | refused | accepted; the change stays staged |
-| `CoreProposedChangeMerge` of a proposed change of the branch | refused | accepted; the change stays staged |
-| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused; the proposed change stays `open` | no `force`; use `CoreProposedChangeMerge` |
+| `BranchMerge` of the branch | refused with "... before you merge the branch." | — |
+| `CoreProposedChangeMerge` of a proposed change of the branch | refused with "... before you merge the proposed change."; the proposed change stays `open` | — |
+| `CoreProposedChangeUpdate` with the state `merged` (the merge button of the web interface) | refused with "... before you merge the proposed change."; the proposed change stays `open` | — |
 | `POST /api/schema/load` on the branch | refused (`422`) | accepted; the impact reads `out_of_date` |
 | `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd`, `SchemaEnumRemove` on the branch | refused | accepted |
 | A merge of another branch into `main` while a change is staged on `main` | accepted | — |
@@ -183,6 +183,8 @@ Also check:
   during a merge; discard is refused on a merged branch, during an apply and after an apply stopped
   (section 8) only.
 - Deleting the branch deletes the staged change and its impact (FR-019).
+- Last, on the branch of the merge rows: discard the staged change and run `BranchMerge` again.
+  Expected: the merge is accepted.
 
 ## 6. The staged schema view (User Story 3)
 
