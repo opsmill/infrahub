@@ -3339,6 +3339,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -7093,6 +7094,12 @@
                         },
                         "type": "array",
                         "title": "Permissions"
+                    },
+                    "collapsed": {
+                        "type": "boolean",
+                        "title": "Collapsed",
+                        "description": "Whether the group starts collapsed in the object menu",
+                        "default": false
                     },
                     "children": {
                         "items": {
@@ -11273,7 +11280,9 @@
             "SchemaWarningType": {
                 "type": "string",
                 "enum": [
-                    "deprecation"
+                    "deprecation",
+                    "ignored_value",
+                    "kept_value"
                 ],
                 "title": "SchemaWarningType"
             },

@@ -14,6 +14,7 @@ import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
 import { useGetTaskDetails } from "@/entities/tasks/ui/queries/get-task-details.query";
 
 import { Logs, type tLog } from "./logs";
@@ -77,6 +78,10 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
       label: "Progress",
     },
     {
+      name: "workflow_type",
+      label: "Type",
+    },
+    {
       name: "updated_at",
       label: "Updated at",
     },
@@ -121,6 +126,7 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
         />
       ),
       progress: object.progress,
+      workflow_type: object.workflow_type ? WORKFLOW_TYPE_LABELS[object.workflow_type] : null,
       updated_at: <DateDisplay date={object.updated_at} />,
     },
   };

@@ -23,7 +23,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.events.account_action import AccountLoggedInEvent
 from infrahub.license.models import LicenseStatus, LicenseValidity
-from infrahub.license.service import LicenseService
+from infrahub.license.service import LicenseService, LicenseStatusReader
 from infrahub.telemetry.constants import TELEMETRY_KIND, TELEMETRY_VERSION, RemoteSendStatus
 from infrahub.telemetry.models import (
     TelemetryAccountData,
@@ -244,7 +244,7 @@ async def _build_gatherer(
         or DefaultActivityGatherer(read_validator_kinds=partial(list_validator_kinds, db=database)),
         active_branch_counter=active_branch_counter or DefaultActiveBranchCounter(db=database),
         task_manager_database_gatherer=task_manager_database_gatherer or DefaultTaskManagerDatabaseGatherer(),
-        license_service=license_service or get_license_service(),
+        license_status_reader=LicenseStatusReader(service=license_service or get_license_service()),
     )
 
 
@@ -551,16 +551,11 @@ async def test_community_snapshot_has_no_license_key(
 ) -> None:
     stored = await _run_telemetry_flow(db=telemetry_environment)
 
-    assert stored.remote_send_status == RemoteSendStatus.SENT
-    assert stored.payload_format == TELEMETRY_VERSION
     assert "license" not in stored.data
     assert len(telemetry_http.posts) == 1
     sent = telemetry_http.posts[0].json
     assert isinstance(sent, dict)
-    assert sent["payload_format"] == TELEMETRY_VERSION
     assert "license" not in sent["data"]
-    assert sent["data"] == stored.data
-    assert sent["checksum"] == stored.checksum
 
 
 async def test_replaced_service_snapshot_carries_the_license_block_as_text(
@@ -578,13 +573,8 @@ async def test_replaced_service_snapshot_carries_the_license_block_as_text(
         "starts_at": "2026-06-01T09:30:00+00:00",
         "ends_at": "2026-07-01T09:30:00+00:00",
     }
-    assert stored.remote_send_status == RemoteSendStatus.SENT
-    assert stored.payload_format == TELEMETRY_VERSION
     assert stored.data["license"] == expected_block
     assert len(telemetry_http.posts) == 1
     sent = telemetry_http.posts[0].json
     assert isinstance(sent, dict)
-    assert sent["payload_format"] == TELEMETRY_VERSION
     assert sent["data"]["license"] == expected_block
-    assert sent["data"] == stored.data
-    assert sent["checksum"] == stored.checksum

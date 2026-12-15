@@ -63,6 +63,7 @@ from .queries import (
     InfrahubResourcePoolAllocated,
     InfrahubResourcePoolUtilization,
     InfrahubSchemaChange,
+    InfrahubSchemaChangeMergeApplication,
     InfrahubSearchAnywhere,
     InfrahubStatus,
     InfrahubUserPreferences,
@@ -73,7 +74,7 @@ from .queries.convert_object_type_mapping import FieldsMappingTypeConversion
 from .queries.diff.tree import DiffTreeQuery, DiffTreeSummaryQuery
 from .queries.event import Event
 from .queries.repository_branch_status.field import InfrahubRepositoryBranchStatus
-from .queries.task import Task, TaskBranchStatus
+from .queries.task import Task, TaskBranchStatus, TaskScheduledWorkflows
 
 # Root query fields that require an authenticated session even when anonymous read access is
 # enabled: they resolve data bound to the caller's identity. Enforced fail-closed at the edge by the
@@ -85,6 +86,7 @@ QUERIES_REQUIRING_AUTHENTICATION = frozenset(
         "InfrahubUserPreferences",
         "InfrahubGlobalPreferences",
         "InfrahubSchemaChange",
+        "InfrahubSchemaChangeMergeApplication",
     }
 )
 
@@ -115,10 +117,12 @@ class InfrahubBaseQuery(ObjectType):
     InfrahubRepositoryActivity = InfrahubRepositoryActivity
 
     InfrahubSchemaChange = InfrahubSchemaChange
+    InfrahubSchemaChangeMergeApplication = InfrahubSchemaChangeMergeApplication
 
     InfrahubTask = Task
     InfrahubEvent = Event
     InfrahubTaskBranchStatus = TaskBranchStatus
+    InfrahubTaskScheduledWorkflows = TaskScheduledWorkflows
     InfrahubRepositoryBranchStatus = InfrahubRepositoryBranchStatus
 
     CoreProposedChangeAvailableActions = ProposedChangeAvailableActions

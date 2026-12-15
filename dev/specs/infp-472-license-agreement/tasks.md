@@ -15,7 +15,7 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 - [X] T001 Delete the stage 2 code: revert `pyproject.toml` and `uv.lock` to `origin/develop` (`/usr/bin/git checkout origin/develop -- pyproject.toml uv.lock`, then `uv sync --all-groups`), `backend/infrahub/license/middleware.py`, its registration in `backend/infrahub/server.py`, `backend/tests/unit/license/test_middleware.py`, `backend/tests/unit/license/test_notices.py`, `backend/tests/component/api/test_license_header.py`, `backend/tests/component/api/test_license_key_never_leaks.py`
 - [X] T002 Rewrite `backend/infrahub/license/models.py`: `LicenseState` (five values), `AcceptedValue`, `BannerAudience`, `Banner`, `LicenseStatus` with per-state invariants (plan § models)
 - [X] T003 Rewrite `backend/infrahub/license/status.py`: `EVALUATION_PERIOD`, `evaluation_status`, `banner_for` (test also `evaluation_status(started_at=now, now=now)` → 30 days left)
-- [X] T004 Rewrite `backend/infrahub/license/service.py`: `LicenseService` (`may_start`, `on_startup`, `status`), `LicenseServiceCommunity`, the stand-in for a service that cannot be built, and the containment helpers `license_allows_start`, `run_license_startup`, `read_license_status`
+- [X] T004 Rewrite `backend/infrahub/license/service.py`: `LicenseService` (`may_start`, `on_startup`, `status`), `LicenseServiceCommunity`, the stand-in for a service that cannot be built, and the containment helpers `license_allows_start`, `run_license_startup`, `LicenseStatusReader`
 - [X] T005 `backend/infrahub/config.py`: `LicenseSettings` with `agreement`, `LICENSE_SETTINGS_ENV_PREFIX`, `LICENSE_AGREEMENT_ENV_VAR`, `Settings.license`, `ConfiguredSettings.license`, the environment-source wrapper so a bare `LICENSE` variable is ignored
 - [X] T006 `backend/infrahub/workers/dependencies.py`: keep `build_license_service`/`get_license_service`, adapted to the new stand-in
 - [X] T007 [P] Unit tests: rewrite `backend/tests/unit/license/test_models.py`, `test_status.py` (start, 1 s before day 30, day 30, day 31; banner per state), `test_service.py` (containment of each method), `test_settings.py` (prefix, blank → None, `LICENSE=MIT` loads), and `backend/tests/unit/workers/test_dependencies.py` cases for the license service; update `backend/tests/unit/conftest.py` fixture if the failure record changes
@@ -23,7 +23,7 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 2: User Story 2 — license object on `GET /api/info` (frontend waits on this)
 
-- [X] T009 [US2] `backend/infrahub/api/internal.py`: `LicenseInfoAPI`, `BannerAPI`, `InfoAPI.license`, endpoint reads the status through `read_license_status` with `db`
+- [X] T009 [US2] `backend/infrahub/api/internal.py`: `LicenseInfoAPI`, `BannerAPI`, `InfoAPI.license`, endpoint reads the status through the `LicenseStatusReader` of the process with `db`
 - [X] T010 [US2] Regenerate `schema/openapi.json` and `frontend/app/src/shared/api/rest/types.generated.ts`; add `license` to the `getAppInfo` mocks in `frontend/app/src/entities/config/ui/about-modal.test.tsx` and `frontend/app/src/entities/user-profile/ui/account-menu.test.tsx`
 - [X] T011 [US2] Component tests in `backend/tests/component/api/test_50_internals.py` (or a new `test_info_license.py`): each state through a replaced service (`use_license_service` fixture in `backend/tests/component/conftest.py`), anonymous caller with anonymous access on, refused with it off, a raising service gives `unknown`, `/api/config` has no license key; unit tests in `backend/tests/unit/api/test_internal_license.py` rewritten or removed
 
@@ -43,7 +43,7 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 ## Phase 5: User Story 4 — upgrade output and telemetry
 
 - [X] T019 [US4] `backend/infrahub/license/reporting.py`: `license_report_lines`, `license_block`; `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)`
-- [X] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; `backend/tests/unit/cli/test_upgrade_license.py` rewritten (each case, exit code zero, no prompt)
+- [X] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; component test `backend/tests/component/cli/test_upgrade_check_license.py` (the section of `--check` after the branch report, the status not read when the start is refused, a failing service reported as unknown)
 - [X] T021 [US4] `backend/infrahub/telemetry/models.py` `TelemetryLicenseData` and `TelemetryData.license`; `backend/infrahub/telemetry/tasks.py` gatherer takes the license service; Community payload keeps no `license` key; `TELEMETRY_VERSION` unchanged
 - [X] T022 [US4] Telemetry tests in `backend/tests/component/telemetry/test_tasks.py` (Community: no key; replaced service: block with text dates, ints only)
 - [X] T023 [US4] [P] Docs: `docs/docs/faq/faq.mdx`, `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`

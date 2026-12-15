@@ -24,9 +24,14 @@ expired license, without a Community change, unless that situation should show t
 | `starts_at`, `ends_at` | The first instant of the current evaluation or license and the first instant after it; optional |
 | `banner` | `audience` (`none`, the default, or `all_users`), `message`, and an optional `link` (`label`, `href`) |
 
-A status the API cannot show raises `ValueError` while the service builds it, so it reads `unknown`:
+`LicenseStatus`, `Banner` and `BannerLink` are frozen, strict Pydantic models, because a replacing service
+builds them and the type checker does not cover its values. A status the API cannot show raises
+`pydantic.ValidationError`, a `ValueError`, while the service builds it, so it reads `unknown`:
 
-- a status or audience value that is not one of those listed above, or a field of the wrong type;
+- a status or audience value that is not one of those listed above; these two fields also accept the text
+  of a value, such as `"valid"`;
+- a field that the model does not declare, such as a misspelled name;
+- a field of another type, such as text for a date; a dictionary for the banner or the link is converted;
 - a date without a time zone, or an `ends_at` that is not after `starts_at` (both dates are stored in UTC);
 - a banner whose audience is not `none` and that has no message, or a link without a label or an address;
 - a message that contains `{ends_at}` when the status has no `ends_at`. The UI replaces `{ends_at}` with
@@ -59,15 +64,18 @@ other `infrahub` command, such as `infrahub upgrade` or `infrahub db`, does.
 
 ### Call the service only through the containment helpers
 
-Use `license_allows_start`, `run_license_startup` and `read_license_status`, one per method. Each turns
+Use `license_allows_start`, `run_license_startup` and `LicenseStatusReader`, one per method. Each turns
 a defect in the service into a logged error, so that only an explicit refusal stops a process:
 
 - an exception, or an answer that is not a boolean, from `may_start` counts as allowed. Only `False`
   stops the process, with an error that names `INFRAHUB_LICENSE_AGREEMENT`;
 - an exception from `on_startup` is logged and the startup continues;
-- an exception, or an answer that is not a `LicenseStatus`, from `status` gives `unknown`. Each exception
-  type and each type of wrong answer is logged the first time it occurs in the process, so a service
-  that keeps failing does not log on every request.
+- an exception, or an answer that is not a `LicenseStatus`, from `status` gives `unknown`. The helper
+  validates the status again, so a status built or changed without validation also gives `unknown`
+  instead of failing the API response. Each exception type and each type of wrong answer is logged the
+  first time a reader meets it. The API server builds one reader per process at startup and keeps it on
+  `app.state`, so a service that keeps failing does not log on every request; `infrahub upgrade` and each
+  telemetry run build their own.
 
 Getting the service never raises either. When building it raises, the error is logged once and a
 stand-in serves the rest of the process: it allows every start, does nothing at startup and reports
@@ -94,8 +102,10 @@ Root node skips it.
 
 ## The license agreement setting
 
-`INFRAHUB_LICENSE_AGREEMENT`, or `agreement` under `[license]` in the settings file, which wins over the
-variable as for every setting. Community keeps it as text and never reads it; the replacing service
+`INFRAHUB_LICENSE_AGREEMENT`, or `agreement` under `[license]` in the settings file. That file is the
+path in `INFRAHUB_CONFIG`, or `infrahub.toml` in the working directory when the variable is unset; when
+the file does not exist, the settings come from the environment only. A value in the file wins over the
+variable, as for every setting. Community keeps it as text and never reads it; the replacing service
 decides which values it accepts.
 
 - Build the variable name from `LICENSE_AGREEMENT_ENV_VAR` instead of writing it out in code or
@@ -126,8 +136,8 @@ no license information.
 
 The upgrade section appears after "Upgrade complete" in a real upgrade and after the branch report in
 `--check`. It reads the status only when the start is allowed. Licensing never changes the exit code and
-never prompts, and any error while building the section is logged and the section skipped, because
-upgrades run unattended.
+never prompts, because upgrades run unattended: a refused start is reported rather than raised, and a
+failing service reads as `unknown`.
 
 The startup error names `INFRAHUB_LICENSE_AGREEMENT`; it does not link to the agreement text.
 
@@ -147,11 +157,11 @@ the value is missing or blank, creating the stack raises `ValueError` before any
 
 - `RecordingLicenseService` answers with a fixed start decision and status, and records each startup
   step and status read; `FailingLicenseService` raises from every method.
-- `use_license_service` swaps a service in for the rest of a component test.
-- An autouse unit-test fixture clears the once-per-exception record, so log assertions hold in any test
-  order.
-- A test that overrides `build_license_service` with a builder that raises must save and restore the
-  cached services, or the stand-in leaks into later tests on the same worker.
+- `use_license_service` swaps a service in for the rest of a component test. The API server builds its
+  status reader at startup, so swap the service in before the test client starts.
+- A test builds its own `LicenseStatusReader`, so log assertions hold in any test order.
+- A test that overrides `build_license_service` with a builder that raises must clear the cached singletons
+  (`clear_singletons`) before and after it, or the stand-in leaks into later tests on the same worker.
 
 ## Key locations
 

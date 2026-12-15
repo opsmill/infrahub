@@ -16,7 +16,7 @@ export interface IpNamespaceCardProps {
 
 const CARD_STYLES = {
   container: classNames(
-    "bg-card shadow-card rounded-lg border p-4 flex flex-col gap-2",
+    "flex flex-col gap-2 rounded-lg border bg-card p-4 shadow-card",
     "transition-all hover:border-ring",
     focusVisibleStyle
   ),

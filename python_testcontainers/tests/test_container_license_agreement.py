@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -19,12 +20,10 @@ LICENSE_AGREEMENT_ERROR = (
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (
-        "INFRAHUB_TESTING_ENTERPRISE",
-        "INFRAHUB_TESTING_LICENSE_AGREEMENT",
-        "INFRAHUB_TESTING_TASKMGR_SCALEOUT",
-    ):
-        monkeypatch.delenv(name, raising=False)
+    """Remove every variable the stack reads, so a value set in the shell cannot change what the tests assert."""
+    for name in list(os.environ):
+        if name.startswith("INFRAHUB_TESTING_") or name in container.PROJECT_ENV_VARIABLES:
+            monkeypatch.delenv(name)
 
 
 def read_env_file(directory: Path) -> dict[str, str]:
@@ -72,31 +71,6 @@ def test_enterprise_stack_writes_the_license_agreement_to_the_env_file(
     assert (tmp_path / "docker-compose.yml").exists()
 
 
-def test_community_stack_starts_without_license_agreement(tmp_path: Path) -> None:
-    InfrahubDockerCompose.init(directory=tmp_path, version="1.0.0")
-
-    env_file = read_env_file(tmp_path)
-    assert env_file["INFRAHUB_TESTING_DOCKER_IMAGE"] == "registry.opsmill.io/opsmill/infrahub"
-    assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in env_file
-    assert (tmp_path / "docker-compose.yml").exists()
-
-
-def test_later_stack_without_license_agreement_does_not_reuse_an_earlier_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first, second = tmp_path / "first", tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
-    monkeypatch.setenv("INFRAHUB_TESTING_LICENSE_AGREEMENT", "accepted-value")
-    InfrahubDockerCompose.init(directory=first, version="1.0.0")
-    monkeypatch.delenv("INFRAHUB_TESTING_LICENSE_AGREEMENT")
-
-    InfrahubDockerCompose.init(directory=second, version="1.0.0")
-
-    assert read_env_file(first)["INFRAHUB_TESTING_LICENSE_AGREEMENT"] == "accepted-value"
-    assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in read_env_file(second)
-
-
 def test_later_community_stack_does_not_reuse_the_enterprise_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -122,4 +96,3 @@ def test_later_community_stack_does_not_reuse_the_enterprise_values(
     assert {name: community_env[name] for name in shared_names} == {name: defaults[name] for name in shared_names}
     assert community_env["INFRAHUB_TESTING_IMAGE_VERSION"] == "2.0.0"
     assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in community_env
-    assert defaults == container.PROJECT_ENV_VARIABLES

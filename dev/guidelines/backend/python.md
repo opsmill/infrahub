@@ -131,9 +131,11 @@ Fix the import where the checker flags it, not across existing call sites, and a
 
 Use the appropriate data structure based on context. Do not use Pydantic everywhere.
 
-### Pydantic Models (External APIs)
+### Pydantic Models (Validated Input)
 
-Use Pydantic for data structures that cross system boundaries (REST/GraphQL APIs, configuration files, external integrations):
+Use Pydantic for data whose values must be checked when it is built: REST/GraphQL input and output,
+configuration files, external integrations, and values that a replaceable component, such as a service an
+edition overrides, hands to Infrahub:
 
 ```python
 # ✅ Good - API input/output models
@@ -149,15 +151,34 @@ class BranchResponse(BaseModel):
     is_default: bool
 ```
 
-Pydantic is appropriate when you need:
-
-- Input validation and serialization
-- OpenAPI/JSON schema generation
-- Data coming from or going to external systems
-
 ### Dataclasses (Internal Structures)
 
-Use dataclasses for internal data structures that don't require validation or serialization.
+Use dataclasses for internal structures whose field types the type checker already guarantees. A
+dataclass's `__post_init__` checks only how its fields relate to each other, such as an end before its
+start. When a field's own type has to be checked at runtime, the value comes from code the type checker
+does not cover, so use a Pydantic model instead, with `strict=True` when a value of another type must fail
+rather than be converted:
+
+```python
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict
+
+# ❌ Bad - a dataclass re-implementing type validation
+@dataclass(frozen=True)
+class ServiceReport:
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.label is not None and not isinstance(self.label, str):
+            raise ValueError(f"'label' must be text or None, got {self.label!r}")
+
+# ✅ Good - Pydantic checks the type
+class ServiceReport(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    label: str | None = None
+```
 
 **Prefer frozen dataclasses** (`frozen=True`) when instances don't need to be mutated after creation. Frozen dataclasses are immutable, memory efficient, hashable, and make code easier to reason about:
 
@@ -221,14 +242,6 @@ class RelationshipPeerData:
     source_id: UUID
     peer_id: UUID
 ```
-
-Dataclasses are appropriate when you need:
-
-- Simple internal data containers
-- Lightweight objects without validation overhead
-- Data passed between internal functions/classes
-
-Use `frozen=True` unless you have a specific reason to mutate instances (e.g., builder pattern, accumulating results during iteration).
 
 ### Avoid Plain Dictionaries
 
@@ -366,40 +379,8 @@ async def create_branch(db: InfrahubDatabase, name: str, description: str | None
 
 Database reads and writes go through the `Query` class pattern — the lifecycle, Cypher
 conventions and result dataclasses are in [Query Pattern](../../knowledge/backend/query-pattern.md).
-
-### Several queries of the same shape: one query, then parallel, a loop last
-
-When the same query has to run for several inputs, choose in this order:
-
-1. **One query for all inputs.** Pass the inputs as one list parameter and let Cypher iterate over it (`UNWIND $ids`, `WHERE n.uuid IN $ids`, or one `CALL` subquery per input). Every query awaited on its own is a round trip to the database. Page the list when it has no upper bound.
-2. **Parallel, when independent queries cannot be merged and `db.is_transaction` is false.** Give each query its own session, because a session cannot serve two coroutines at once. Bound concurrent database work: sessions borrow connections from the pool as needed, rather than when created.
-3. **A query awaited inside a `for` loop, as the last resort.** It is right when a query needs the result of the one before it, or when the queries belong to one transaction: a transaction has one connection, and a new session does not read what the transaction has not committed.
-
-```python
-# ✅ Best - one query for all inputs
-query = await ItemsQuery.init(db=db, item_ids=item_ids)
-await query.execute(db=db)
-
-# ✅ Independent queries that cannot be merged
-if db.is_transaction:
-    results = []
-    for item_id in item_ids:
-        query = await ItemQuery.init(db=db, item_id=item_id)
-        await query.execute(db=db)
-        results.append(query.get_item())
-else:
-    semaphore = asyncio.Semaphore(MAX_PARALLEL_READS)
-
-    async def read(item_id: str) -> ItemResult:
-        async with semaphore, db.start_session(read_only=True) as session:
-            query = await ItemQuery.init(db=session, item_id=item_id)
-            await query.execute(db=session)
-            return query.get_item()
-
-    results = await asyncio.gather(*(read(item_id=item_id) for item_id in item_ids))
-```
-
-Check what an `await` in a loop does before changing it: an `async` function that only builds query text sends nothing to the database.
+When the same query or API request runs for several items, follow
+[Calls Made Once per Item](calls-per-item.md).
 
 ## Methods stay on the instance
 
@@ -437,11 +418,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.13+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 

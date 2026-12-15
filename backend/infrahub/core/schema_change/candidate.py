@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.operation_builder import LaidOverSchema
 from infrahub.core.schema_change.operations import read_kind_name
 from infrahub.exceptions import (
     SchemaNameReusedError,
@@ -18,8 +19,9 @@ from infrahub.exceptions import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.models import SchemaUpdateValidationResult
-    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.models import SchemaItemCause, SchemaUpdateValidationResult
+    from infrahub.core.schema import SchemaRoot, SchemaWarning
+    from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
     from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -41,6 +43,9 @@ class SchemaCandidate:
     Each migration and each constraint holds the operations that caused it.
     """
 
+    warnings: list[SchemaWarning]
+    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
+
 
 class SchemaCandidateBuilder:
     """Builds a candidate schema from user input by applying operations to the branch schema.
@@ -51,11 +56,13 @@ class SchemaCandidateBuilder:
 
     def __init__(
         self,
+        clearer: SchemaFieldClearer,
         operation_builder: SchemaOperationBuilder,
         applier: SchemaChangeApplier,
         comparer: SchemaCandidateComparer,
         linker: SchemaCauseLinker,
     ) -> None:
+        self.clearer = clearer
         self.operation_builder = operation_builder
         self.applier = applier
         self.comparer = comparer
@@ -68,6 +75,7 @@ class SchemaCandidateBuilder:
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
         enforce_update_support: bool = True,
+        clears: SchemaFieldClears,
     ) -> SchemaCandidate:
         """Build the candidate of a schema file from the operations it makes; `branch_schema` is unchanged.
 
@@ -75,7 +83,8 @@ class SchemaCandidateBuilder:
         over the branch schema, kind by kind. A schema file that changes nothing gives no operation, so its candidate
         is the schema file laid over the branch schema, with nothing applied or compared. With `enforce_update_support`
         off, a change to a property that has no migration is not an error, and it gets no migration and no constraint
-        check.
+        check. `clears` holds the fields that the schema file sets to null: the builder clears them in the schema file laid
+        over the branch schema before processing it, and returns the warnings of the clear with the candidate.
 
         Raises:
             ValueError: When the schema file cannot be laid over the branch schema, or when the candidate removes a
@@ -93,8 +102,12 @@ class SchemaCandidateBuilder:
         """
         self._refuse_an_unknown_id_for_an_existing_kind(branch_schema=branch_schema, schema_root=schema_root)
         self._refuse_a_new_kind_under_a_renamed_kind(branch_schema=branch_schema, schema_root=schema_root)
+        laid_over = LaidOverSchema.lay_over(branch_schema=branch_schema, schema_root=schema_root)
+        # Processing copies attribute values to the generated kinds and to the kinds that inherit a generic, so the
+        # clear runs before it.
+        clear_result = self.clearer.apply(before=branch_schema, candidate=laid_over.schema, clears=clears)
         build_result = self.operation_builder.build(
-            branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=default_branch_schema
+            laid_over=laid_over, default_branch_schema=default_branch_schema, cleared=clear_result.cleared
         )
         if not build_result.diff.all and not build_result.operations:
             # Applying no operation rebuilds the branch schema, which the direct load equals when the diff is empty.
@@ -104,6 +117,7 @@ class SchemaCandidateBuilder:
                 schema=build_result.direct_load_schema,
                 derivations=[],
                 enforce_update_support=enforce_update_support,
+                warnings=clear_result.warnings,
             )
         self._refuse_a_reused_name(branch_schema=branch_schema, operations=build_result.operations)
         try:
@@ -115,7 +129,7 @@ class SchemaCandidateBuilder:
         except (SchemaOperationTargetNotFoundError, SchemaOperationTargetExistsError) as exc:
             raise SchemaOperationsRebuildError(kinds=[exc.kind]) from exc
         except ValueError as exc:
-            # The operation builder already laid the same file over the branch schema and processed it without an error.
+            # The same file laid over the branch schema was already processed without an error.
             raise SchemaOperationsRebuildError(
                 kinds=sorted({operation.kind for operation in build_result.operations})
             ) from exc
@@ -131,6 +145,7 @@ class SchemaCandidateBuilder:
             schema=applied.schema,
             derivations=applied.derivations,
             enforce_update_support=enforce_update_support,
+            warnings=clear_result.warnings,
         )
 
     def from_operations(
@@ -139,27 +154,86 @@ class SchemaCandidateBuilder:
         branch_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         default_branch_schema: SchemaBranch,
+        enforce_update_support: bool = True,
+        operation_positions: Sequence[int] | None = None,
     ) -> SchemaCandidate:
         """Build the candidate of a list of operations by applying them; `branch_schema` is unchanged.
 
+        With `enforce_update_support` off, a change to a property that has no migration is not an error, and it gets
+        no migration and no constraint check.
+
+        Args:
+            operation_positions: The stored position of each operation, in the order of `operations`, when they are
+                some of the operations of a stored schema change. Each cause then names the stored position of its
+                operation; without it, a cause names the index of its operation in `operations`.
+
         Raises:
-            ValueError: When the candidate removes a kind that another kind still references.
+            ValueError: When the candidate removes a kind that another kind still references, or when
+                `operation_positions` does not hold one position for each operation.
             SchemaOperationTargetNotFoundError: When an operation names a kind, attribute or relationship that the
                 branch schema does not have.
             SchemaOperationTargetExistsError: When an operation adds a kind, attribute or relationship that the
                 branch schema already has.
 
         """
+        if operation_positions is not None and len(operation_positions) != len(operations):
+            raise ValueError(f"{len(operations)} operations cannot take {len(operation_positions)} stored positions")
         applied = self.applier.apply(
             target_schema=branch_schema, operations=operations, default_branch_schema=default_branch_schema
         )
-        return self._validate(
+        candidate = self._validate(
             branch_schema=branch_schema,
             operations=operations,
             schema=applied.schema,
             derivations=applied.derivations,
-            enforce_update_support=True,
+            enforce_update_support=enforce_update_support,
+            warnings=[],
         )
+        if operation_positions is None:
+            return candidate
+        return self._with_causes_at_stored_positions(candidate=candidate, operation_positions=operation_positions)
+
+    def _with_causes_at_stored_positions(
+        self, *, candidate: SchemaCandidate, operation_positions: Sequence[int]
+    ) -> SchemaCandidate:
+        validation = candidate.validation.model_copy(
+            update={
+                "migrations": [
+                    migration.model_copy(
+                        update={
+                            "causes": self._causes_at_stored_positions(
+                                causes=migration.causes, operation_positions=operation_positions
+                            )
+                        }
+                    )
+                    for migration in candidate.validation.migrations
+                ],
+                "constraints": [
+                    constraint.model_copy(
+                        update={
+                            "causes": self._causes_at_stored_positions(
+                                causes=constraint.causes, operation_positions=operation_positions
+                            )
+                        }
+                    )
+                    for constraint in candidate.validation.constraints
+                ],
+            }
+        )
+        return SchemaCandidate(
+            operations=candidate.operations,
+            schema=candidate.schema,
+            validation=validation,
+            warnings=candidate.warnings,
+        )
+
+    def _causes_at_stored_positions(
+        self, *, causes: Sequence[SchemaItemCause], operation_positions: Sequence[int]
+    ) -> list[SchemaItemCause]:
+        return [
+            cause.model_copy(update={"operation_position": operation_positions[cause.operation_position]})
+            for cause in causes
+        ]
 
     def _refuse_an_unknown_id_for_an_existing_kind(
         self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot
@@ -180,7 +254,9 @@ class SchemaCandidateBuilder:
         # Laying the file over the branch schema and saving the schema both find a kind without an ID by its name, so
         # a new kind under the name of a renamed kind replaces that kind or is lost, depending on the order in the file.
         kinds_by_id = {
-            kind_id: kind for kind, kind_id in branch_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            kind_id: kind
+            for kind, kind_id in branch_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            if kind_id is not None
         }
         items = [*schema_root.generics, *schema_root.nodes]
         renamed_kinds = {
@@ -237,9 +313,7 @@ class SchemaCandidateBuilder:
 
     def _kinds_with_the_attributes_of(self, *, branch_schema: SchemaBranch, kind: str) -> list[str]:
         # The data migration of an attribute of a generic changes the attribute on the nodes of every inheriting kind.
-        if kind in branch_schema.generics:
-            return [kind, *branch_schema.get_generic(name=kind, duplicate=False).used_by]
-        return [kind]
+        return [kind, *branch_schema.get_kinds_inheriting(name=kind)]
 
     def _validate(
         self,
@@ -249,6 +323,7 @@ class SchemaCandidateBuilder:
         schema: SchemaBranch,
         derivations: Sequence[SchemaDerivation],
         enforce_update_support: bool,
+        warnings: list[SchemaWarning],
     ) -> SchemaCandidate:
         diff = branch_schema.diff(other=schema)
         schema.validate_node_deletions(diff=diff)
@@ -256,4 +331,6 @@ class SchemaCandidateBuilder:
             other=schema, diff=diff, enforce_update_support=enforce_update_support
         )
         linked_validation = self.linker.link(operations=operations, validation=validation, derivations=derivations)
-        return SchemaCandidate(operations=list(operations), schema=schema, validation=linked_validation)
+        return SchemaCandidate(
+            operations=list(operations), schema=schema, validation=linked_validation, warnings=warnings
+        )

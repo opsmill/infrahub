@@ -24,11 +24,11 @@ from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.instance_identity import InstanceColor  # noqa: TC001
 from infrahub.license.models import BannerAudience, LicenseValidity  # noqa: TC001
-from infrahub.license.service import LicenseService, read_license_status
+from infrahub.license.service import LicenseStatusReader  # noqa: TC001
 from infrahub.log import get_logger
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.permissions.globals import SUPER_ADMIN_PERMISSION
-from infrahub.workers.dependencies import get_installation_type, get_license_service
+from infrahub.workers.dependencies import get_installation_type
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
@@ -192,14 +192,18 @@ async def get_config(
     )
 
 
+def get_license_status_reader(request: Request) -> LicenseStatusReader:
+    return request.app.state.license_status_reader
+
+
 @router.get("/info")
 async def get_info(
     request: Request,
     _: AccountSession = Depends(get_current_user),
     db: InfrahubDatabase = Depends(get_db),
-    license_service: LicenseService = Depends(get_license_service),
+    license_status_reader: LicenseStatusReader = Depends(get_license_status_reader),
 ) -> InfoAPI:
-    status = await read_license_status(service=license_service, db=db)
+    status = await license_status_reader.read(db=db)
     return InfoAPI(
         deployment_id=str(registry.id),
         version=request.app.version,

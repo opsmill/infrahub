@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterator, Generator
+from collections.abc import AsyncIterator
 
 import pytest
 from neo4j import AsyncGraphDatabase
@@ -13,26 +13,11 @@ from infrahub.core.constants import (
 )
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.database import InfrahubDatabase
-from infrahub.license import service as license_service
 
 
 @pytest.fixture(autouse=True)
 def set_registry_default_branch() -> None:
     registry._default_branch = "main"
-
-
-@pytest.fixture(autouse=True)
-def unreported_license_failures() -> Generator[None]:
-    """Start with no license service failure reported and put the records back, so log assertions hold in any order."""
-    saved_failures = list(license_service._reported_failure_types)
-    saved_answers = list(license_service._reported_answer_types)
-    license_service._reported_failure_types.clear()
-    license_service._reported_answer_types.clear()
-    yield
-    license_service._reported_failure_types.clear()
-    license_service._reported_failure_types.extend(saved_failures)
-    license_service._reported_answer_types.clear()
-    license_service._reported_answer_types.extend(saved_answers)
 
 
 @pytest.fixture

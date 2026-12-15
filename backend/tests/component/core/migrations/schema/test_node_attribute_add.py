@@ -598,7 +598,12 @@ async def test_migration_numberpool_attribute(
     registry.schema.set(name="TestServer", schema=server_schema_with_numberpool, branch=branch.name)
     registry.schema.process_schema_branch(name=branch.name)
 
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db, at=at), branch=branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, at=at, new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=branch,
+    )
     assert not execution_result.errors
 
     # Verify a CoreNumberPool was created
@@ -668,7 +673,12 @@ async def test_migration_numberpool_attribute_holds_the_pool_alone_until_its_com
     registry.schema.process_schema_branch(name=branch.name)
 
     execution = asyncio.create_task(
-        migration.execute(migration_input=MigrationInput(db=db, at=Timestamp()), branch=branch)
+        migration.execute(
+            migration_input=MigrationInput(
+                db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+            ),
+            branch=branch,
+        )
     )
     await release_gate.wait_reached()
     async with db.start_session() as reader:
@@ -706,7 +716,12 @@ async def test_migration_numberpool_attribute_on_a_kind_without_nodes_does_not_h
     registry.schema.set(name="TestServer", schema=server_schema_with_numberpool, branch=branch.name)
     registry.schema.process_schema_branch(name=branch.name)
 
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db, at=Timestamp()), branch=branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=branch,
+    )
 
     assert not execution_result.errors
     assert recording_lock_registry.timeline.acquire_sequence(prefix=f"{pool_lock}:exclusive") == []
@@ -733,7 +748,12 @@ async def test_migration_numberpool_attribute_from_ranges_declaration(
     registry.schema.set(name="TestServer", schema=new_schema, branch=branch.name)
     registry.schema.process_schema_branch(name=branch.name)
 
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db, at=Timestamp()), branch=branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=branch,
+    )
     assert not execution_result.errors
 
     pools = await NodeManager.query(
@@ -774,7 +794,12 @@ async def test_migration_numberpool_attribute_from_two_ranges_fills_the_heavier_
     registry.schema.set(name="TestServer", schema=new_schema, branch=branch.name)
     registry.schema.process_schema_branch(name=branch.name)
 
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db, at=Timestamp()), branch=branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=branch,
+    )
     assert not execution_result.errors
 
     pools = await NodeManager.query(
@@ -886,7 +911,10 @@ async def _add_site_scoped_vlan_id(db: InfrahubDatabase, branch: Branch, end_ran
         ),
     )
     execution_result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=Timestamp()), branch=await Branch.get_by_name(db=db, name=branch.name)
+        migration_input=MigrationInput(
+            db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=await Branch.get_by_name(db=db, name=branch.name),
     )
     return execution_result.errors
 
@@ -1279,7 +1307,12 @@ async def test_migration_agnostic_numberpool_attribute(
         new_node_schema=schema_with_pool,
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestServer", field_name="rack_unit"),
     )
-    result = await migration.execute(migration_input=MigrationInput(db=db, at=Timestamp()), branch=branch)
+    result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, at=Timestamp(), new_schema_branch=registry.schema.get_schema_branch(name=branch.name)
+        ),
+        branch=branch,
+    )
     assert not result.errors
 
     servers_map = await NodeManager.get_many(db=db, branch=branch, ids=[server.get_id() for server in servers])
@@ -1406,6 +1439,7 @@ async def _add_attribute_on_a_worker_holding_the_previous_schema(
     previous_branch = registry.get_branch_from_registry(default_branch.name).model_copy(deep=True)
     await save_schema(db=db, schema=loaded)
     new_schema = registry.schema.get_node_schema(name=kind, branch=default_branch, duplicate=True)
+    new_schema_branch = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
     registry.schema.set_schema_branch(name=default_branch.name, schema=previous_schema_branch)
     registry.branch[default_branch.name] = previous_branch
     migration = NodeAttributeAddMigration(
@@ -1414,7 +1448,7 @@ async def _add_attribute_on_a_worker_holding_the_previous_schema(
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=field_name),
     )
     execution_result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=Timestamp()),
+        migration_input=MigrationInput(db=db, at=Timestamp(), new_schema_branch=new_schema_branch),
         branch=await Branch.get_by_name(db=db, name=default_branch.name),
     )
     return execution_result.errors

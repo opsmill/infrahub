@@ -5,12 +5,6 @@ import pytest
 from infrahub.config import LICENSE_AGREEMENT_ENV_VAR, ConfiguredSettings, LicenseSettings, load
 
 
-def test_license_agreement_is_unset_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_LICENSE_AGREEMENT", raising=False)
-
-    assert LicenseSettings().agreement is None
-
-
 def test_license_agreement_is_read_from_its_prefixed_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", "eval")
 

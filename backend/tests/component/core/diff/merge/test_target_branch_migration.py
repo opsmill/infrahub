@@ -54,7 +54,7 @@ async def test_target_branch_migration(
     branch = await create_branch(db=db, branch_name="matrix-tgt-migration")
 
     # Now migrate TestCar -> Test2NewCar on the default (target) branch only.
-    await migrate_testcar_to_test2newcar(db=db, target_branch=default_branch, delete_old_schema=True)
+    await migrate_testcar_to_test2newcar(db=db, target_branch=default_branch)
 
     # Stage every change type on the diff branch (still sees TestCar).
     contexts = await stage_all_change_types(

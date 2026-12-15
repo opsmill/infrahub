@@ -20,7 +20,8 @@ cd frontend/app && pnpm dev        # Start dev server
 cd frontend/app && pnpm build      # Production build
 cd frontend/app && pnpm test       # Run unit tests
 cd frontend && pnpm biome:fix      # Format and lint the whole workspace (app + packages/*)
-cd frontend/app && pnpm codegen    # Generate GraphQL types
+cd frontend/app && pnpm codegen && pnpm codegen:graphql  # Generate GraphQL types
+cd frontend/app && pnpm codegen:openapi                  # Generate REST types
 ```
 
 ## Before pushing (run the full CI gate locally)
@@ -48,7 +49,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
 - `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
 - `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
 
 ### Knowledge (How the system works)
 

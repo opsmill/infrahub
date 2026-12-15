@@ -23,9 +23,8 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import DatabaseError
 from infrahub.license.reporting import license_report_lines
-from infrahub.license.service import license_allows_start, read_license_status
+from infrahub.license.service import LicenseStatusReader, license_allows_start
 from infrahub.lock import initialize_lock
-from infrahub.log import get_logger
 from infrahub.menu.menu import default_menu
 from infrahub.menu.models import MenuDict
 from infrahub.menu.repository import MenuRepository
@@ -60,7 +59,6 @@ if TYPE_CHECKING:
 
 app = AsyncTyper()
 console = get_migration_console()
-log = get_logger()
 
 
 async def validate_prerequisites(db: InfrahubDatabase) -> bool:
@@ -121,7 +119,7 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading.
+        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -156,16 +154,17 @@ async def upgrade_cmd(
         await dbdriver.close()
         return
 
-    await _upgrade_execute(
-        db=dbdriver,
-        root_node_graph_version=root_node.graph_version,
-        license_service=license_service,
-        rebase_branches=rebase_branches,
-        interactive=interactive,
-        verbose=verbose,
-    )
-
-    await dbdriver.close()
+    try:
+        await _upgrade_execute(
+            db=dbdriver,
+            root_node_graph_version=root_node.graph_version,
+            license_service=license_service,
+            rebase_branches=rebase_branches,
+            interactive=interactive,
+            verbose=verbose,
+        )
+    finally:
+        await dbdriver.close()
 
 
 async def _upgrade_execute(
@@ -176,19 +175,24 @@ async def _upgrade_execute(
     interactive: bool = False,
     verbose: bool = False,
 ) -> None:
-    """Execute the full upgrade sequence with structured step output."""
+    """Execute the full upgrade sequence with structured step output.
+
+    Raises:
+        typer.Exit: If a database migration or the core schema update fails.
+
+    """
     console.log("[bold]Step 1/6: Database migrations[/bold]")
     migrations = await detect_migration_to_run(current_graph_version=root_node_graph_version)
 
     if verbose:
         if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
             console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-            return
+            raise typer.Exit(1)
     else:
         with suppress_internal_logs():
             if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
                 console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-                return
+                raise typer.Exit(1)
 
     console.log("[bold]Step 2/6: Internal schema[/bold]")
     await initialize_internal_schema()
@@ -288,14 +292,9 @@ async def _upgrade_check(
 
 async def _print_license_section(service: LicenseService, db: InfrahubDatabase) -> None:
     """Print whether the license agreement is accepted and the license state; never prompts or raises."""
-    try:
-        may_start = license_allows_start(service=service)
-        status = await read_license_status(service=service, db=db) if may_start else None
-        lines = license_report_lines(may_start=may_start, status=status)
-    # Best-effort report: the section is only a reminder, so failing to build it must not fail an upgrade.
-    except Exception:
-        log.exception("The license section of the upgrade output could not be built; skipping it")
-        return
+    may_start = license_allows_start(service=service)
+    status = await LicenseStatusReader(service=service).read(db=db) if may_start else None
+    lines = license_report_lines(may_start=may_start, status=status)
     if lines:
         # The lines are plain text, and a square bracket in them must not be read as Rich markup.
         console.log("\n" + "\n".join(lines), markup=False)

@@ -10,7 +10,7 @@ The system automatically detects several types of conflicts:
 
 - **Attribute conflicts**: The same field of an object has been modified in both branches with different values. For example, the hostname of a device is changed to `router-1` in one branch and `router-primary` in another. For `List` and `JSON`-array attributes marked [`ordered: false`](../reference/schema/attribute.mdx#ordered) in the schema, a difference in element order alone doesn't raise a conflict.
 - **Relationship conflicts**: Conflicting changes to object relationships occur when the connections between objects are modified differently in separate branches. For instance, a device might be assigned to datacenter A in one branch and datacenter B in another.
-- **Schema conflicts**: Incompatible schema modifications between branches can cause structural conflicts. This might happen when a field is removed in one branch but modified in another.
+- **Schema conflicts**: Both branches changed the same property of the same schema element. Select the branch to keep in a Proposed Change: a merge refuses a schema change whose conflict has no branch selected. Other schema changes of the two branches that cannot be combined, such as an attribute removed on one branch and changed on the other, refuse the merge with a message that says what to do; see [Schema changes that a merge refuses](./merge.mdx#schema-changes-that-a-merge-refuses).
 - **Delete versus modify**: An object is deleted on one branch and changed on the other. Choosing a side does not clear this conflict; update the data so that both branches agree.
 
 :::note

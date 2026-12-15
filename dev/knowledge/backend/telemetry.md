@@ -92,7 +92,7 @@ graph. The count of artifact targets can read one edge of every node in the grap
 a status other than `not_required`, which only a service that an edition puts in place of the Community
 default does, whatever licensing input that edition reads. The daily flow runs on a task worker, so
 `AnonymousTelemetryGatherer` reads the status from the task worker's license service, which
-`build_anonymous_telemetry_gatherer` passes in, through `read_license_status`, and
+`build_anonymous_telemetry_gatherer` passes in, through a `LicenseStatusReader`, and
 `license/reporting.py::license_block` builds the block:
 
 | Field | Value |
@@ -108,7 +108,7 @@ default does, whatever licensing input that edition reads. The daily flow runs o
 - Every value is text or `null`, never a number, so the block cannot break the checksum (see
   [CPU and memory figures](#cpu-and-memory-figures)).
 - A license service that raises gives `status: unknown` with every other field `null`;
-  `read_license_status` logs the error. A block that cannot be built is reported through
+  the reader logs the error. A block that cannot be built is reported through
   `safe_metric` and left out of the snapshot.
 - It is part of the stored snapshot, so it is kept when sending is turned off, and the air-gapped
   export carries it.

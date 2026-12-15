@@ -22,6 +22,7 @@ from ..model.field_specifiers_map import NodeFieldSpecifierMap
 from ..model.path import (
     ConflictLevel,
     ConflictSelection,
+    DataConflictPath,
     EnrichedDiffConflict,
     EnrichedDiffNode,
     EnrichedDiffRoot,
@@ -37,6 +38,7 @@ from ..model.path import (
 from ..query.affected_diff_nodes import AffectedDiffNodeUUIDsQuery
 from ..query.all_conflicts import EnrichedDiffAllConflictsQuery
 from ..query.conflicted_diff_nodes import ConflictedDiffNodesQuery
+from ..query.created_node_uuids import DiffCreatedNodeUuidsQuery
 from ..query.delete_query import EnrichedDiffDeleteQuery
 from ..query.diff_get import EnrichedDiffGetQuery
 from ..query.diff_summary import DiffSummaryCounters, DiffSummaryQuery
@@ -614,6 +616,17 @@ class DiffRepository:
         ):
             yield (conflict_path, conflict)
 
+    async def get_data_conflicts_for_diff(
+        self, diff_branch_name: str, tracking_id: TrackingId | None = None
+    ) -> AsyncGenerator[tuple[DataConflictPath, EnrichedDiffConflict]]:
+        """Yield the node and the field of each conflict of the diff that is on a node, with the conflict."""
+        async for conflict_path, conflict in self.get_all_conflicts_for_diff(
+            diff_branch_name=diff_branch_name, tracking_id=tracking_id
+        ):
+            data_path = DataConflictPath.parse(conflict_path)
+            if data_path is not None:
+                yield (data_path, conflict)
+
     async def get_all_conflicts_with_level_for_diff(
         self,
         diff_branch_name: str,
@@ -651,17 +664,32 @@ class DiffRepository:
         tracking_id: TrackingId,
         include_actions: Sequence[DiffAction] | None = None,
         exclude_actions: Sequence[DiffAction] = (DiffAction.UNCHANGED,),
+        exclude_kinds: Sequence[str] = (),
     ) -> list[str]:
-        """Get node UUIDs from the diff graph, optionally filtered by diff action."""
+        """Get node UUIDs from the diff graph, optionally filtered by diff action and without the nodes of given kinds."""
         query = await AffectedDiffNodeUUIDsQuery.init(
             db=self.db,
             diff_branch_name=diff_branch_name,
             tracking_id=tracking_id.serialize(),
             include_actions=[action.value for action in include_actions] if include_actions is not None else None,
             exclude_actions=[action.value for action in exclude_actions] if exclude_actions else None,
+            exclude_kinds=exclude_kinds,
         )
         await query.execute(db=self.db)
         return query.get_node_uuids()
+
+    async def get_created_node_uuids(
+        self, diff_branch_name: str, tracking_id: TrackingId, node_ids: Sequence[str]
+    ) -> list[str]:
+        """Get the UUIDs of the nodes among `node_ids` that the diff branch created, each UUID once.
+
+        A node that the unmerged diff holds with another action than added, alone or beside added, is left out.
+        """
+        query = DiffCreatedNodeUuidsQuery(
+            diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize(), node_ids=node_ids
+        )
+        await query.execute(db=self.db)
+        return [result.uuid for result in query.get_data()]
 
     async def get_node_field_summaries(
         self, diff_branch_name: str, tracking_id: TrackingId | None = None, diff_id: str | None = None

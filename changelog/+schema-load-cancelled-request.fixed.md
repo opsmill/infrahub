@@ -1,0 +1,1 @@
+Fixed a schema load whose API request was cancelled while the load ran: the load released the schema lock before it ended, and was not rolled back when one of its migrations failed after the cancellation; it now runs to its end, and is rolled back when it fails, before the request ends.

@@ -11,7 +11,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch.tasks import merge_branch, rebase_branch
-from infrahub.core.constants import MetadataOptions
+from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
@@ -318,7 +318,20 @@ async def test_profile_replay_refreshes_a_node_that_kept_the_branch_side_of_a_pr
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
     ):
         if operation == "merge":
-            await merge_branch(branch=dataset.branch.name, context=_context(default_branch=default_branch))
+            # A merge keeps a resolved conflict only for a proposed change, which is where a conflict is resolved.
+            proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE, branch=default_branch)
+            await proposed_change.new(
+                db=db,
+                name="profile-conflict",
+                source_branch=dataset.branch.name,
+                destination_branch=default_branch.name,
+            )
+            await proposed_change.save(db=db)
+            await merge_branch(
+                branch=dataset.branch.name,
+                context=_context(default_branch=default_branch),
+                proposed_change_id=proposed_change.id,
+            )
         else:
             await rebase_branch(
                 branch=dataset.branch.name, context=_context(default_branch=default_branch), send_events=True

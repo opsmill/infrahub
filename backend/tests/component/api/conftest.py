@@ -15,7 +15,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_database, build_message_bus
+from infrahub.workers.dependencies import build_database, build_message_bus, clear_singletons
 from tests.adapters.message_bus import BusRecorder
 from tests.conftest import TestHelper
 from tests.helpers.dependency_override import override_dependency
@@ -31,8 +31,11 @@ def client(dependency_provider: Provider, redis: dict[int, int] | None) -> Gener
     async def _db(singleton: bool = True) -> InfrahubDatabase:
         return await build_database(singleton=False)
 
+    # The worker singletons can hold the database or the cache of an earlier module, which the application would reuse.
+    clear_singletons()
     with override_dependency(build_database, _db, dependency_provider=dependency_provider):
         yield TestClient(app)
+    clear_singletons()
 
 
 @pytest.fixture

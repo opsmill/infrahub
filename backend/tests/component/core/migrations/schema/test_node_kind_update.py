@@ -693,7 +693,12 @@ async def test_migration_newly_inherited_numberpool(
         new_node_schema=new_schema,
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestServer", field_name="inherit_from"),
     )
-    execution_result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+    execution_result = await migration.execute(
+        migration_input=MigrationInput(
+            db=db, new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name)
+        ),
+        branch=default_branch,
+    )
     assert not execution_result.errors
 
     # Exactly one pool exists and it is registered against the generic's kind

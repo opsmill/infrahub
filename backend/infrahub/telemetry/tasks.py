@@ -17,7 +17,7 @@ from infrahub.core.constants import AccountStatus, InfrahubKind
 from infrahub.core.manager import NodeManager
 from infrahub.database import InfrahubDatabase
 from infrahub.license.reporting import license_block
-from infrahub.license.service import LicenseService, read_license_status
+from infrahub.license.service import LicenseStatusReader
 from infrahub.services.component import COMPONENT_API_SERVER, COMPONENT_GIT_AGENT, InfrahubComponent, WorkerInfo
 from infrahub.workers.dependencies import get_component, get_database, get_http, get_license_service
 
@@ -201,7 +201,7 @@ class AnonymousTelemetryGatherer:
         activity_gatherer: GathererInterface[TelemetryActivity24hData],
         active_branch_counter: GathererInterface[int],
         task_manager_database_gatherer: GathererInterface[TelemetryTaskManagerDatabaseData],
-        license_service: LicenseService,
+        license_status_reader: LicenseStatusReader,
     ) -> None:
         self.database = database
         self.component = component
@@ -209,10 +209,10 @@ class AnonymousTelemetryGatherer:
         self.activity_gatherer = activity_gatherer
         self.active_branch_counter = active_branch_counter
         self.task_manager_database_gatherer = task_manager_database_gatherer
-        self.license_service = license_service
+        self.license_status_reader = license_status_reader
 
     async def _gather_license(self) -> TelemetryLicenseData | None:
-        return license_block(status=await read_license_status(service=self.license_service, db=self.database))
+        return license_block(status=await self.license_status_reader.read(db=self.database))
 
     async def gather(self) -> TelemetryData:
         start_time = time.time()
@@ -282,7 +282,7 @@ async def build_anonymous_telemetry_gatherer() -> AnonymousTelemetryGatherer:
         activity_gatherer=DefaultActivityGatherer(read_validator_kinds=partial(list_validator_kinds, db=database)),
         active_branch_counter=DefaultActiveBranchCounter(db=database),
         task_manager_database_gatherer=DefaultTaskManagerDatabaseGatherer(),
-        license_service=get_license_service(),
+        license_status_reader=LicenseStatusReader(service=get_license_service()),
     )
 
 
