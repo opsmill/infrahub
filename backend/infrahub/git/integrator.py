@@ -1249,7 +1249,8 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
         }
         for warning in response.warnings:
-            if (warning.type.value, warning.message) in logged_messages:
+            warning_type = warning.type.value if isinstance(warning.type, Enum) else warning.type
+            if (warning_type, warning.message) in logged_messages:
                 continue
             log.warning(schema_load_warning_line(warning=warning))
 

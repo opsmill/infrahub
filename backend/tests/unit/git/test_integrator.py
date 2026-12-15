@@ -392,3 +392,43 @@ def test_schema_load_warning_line_names_the_kinds_only_when_the_warning_has_some
     warning = SchemaWarning(type=SchemaWarningType.IGNORED_VALUE, kinds=kinds, message="the value is ignored")
 
     assert schema_load_warning_line(warning=warning) == expected
+
+
+def test_schema_load_warning_line_names_the_kind_of_a_renamed_warning() -> None:
+    warning = SchemaWarning.model_validate(
+        {
+            "type": "renamed",
+            "kinds": [{"kind": "DcimDevice"}],
+            "message": "Renamed from 'InfraDevice' through 'migrate'",
+        }
+    )
+
+    assert warning.type is SchemaWarningType.RENAMED
+    assert schema_load_warning_line(warning=warning) == (
+        "schema load: Renamed from 'InfraDevice' through 'migrate' (DcimDevice)"
+    )
+
+
+def test_schema_load_warning_line_names_every_kind_of_a_migrate_not_found_warning() -> None:
+    message = (
+        "No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment"
+    )
+    warning = SchemaWarning.model_validate(
+        {
+            "type": "migrate_not_found",
+            "kinds": [{"kind": "DcimDevice"}, {"kind": "DcimDevice", "field": "hostname"}],
+            "message": message,
+        }
+    )
+
+    assert warning.type is SchemaWarningType.MIGRATE_NOT_FOUND
+    assert schema_load_warning_line(warning=warning) == f"schema load: {message} (DcimDevice, DcimDevice.hostname)"
+
+
+def test_schema_load_warning_line_accepts_a_warning_of_an_unknown_type() -> None:
+    warning = SchemaWarning.model_validate(
+        {"type": "future_type", "kinds": [{"kind": "TestingWidget"}], "message": "a newer server warns"}
+    )
+
+    assert warning.type == "future_type"
+    assert schema_load_warning_line(warning=warning) == "schema load: a newer server warns (TestingWidget)"
