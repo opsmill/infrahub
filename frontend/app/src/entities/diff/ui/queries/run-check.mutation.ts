@@ -1,6 +1,6 @@
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 
-import { runCheck } from "@/entities/diff/domain/use-cases/run-check";
+import { type RunCheckParams, runCheck } from "@/entities/diff/domain/use-cases/run-check";
 import {
   proposedChangeValidatorsKeys,
   validatorDetailsKeys,
@@ -19,7 +19,11 @@ export function useRunCheckMutation() {
 
   return useMutation({
     mutationKey: RUN_CHECK_MUTATION_KEY,
-    mutationFn: runCheck,
+    // Resolves with the time the backend accepted the run, from which the page waits for its validators.
+    mutationFn: async (params: RunCheckParams) => {
+      await runCheck(params);
+      return Date.now();
+    },
     onSuccess: (_, { proposedChangeId }) => {
       queryClient.invalidateQueries({
         queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(proposedChangeId),
@@ -33,14 +37,14 @@ export function useRunCheckMutation() {
  * When the backend last accepted a run of the checks of this proposed change, read from the mutation cache, which
  * outlives the tab, so the checks still refresh after the engineer leaves the tab and comes back; 0 when none.
  */
-export function useLastRunRequestAt(proposedChangeId: string) {
-  const requestedAt = useMutationState({
+export function useLastRunAcceptedAt(proposedChangeId: string) {
+  const acceptedAt = useMutationState({
     filters: {
       mutationKey: RUN_CHECK_MUTATION_KEY,
       status: "success",
       predicate: ({ state }) => isForProposedChange(state.variables, proposedChangeId),
     },
-    select: ({ state }) => state.submittedAt,
+    select: ({ state }) => (typeof state.data === "number" ? state.data : 0),
   });
-  return Math.max(0, ...requestedAt);
+  return Math.max(0, ...acceptedAt);
 }

@@ -13,7 +13,7 @@ import { CATEGORIES } from "@/entities/diff/domain/model/check";
 import { categoryOf, failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
-import { useLastRunRequestAt } from "@/entities/diff/ui/queries/run-check.mutation";
+import { useLastRunAcceptedAt } from "@/entities/diff/ui/queries/run-check.mutation";
 
 import { RefreshFailedNotice } from "./checks-actions";
 import { ChecksCategory } from "./checks-category";
@@ -34,7 +34,7 @@ export const Checks = ({
 }) => {
   const { isAuthenticated } = useAuth();
   const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
-  const lastRequestAt = useLastRunRequestAt(proposedChangeId);
+  const lastRequestAt = useLastRunAcceptedAt(proposedChangeId);
   // Counts the runs started from outside a card, which make a page of checks kept after a card action out of date.
   const [runCount, setRunCount] = React.useState(0);
   const query = useGetLiveValidatorsQuery({ proposedChangeId }, lastRequestAt);
