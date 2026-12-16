@@ -28,7 +28,8 @@ A poll changes nothing on the server: a run stays `SCHEDULED` until a worker cla
 
 Claiming and starting one run takes eight sequential calls to the Prefect API in seven steps (step 3
 makes two). All of them except the `Running` report in step 6 go through the worker's own Prefect
-client, which holds 16 connections for the whole worker:
+client, which holds 16 connections for the whole worker; the deployment and flow reads are mostly
+answered from memory (see [Deployment and flow reads](#deployment-and-flow-reads)):
 
 1. read the deployment, to check that it still exists;
 2. propose `Pending` — this is the claim, and the server rejects it if another worker got there first;
@@ -40,6 +41,30 @@ client, which holds 16 connections for the whole worker:
 
 A run that has been claimed (`Pending` or later) belongs to one worker and is never reordered: queue
 precedence orders runs only while they are still `SCHEDULED` on the server.
+
+## Deployment and flow reads
+
+Serve the deployment and flow reads of a claim from memory: the worker keeps each deployment and
+flow it reads until it restarts (`InfrahubWorkerAsync._cache_definition_reads`,
+`infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
+claimed run, through the worker's client and with no way to hand them in; under a backlog they made
+up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads of a
+missing entry share one request and its result or error, and the next read after a failed one asks
+the server again.
+
+Infrahub saves its deployments when the task manager is set up and when `infrahub upgrade` runs,
+never changes a flow, and deletes neither. A deployment's content comes from the code, so it changes
+only with an upgrade:
+
+- both documented upgrade procedures start or restart the task workers after `infrahub upgrade`
+  (see the [upgrade guide](../../../docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx)).
+  A worker that started before the upgrade and is not restarted keeps the old deployments, and
+  fails every run of a workflow whose module or function changed, because it loads the flow
+  function from the old entrypoint;
+- when an operator deletes a deployment, its scheduled runs go with it, so a worker still holding
+  one of them from a poll fails to claim it. A run the deletion leaves scheduled, such as one
+  awaiting a retry, still starts on a worker that read the deployment before, instead of being
+  cancelled, until that worker restarts.
 
 ## Bounded submission
 
