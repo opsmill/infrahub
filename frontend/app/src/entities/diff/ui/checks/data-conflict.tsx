@@ -12,17 +12,43 @@ import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-prop
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
+/** The backend stores any attribute value, including null, as the previous and new value. */
 type Change = {
   branch: string;
-  previous: string;
-  new: string;
+  previous?: unknown;
+  new?: unknown;
 };
 
-type DataConflictProps = {
+interface DataConflictProps {
   id: string;
   kind: string;
   name: string;
   changes: Array<Change>;
+}
+
+/** The conflicts are stored as JSON, so each one is checked before it is rendered. */
+export const isDataConflict = (value: unknown): value is DataConflictProps =>
+  typeof value === "object" &&
+  value !== null &&
+  "id" in value &&
+  typeof value.id === "string" &&
+  "kind" in value &&
+  typeof value.kind === "string" &&
+  "name" in value &&
+  typeof value.name === "string" &&
+  "changes" in value &&
+  Array.isArray(value.changes) &&
+  value.changes.every(isChange);
+
+const isChange = (value: unknown): value is Change =>
+  typeof value === "object" &&
+  value !== null &&
+  "branch" in value &&
+  typeof value.branch === "string";
+
+const valueText = (value: unknown) => {
+  if (value === null || value === undefined) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 };
 
 export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => {
@@ -68,20 +94,20 @@ export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => 
           }
           left={
             <div className="flex items-center gap-2">
-              {destinationChange?.previous}
+              {valueText(destinationChange?.previous)}
               <Icon icon="mdi:chevron-right" />
               <Badge variant="yellow" className="font-medium">
-                {destinationChange?.new}
+                {valueText(destinationChange?.new)}
               </Badge>
             </div>
           }
           leftClassName={classNames("font-normal transition-all group-hover:bg-content-strong")}
           right={
             <div className="flex items-center gap-2">
-              {branchChange?.previous}
+              {valueText(branchChange?.previous)}
               <Icon icon="mdi:chevron-right" />
               <Badge variant="yellow" className="font-medium">
-                {branchChange?.new}
+                {valueText(branchChange?.new)}
               </Badge>
             </div>
           }

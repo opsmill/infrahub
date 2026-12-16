@@ -36,6 +36,11 @@ class ArtifactChecks:
     def failed_first_names(self) -> tuple[str, ...]:
         return self.names_by_id[-2:] + self.names_by_id[:-2]
 
+    @property
+    def definition_name(self) -> str:
+        """The CI Pipeline tab names an artifact validator after its definition."""
+        return self.title.removeprefix("Artifact Validator: ")
+
 
 @dataclass(frozen=True)
 class ProposedChangeChecks:
@@ -142,35 +147,38 @@ async def artifact_checks(
 async def test_failed_checks_come_first_across_independent_definition_pages(
     admin_page: Page, artifact_checks: ProposedChangeChecks
 ) -> None:
+    first, second = artifact_checks.first, artifact_checks.second
     await admin_page.goto(f"/proposed-changes/{artifact_checks.proposed_change_id}/checks")
-    first = admin_page.get_by_test_id("validator").filter(has_text=artifact_checks.first.title)
-    second = admin_page.get_by_test_id("validator").filter(has_text=artifact_checks.second.title)
-    titles = admin_page.get_by_text(re.compile(rf"^{re.escape(artifact_checks.first.title[:-1])}[AB]$"))
-    expected_titles = [artifact_checks.first.title, artifact_checks.second.title]
-    await expect(titles).to_have_text(expected_titles)
-    await first.get_by_text(artifact_checks.first.title, exact=True).click()
-    await second.get_by_text(artifact_checks.second.title, exact=True).click()
-    await expect(admin_page.get_by_role("checkbox", name="Failed first")).to_have_count(0)
+    validators = admin_page.get_by_role("navigation", name="Checks of this proposed change")
+    first_row = validators.get_by_role("button", name=re.compile(rf"^{re.escape(first.definition_name)}\b"))
+    second_row = validators.get_by_role("button", name=re.compile(rf"^{re.escape(second.definition_name)}\b"))
+    await expect(first_row).to_be_visible()
+    await expect(second_row).to_be_visible()
 
-    first_names = first.get_by_text(re.compile(r"^Check A \d{2}$"))
-    second_names = second.get_by_text(re.compile(r"^Check B \d{2}$"))
+    first_detail = admin_page.get_by_role("region", name=first.definition_name, exact=True)
+    second_detail = admin_page.get_by_role("region", name=second.definition_name, exact=True)
+    first_names = first_detail.get_by_text(re.compile(r"^Check A \d{2}$"))
+    second_names = second_detail.get_by_text(re.compile(r"^Check B \d{2}$"))
+
+    await first_row.click()
     # Both failures have the highest UUIDs, beyond the first page in ordinary UUID order.
-    await expect(first_names).to_have_text(list(artifact_checks.first.failed_first_names[:10]))
-    await expect(second_names).to_have_text(list(artifact_checks.second.failed_first_names[:10]))
+    await expect(first_names).to_have_text(list(first.failed_first_names[:10]))
+    await first_detail.get_by_role("button", name="Next page", exact=True).click()
+    await expect(first_names).to_have_text(list(first.failed_first_names[10:]))
 
-    await second.get_by_role("button", name="Next page", exact=True).click()
-    await expect(second_names).to_have_text(list(artifact_checks.second.failed_first_names[10:]))
-    await expect(first_names).to_have_text(list(artifact_checks.first.failed_first_names[:10]))
-    await first.get_by_role("button", name="Next page", exact=True).click()
-    await expect(first_names).to_have_text(list(artifact_checks.first.failed_first_names[10:]))
+    await second_row.click()
+    await expect(second_names).to_have_text(list(second.failed_first_names[:10]))
 
-    await first.get_by_role("button", name="Previous page", exact=True).click()
-    await expect(first_names).to_have_text(list(artifact_checks.first.failed_first_names[:10]))
-    await expect(second_names).to_have_text(list(artifact_checks.second.failed_first_names[10:]))
+    # Each validator keeps its own page in the URL.
+    await first_row.click()
+    await expect(first_names).to_have_text(list(first.failed_first_names[10:]))
+    await first_detail.get_by_role("button", name="Previous page", exact=True).click()
+    await expect(first_names).to_have_text(list(first.failed_first_names[:10]))
 
-    await first.get_by_role("combobox").click()
+    await first_detail.get_by_role("combobox").click()
     await admin_page.get_by_role("option", name="20", exact=True).click()
-    await expect(first_names).to_have_text(list(artifact_checks.first.failed_first_names))
-    await expect(second_names).to_have_text(list(artifact_checks.second.failed_first_names[10:]))
-    await expect(second.get_by_role("combobox")).to_have_text("10")
-    await expect(titles).to_have_text(expected_titles)
+    await expect(first_names).to_have_text(list(first.failed_first_names))
+
+    await second_row.click()
+    await expect(second_names).to_have_text(list(second.failed_first_names[:10]))
+    await expect(second_detail.get_by_role("combobox")).to_have_text("10")
