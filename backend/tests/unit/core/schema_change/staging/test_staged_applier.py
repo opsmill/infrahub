@@ -574,13 +574,19 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
                 StagedOperationProblem(
                     position=1, reason=SchemaChangeInvalidOperationReason.ELEMENT_REMOVED, current_value=None
                 ),
+                StagedOperationProblem(
+                    position=2, reason=SchemaChangeInvalidOperationReason.VALUE_CHANGED, current_value="S/N"
+                ),
             ),
         ),
         expected_text=(
-            "The operation at position 0 of the staged schema change no longer fits the schema of the branch "
-            "(element_exists).\n"
-            "The operation at position 1 of the staged schema change no longer fits the schema of the branch "
-            "(element_removed).\n"
+            "The operation at position 0 of the staged schema change no longer fits the schema of the branch: the "
+            "kind, attribute or relationship that it adds, or the name that it renames a kind to, is already in the "
+            "schema.\n"
+            "The operation at position 1 of the staged schema change no longer fits the schema of the branch: the "
+            "kind, attribute or relationship that it changes is no longer in the schema.\n"
+            "The operation at position 2 of the staged schema change no longer fits the schema of the branch: the "
+            "property that it changes no longer has the previous value stored in the operation.\n"
             f"{STAGE_AGAIN_ADVICE}"
         ),
     ),
