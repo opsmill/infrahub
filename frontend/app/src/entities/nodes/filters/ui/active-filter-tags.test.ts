@@ -141,6 +141,22 @@ describe("getFilterTagDisplay", () => {
     });
   });
 
+  it("reads 'is' for a filter that the request matches on the whole value", () => {
+    // GIVEN
+    const filter = { name: "sync_status__value", value: "error-import" };
+
+    // WHEN
+    const result = getFilterTagDisplay({
+      formatDate,
+      filter,
+      fieldKey: "value",
+      filterDefinition: { type: "attribute", schema: syncStatusSchema, isExactMatch: true },
+    });
+
+    // THEN
+    expect(result).toEqual({ label: "Sync status", condition: "is", value: "Import Error" });
+  });
+
   it("returns null for value filter on a relationship definition", () => {
     // GIVEN
     const filter = { name: "site__value", value: "test" };

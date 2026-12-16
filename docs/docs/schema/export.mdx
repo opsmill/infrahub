@@ -193,7 +193,9 @@ A load of an export adds to the schema of the target and changes the nodes and g
 - Nodes, generics, attributes and relationships that the target has and the source does not stay on the target. To remove one, load a schema file that sets `state: absent` on it, see [Schema migration](./migration#state-absent-or-present).
 - A value the source does not set, such as a `description` you removed on the source, is not written in the export, so the target keeps its own value. For `parameters` (except on a `NumberPool` attribute), `default_value`, `computed_attribute`, `enum` and `common_parent`, the load also returns a `kept_value` warning. To remove the value on the target, load a schema file that sets the field to `null`, see [Schema migration](./migration#clear-an-attribute-or-relationship-field-with-null).
 
-The target matches nodes and generics by kind, and attributes and relationships by name. A rename on the source therefore reaches the target as a new element. For example, when you renamed the attribute `name` to `hostname` on the source and then added a new `name` attribute, the load keeps the values of the existing `name` attribute on the target and creates `hostname` with no values. The load reports no error for this.
+The target matches nodes and generics by kind, and attributes and relationships by name. A rename that the source made with `migrate` entries, and that still has them, renames the element on the target too, see [Rename existing elements](./migration#rename-existing-elements). If the source also uses the previous name for a new element, the load fails, see [Keep the entries until every instance has the rename](./migration#keep-the-entries-until-every-instance-has-the-rename).
+
+A rename that the source made with an `id`, or whose `migrate` entries you removed afterwards, reaches the target as a new element. For example, when you renamed the attribute `name` to `hostname` on the source and then added a new `name` attribute, the load keeps the values of the existing `name` attribute on the target and creates `hostname` with no values. The load reports no error for this.
 
 ## Errors when you load an export
 

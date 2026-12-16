@@ -47,7 +47,7 @@ def get_component_type() -> ComponentType:
 
 
 def build_client() -> InfrahubClient:
-    client_config = Config(address=config.SETTINGS.main.internal_address, retry_on_failure=True)
+    client_config = Config(address=config.SETTINGS.main.infrahub_address, retry_on_failure=True)
     # Only a bound priority replaces the default priority that the environment can set for every client.
     priority = workflow_priority_to_request_priority(get_execution_priority())
     if priority is not None:

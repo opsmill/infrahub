@@ -18,6 +18,7 @@ class SchemaChangeApplicationType(InfrahubStringEnum):
     LOAD = "load"
     MERGE = "merge"
     REBASE = "rebase"
+    APPLY = "apply"
 
 
 class SchemaChangeApplicationStatus(InfrahubStringEnum):
@@ -84,6 +85,19 @@ class SchemaChangeValidationResult(InfrahubStringEnum):
 
 class SchemaChangeImpactType(InfrahubStringEnum):
     BEFORE_MERGE = "before_merge"
+    STAGED = "staged"
+
+
+class SchemaChangeImpactStatus(InfrahubStringEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class SchemaChangeInvalidOperationReason(InfrahubStringEnum):
+    ELEMENT_REMOVED = "element_removed"
+    VALUE_CHANGED = "value_changed"
+    ELEMENT_EXISTS = "element_exists"
 
 
 class SchemaChangeMigrationStatus(InfrahubStringEnum):
@@ -134,6 +148,9 @@ class SchemaChangeEdgeType(InfrahubStringEnum):
     SCHEMA_CHANGE_HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
     SCHEMA_APPLICATION_HAS_STEP = "SCHEMA_APPLICATION_HAS_STEP"
     SCHEMA_IMPACT_HAS_STEP = "SCHEMA_IMPACT_HAS_STEP"
+    SCHEMA_IMPACT_HAS_SCHEMA_CHANGE = "SCHEMA_IMPACT_HAS_SCHEMA_CHANGE"
+    """From the impact of a staged schema change to that schema change."""
+
     SCHEMA_STEP_HAS_MIGRATION = "SCHEMA_STEP_HAS_MIGRATION"
     SCHEMA_STEP_HAS_VALIDATION = "SCHEMA_STEP_HAS_VALIDATION"
     SCHEMA_APPLICATION_HAS_VALIDATION = "SCHEMA_APPLICATION_HAS_VALIDATION"

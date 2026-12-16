@@ -26,15 +26,30 @@ export function ColumnsPicker({ schema, surface }: ColumnsPickerProps) {
   const { customizedColumnCount } = useColumnVisibility(schema, surface);
 
   return (
+    <ColumnsPickerTrigger customizedColumnCount={customizedColumnCount}>
+      <ColumnsEditor schema={schema} surface={surface} />
+    </ColumnsPickerTrigger>
+  );
+}
+
+interface ColumnsPickerTriggerProps {
+  customizedColumnCount: number;
+  /** The checklist the popover shows. */
+  children: React.ReactNode;
+}
+
+export function ColumnsPickerTrigger({
+  customizedColumnCount,
+  children,
+}: ColumnsPickerTriggerProps) {
+  return (
     <PopoverTrigger>
       <Button variant="input" size="sm">
         <Columns3Icon /> Columns
         {customizedColumnCount > 0 && <CountBadge count={customizedColumnCount} />}
       </Button>
 
-      <Popover placement="bottom start">
-        <ColumnsEditor schema={schema} surface={surface} />
-      </Popover>
+      <Popover placement="bottom start">{children}</Popover>
     </PopoverTrigger>
   );
 }

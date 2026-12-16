@@ -386,7 +386,7 @@ async def _allocate_peer_networks(ctx: _SiteContext, state: _SiteState) -> None:
     peer_networks: list[InfrahubNode] = [
         await ctx.client.allocate_next_ip_prefix(
             resource_pool=ctx.interconnection_pool,
-            kind="IpamIPPrefix",  # type: ignore[call-overload]
+            kind="IpamIPPrefix",
             branch=BRANCH,
         )
         for _ in range(NUM_EDGE_DEVICE)
@@ -484,7 +484,7 @@ async def _create_loopback_and_management(ctx: _SiteContext, state: _SiteState, 
     )
 
     # set the IP address of the device to the management interface IP address
-    obj.primary_address = management_ip  # type: ignore[assignment]
+    obj.primary_address = management_ip
     await obj.save()
 
 
@@ -535,7 +535,7 @@ async def _create_l3_interfaces(ctx: _SiteContext, state: _SiteState, device: di
             if intf_role in {"upstream", "peering"}:
                 prefix_identifier = f"{intf_role}: {intf.name.value}.{device_name}"
                 subnet = await ctx.client.allocate_next_ip_prefix(
-                    kind="IpamIPPrefix",  # type: ignore[call-overload]
+                    kind="IpamIPPrefix",
                     resource_pool=ctx.external_pool,
                     identifier=prefix_identifier,
                     data={"description": {"value": prefix_identifier, "source": ctx.account_pop_id}},
@@ -774,13 +774,13 @@ def _find_and_connect_interfaces(  # noqa: PLR0913, PLR0917  (mirrors the script
     second_interface = interfaces[second_interface_key]
 
     first_interface.description.value = f"Connected to {second_device_name}::{second_interface.name.value}"
-    first_interface.connected_endpoint = second_interface  # type: ignore[assignment]
+    first_interface.connected_endpoint = second_interface
 
     # `connected_endpoint` is a SYMMETRIC peer relationship: set it explicitly on this side
     # too, otherwise saving the second interface with an unset peer clears the link the first
     # save just established (serialized loads, max_concurrent_execution=1).
     second_interface.description.value = f"Connected to {first_device_name}::{first_interface.name.value}"
-    second_interface.connected_endpoint = first_interface  # type: ignore[assignment]
+    second_interface.connected_endpoint = first_interface
 
     # One batch task saves both sides SEQUENTIALLY: saved concurrently (batch
     # concurrency > 1), each side's transaction misses the other's edge and the

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import logging
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from infrahub_sdk.protocols import (
     CoreTransformJinja2,
     CoreTransformPython,
 )
+from infrahub_sdk.schema import SchemaWarningType
 from infrahub_sdk.schema.repository import (
     InfrahubCheckDefinitionConfig,
     InfrahubGeneratorDefinitionConfig,
@@ -96,7 +98,7 @@ from infrahub.workflows.utils import add_tags
 if TYPE_CHECKING:
     import builtins
     import types
-    from collections.abc import AsyncIterator, Mapping
+    from collections.abc import AsyncGenerator, Mapping
 
     from infrahub_sdk.checks import InfrahubCheck
     from infrahub_sdk.ctl.utils import YamlFileVar
@@ -331,6 +333,33 @@ def schema_load_warning_line(warning: SchemaWarning) -> str:
     if not warning.kinds:
         return line
     return f"{line} ({', '.join(kind.display for kind in warning.kinds)})"
+
+
+@dataclass(frozen=True)
+class SchemaLoadLogLine:
+    level: int
+    message: str
+
+
+def schema_load_log_lines(
+    warnings: list[SchemaWarning], validation_warnings: list[SchemaValidationWarningDetail]
+) -> list[SchemaLoadLogLine]:
+    """Return the task log lines of the warnings that a schema load returned.
+
+    The server repeats the read-only field warnings that the validation before the load already logged, so those are
+    left out. A rename is information, not a problem, so it is logged at info level.
+    """
+    logged_messages = {
+        (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
+    }
+    lines: list[SchemaLoadLogLine] = []
+    for warning in warnings:
+        warning_type = warning.type.value if isinstance(warning.type, Enum) else warning.type
+        if (warning_type, warning.message) in logged_messages:
+            continue
+        level = logging.INFO if warning_type == SchemaWarningType.RENAMED.value else logging.WARNING
+        lines.append(SchemaLoadLogLine(level=level, message=schema_load_warning_line(warning=warning)))
+    return lines
 
 
 def validate_jinja2_transform_against_schema(
@@ -675,7 +704,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         )
 
     @asynccontextmanager
-    async def _import_failure_boundary(self, branch_name: str) -> AsyncIterator[ImportProgress]:
+    async def _import_failure_boundary(self, branch_name: str) -> AsyncGenerator[ImportProgress]:
         """Set the branch to `ERROR_IMPORT` when the import inside fails, logging the failure once.
 
         The failure is followed by a warning that names the import steps that completed and those that
@@ -1244,14 +1273,8 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 identifier=str(self.id), message=f"Unable to load the schema : {', '.join(error_messages)}"
             )
 
-        # The server repeats the read-only field warnings that the validation above already logged.
-        logged_messages = {
-            (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
-        }
-        for warning in response.warnings:
-            if (warning.type.value, warning.message) in logged_messages:
-                continue
-            log.warning(schema_load_warning_line(warning=warning))
+        for line in schema_load_log_lines(warnings=response.warnings, validation_warnings=validation_warnings):
+            log.log(line.level, line.message)
 
         for schema_file in schemas_data:
             log.info(f"schema '{schema_file.identifier}' loaded successfully!")
@@ -2507,7 +2530,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             transformation_location = transformation.template_path.value
             artifact_content = await self.render_jinja2_template.with_options(
                 timeout_seconds=transformation.timeout.value
-            )(commit=commit, location=transformation_location, data=quote(response))  # type: ignore[call-overload]
+            )(commit=commit, location=transformation_location, data=quote(response))
         elif transformation.typename == InfrahubKind.TRANSFORMPYTHON:
             transformation_location = f"{transformation.file_path.value}::{transformation.class_name.value}"
             artifact_content = await self.execute_python_transform.with_options(
@@ -2519,7 +2542,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 location=transformation_location,
                 data=quote(response),
                 convert_query_response=transformation.convert_query_response.value,
-            )  # type: ignore[call-overload]
+            )
 
         artifact_content_str = serialize_artifact_content(
             content=artifact_content,
@@ -2590,7 +2613,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if message.transform_type == InfrahubKind.TRANSFORMJINJA2:
             artifact_content = await self.render_jinja2_template.with_options(timeout_seconds=message.timeout)(
                 commit=message.commit, location=message.transform_location, data=quote(response)
-            )  # type: ignore[call-overload]
+            )
         elif message.transform_type == InfrahubKind.TRANSFORMPYTHON:
             artifact_content = await self.execute_python_transform.with_options(timeout_seconds=message.timeout)(
                 client=self.sdk,
@@ -2599,7 +2622,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 location=message.transform_location,
                 data=quote(response),
                 convert_query_response=message.convert_query_response,
-            )  # type: ignore[call-overload]
+            )
 
         artifact_content_str = serialize_artifact_content(
             content=artifact_content,

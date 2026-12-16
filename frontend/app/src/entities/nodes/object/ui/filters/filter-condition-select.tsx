@@ -30,7 +30,7 @@ export const ATTRIBUTE_FILTER_CONDITION_OPTIONS: Array<{ key: FilterCondition; l
   { key: FILTER_CONDITION.IS_NOT_EMPTY, label: "is not empty" },
 ];
 
-export const PERMISSION_DECISION_FILTER_CONDITION_OPTIONS: Array<{
+export const EXACT_MATCH_FILTER_CONDITION_OPTIONS: Array<{
   key: FilterCondition;
   label: string;
 }> = [
@@ -61,7 +61,7 @@ export const METADATA_USER_FILTER_CONDITION_OPTIONS: Array<{
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 export interface FilterConditionSelectProps extends SelectProps<string> {
-  filterType: FilterDefinition["type"] | "datetime";
+  filterType: FilterDefinition["type"] | "datetime" | "exact-attribute";
   /** Narrows the menu to the conditions the caller's backend contract is able to honour. */
   filterConditions?: readonly FilterCondition[];
 }
@@ -71,7 +71,8 @@ function getFilterConditionOptions(filterType: FilterConditionSelectProps["filte
     case "relationship":
       return RELATIONSHIP_FILTER_CONDITION_OPTIONS;
     case "permission-decision":
-      return PERMISSION_DECISION_FILTER_CONDITION_OPTIONS;
+    case "exact-attribute":
+      return EXACT_MATCH_FILTER_CONDITION_OPTIONS;
     case "datetime":
       return DATETIME_FILTER_CONDITION_OPTIONS;
     case "metadata-date":

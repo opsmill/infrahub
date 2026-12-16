@@ -1,12 +1,12 @@
 import { Button } from "@infrahub/ui";
-import { type FieldValues, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import InputField from "@/shared/components/form/fields/input.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -17,6 +17,7 @@ import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/mode
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { ACCOUNT_GROUP_OBJECT, ACCOUNT_OBJECT } from "@/entities/role-manager/domain/model/account";
+import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 interface AccountFormProps {
@@ -26,26 +27,31 @@ interface AccountFormProps {
 }
 
 export const AccountForm = ({ currentObject, onSuccess, onCancel }: AccountFormProps) => {
-  const { schema } = useSchema(ACCOUNT_OBJECT);
+  const { schema } = useSchema(ACCOUNT_OBJECT, { throwIfNotFound: true });
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const memberDefaultValue = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "member_of_groups",
-  });
+  const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
+  const passwordSchema = getAttributeSchema({ schema, attributeName: "password" })!;
+  const descriptionSchema = getAttributeSchema({ schema, attributeName: "description" })!;
 
   const defaultValues = {
-    name: getCurrentFieldValue("name", currentObject),
-    password: getCurrentFieldValue("password", currentObject),
-    description: getCurrentFieldValue("description", currentObject),
-    label: getCurrentFieldValue("label", currentObject),
-    member_of_groups: memberDefaultValue,
+    name: getAttributeDefaultValue({ attributeSchema: nameSchema, objectData: currentObject }),
+    password: getAttributeDefaultValue({
+      attributeSchema: passwordSchema,
+      objectData: currentObject,
+    }),
+    description: getAttributeDefaultValue({
+      attributeSchema: descriptionSchema,
+      objectData: currentObject,
+    }),
+    member_of_groups: getRelationshipDefaultValue({
+      objectData: currentObject,
+      relationshipName: "member_of_groups",
+    }),
   };
 
-  const form = useForm<FieldValues>({
-    defaultValues,
-  });
+  const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
     const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
@@ -101,6 +107,7 @@ export const AccountForm = ({ currentObject, onSuccess, onCancel }: AccountFormP
       <InputField
         name="name"
         label="Name"
+        defaultValue={defaultValues.name}
         rules={{
           required: true,
           validate: {
@@ -113,6 +120,7 @@ export const AccountForm = ({ currentObject, onSuccess, onCancel }: AccountFormP
         <InputField
           name="password"
           label="Password"
+          defaultValue={defaultValues.password}
           type="password"
           rules={{
             required: true,
@@ -123,7 +131,7 @@ export const AccountForm = ({ currentObject, onSuccess, onCancel }: AccountFormP
         />
       )}
 
-      <InputField name="description" label="Description" />
+      <InputField name="description" label="Description" defaultValue={defaultValues.description} />
 
       <RelationshipManyField
         name="member_of_groups"
@@ -134,7 +142,7 @@ export const AccountForm = ({ currentObject, onSuccess, onCancel }: AccountFormP
           cardinality: "many",
         }}
         schema={schema}
-        defaultValue={memberDefaultValue}
+        defaultValue={defaultValues.member_of_groups}
       />
 
       <FormActions>

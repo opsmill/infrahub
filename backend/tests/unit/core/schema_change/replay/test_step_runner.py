@@ -152,7 +152,8 @@ def build_harness(
     return StepRunnerHarness(
         runner=SchemaReplayStepRunner(
             candidate_builder=SchemaCandidateBuilder(
-                operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+                clearer=SchemaFieldClearer(),
+                operation_builder=SchemaOperationBuilder(),
                 applier=applier,
                 comparer=SchemaCandidateComparer(),
                 linker=SchemaCauseLinker(),

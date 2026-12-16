@@ -15,6 +15,7 @@ import { Collection } from "react-aria-components";
 
 import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
+import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -34,7 +35,6 @@ import {
 import { useNumberPoolAllocationFilters } from "@/entities/resource-manager/ui/hooks/use-number-pool-allocation-filters";
 import { NumberPoolAllocationFiltersBar } from "@/entities/resource-manager/ui/number-pool/details/number-pool-allocation-filters-bar";
 import { KindLabel } from "@/entities/resource-manager/ui/pool/kind-label";
-import { PoolAllocationsError } from "@/entities/resource-manager/ui/pool/pool-allocations-error";
 import { useGetNumberPoolAllocationCount } from "@/entities/resource-manager/ui/queries/get-number-pool-allocation-count.query";
 import { useGetNumberPoolAllocations } from "@/entities/resource-manager/ui/queries/get-number-pool-allocations.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -197,14 +197,14 @@ export function NumberPoolAllocationsTable({
         </TableBody>
       </Table>
       {isFetchNextPageError && (
-        <PoolAllocationsError
+        <RetryNotice
           message="More allocations could not be loaded."
           isRetrying={isFetchingNextPage}
           onRetry={loadNextPage}
         />
       )}
       {isRefetchError && (
-        <PoolAllocationsError
+        <RetryNotice
           message="The allocations could not be refreshed."
           isRetrying={isRefetching}
           onRetry={() => refetch()}

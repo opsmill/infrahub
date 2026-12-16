@@ -110,7 +110,7 @@ Run formatting and linting on the test file(s). Fix any issues before committing
 uv run invoke format
 ```
 
-**Lint** (YAML, Ruff, ty, mypy, markdownlint, vale):
+**Lint** (YAML, Ruff, ty, markdownlint, vale):
 ```bash
 uv run invoke lint
 ```

@@ -16,7 +16,11 @@ an empty parameters object, the same value as `parameters: {}`.
 
 `SchemaLoadAPI.validate_write_contract` therefore keeps the raw dict as `SchemaLoadAPI.payload` after
 the write contract has accepted it. The load and check endpoints pass the payloads of the request to
-`SchemaFieldClearsReader.read`.
+`SchemaFieldClearsReader.read_files`, which returns one `SchemaFieldClears` per file, and combine them
+with `SchemaFieldClearsReader.combine`: the combined result goes to the clearer, and the per-file
+results go to the rename file check, which has to tell a `null` in one file from a list in another
+(see *Renames by previous name in a submitted schema* in
+[schema-definitions.md](schema-definitions.md)).
 
 ## Where an empty key is dropped
 
@@ -44,11 +48,15 @@ their own warning. It records:
 
 - `clears`: each `null` on an allow-listed field (`CLEARABLE_FIELDS`): `parameters`, each field inside
   it, `default_value`, `computed_attribute` and `enum` on an attribute, `common_parent` on a
-  relationship
+  relationship; and each `null` or `[]` on a list field that a file replaces as a whole
+  (`REPLACED_LIST_FIELDS`), which is `migrate` on a node, generic, attribute and relationship. A
+  node-level clear path has the kind and the property name and no field name
 - `ignored`: each `null` on any other key, including the deprecated top-level `regex`, `min_length`
-  and `max_length`
-- `values_set`: each allow-listed field set to a value; a value on a deprecated top-level field counts
-  as the field of the same name inside `parameters`
+  and `max_length`. A node extension replaces no list: a `null` on `migrate` of one of its fields
+  is recorded here, a list or `[]` there is not recorded, and neither reaches the path of the node of
+  the same kind. The file check refuses `migrate` on an extension field
+- `values_set`: each allow-listed or replaced list field set to a value; a value on a deprecated
+  top-level field counts as the field of the same name inside `parameters`
 - `listed_elements`: each attribute and relationship the file lists
 - `stored_ids`: the `id` that the file gives a node, generic, attribute or relationship
 - `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing. The value
@@ -57,16 +65,18 @@ their own warning. It records:
 It skips an attribute or relationship with `state: absent`, because the load removes it and no stored
 value is left to keep or clear.
 
-`SchemaFieldClearsReader.read` combines the records of the files in request order into one
+`SchemaFieldClearsReader.combine` (and `read`, which calls it) combines the records of the files in request order into one
 `SchemaFieldClears`: a value in a later file drops an earlier file's `null` on the same path (a
 later field inside `parameters` drops an earlier `parameters: null`), and the last file that has an
 `optional` key decides.
 
 ## The clearer
 
-`SchemaOperationBuilder` takes a `SchemaFieldClearer` and calls it once, after laying the merged file
-over its copy of the branch schema and before it reads the unprocessed copy of each kind.
-`SchemaFieldClearer.apply` changes only that copy, never the branch schema:
+`SchemaCandidateBuilder` takes a `SchemaFieldClearer`, and `from_schema_root` calls it once, after laying
+the merged file over a copy of the branch schema and before `SchemaOperationBuilder.build` reads the
+unprocessed copy of each kind and processes the copy. The clear runs before processing because
+processing copies attribute values to the generated profile and template kinds and to the kinds that
+inherit a generic. `SchemaFieldClearer.apply` changes only that copy, never the branch schema:
 
 - It sets each cleared field to the value of a field that was never set: `parameters` becomes the
   default parameters object of the attribute kind and also sets the deprecated top-level fields to
@@ -81,15 +91,21 @@ over its copy of the branch schema and before it reads the unprocessed copy of e
 - It returns the warnings and the set of cleared paths, which holds each parameter and deprecated field
   of a cleared `parameters`.
 
-The builder counts a cleared path as stated, so it builds an operation that sets the field to `None`.
+The candidate builder passes the cleared paths to `SchemaOperationBuilder.build`, which counts a
+cleared path as stated, so it builds an operation that sets the field to `None`.
 Without that operation the applied schema keeps the old value, the comparison with the direct-load
 schema fails, and the load fails with `SchemaOperationsRebuildError` (see *Every load checks its
-operations* in [schema-changes.md](schema-changes.md)). A cleared path carries the kind and element
+operations* in [schema-change-candidates.md](schema-change-candidates.md)). A cleared path carries the kind and element
 names of the file and no ID.
 
 The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
-per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). `SchemaCandidate.warnings`
-returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
+per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). An attribute that a later file of
+the same load removes with `state: absent` gives no `kept_value` warning, because laying that file over
+the copy removes the element. Neither does an attribute or relationship of a node or generic that the
+load removes with `state: absent`: the reader still records the elements the file lists under it, so
+the clearer keeps their stored `optional` values and the load makes no operation on them, and the
+clearer skips them when it builds the `kept_value` warnings. The candidate builder keeps the warnings of the clearer, and
+`SchemaCandidate.warnings` returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
 changes nothing and takes the early return. A Git repository sync
 (`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the
 read-only field warnings that its own validation already logged.
@@ -97,6 +113,24 @@ read-only field warnings that its own validation already logged.
 A `null` on a generic's attribute reaches every node that inherits the attribute, because processing
 copies the generic's attribute to those nodes on every load. Profile and template schemas are generated from the node, so a
 clear on the node reaches them.
+
+## `migrate`: a list replaced as a whole
+
+A `migrate` list in a file replaces the stored list, which `HashableModel.update` already does for a
+list value. `migrate: null` and `migrate: []` both remove the stored list, on all four holders, and
+store `None`: the walk records `[]` as a clear, and `SchemaFieldClearer.apply` sets `migrate` to `None`
+on the node, generic, attribute or relationship of each such path and returns the path in the cleared
+set. One stored value for "no entries" keeps a `[]` and a `null` equal and lets the export leave the
+key out. `SchemaOperationBuilder` counts a node-level cleared path as stated, as it does for an element,
+so the cleared list becomes an operation that sets `None`, which the applier replays and a merge of the
+branch applies.
+
+`migrate` is in `REPLACED_LIST_FIELDS`, not in `CLEARABLE_FIELDS`. A file that leaves out `migrate`
+keeps the stored list with no warning, because `SchemaFieldClearer._kept_field_paths` and the merge's
+`ClearedValueResolver` read only `CLEARABLE_FIELDS`: listing `migrate` there would return a
+`kept_value` warning on every load that leaves out the key, and add a resolver entry for a property
+that has no constraint check. A `migrate:` key with no value is dropped by the SDK like any other
+empty key (see *Where an empty key is dropped*), so it keeps the list too.
 
 ## The `optional` rule
 
@@ -155,7 +189,8 @@ cleared value. The hash comparison needs no query and skips the diff query when 
 A branch that changed no schema does not load the common-ancestor schema, even when the destination's
 schema changed since the branch was created.
 
-When the source branch's schema changes or the common-ancestor schema cannot be read,
+When the schemas differ and the source branch's schema changes cannot be read, or the source branch
+changed its schema and the common-ancestor schema cannot be read,
 `get_candidate_schema` raises the error, so a rebase stops before it checks or writes anything. It does not continue without the
 resolver after a transient error, which would drop the branch's clear. The proposed-change check
 calls `get_candidate_schema_for_check` instead: it catches `ValueError`, `ValidationError`,

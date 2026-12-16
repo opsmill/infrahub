@@ -577,7 +577,7 @@ class TestMigration043(TestInfrahubApp):
         )
         return updated_dataset
 
-    async def erase_hfid_and_display_label(self, db: InfrahubDatabase) -> Node:
+    async def erase_hfid_and_display_label(self, db: InfrahubDatabase) -> None:
         query = """
 MATCH (attr:Attribute)
 WHERE attr.name in ["human_friendly_id", "display_label"]

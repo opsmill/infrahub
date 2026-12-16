@@ -61,6 +61,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
 
     name = "migration_node_relationship_remove"
     insert_return: bool = False
+    deleted_item = "rel"
 
     def __init__(self, query_params: RelationshipRemoveQueryParams, **kwargs: Any) -> None:
         self.query_params = query_params
@@ -301,6 +302,29 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
             rel_identifiers=rel_identifiers,
         )
 
+    async def _build_query(
+        self, migration_input: MigrationInput, branch: Branch, db: InfrahubDatabase
+    ) -> NodeRelationshipRemoveMigrationQuery | None:
+        """Return the query that closes the relationship, built on `db`, or None when there is nothing to close."""
+        query_params = self._build_query_params(new_schema_branch=migration_input.get_new_schema_branch())
+        if query_params is None:
+            return None
+        return await NodeRelationshipRemoveMigrationQuery.init(
+            db=db,
+            branch=branch,
+            at=migration_input.at,
+            migration=self,
+            user_id=migration_input.user_id,
+            operation_ats=migration_input.operation_ats,
+            query_params=query_params,
+            node_ids=migration_input.node_ids,
+        )
+
+    async def build_queries(self, migration_input: MigrationInput, branch: Branch) -> list[MigrationBaseQuery]:
+        """Build the query that closes the relationship, or none when a kind that still declares it keeps its data."""
+        query = await self._build_query(migration_input=migration_input, branch=branch, db=migration_input.db)
+        return [] if query is None else [query]
+
     @retry_db_transaction(name="relationship_remove_schema_migration")
     async def execute(
         self,
@@ -310,21 +334,10 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
     ) -> MigrationResult:
         result = MigrationResult()
 
-        query_params = self._build_query_params(new_schema_branch=migration_input.get_new_schema_branch())
-        if query_params is None:
-            return result
-
         async with migration_input.db.start_transaction() as ts:
-            query = await NodeRelationshipRemoveMigrationQuery.init(
-                db=ts,
-                branch=branch,
-                at=migration_input.at,
-                migration=self,
-                user_id=migration_input.user_id,
-                operation_ats=migration_input.operation_ats,
-                query_params=query_params,
-                node_ids=migration_input.node_ids,
-            )
+            query = await self._build_query(migration_input=migration_input, branch=branch, db=ts)
+            if query is None:
+                return result
             await query.execute(db=ts)
             result.nbr_migrations_executed += query.get_nbr_migrations_executed()
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -51,6 +52,8 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClears, SchemaFieldCl
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.read_only_fields import read_only_field_warnings
+from infrahub.core.schema.renames.file_checker import SchemaRenameFileChecker
+from infrahub.core.schema.renames.resolver import SchemaRenameResolver
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
@@ -243,6 +246,7 @@ def build_candidate_from_schemas(
 class SubmittedSchemaCandidate:
     candidate: SchemaCandidate
     id_warnings: list[SchemaWarning]
+    rename_warnings: list[SchemaWarning]
 
 
 async def build_candidate_from_submitted_schemas(
@@ -253,19 +257,31 @@ async def build_candidate_from_submitted_schemas(
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
     clears: SchemaFieldClears,
+    file_clears: Sequence[SchemaFieldClears],
 ) -> SubmittedSchemaCandidate:
-    """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
+    """Resolve the renames and IDs of the submitted schema files, then build their candidate schema over the branch schema.
+
+    `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
     Raises:
-        SchemaNotValidError: When a submitted ID refuses the load, or the candidate is not a valid update of the
-            branch schema.
+        SchemaNotValidError: When a `migrate` block or a submitted ID refuses the load, or the candidate is not a
+            valid update of the branch schema.
         SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not hold.
         SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the schema
             they build differs from the files laid over the branch schema.
 
     """
+    # The file check runs first, because the ID resolution removes an `id` that no schema vertex holds.
+    file_errors = SchemaRenameFileChecker().check(branch_schema=branch_schema, schemas=schemas, file_clears=file_clears)
+    if file_errors:
+        raise SchemaNotValidError(message=", ".join(file_errors))
+
+    renames = SchemaRenameResolver().resolve(branch_schema=branch_schema, schemas=list(schemas))
+    if renames.errors:
+        raise SchemaNotValidError(message=", ".join(renames.errors))
+
     resolution = await SubmittedSchemaIdResolver(lookup=SchemaElementRepository(db=db)).resolve(
-        branch_schema=branch_schema, schemas=schemas
+        branch_schema=branch_schema, schemas=renames.schemas
     )
     if resolution.errors:
         raise SchemaNotValidError(message=", ".join(resolution.errors))
@@ -275,9 +291,11 @@ async def build_candidate_from_submitted_schemas(
         branch_schema=branch_schema,
         default_branch_schema=default_branch_schema,
         schemas=resolution.schemas,
-        clears=clears,
+        clears=dataclasses.replace(clears, stored_ids=(*clears.stored_ids, *renames.resolved_ids.items())),
     )
-    return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
+    return SubmittedSchemaCandidate(
+        candidate=candidate, id_warnings=resolution.warnings, rename_warnings=renames.warnings
+    )
 
 
 @router.get("")
@@ -325,7 +343,7 @@ async def get_schema_summary(
     return schema_branch.get_hash_full()
 
 
-def get_schema_export_runner(request: Request) -> SchemaExportRunner:
+async def get_schema_export_runner(request: Request) -> SchemaExportRunner:
     return request.app.state.schema_export_runner
 
 
@@ -393,7 +411,7 @@ async def get_json_schema_by_kind(
             field_info = Field(default=default_value, description=attr.description, json_schema_extra=extras)
         fields[attr.name] = (field_type, field_info)
 
-    # Use Pydantic's create_model to dynamically create the class, ignore types because fields are Any, and mypy hates that
+    # Use Pydantic's create_model to dynamically create the class, ignore types because fields are Any
     json_schema = create_model(schema.name, **fields).model_json_schema()
 
     json_schema["description"] = schema.description
@@ -503,7 +521,8 @@ async def load_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    file_clears = clears_reader.read_files(payloads=[schema.payload for schema in schemas.schemas])
+    clears = clears_reader.combine(file_clears=file_clears)
 
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
@@ -521,10 +540,12 @@ async def load_schema(
             default_branch_schema=default_branch_schema,
             schemas=candidate_schemas,
             clears=clears,
+            file_clears=file_clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += submitted.rename_warnings
         warnings += candidate.warnings
 
         if not result.diff.all:
@@ -587,7 +608,8 @@ async def check_schema(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
+    file_clears = clears_reader.read_files(payloads=[schema.payload for schema in schemas.schemas])
+    clears = clears_reader.combine(file_clears=file_clears)
 
     submitted = await build_candidate_from_submitted_schemas(
         db=db,
@@ -596,9 +618,11 @@ async def check_schema(
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=candidate_schemas,
         clears=clears,
+        file_clears=file_clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += submitted.rename_warnings
     warnings += candidate.warnings
 
     # ----------------------------------------------------------

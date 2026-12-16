@@ -26,7 +26,7 @@ Most components wrap `react-aria-components` primitives with Tailwind styling. C
 | `ListBox` (`ListBoxItem`, `ListBoxLoadMoreItem`) | Virtualized option list with load-more support. |
 | `Table` (`TableHeader`, `TableColumn`, `TableBody`, `TableRow`, `TableCell`, `TableLink`, `TableLoadMoreItem`, `TableSkeleton`, `TableEmptyMessage`) | Virtualized react-aria table with a sticky header and load-more support. `TableBody` requires `renderEmptyState`; the caller returns `TableSkeleton` while loading and `TableEmptyMessage` once the data is empty. A cell truncates its content; when the user selects it (click, arrow keys or focus), it grows over its neighbours to show the full value, wrapping past `max-w-md`. See the table note below for its layout requirements. |
 | `Autocomplete` | Search field filtering a wrapped collection (react-aria `useFilter`). |
-| `Checkbox`, `CheckboxCard`, `Label` | Form field primitives; `CheckboxCard` is a card-style selectable choice. |
+| `Checkbox`, `CheckboxCard`, `RadioCard` (`RadioCardGroup`), `Label` | Form field primitives; `CheckboxCard` and `RadioCard` are card-style selectable choices with the same look, with checkbox and radio semantics. |
 | `Tree` (`TreeItem`, `TreeItemContent`, `TreeItemLoader`) | Expandable tree with lazy loading. |
 | `SortableList` / `SortableItem` | Drag-and-drop reorderable list (react-aria `useDragAndDrop`). |
 | `ResizablePanelGroup` / `ResizablePanel` / `ResizableHandle` | Split panes built on `react-resizable-panels`. |
@@ -64,6 +64,7 @@ Always, for the components above. Do not reimplement them inline in feature code
 
 - Card visual: bordered + rounded + shadow + padded surface.
 - CheckboxCard visual: selectable card choice with checkbox semantics.
+- RadioCard visual: selectable card choice with radio semantics, one choice per `RadioCardGroup`.
 - Button visual: any clickable styled button.
 - Modal: any dialog/overlay.
 - Spinner: any loading indicator.
