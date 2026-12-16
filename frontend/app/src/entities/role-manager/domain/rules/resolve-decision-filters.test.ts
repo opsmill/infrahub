@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  globalDecisionOptions,
-  objectDecisionOptions,
+  globalPermissionDecisions,
+  objectPermissionDecisions,
 } from "@/entities/role-manager/domain/model/decision";
 
 import { resolveDecisionFilters } from "./resolve-decision-filters";
@@ -13,7 +13,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Allow" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: 6 }]);
@@ -24,7 +24,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Deny" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: 1 }]);
@@ -35,7 +35,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Allow on other branches" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, objectDecisionOptions);
+    const result = resolveDecisionFilters(filters, objectPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: 4 }]);
@@ -46,7 +46,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Deny everywhere" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, objectDecisionOptions);
+    const result = resolveDecisionFilters(filters, objectPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: 1 }]);
@@ -57,7 +57,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Allow" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, objectDecisionOptions);
+    const result = resolveDecisionFilters(filters, objectPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: "Allow" }]);
@@ -71,7 +71,7 @@ describe("resolveDecisionFilters", () => {
     ];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual(filters);
@@ -85,7 +85,7 @@ describe("resolveDecisionFilters", () => {
     ];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual([
@@ -99,7 +99,7 @@ describe("resolveDecisionFilters", () => {
     const filters = [{ name: "decision__value", value: "Unknown" }];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual([{ name: "decision__value", value: "Unknown" }]);
@@ -110,7 +110,7 @@ describe("resolveDecisionFilters", () => {
     const filters: { name: string; value: unknown }[] = [];
 
     // WHEN
-    const result = resolveDecisionFilters(filters, globalDecisionOptions);
+    const result = resolveDecisionFilters(filters, globalPermissionDecisions);
 
     // THEN
     expect(result).toEqual([]);

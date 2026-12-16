@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 import { store } from "@/shared/stores";
 
 import type { NodeRelationshipMetadata } from "@/entities/nodes/object/domain/model/node";
@@ -11,12 +12,13 @@ import {
 } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { visibleOpacity } from "../../../../../../tests/components/utils";
 import {
   generateNodeSchema,
   generateProfileSchema,
   generateTemplateSchema,
 } from "../../../../../../tests/fake/schema";
-import { FieldMetadataPopover, METADATA_HOVER_AREA } from "./field-metadata-popover";
+import { FieldMetadataPopover } from "./field-metadata-popover";
 
 describe("FieldMetadataPopover", () => {
   const emptyMetadata: NodeRelationshipMetadata = {
@@ -132,30 +134,27 @@ describe("FieldMetadataPopover", () => {
       render(
         <>
           <button type="button">Start</button>
-          <div className={METADATA_HOVER_AREA}>
+          <div className={HOVER_REVEAL_AREA}>
             <span>Name</span>
             <FieldMetadataPopover metadata={emptyMetadata} revealOnHover />
           </div>
         </>
       );
 
-    const iconOpacity = (button: Element) => {
-      const icon = button.querySelector("iconify-icon");
-      return icon && getComputedStyle(icon).opacity;
-    };
+    const iconOpacity = (button: Element) => visibleOpacity(button.querySelector("iconify-icon"));
 
     it("shows the icon only while the pointer is over its hover area", async () => {
       // GIVEN
       const component = await renderInHoverArea();
       const button = component.getByRole("button", { name: "View metadata" }).element();
       await userEvent.hover(document.body, { position: { x: 1200, y: 700 } });
-      await expect.poll(() => iconOpacity(button)).toBe("0");
+      await expect.poll(() => iconOpacity(button)).toBe(0);
 
       // WHEN
       await component.getByText("Name", { exact: true }).hover();
 
       // THEN
-      await expect.poll(() => iconOpacity(button)).toBe("1");
+      await expect.poll(() => iconOpacity(button)).toBe(1);
     });
 
     it("shows the icon when it receives keyboard focus", async () => {
@@ -169,7 +168,7 @@ describe("FieldMetadataPopover", () => {
       // THEN
       const button = component.getByRole("button", { name: "View metadata" });
       await expect.element(button).toHaveFocus();
-      await expect.poll(() => iconOpacity(button.element())).toBe("1");
+      await expect.poll(() => iconOpacity(button.element())).toBe(1);
     });
 
     it("keeps the icon visible on devices without hover", async () => {
@@ -181,7 +180,7 @@ describe("FieldMetadataPopover", () => {
 
       // THEN
       const button = component.getByRole("button", { name: "View metadata" }).element();
-      await expect.poll(() => iconOpacity(button)).toBe("1");
+      await expect.poll(() => iconOpacity(button)).toBe(1);
     });
   });
 });

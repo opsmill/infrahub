@@ -2,6 +2,7 @@ import { Button, Popover, PopoverTrigger } from "@infrahub/ui";
 import { FileBoxIcon } from "lucide-react";
 import type React from "react";
 
+import { HoverReveal } from "@/shared/components/display/hover-reveal";
 import { Icon } from "@/shared/components/display/icon";
 import { PropertyList } from "@/shared/components/table/property-list";
 import { Badge } from "@/shared/components/ui/badge";
@@ -15,9 +16,6 @@ import type {
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-
-// Hovering an element with this class reveals every metadata icon inside it that is set to reveal on hover.
-export const METADATA_HOVER_AREA = "group/metadata";
 
 interface FieldMetadataPopoverProps {
   metadata: NodeAttributeMetadata | NodeRelationshipMetadata;
@@ -79,25 +77,22 @@ export function FieldMetadataPopover({
     },
   ];
 
+  const button = (
+    <Button
+      size="xs"
+      shape="circle"
+      variant="ghost"
+      className="text-foreground-muted"
+      aria-label="View metadata"
+      data-testid="view-metadata-button"
+    >
+      <Icon icon="mdi:information-slab-circle-outline" />
+    </Button>
+  );
+
   return (
     <PopoverTrigger>
-      <Button
-        size="xs"
-        shape="circle"
-        variant="ghost"
-        className="text-foreground-muted"
-        aria-label="View metadata"
-        data-testid="view-metadata-button"
-      >
-        <Icon
-          icon="mdi:information-slab-circle-outline"
-          className={
-            revealOnHover
-              ? "in-aria-expanded:opacity-100 in-focus-visible:opacity-100 opacity-0 group-hover/metadata:opacity-100 [@media(hover:none)]:opacity-100"
-              : undefined
-          }
-        />
-      </Button>
+      {revealOnHover ? <HoverReveal showOnTouch>{button}</HoverReveal> : button}
 
       <Popover data-testid="metadata-tooltip">
         <FieldMetadataHeader title={title} action={action} />

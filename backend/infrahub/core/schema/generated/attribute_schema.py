@@ -17,6 +17,7 @@ from infrahub.core.schema.attribute_parameters import (
 )
 from infrahub.core.schema.computed_attribute import ComputedAttribute  # noqa: TC001
 from infrahub.core.schema.dropdown import DropdownChoice  # noqa: TC001
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry  # noqa: TC001
 
 
 class GeneratedAttributeSchema(HashableModel):
@@ -144,5 +145,10 @@ class GeneratedAttributeSchema(HashableModel):
     display: SchemaAttributeDisplay = Field(
         default=SchemaAttributeDisplay.DEFAULT,
         description="Controls where the attribute is displayed. 'default' shows in the main view, 'extra' shows in an expanded/secondary section.",
+        json_schema_extra={"update": "allowed"},
+    )
+    migrate: list[ElementMigrateEntry] | None = Field(
+        default=None,
+        description="Previous names; a schema load renames the matching stored attribute to the attribute that lists them.",
         json_schema_extra={"update": "allowed"},
     )

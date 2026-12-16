@@ -51,7 +51,7 @@ Infrahub runs several types of automated validations during the review process:
 - **Git repository integration**: Displays merge conflicts for connected Git repositories, ensuring alignment between infrastructure code and configuration.
 - **Repository Import Check**: Fails when the last object import for a connected Git repository failed on the source branch, when no completed import is recorded there because the import is still running or did not complete, or when a read-only repository has its own `ref` on the source branch and that Git branch or tag was missing from the remote at the last check. The merge stays blocked until the import succeeds and the checks are run again. The **Merge** button is also disabled while an import blocks the merge, and its tooltip names the repository (see [Merge a branch](../branches/merge.mdx#before-the-merge-starts-repository-imports)).
 
-![Checks tab showing all validation check types](../media/topics/proposed_change/pc_tab_checks.png)
+![CI Pipeline tab showing all validation check types](../media/topics/proposed_change/pc_tab_checks.png)
 
 ### Custom checks
 
@@ -67,9 +67,19 @@ These artifacts are generated on the source branch and are not merged. After the
 
 Learn more about [Transformations](../transformations/overview) and [Artifacts](../artifacts/overview).
 
-### Find failed checks
+### Find and retry failed checks
 
-In the **Checks** tab, expand a validator to see its results. Failed checks appear before other results across all pages for every validator type, so failures are visible first even among thousands of results. Each validator has its own pagination, and successful results remain available after the failures. Validator sections keep their existing order.
+The **CI Pipeline** tab lists the validators of the proposed change, which Infrahub creates as checks run: one for each artifact definition, Generator, user-defined check and repository, and one for each integrity check. They appear in four groups: **Artifacts**, **Generators**, **User-defined checks** and **System checks**. **System checks** lists the data integrity, schema integrity and repository checks, and is always shown. In each group, validators that failed or are still running come first, and a group of more than five validators shows the first five and **Show all N**, where N is the number of validators in the group.
+
+Select a validator to see its results. Failed checks appear before other results across all pages, so failures are visible first even among thousands of results, and each validator has its own pagination.
+
+To run checks again:
+
+- With **Run all**, at the top of the tab, Infrahub starts the pipeline of the proposed change again. With **Retry N failed**, Infrahub renders again the artifacts whose check failed or has no result, in each artifact definition that has finished. Only artifact checks can retry their failed checks alone: to run a failed check of another type again, use **Run all**.
+- The menu next to a group or a validator lists **Run all** for that group or validator. The menu of the group named **Artifacts**, and of each artifact definition, also lists **Retry N failed**, which renders again only their artifacts whose check failed or has no result. For an artifact definition, **Run all** asks for confirmation, then Infrahub renders again the artifacts of that definition that the branch changes, including those that passed. For the group named **Artifacts**, **Run all** renders again, without confirmation, the artifacts of every definition that the branch changes. For the other check types, **Run all** runs the checks of that type again, and user-defined checks and repository checks run together. The repository tests, listed as **Repository Tests Validator**, run again with their own **Run all**, the **Run all** of **System checks** or the **Run all** at the top of the tab, not with the **Run all** of another repository check. **Run all** of **System checks** sends one request for each check type it lists. When the source branch syncs with Git and a repository of the proposed change has merge conflicts, each request runs only the repository checks, so they run once for each request, at the same time.
+- An artifact whose check failed or has no result has a **Retry** button that renders that artifact again. A passed artifact shows an icon button, **Render again**, when you hover over its card or move the keyboard focus to it; Infrahub renders the artifact again only while the branch still changes it.
+
+These actions are available only when you are signed in and the proposed change is open. **Run all** of a group or a validator, and the **Retry** and **Render again** buttons of an artifact, are also unavailable while a validator that they would run is running, and from when you start a run of that validator until the run starts. **Retry N failed** leaves out the artifact definitions that are running or waiting for a run you started, so it is unavailable when no other definition has a check that failed or has no result. **Run all** at the top of the tab stays available while validators run. After you start a run, and while a validator runs, the tab refreshes, including after you leave the tab and come back. When a refresh fails, the tab keeps the last results, says that they can be out of date and shows **Refresh**; the actions are unavailable until a refresh succeeds.
 
 ### Understanding artifact regeneration
 
