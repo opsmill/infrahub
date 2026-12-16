@@ -158,20 +158,19 @@ database can already be migrated when the processes of the new release stop.
   - Test: none.
 - The value is set in the settings file that `INFRAHUB_CONFIG` names, under the `license` section
   (`agreement = "eval"`), instead of in the environment.
-  - Infrahub: accepts it; the API server and the task worker start. When the file and the variable both set
-    the value, the file wins, as for every Infrahub setting, so a different variable is ignored. Checked
-    with `config.load` on 2026-12-04.
+  - Infrahub uses a nonblank file value exactly as written, even when the variable has a different
+    value. If the file omits `agreement` or supplies only empty text or whitespace, Infrahub reads
+    `INFRAHUB_LICENSE_AGREEMENT` from the environment.
   - The operator views: nothing different in Infrahub. An install file that checks the variable when the
     stack is installed still stops when the variable is missing.
   - Recovery: set the variable as well, to the same value as the file.
-  - Test: `test_license_section_of_the_configuration_reaches_the_settings` passes the section as settings
-    data. Reading it from a file, and the file winning over the variable, are not tested.
+  - `test_license_agreement_file_precedence` covers blank and nonblank settings in a TOML file.
 
 #### The value of the setting
 
 - The value has another spelling or case, such as `Eval` or `EVAL`, or spaces around it.
   - Infrahub: the replacing service compares the value exactly, so the process stops with the startup error.
-    An empty value, or one made only of spaces, counts as unset and stops the process too.
+    If both sources are missing or blank, the process stops too.
   - The operator views: the startup error, which names the variable and does not list the accepted values.
   - Recovery: set the value exactly, for example `eval`.
   - Test: `test_blank_license_agreement_counts_as_unset` covers the blank value. The exact comparison is

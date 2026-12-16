@@ -2456,6 +2456,17 @@ class Settings(BaseSettings):
     # A factory so the section reads its environment variables when the settings load rather than on import.
     license: LicenseSettings = Field(default_factory=LicenseSettings)
 
+    @field_validator("license", mode="before")
+    @classmethod
+    def _omit_blank_license_agreement(cls, value: object) -> object:
+        """Drop a blank file value before LicenseSettings gives it priority over the environment."""
+        if not isinstance(value, dict):
+            return value
+        agreement = value.get("agreement")
+        if isinstance(agreement, str) and not agreement.strip():
+            return {key: item for key, item in value.items() if key != "agreement"}
+        return value
+
     @classmethod
     def settings_customise_sources(
         cls,
