@@ -15,7 +15,10 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR,
+    SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
+)
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeInvalidOperationReason,
@@ -367,6 +370,58 @@ async def test_calculation_waits_for_the_lock_of_its_branch_and_releases_it(
     assert written_while_locked == ([], [])
     assert outcome.is_stored is True
     assert len(calculation.store.completions) == 1
+
+
+async def test_calculation_cancelled_while_it_waits_for_the_lock_fails_the_impact_and_raises_the_cancellation(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    timeline = LockTimeline()
+    lock_registry = RecordingLockRegistry(timeline=timeline)
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup(lock_registry=lock_registry))
+    lock = lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
+
+    async with lock:
+        running = asyncio.create_task(calculation.run(), context=contextvars.Context())
+        await wait_until_waiting(timeline=timeline, name=CALCULATION_LOCK_NAME)
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
+
+    assert (calculation.store.failures, calculation.store.completions) == (
+        [ImpactFailure(impact_id=calculation.impact.uuid, error=SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR)],
+        [],
+    )
+
+
+async def test_calculation_cancelled_while_it_runs_fails_the_impact_releases_the_lock_and_raises_the_cancellation(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    reading = asyncio.Event()
+
+    async def pause_forever() -> None:
+        reading.set()
+        await asyncio.Event().wait()
+
+    calculation = build_calculation(
+        schema=equivalence_base_schema,
+        setup=CalculationSetup(schema_changes=PausingStagedSchemaChangeReader(pause=pause_forever)),
+    )
+
+    running = asyncio.create_task(calculation.run(), context=contextvars.Context())
+    await asyncio.wait_for(reading.wait(), timeout=WAIT_TIMEOUT_SECONDS)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
+
+    assert calculation.store.failures == [
+        ImpactFailure(impact_id=calculation.impact.uuid, error=SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR)
+    ]
+    lock = calculation.lock_registry.get(
+        name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE, ttl=LOCK_TTL_SECONDS, renew=True
+    )
+    assert await lock.locked() is False
 
 
 READING_THE_STAGED_CHANGE = "reading the staged schema change"

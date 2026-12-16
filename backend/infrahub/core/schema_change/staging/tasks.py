@@ -57,8 +57,13 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
     """Apply the schema change staged on a branch, when it is still the one that the request named.
 
     Raises:
-        StagedSchemaChangeNotAppliedError: When the apply is refused, or the calculation of its impact failed; the
-            schema and the data of the branch are not changed.
+        StagedSchemaChangeNotAppliedError: When the apply is refused, when the calculation of its impact failed, or
+            when its application ended before the update started; the schema and the data of the branch are not
+            changed.
+        SchemaUpdateRollbackError: When the update failed and its rollback did not complete; the branch is left in
+            the status apply failed, with its writes blocked, until a recovery.
+        BranchNotFoundError: When the database does not hold the branch.
+        Exception: What the calculation of the impact or the update raised, once the apply is recorded as failed.
 
     """
     database = await get_database()

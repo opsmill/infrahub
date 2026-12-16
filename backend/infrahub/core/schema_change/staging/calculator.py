@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
@@ -158,9 +161,22 @@ class StagedImpactCalculator:
             task_id: The ID of the task that runs the calculation, which the impact stores before the branch is read.
 
         Raises:
+            CancelledError: When the caller is cancelled, once a running impact is set to failed.
             Exception: When the impact cannot be set to failed after a stage raised; the impact then stays running.
 
         """
+        try:
+            return await self._calculate_under_lock(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
+        except asyncio.CancelledError:
+            # A cancelled calculation must not leave its impact running, as if a task still calculated it.
+            await finish_despite_cancellation(
+                self.impacts.fail_impact(impact_id=impact_id, error=SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR),
+                failure_event="Could not record the cancellation of the calculation of a staged impact",
+                impact_id=impact_id,
+            )
+            raise
+
+    async def _calculate_under_lock(self, branch_name: str, impact_id: str, task_id: str) -> StagedImpactOutcome:
         try:
             lock = await self._take_lock(branch_name=branch_name)
         except ImpactStageError as exc:

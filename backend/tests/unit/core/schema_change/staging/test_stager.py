@@ -85,7 +85,10 @@ NO_OPERATION_ERROR = (
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
 )
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
-APPLY_RUNNING_ERROR = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_RUNNING_ERROR = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
+    "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+)
 INVALID_FILES_ERROR = "The attribute manufacturer of TestingDevice has an invalid label"
 CANDIDATE_WARNING = SchemaWarning(type=SchemaWarningType.KEPT_VALUE, message="The label of manufacturer is kept")
 NO_FIELD_CLEARS = SchemaFieldClears()

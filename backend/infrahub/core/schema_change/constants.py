@@ -138,3 +138,4 @@ SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR = (
 SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR = (
     "The calculation failed while storing the impact. The log of its task holds the details."
 )
+SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR = "The calculation was cancelled before it ended."

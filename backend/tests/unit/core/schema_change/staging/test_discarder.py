@@ -30,7 +30,10 @@ NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
-APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_RUNNING = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
+    "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+)
 APPLY_ENDED = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
     "since. Retry the request."

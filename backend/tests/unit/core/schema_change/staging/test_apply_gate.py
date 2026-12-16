@@ -32,7 +32,10 @@ USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 STOPPED_WORKER_ID = "task-worker-2"
-APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_RUNNING = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
+    "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+)
 APPLY_STOPPED_WITHOUT_LOCK = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
     f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."

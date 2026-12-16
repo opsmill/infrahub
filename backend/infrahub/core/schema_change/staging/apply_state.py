@@ -23,7 +23,10 @@ class StagedApplyState(Enum):
 
 def describe_running_apply(*, branch_name: str) -> str:
     """Return the refusal of a request on the staged schema change of a branch while an apply of it runs."""
-    return f"An apply of the schema change staged on branch '{branch_name}' is running."
+    return (
+        f"An apply of the schema change staged on branch '{branch_name}' is running. "
+        "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+    )
 
 
 def describe_apply_ended_during_request(*, branch_name: str) -> str:

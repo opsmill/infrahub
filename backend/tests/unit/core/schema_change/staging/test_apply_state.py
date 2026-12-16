@@ -21,7 +21,10 @@ UNFINISHED_APPLY_TEXT_CASES: list[UnfinishedApplyTextCase] = [
     UnfinishedApplyTextCase(
         name="running",
         state=StagedApplyState.RUNNING,
-        expected=f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running.",
+        expected=(
+            f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
+            "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+        ),
     ),
     UnfinishedApplyTextCase(
         name="stopped",

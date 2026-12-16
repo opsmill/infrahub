@@ -169,7 +169,10 @@ NOT_STAGED_CHANGE = (
     f"The schema change '{REPLACING_SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
     "Read the staged schema change of the branch again, and review it before you apply or discard it."
 )
-APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_RUNNING = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
+    "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+)
 APPLY_STOPPED_WITHOUT_LOCK = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
     f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
