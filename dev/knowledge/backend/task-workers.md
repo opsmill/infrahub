@@ -45,21 +45,26 @@ precedence orders runs only while they are still `SCHEDULED` on the server.
 ## Deployment and flow reads
 
 Serve the deployment and flow reads of a claim from memory: the worker keeps each deployment and
-flow it reads for 60 seconds (`InfrahubWorkerAsync._cache_definition_reads`,
-`infrahub/workers/read_cache.py::ExpiringModelCache`). Prefect issues those three reads for every
-claimed run, through the worker's client and with no way to hand them in, while Infrahub saves its
-deployments only when the task manager is set up and never changes a flow; under a backlog the
-reads made up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads
-of a missing entry share one request and its result or error, and the next read after a failed one
-asks the server again.
+flow it reads until it restarts (`InfrahubWorkerAsync._cache_definition_reads`,
+`infrahub/workers/read_cache.py::ModelReadCache`). Prefect issues those three reads for every
+claimed run, through the worker's client and with no way to hand them in; under a backlog they made
+up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads of a
+missing entry share one request and its result or error, and the next read after a failed one asks
+the server again.
 
-The 60 seconds bound how long a worker goes on using a deployment after it changes on the server:
+Infrahub saves its deployments when the task manager is set up and when `infrahub upgrade` runs,
+never changes a flow, and deletes neither. A deployment's content comes from the code, so it changes
+only with an upgrade:
 
-- a re-saved deployment reaches the claims of each worker within 60 seconds;
-- deleting a deployment deletes its scheduled runs with it, so a worker still holding one of them
-  from a poll fails to claim it and never starts it. A run the deletion leaves scheduled, such as
-  one awaiting a retry, can still start within those 60 seconds instead of being cancelled; once
-  the entry expires, the read fails and Prefect cancels the run.
+- both documented upgrade procedures start or restart the task workers after `infrahub upgrade`
+  (see the [upgrade guide](../../../docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx)).
+  A worker that started before the upgrade and is not restarted keeps the old deployments, and
+  fails every run of a workflow whose module or function changed, because it loads the flow
+  function from the old entrypoint;
+- when an operator deletes a deployment, its scheduled runs go with it, so a worker still holding
+  one of them from a poll fails to claim it. A run the deletion leaves scheduled, such as one
+  awaiting a retry, still starts on a worker that read the deployment before, instead of being
+  cancelled, until that worker restarts.
 
 ## Bounded submission
 
