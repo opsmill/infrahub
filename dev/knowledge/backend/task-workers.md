@@ -83,8 +83,8 @@ Inside a flow run, `execute_workflow` creates its run without waiting, then hand
 that flow run's client (`services/adapters/workflow/run_follower.py`), which reads the final states of
 every run it follows at each poll. Creating a run still takes several requests, so a flow run creates
 at most as many runs at a time as the submission window holds; it awaits any number of them. Each flow
-run has its own follower and slots, and a call made outside a flow run, from the API server, follows
-its run on its own.
+run has its own follower and slots. A call made outside a flow run, from the API server, uses a new
+Prefect client, so it gets a follower and slots of its own and follows only its own run.
 
 ## Reservations between workers
 
