@@ -585,7 +585,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           # These jobs pull images from Docker Hub without signing in, so a pull refused by Docker Hub must not skip
           # the huge-runner jobs; each still reports its own check.
-          NON_BLOCKING_JOBS: '["backend-tests-grafana-mcp"]'
+          NON_BLOCKING_JOBS: '["backend-tests-grafana-mcp", "backend-testcontainers-unit"]'
         run: |
           blocking=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
             | select(.value.result != "success" and .value.result != "skipped")
