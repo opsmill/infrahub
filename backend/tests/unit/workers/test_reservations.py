@@ -4,17 +4,7 @@ from uuid import uuid4
 
 from infrahub.workers.reservations import CacheFlowRunReservations
 from tests.adapters.cache import MemoryCache
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    def advance(self, seconds: float) -> None:
-        self.now += seconds
+from tests.unit.workers.helpers import FakeClock
 
 
 class ExclusiveMemoryCache(MemoryCache):

@@ -67,8 +67,10 @@ WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{T
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
 # FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
 PREFECT_WORKER_HEALTHCHECK_PATH = "/health"
-# Bounds how long the claim path keeps using a deployment after it has been re-saved or deleted.
+# Bounds how long the worker's client keeps using a deployment or flow after it has been re-saved or deleted.
 DEFINITION_READ_TTL_SECONDS = 60.0
+# Well above the number of deployments and flows Infrahub registers, so that the bound limits memory only.
+DEFINITION_READ_CACHE_MAX_ENTRIES = 1024
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -275,9 +277,17 @@ class InfrahubWorkerAsync(BaseWorker):
         # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
         client = self.client
         deployments = ExpiringModelCache(
-            read=client.read_deployment, ttl_seconds=DEFINITION_READ_TTL_SECONDS, clock=time.monotonic
+            read=client.read_deployment,
+            ttl_seconds=DEFINITION_READ_TTL_SECONDS,
+            max_entries=DEFINITION_READ_CACHE_MAX_ENTRIES,
+            clock=time.monotonic,
         )
-        flows = ExpiringModelCache(read=client.read_flow, ttl_seconds=DEFINITION_READ_TTL_SECONDS, clock=time.monotonic)
+        flows = ExpiringModelCache(
+            read=client.read_flow,
+            ttl_seconds=DEFINITION_READ_TTL_SECONDS,
+            max_entries=DEFINITION_READ_CACHE_MAX_ENTRIES,
+            clock=time.monotonic,
+        )
 
         async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
             return await deployments.read(key=deployment_id)

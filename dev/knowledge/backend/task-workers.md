@@ -50,7 +50,8 @@ flow it reads for 60 seconds (`InfrahubWorkerAsync._cache_definition_reads`,
 claimed run, through the worker's client and with no way to hand them in, while Infrahub saves its
 deployments only when the task manager is set up and never changes a flow; under a backlog the
 reads made up about a sixth of all Prefect API requests. Each read returns a copy, concurrent reads
-of a missing entry share one request, and a failed read is not kept.
+of a missing entry share one request and its result or error, and the next read after a failed one
+asks the server again.
 
 The 60 seconds bound how long a worker goes on using a deployment after it changes on the server:
 

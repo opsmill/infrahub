@@ -118,7 +118,6 @@ class TestSubmissionWindow(TestWorkerInfrahubAsync):
 
     async def test_worker_keeps_serving_a_deployment_it_read_after_the_server_changes_it(
         self,
-        dummy_deployment_in_priority_queues: None,
         prefect_client: PrefectClient,
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
