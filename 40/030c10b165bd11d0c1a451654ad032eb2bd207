@@ -1,0 +1,31 @@
+dev/knowledge/backend/schema-change-staged-view.md
+  s_d272a22cbe6c18::t_da479e891c8f46 53-54
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_d272a22cbe6c18::t_32f00d20796bc9 188-189,741-750
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_d272a22cbe6c18::t_08b25ac1ebc572 65-68
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_d272a22cbe6c18::t_943b8cd4ad6f0e 200-201,203-205
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_d272a22cbe6c18::t_8efc20e4af9efb 779,783-786,792-794
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_d272a22cbe6c18::t_144a293880131f 433-435
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_d272a22cbe6c18::t_2a8b80a36c5883 342,351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40030c10b165bd11d0c1a451654ad032eb2bd207",
+  "prompts": {},
+  "sessions": {
+    "s_d272a22cbe6c18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d47fdb3-65d9-4cea-a134-1cbd3d048c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
