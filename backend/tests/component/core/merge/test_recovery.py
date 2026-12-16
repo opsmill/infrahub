@@ -16,6 +16,7 @@ from infrahub.core.merge.failure_recoverer import RecoveryOutcome
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeRecoveryRequiredError
 from infrahub.lock import GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK, LOCK_PREFIX
@@ -222,7 +223,9 @@ class TestRecovery:
         await blocker.set(branch=branch.name, state=MergeProtectionState.MERGE_FAILED)
 
         # The same gate the mutation middleware runs for BranchDelete refuses the failed branch.
-        checker = BranchStatusChecker(db=db, merge_write_blocker=blocker)
+        checker = BranchStatusChecker(
+            db=db, merge_write_blocker=blocker, apply_write_blocker=StagedApplyWriteBlocker(cache=blocker.cache)
+        )
         with pytest.raises(MergeRecoveryRequiredError, match=re.escape(MERGE_RECOVERY_REQUIRED_MESSAGE)):
             await checker.check_merging_status(branch=branch)
 

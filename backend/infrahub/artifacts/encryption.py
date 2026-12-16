@@ -10,6 +10,7 @@ from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
 from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, ArtifactEncryption, PermissionAction
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.exceptions import BranchStatusError
 from infrahub.log import get_logger
 from infrahub.permissions.constants import PermissionDecisionFlag
@@ -84,7 +85,11 @@ async def may_store_artifact_encryption(
     if not permission_manager.has_permission(permission=permission):
         return False
     try:
-        await BranchStatusChecker(db=db, merge_write_blocker=merge_write_blocker).check(branch=branch)
+        await BranchStatusChecker(
+            db=db,
+            merge_write_blocker=merge_write_blocker,
+            apply_write_blocker=StagedApplyWriteBlocker(cache=merge_write_blocker.cache),
+        ).check(branch=branch)
     except BranchStatusError:
         return False
     return True

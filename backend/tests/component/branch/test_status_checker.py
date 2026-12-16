@@ -12,8 +12,22 @@ from infrahub.core.merge.write_blocker import (
     MergeProtectionState,
     MergeWriteBlocker,
 )
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR,
+)
+from infrahub.core.schema_change.staging.apply_write_blocker import (
+    StagedApplyProtectionState,
+    StagedApplyWriteBlocker,
+)
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchAlreadyMergedError, BranchNeedsRebaseError, MergeInProgressError
+from infrahub.exceptions import (
+    BranchAlreadyMergedError,
+    BranchNeedsRebaseError,
+    MergeInProgressError,
+    StagedApplyInProgressError,
+    StagedApplyRecoveryRequiredError,
+)
 from tests.adapters.cache import MemoryCache, UnreachableCache
 
 if TYPE_CHECKING:
@@ -23,7 +37,12 @@ if TYPE_CHECKING:
 
 
 def _checker(db: InfrahubDatabase, blocker: MergeWriteBlocker | None = None) -> BranchStatusChecker:
-    return BranchStatusChecker(db=db, merge_write_blocker=blocker or MergeWriteBlocker(cache=MemoryCache()))
+    merge_write_blocker = blocker or MergeWriteBlocker(cache=MemoryCache())
+    return BranchStatusChecker(
+        db=db,
+        merge_write_blocker=merge_write_blocker,
+        apply_write_blocker=StagedApplyWriteBlocker(cache=merge_write_blocker.cache),
+    )
 
 
 class TestBranchStatusChecker:
@@ -157,3 +176,50 @@ class TestBranchStatusChecker:
         blocker = MergeWriteBlocker(cache=cache)
         await cache.set(MERGE_PROTECTED_CACHE_KEY, "garbage-without-separator")
         await _checker(db, blocker).check(branch=default_branch_scope_class)
+
+    # --- write block of the apply of a staged schema change ---
+
+    async def test_apply_protection_blocks_only_its_branch_with_the_error_of_its_state(
+        self, db: InfrahubDatabase
+    ) -> None:
+        cache = MemoryCache()
+        apply_write_blocker = StagedApplyWriteBlocker(cache=cache)
+        await apply_write_blocker.set(branch="applying-branch", state=StagedApplyProtectionState.APPLYING)
+        await apply_write_blocker.set(branch="apply-failed-branch", state=StagedApplyProtectionState.APPLY_FAILED)
+        checker = _checker(db, MergeWriteBlocker(cache=cache))
+
+        with pytest.raises(StagedApplyInProgressError) as running:
+            await checker.check(branch=Branch(name="applying-branch", status=BranchStatus.APPLYING))
+        with pytest.raises(StagedApplyRecoveryRequiredError) as failed:
+            await checker.check(branch=Branch(name="apply-failed-branch", status=BranchStatus.APPLY_FAILED))
+        await checker.check(branch=Branch(name="open-branch", status=BranchStatus.OPEN))
+
+        assert (running.value.message, failed.value.message) == (
+            SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR.format(branch="applying-branch"),
+            SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch="apply-failed-branch"),
+        )
+
+    @pytest.fixture
+    async def persisted_apply_failed_branch(self, db: InfrahubDatabase) -> AsyncGenerator[Branch]:
+        """A branch persisted in APPLY_FAILED; reset to OPEN on teardown so the class-shared db stays clean."""
+        branch = Branch(
+            name="status-checker-db-apply-failed",
+            status=BranchStatus.APPLY_FAILED,
+            branched_from=Timestamp().to_string(),
+        )
+        await branch.save(db=db)
+        yield branch
+        branch.status = BranchStatus.OPEN
+        await branch.save(db=db)
+
+    async def test_cache_unreachable_blocks_a_branch_whose_apply_failed_via_db(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, persisted_apply_failed_branch: Branch
+    ) -> None:
+        apply_write_blocker = StagedApplyWriteBlocker(cache=UnreachableCache())
+        checker = BranchStatusChecker(
+            db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()), apply_write_blocker=apply_write_blocker
+        )
+
+        with pytest.raises(StagedApplyRecoveryRequiredError):
+            await checker.check_applying_status(branch=persisted_apply_failed_branch)
+        await checker.check_applying_status(branch=default_branch_scope_class)

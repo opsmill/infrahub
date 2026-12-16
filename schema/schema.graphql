@@ -420,6 +420,8 @@ enum BranchRelativePermissionDecision {
 
 """An enumeration."""
 enum BranchStatus {
+  APPLYING
+  APPLY_FAILED
   DELETING
   MERGED
   MERGE_FAILED

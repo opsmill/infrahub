@@ -27,12 +27,11 @@ from starlette.responses import JSONResponse
 
 from infrahub import lock
 from infrahub.api.dependencies import get_branch_dep, get_context, get_current_user, get_db, get_permission_manager
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import BranchStatusChecker, build_branch_status_checker
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions, PermissionDecision
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.models import (  # noqa: TC001
     SchemaBranchHash,
     SchemaDiff,
@@ -455,9 +454,7 @@ async def load_schema(
     ),
     staged_change_guard: StagedSchemaChangeGuard = Depends(get_staged_schema_change_guard),
 ) -> SchemaUpdate:
-    branch_status_checker = BranchStatusChecker(
-        db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-    )
+    branch_status_checker = build_branch_status_checker(db=db, cache=request.app.state.service.cache)
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     _raise_for_schema_write_permission(permission_manager=permission_manager, branch_name=branch.name)
@@ -544,7 +541,7 @@ async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
 
 async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
     service: InfrahubServices = request.app.state.service
-    return BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
+    return build_branch_status_checker(db=db, cache=service.cache)
 
 
 async def get_staging_event_service(request: Request) -> InfrahubEventService:

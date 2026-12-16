@@ -5,18 +5,28 @@ from typing import TYPE_CHECKING
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
-from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState
+from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR,
+)
+from infrahub.core.schema_change.staging.apply_write_blocker import (
+    StagedApplyProtectionState,
+    StagedApplyWriteBlocker,
+)
 from infrahub.exceptions import (
     BranchAlreadyMergedError,
     BranchNeedsRebaseError,
     MergeInProgressError,
     MergeRecoveryRequiredError,
+    StagedApplyInProgressError,
+    StagedApplyRecoveryRequiredError,
 )
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from infrahub.core.merge.write_blocker import MergeWriteBlocker
     from infrahub.database import InfrahubDatabase
+    from infrahub.services.adapters.cache import InfrahubCache
 
 log = get_logger()
 
@@ -32,10 +42,19 @@ def _merging_branch_message(branch_name: str) -> str:
     return f"Branch '{branch_name}' is being merged and is read-only. No modifications are allowed."
 
 
+_APPLY_PROTECTION_OF_STATUS: dict[BranchStatus, StagedApplyProtectionState] = {
+    BranchStatus.APPLYING: StagedApplyProtectionState.APPLYING,
+    BranchStatus.APPLY_FAILED: StagedApplyProtectionState.APPLY_FAILED,
+}
+
+
 class BranchStatusChecker:
-    def __init__(self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker) -> None:
+    def __init__(
+        self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker, apply_write_blocker: StagedApplyWriteBlocker
+    ) -> None:
         self.db = db
         self.merge_write_blocker = merge_write_blocker
+        self.apply_write_blocker = apply_write_blocker
 
     def check_merge_status(self, branch: Branch) -> None:
         if branch.status == BranchStatus.MERGED:
@@ -142,7 +161,47 @@ class BranchStatusChecker:
             return MergeProtection(branch=merging[0], state=MergeProtectionState.MERGING)
         return None
 
+    async def check_applying_status(self, branch: Branch) -> None:
+        """Check if writes on the branch are blocked by the apply of its staged schema change.
+
+        The apply blocks every change to its branch while it runs, and after it failed without a complete rollback or
+        its worker stopped, until an administrator recovers it. If the cache lookup fails, the gate falls back to the
+        durable branch status in the database.
+
+        Raises:
+            StagedApplyInProgressError: if the apply of the staged schema change of the branch runs.
+            StagedApplyRecoveryRequiredError: if the apply of the staged schema change of the branch waits for its recovery.
+
+        """
+        try:
+            protection = await self.apply_write_blocker.get(branch=branch.name)
+        # The cache raises the errors of its driver, and a value that cannot be parsed raises too.
+        except Exception:
+            log.exception("apply-protection cache lookup failed; falling back to branch status in the database")
+            stored = await Branch.get_by_name(db=self.db, name=branch.name)
+            protection = _APPLY_PROTECTION_OF_STATUS.get(stored.status)
+
+        if protection is None:
+            return
+        if protection == StagedApplyProtectionState.APPLY_FAILED:
+            raise StagedApplyRecoveryRequiredError(
+                identifier=branch.name, message=SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=branch.name)
+            )
+        raise StagedApplyInProgressError(
+            identifier=branch.name, message=SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR.format(branch=branch.name)
+        )
+
     async def check(self, branch: Branch) -> None:
         self.check_needs_rebase_status(branch)
         self.check_merge_status(branch)
         await self.check_merging_status(branch)
+        await self.check_applying_status(branch)
+
+
+def build_branch_status_checker(db: InfrahubDatabase, cache: InfrahubCache) -> BranchStatusChecker:
+    """Return the checker of the branch statuses, with the write blocks of a merge and of an apply held in `cache`."""
+    return BranchStatusChecker(
+        db=db,
+        merge_write_blocker=MergeWriteBlocker(cache=cache),
+        apply_write_blocker=StagedApplyWriteBlocker(cache=cache),
+    )

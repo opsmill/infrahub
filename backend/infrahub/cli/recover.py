@@ -25,6 +25,7 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema_change.factory import build_merge_application_repository, build_staged_apply_recoverer
 from infrahub.core.schema_change.staging.apply_recoverer import (
     StagedApplyRecoverer,
+    StagedApplyRecoveryAction,
     StagedApplyRecoveryOutcome,
     StagedApplyRecoveryReport,
 )
@@ -174,30 +175,48 @@ async def recover_cmd(
 def _print_apply_report(console: Console, report: StagedApplyRecoveryReport) -> None:
     match report.outcome:
         case StagedApplyRecoveryOutcome.RECOVERABLE:
-            console.print(
-                f"An apply of the schema change staged on branch [bold]'{report.branch}'[/bold] stopped; "
-                f"its writes at {report.at.to_string()} will be rolled back."
-            )
+            console.print(_describe_recoverable_apply(report=report))
         case StagedApplyRecoveryOutcome.RECOVERED:
-            console.print(
-                f"[bold green]Recovered the stopped apply on branch '{report.branch}'. "
-                "The schema change stays staged.[/bold green]"
-            )
+            if report.action is StagedApplyRecoveryAction.LOCK_CLEARING:
+                console.print(f"[bold green]Cleared the locks of the apply on branch '{report.branch}'.[/bold green]")
+            else:
+                console.print(
+                    f"[bold green]Recovered the apply on branch '{report.branch}'. The branch is open again, and "
+                    "the schema change stays staged.[/bold green]"
+                )
         case StagedApplyRecoveryOutcome.REFUSED:
-            console.print(f"[red]The stopped apply on branch '{report.branch}' was not recovered. {report.error}[/red]")
+            console.print(f"[red]The apply on branch '{report.branch}' was not recovered. {report.error}[/red]")
         case StagedApplyRecoveryOutcome.FAILED:
-            console.print(
-                f"[red]Recovery of the stopped apply on branch '{report.branch}' failed. {report.error}[/red]"
+            console.print(f"[red]Recovery of the apply on branch '{report.branch}' failed. {report.error}[/red]")
+
+
+def _describe_recoverable_apply(report: StagedApplyRecoveryReport) -> str:
+    match report.action:
+        case StagedApplyRecoveryAction.ROLLBACK:
+            at = report.at.to_string() if report.at is not None else ""
+            return (
+                f"An apply of the schema change staged on branch [bold]'{report.branch}'[/bold] did not end; its "
+                f"writes at {at} will be rolled back and the branch reopened."
+            )
+        case StagedApplyRecoveryAction.REOPEN:
+            return (
+                f"An apply on branch [bold]'{report.branch}'[/bold] did not end, and no application of it is running; "
+                "its locks will be cleared and the branch reopened."
+            )
+        case StagedApplyRecoveryAction.LOCK_CLEARING:
+            return (
+                f"A worker that stopped holds the locks of the apply on branch [bold]'{report.branch}'[/bold]; they "
+                "will be cleared."
             )
 
 
 async def run_staged_apply_recovery(
     *, console: Console, recoverer: StagedApplyRecoverer, branch: str | None, yes: bool, force: bool
 ) -> None:
-    """Print the stopped applies to recover, ask for confirmation unless `yes`, recover them, and print one line for each.
+    """Print the branches to recover, ask for confirmation unless `yes`, recover them, and print one line for each.
 
-    The recovery is pinned to the applies that the preview listed as recoverable, which the operator confirmed. An apply
-    whose recovery the preview refuses is reported once, with its refusal.
+    The recovery is pinned to the branches that the preview listed as recoverable, which the operator confirmed. A
+    branch whose recovery the preview refuses is reported once, with its refusal.
 
     Raises:
         Exit: When the confirmation is declined, or a recovery is refused or fails, to give a non-zero exit status.
@@ -207,24 +226,24 @@ async def run_staged_apply_recovery(
     if not preview:
         console.print("[green]No stopped apply to recover.[/green]")
         return
-    recoverable_ids = frozenset(
-        report.application_id for report in preview if report.outcome is StagedApplyRecoveryOutcome.RECOVERABLE
+    recoverable_branches = frozenset(
+        report.branch for report in preview if report.outcome is StagedApplyRecoveryOutcome.RECOVERABLE
     )
     for report in preview:
-        if report.application_id in recoverable_ids:
+        if report.branch in recoverable_branches:
             _print_apply_report(console=console, report=report)
 
-    reports = [report for report in preview if report.application_id not in recoverable_ids]
-    if recoverable_ids:
-        if not yes and not typer.confirm("Recover these stopped applies?"):
+    reports = [report for report in preview if report.branch not in recoverable_branches]
+    if recoverable_branches:
+        if not yes and not typer.confirm("Recover these applies?"):
             console.print("Aborted; no changes were made.")
             raise typer.Exit(code=1)
-        reports += await recoverer.recover(branch_name=branch, application_ids=recoverable_ids, force=force)
+        reports += await recoverer.recover(branch_name=branch, branch_names=recoverable_branches, force=force)
     if not reports:
         console.print("[green]No stopped apply to recover.[/green]")
         return
 
-    for report in sorted(reports, key=lambda report: (report.branch, report.application_id)):
+    for report in sorted(reports, key=lambda report: report.branch):
         _print_apply_report(console=console, report=report)
     if any(report.outcome is not StagedApplyRecoveryOutcome.RECOVERED for report in reports):
         raise typer.Exit(code=1)
@@ -234,23 +253,26 @@ async def run_staged_apply_recovery(
 async def recover_apply_cmd(
     ctx: typer.Context,
     branch: str | None = typer.Argument(
-        None, help="Name of the branch whose stopped apply to recover; if omitted, the stopped applies of every branch."
+        None, help="Name of the branch whose apply to recover; if omitted, the applies of every branch."
     ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt."),
     force: bool = typer.Option(
         False,
         "--force",
         "-f",
-        help="Recover even when no worker holds the lock of the apply, or a migration of the apply is waiting or running.",
+        help="Recover a branch that is still applying even when no worker holds the lock of its apply.",
     ),
     config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
 ) -> None:
-    """Recover the apply of a staged schema change whose worker stopped.
+    """Recover the apply of a staged schema change that failed without a complete rollback, or whose worker stopped.
 
-    Roll back the writes of the apply on its branch, restore the schema hash of the branch, and set the apply to
-    failed; the schema change stays staged. A run with nothing to recover reports so and makes no changes. By default
-    only an apply whose lock is held by a worker that is no longer active is recovered, and not while a migration of
-    the apply is waiting or running; pass --force to recover it anyway.
+    Roll back the writes of the apply on its branch, restore the schema hash of the branch, set the apply to failed,
+    clear the locks of the apply, then reopen the branch; the schema change stays staged. A branch whose apply ended
+    but whose locks a worker that stopped still holds gets its locks cleared. A run with nothing to recover reports so
+    and makes no changes. A branch in the status apply failed is recovered without --force. A branch still in the
+    status applying is recovered when a worker that is no longer active holds the lock of its apply; pass --force to
+    recover it when no worker holds that lock. An apply with a migration that is waiting or running is never
+    recovered.
 
     Raises:
         Exit: When a recovery is refused or does not complete successfully (raises typer.Exit to signal a non-zero

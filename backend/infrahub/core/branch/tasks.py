@@ -8,7 +8,7 @@ from prefect.client.schemas.objects import State  # noqa: TC002
 from prefect.states import Completed, Failed
 
 from infrahub import config, lock
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -295,6 +295,10 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
 
         user_branch = await Branch.get_by_name(db=db, name=branch)
         base_branch = await Branch.get_by_name(db=db, name=registry.default_branch)
+        # The rebase writes on the branch and reads the default branch, which an apply changes until it ends.
+        apply_checker = build_branch_status_checker(db=db, cache=merge_write_blocker.cache)
+        await apply_checker.check_applying_status(branch=user_branch)
+        await apply_checker.check_applying_status(branch=base_branch)
         component_registry = get_component_registry()
         diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=user_branch)
         diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=user_branch)
@@ -591,6 +595,9 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
 
     Raises:
         StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open.
+        StagedApplyInProgressError: When the apply of a staged schema change runs on the branch or the default branch.
+        StagedApplyRecoveryRequiredError: When the apply of a staged schema change on the branch or the default branch
+            waits for its recovery.
 
     """
     log = get_run_logger()
@@ -612,13 +619,17 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
         async with MergeLocker().acquire_global_lock():
             log.info("Global merge lock acquired")
             source_branch = await Branch.get_by_name(db=db, name=branch)
+            destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+            # The apply of a staged schema change on either branch writes on it until it ends or is recovered.
+            apply_checker = build_branch_status_checker(db=db, cache=await get_cache())
+            await apply_checker.check_applying_status(branch=source_branch)
+            await apply_checker.check_applying_status(branch=destination_branch)
             if source_branch.status != BranchStatus.OPEN:
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
             # A schema change can be staged after the request checked the branch and before this flow took the lock.
             await build_staged_schema_change_guard(db=db).refuse_branch_merge(branch=source_branch.name)
 
-            destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
             diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
             # A merge with no proposed change cannot record the resolution of a conflict, so it accepts none.
             conflict_gate: DataConflictGate = (
@@ -757,7 +768,7 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
             component=component,
             event_service=event_service,
             workflow=workflow,
-            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
+            branch_status_checker=build_branch_status_checker(db=db, cache=cache),
         )
         await creator.create(model=model, context=context)
 

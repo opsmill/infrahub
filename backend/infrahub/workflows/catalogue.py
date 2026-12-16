@@ -750,6 +750,16 @@ MERGE_WATCHER = WorkflowDefinition(
     concurrency_limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEW,
 )
 
+STAGED_APPLY_WATCHER = WorkflowDefinition(
+    name="staged-apply-watcher",
+    type=WorkflowType.INTERNAL,
+    cron="* * * * *",
+    module="infrahub.tasks.staged_apply_watcher",
+    function="detect_stopped_staged_applies",
+    concurrency_limit=1,
+    concurrency_limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEW,
+)
+
 
 WORKER_POOLS = [INFRAHUB_WORKER_POOL]
 
@@ -835,6 +845,7 @@ WORKFLOWS = [
     SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
     SCHEMA_UPDATED,
     SCHEMA_VALIDATE_MIGRATION,
+    STAGED_APPLY_WATCHER,
     TRANSFORM_JINJA2_RENDER,
     TRANSFORM_PYTHON_RENDER,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,

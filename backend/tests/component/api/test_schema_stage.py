@@ -28,6 +28,7 @@ from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.lock import get_lock_cache_key
@@ -472,6 +473,7 @@ def install_apply_gate(
         schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
         apply_state_reader=StagedApplyStateReader(
             cache=MemoryCache(),
+            write_blocker=StagedApplyWriteBlocker(cache=MemoryCache()),
             worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
             grace_period_seconds=GRACE_PERIOD_SECONDS,
         ),

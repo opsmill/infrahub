@@ -6,6 +6,7 @@ from graphql import DocumentNode, GraphQLResolveInfo, OperationDefinitionNode, O
 
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 
 ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
     "BranchRebase",
@@ -17,6 +18,8 @@ ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
 # BranchDelete is expected to verify that it is not deleting the merging branch
 ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
+# BranchDelete is expected to verify that it is not deleting a branch whose apply runs or failed
+ALLOWED_MUTATIONS_DURING_APPLY = ["BranchDelete"]
 
 
 def branch_status_middleware(document: DocumentNode) -> list[Callable[..., Any]] | None:
@@ -44,18 +47,24 @@ def raise_on_mutation_for_branch_status(next: Any, root: Any, info: GraphQLResol
 
 
 async def _gate_top_level_mutation(next: Any, root: Any, info: GraphQLResolveInfo, kwargs: dict[str, Any]) -> Any:  # noqa: A002
-    # Only gate at the top-level mutation field so the merge-protection cache key is read once per
+    # Only gate at the top-level mutation field so the merge- and apply-protection cache keys are read once per
     # mutation rather than once per resolved field.
     # Use .field_name to get the field being resolved in case the mutation includes top-level fields
     mutation_name = info.field_name
     merge_write_blocker = MergeWriteBlocker(cache=info.context.active_service.cache)
-    branch_status_checker = BranchStatusChecker(db=info.context.db, merge_write_blocker=merge_write_blocker)
+    branch_status_checker = BranchStatusChecker(
+        db=info.context.db,
+        merge_write_blocker=merge_write_blocker,
+        apply_write_blocker=StagedApplyWriteBlocker(cache=merge_write_blocker.cache),
+    )
     if mutation_name not in ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH:
         branch_status_checker.check_needs_rebase_status(branch=info.context.branch)
     if mutation_name not in ALLOWED_MUTATIONS_ON_MERGED_BRANCH:
         branch_status_checker.check_merge_status(branch=info.context.branch)
     if mutation_name not in ALLOWED_MUTATIONS_DURING_MERGE:
         await branch_status_checker.check_merging_status(branch=info.context.branch)
+    if mutation_name not in ALLOWED_MUTATIONS_DURING_APPLY:
+        await branch_status_checker.check_applying_status(branch=info.context.branch)
 
     result = next(root, info, **kwargs)
     if isawaitable(result):

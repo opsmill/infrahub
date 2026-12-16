@@ -7,6 +7,7 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.branch.enums import BranchStatus
     from infrahub.core.diff.model.path import (
         DataConflictPath,
         EnrichedDiffConflict,
@@ -396,6 +397,25 @@ class BranchWriteChecker(Protocol):
             BranchStatusError: When the status of the branch, or a merge, refuses the change.
 
         """
+        ...
+
+
+class StagedApplyBranchStatusWriter(Protocol):
+    """Moves a branch through the statuses of the apply of its staged schema change, with the write block of each one.
+
+    Each method sets the status on the branch object it receives and saves that object.
+    """
+
+    async def mark_applying(self, *, branch: Branch) -> None:
+        """Block the writes on the branch and set it to applying."""
+        ...
+
+    async def mark_apply_failed(self, *, branch: Branch) -> None:
+        """Keep the writes on the branch blocked until a recovery, and set it to apply failed."""
+        ...
+
+    async def reopen(self, *, branch: Branch, status: BranchStatus) -> None:
+        """Set the branch to `status`, then lift the block of its writes."""
         ...
 
 

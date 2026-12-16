@@ -9,6 +9,8 @@ class BranchStatus(InfrahubStringEnum):
     MERGING = "MERGING"
     MERGE_FAILED = "MERGE_FAILED"
     MERGED = "MERGED"
+    APPLYING = "APPLYING"
+    APPLY_FAILED = "APPLY_FAILED"
 
 
 TERMINAL_BRANCH_STATUSES: tuple[BranchStatus, ...] = (BranchStatus.MERGED, BranchStatus.DELETING)

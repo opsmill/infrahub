@@ -12,10 +12,16 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR
+from infrahub.core.schema_change.staging.apply_write_blocker import (
+    StagedApplyProtectionState,
+    StagedApplyWriteBlocker,
+)
 from infrahub.database import InfrahubDatabase
 from infrahub.events.schema_action import ChangedElementsPayload, SchemaUpdatedEvent
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.middleware import raise_on_mutation_for_branch_status
 from infrahub.graphql.mutations.schema import validate_kind, validate_kind_dropdown, validate_kind_enum
 from infrahub.services import InfrahubServices
 from infrahub.services.component import InfrahubComponent
@@ -656,6 +662,52 @@ async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_th
     assert color_attr.enum == ["red", "green", "blue"]
     stored_hash_after = (await Branch.get_by_name(db=db, name=default_branch.name)).schema_hash
     assert stored_hash_after == stored_hash_before
+
+
+async def test_forced_enum_option_add_on_a_branch_whose_apply_failed_is_refused_before_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+    acting_on_the_schema_lock: Callable[[InfrahubServices, SchemaLockAction], None],
+) -> None:
+    lock_requests: list[str] = []
+
+    async def record_the_lock_request(service: InfrahubServices) -> None:
+        lock_requests.append(default_branch.name)
+
+    service = await _new_api_server_service(db=db)
+    acting_on_the_schema_lock(service, record_the_lock_request)
+    await StagedApplyWriteBlocker(cache=service.cache).set(
+        branch=default_branch.name, state=StagedApplyProtectionState.APPLY_FAILED
+    )
+    default_branch.update_schema_hash()
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source="""
+        mutation {
+            SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "yellow"}, force: true) { ok }
+        }
+        """,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+        middleware=[raise_on_mutation_for_branch_status],
+    )
+
+    assert [error.message for error in result.errors or []] == [
+        SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=default_branch.name)
+    ]
+    assert lock_requests == []
+    color_attr = (
+        registry.schema.get_schema_branch(name=default_branch.name).get(name="BaseChoice").get_attribute("color")
+    )
+    assert color_attr.enum == ["red", "green", "blue"]
 
 
 async def test_add_enum_option_refused_when_its_branch_is_merged_while_it_waits_for_the_schema_lock(

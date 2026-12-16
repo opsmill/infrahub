@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
@@ -17,6 +18,7 @@ from infrahub.core.schema_change.protocols import (
     MigrationCounter,
     SchemaChangeStepPlanner,
     StagedApplyAnnouncer,
+    StagedApplyBranchStatusWriter,
     StagedApplyRecorder,
     StagedImpactStore,
     StagedOperationFitChecker,
@@ -887,6 +889,39 @@ class RecordingStagedApplyRecorder(StagedApplyRecorder):
         if self.errors.failure is not None:
             raise self.errors.failure
         return True
+
+
+MARK_APPLYING = "mark_applying"
+MARK_APPLY_FAILED = "mark_apply_failed"
+REOPEN_BRANCH = "reopen_branch"
+
+
+@dataclass(frozen=True)
+class BranchStatusChange:
+    branch: str
+    status: BranchStatus
+
+
+class RecordingStagedApplyBranchStatusWriter(StagedApplyBranchStatusWriter):
+    """Sets each status on the branch it receives, as the stored writer does, and keeps each change."""
+
+    def __init__(self, *, journal: list[str]) -> None:
+        self.journal = journal
+        self.changes: list[BranchStatusChange] = []
+
+    def _change(self, method: str, branch: Branch, status: BranchStatus) -> None:
+        self.journal.append(method)
+        branch.status = status
+        self.changes.append(BranchStatusChange(branch=branch.name, status=status))
+
+    async def mark_applying(self, *, branch: Branch) -> None:
+        self._change(MARK_APPLYING, branch=branch, status=BranchStatus.APPLYING)
+
+    async def mark_apply_failed(self, *, branch: Branch) -> None:
+        self._change(MARK_APPLY_FAILED, branch=branch, status=BranchStatus.APPLY_FAILED)
+
+    async def reopen(self, *, branch: Branch, status: BranchStatus) -> None:
+        self._change(REOPEN_BRANCH, branch=branch, status=status)
 
 
 @dataclass(frozen=True)

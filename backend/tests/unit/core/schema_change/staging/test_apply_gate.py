@@ -34,6 +34,10 @@ APPLY_LEFT_RUNNING = (
     f"An earlier apply of the schema change staged on branch '{BRANCH_NAME}' is still recorded as running, "
     f"but it no longer holds the lock of the apply. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
+APPLY_LOCK_LEFT = (
+    f"A worker that stopped still holds the lock of the apply of the schema change staged on branch '{BRANCH_NAME}'. "
+    f"Wait until the lock cleanup task deletes the lock, or run 'infrahub recover apply {BRANCH_NAME}' to clear it now."
+)
 
 
 def build_staged(running_apply_started_at: Timestamp | None) -> StagedSchemaChangeState:
@@ -85,9 +89,16 @@ GATE_READ_CASES: list[GateReadCase] = [
         expected_state_reads=[],
     ),
     GateReadCase(
-        name="staged_change_without_a_running_apply",
+        name="staged_change_without_a_running_apply_read_without_the_apply_lock",
         staged=STAGED,
         holds_apply_lock=False,
+        expected=GatedStagedSchemaChange(staged=STAGED, refusal=APPLY_STOPPED),
+        expected_state_reads=[ApplyStateReadCall(branch=BRANCH_NAME, running_apply_started_at=None, now=NOW)],
+    ),
+    GateReadCase(
+        name="staged_change_without_a_running_apply_read_under_the_apply_lock",
+        staged=STAGED,
+        holds_apply_lock=True,
         expected=GatedStagedSchemaChange(staged=STAGED, refusal=None),
         expected_state_reads=[],
     ),
@@ -124,9 +135,16 @@ async def test_read_refuses_with_the_state_of_the_running_apply_and_reads_it_onl
 
 
 async def test_refuse_unfinished_apply_returns_the_staged_change_when_no_apply_refuses_it() -> None:
-    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING))
+    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.NONE))
 
     assert await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME) == STAGED
+
+
+async def test_refuse_unfinished_apply_raises_the_refusal_of_a_lock_left_by_a_stopped_worker() -> None:
+    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.LOCK_LEFT))
+
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_LOCK_LEFT)}$"):
+        await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME)
 
 
 async def test_refuse_unfinished_apply_raises_the_refusal_of_the_state_of_the_apply() -> None:
@@ -150,7 +168,7 @@ FOUND_RUNNING_CASES: list[FoundRunningCase] = [
     FoundRunningCase(
         name="apply_that_the_read_does_not_find",
         staged=STAGED,
-        state=StagedApplyState.STOPPED,
+        state=StagedApplyState.NONE,
         expected_message=APPLY_RUNNING,
     ),
     FoundRunningCase(

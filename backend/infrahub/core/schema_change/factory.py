@@ -50,11 +50,13 @@ from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNa
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
+from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
@@ -316,6 +318,7 @@ def build_staged_impact_calculation_submitter(
 def build_staged_apply_state_reader(cache: InfrahubCache, worker_liveness: WorkerLiveness) -> StagedApplyStateReader:
     return StagedApplyStateReader(
         cache=cache,
+        write_blocker=StagedApplyWriteBlocker(cache=cache),
         worker_liveness=worker_liveness,
         grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
     )
@@ -392,22 +395,33 @@ def build_staged_schema_change_applier(
         recorder=build_staged_schema_change_recorder(db=db, default_branch_name=default_branch_name),
         update_executor=update_executor,
         announcer=announcer,
+        branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
         clock=Timestamp,
     )
+
+
+def build_staged_apply_branch_status_writer(
+    db: InfrahubDatabase, cache: InfrahubCache
+) -> StoredStagedApplyBranchStatusWriter:
+    return StoredStagedApplyBranchStatusWriter(db=db, write_blocker=StagedApplyWriteBlocker(cache=cache))
 
 
 def build_staged_apply_recoverer(
     db: InfrahubDatabase, schema_manager: SchemaManager, cache: InfrahubCache, worker_liveness: WorkerLiveness
 ) -> StagedApplyRecoverer:
     return StagedApplyRecoverer(
+        db=db,
         repository=build_schema_change_repository(db=db),
-        state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
         branch_reader=build_stored_branch_reader(db=db),
+        branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
+        cache=cache,
+        worker_liveness=worker_liveness,
         rollbacker=GraphRollbacker(db=db),
         schema_realigner=DestinationSchemaRealigner(
             db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
         ),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
         clock=Timestamp,
     )
 

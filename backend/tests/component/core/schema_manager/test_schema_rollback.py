@@ -19,17 +19,28 @@ from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.timestamp import Timestamp
+from infrahub.exceptions import SchemaUpdateRollbackError
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 FINAL_STEP_ERROR = "The final step of the schema update failed"
+ROLLBACK_ERROR = "The database refused the rollback"
 MISSING_CONTEXT_ERROR = "A context is required to run the migrations through the workflow service"
+
+
+class FailingGraphRollbacker(GraphRollbacker):
+    """Raises on every rollback, as a database that refuses the writes of the rollback does."""
+
+    async def rollback(self, target_branch: Branch, ats: Sequence[Timestamp], scope: RollbackScope) -> None:
+        raise RuntimeError(ROLLBACK_ERROR)
 
 
 class TestSchemaUpdateAndRollback:
@@ -352,6 +363,54 @@ class TestSchemaUpdateAndRollback:
         assert loaded_car is not None
         with pytest.raises(ValueError, match=r"^status is not an attribute of TestCar$"):
             loaded_car.get_attribute(name="status")
+
+    async def test_schema_update_whose_rollback_raises_raises_a_rollback_error_that_holds_the_error_of_the_rollback(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_schema_db: None,
+        car_accord_main: Node,
+    ) -> None:
+        current_schema = registry.schema.get_schema_branch(name=default_branch.name)
+        await registry.schema.load_schema_to_db(schema=current_schema, branch=default_branch, db=db, at=Timestamp())
+        original_schema = registry.schema.get_schema_branch(name=default_branch.name)
+        origin_schema = original_schema.duplicate()
+        candidate_schema = original_schema.duplicate()
+        new_car_schema = candidate_schema.get_node(name="TestCar").duplicate()
+        new_car_schema.attributes.append(AttributeSchema(name="status", kind="Text", optional=True))
+        candidate_schema.set(name="TestCar", schema=new_car_schema)
+        candidate_schema.process()
+        diff = original_schema.diff(other=candidate_schema)
+        validation_result = original_schema.validate_update(other=candidate_schema, diff=diff)
+
+        async def failing_final_step() -> None:
+            raise RuntimeError(FINAL_STEP_ERROR)
+
+        coordinator = SchemaUpdateCoordinator(
+            db=db,
+            schema_manager=registry.schema,
+            rollbacker=FailingGraphRollbacker(db=db),
+            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+        )
+        with pytest.raises(SchemaUpdateRollbackError) as raised:
+            await coordinator.execute(
+                branch=default_branch,
+                origin_schema=origin_schema,
+                rollback_schema=origin_schema,
+                candidate_schema=candidate_schema,
+                at=Timestamp(),
+                diff=diff,
+                migrations=validation_result.migrations,
+                limit=diff.all,
+                update_db=True,
+                step_id=None,
+                final_step=failing_final_step,
+            )
+
+        assert raised.value.message == (
+            f"The rollback of the schema update of branch '{default_branch.name}' did not complete: {ROLLBACK_ERROR}"
+        )
+        assert isinstance(raised.value.__cause__, RuntimeError)
 
     async def test_schema_update_whose_workflow_migrations_have_no_context_is_refused_before_any_write(
         self,

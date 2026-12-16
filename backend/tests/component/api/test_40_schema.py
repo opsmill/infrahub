@@ -25,7 +25,12 @@ from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBl
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR
 from infrahub.core.schema_change.factory import build_schema_change_repository
+from infrahub.core.schema_change.staging.apply_write_blocker import (
+    StagedApplyProtectionState,
+    StagedApplyWriteBlocker,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
@@ -1003,6 +1008,56 @@ async def test_schema_load_refused_when_a_merge_starts_while_it_waits_for_the_sc
     stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     assert stored_schema.get_hash() == original_stored_hash
     assert not stored_schema.has(name="TestDevice")
+
+
+async def test_forced_schema_load_on_a_branch_whose_apply_runs_is_refused_before_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    helper: TestHelper,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    feature = await create_branch(branch_name="feature", db=db)
+    feature.status = BranchStatus.APPLYING
+    await feature.save(db=db)
+    registry.branch[feature.name] = feature
+    original_stored_hash = (await registry.schema.load_schema_from_db(db=db, branch=feature)).get_hash()
+    lock_requests: list[str] = []
+
+    async def record_the_lock_request(service: InfrahubServices) -> None:
+        lock_requests.append(feature.name)
+
+    client = client_acting_on_the_schema_lock(record_the_lock_request)
+    app = client.app
+    assert isinstance(app, FastAPI)
+    write_blocker = StagedApplyWriteBlocker(cache=app.state.service.cache)
+    portal = client.portal
+    assert portal is not None
+
+    async def block_feature() -> None:
+        await write_blocker.set(branch=feature.name, state=StagedApplyProtectionState.APPLYING)
+
+    async def unblock_feature() -> None:
+        await write_blocker.delete(branch=feature.name)
+
+    portal.call(block_feature)
+    try:
+        response = client.post(
+            "/api/schema/load?branch=feature&force=true",
+            headers=admin_headers,
+            json={"schemas": [helper.schema_file("infra_simple_01.json")]},
+        )
+    finally:
+        portal.call(unblock_feature)
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR.format(branch=feature.name)
+    ]
+    assert lock_requests == []
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=feature)
+    assert stored_schema.get_hash() == original_stored_hash
 
 
 async def test_schema_load_refused_when_its_branch_is_merged_while_it_waits_for_the_schema_lock(

@@ -28,7 +28,11 @@ class GatedStagedSchemaChange:
 
 
 class StagedApplyGate:
-    """Refuses a request on the staged schema change of a branch while an apply of it runs, and after one stopped with its worker."""
+    """Refuses a request on the staged schema change of a branch while an apply of it runs, and after one stopped with its worker.
+
+    It also refuses while a worker that stopped holds the apply lock of the branch with no application running, because
+    an apply would wait for that lock.
+    """
 
     def __init__(
         self,
@@ -55,10 +59,13 @@ class StagedApplyGate:
         staged = await self.schema_changes.get_staged_schema_change(branch=branch_name)
         if staged is None:
             return None
-        if staged.running_apply_started_at is None:
-            return GatedStagedSchemaChange(staged=staged, refusal=None)
-        state = StagedApplyState.LEFT_RUNNING
-        if not holds_apply_lock:
+        if holds_apply_lock:
+            if staged.running_apply_started_at is None:
+                return GatedStagedSchemaChange(staged=staged, refusal=None)
+            state = StagedApplyState.LEFT_RUNNING
+        else:
+            # The lock is read even with no running application, because a worker that stopped before it started one, or
+            # after it ended one, leaves the lock held.
             state = await self.apply_state_reader.read(
                 branch=branch_name, running_apply_started_at=staged.running_apply_started_at, now=self.clock()
             )

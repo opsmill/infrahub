@@ -709,6 +709,15 @@ class MigrationError(Error):
         super().__init__(message)
 
 
+class SchemaUpdateRollbackError(Error):
+    """The rollback of a schema update that failed did not complete, so the branch can hold part of the update."""
+
+    def __init__(self, branch_name: str, error: str) -> None:
+        self.branch_name = branch_name
+        self.message = f"The rollback of the schema update of branch '{branch_name}' did not complete: {error}"
+        super().__init__(self.message)
+
+
 class ValidationError(Error):
     HTTP_CODE = 422
 
@@ -1119,6 +1128,21 @@ class MergeRecoveryRequiredError(BranchStatusError):
     def __init__(self, identifier: str, message: str, merging_branch: str) -> None:
         self.merging_branch = merging_branch
         super().__init__(identifier=identifier, message=message)
+
+
+class StagedApplyInProgressError(BranchStatusError):
+    """Write rejected because the apply of the schema change staged on the branch runs."""
+
+    HTTP_CODE: int = 423
+
+
+class StagedApplyRecoveryRequiredError(BranchStatusError):
+    """Write rejected because the apply of the schema change staged on the branch failed and needs operator recovery.
+
+    A sibling of StagedApplyInProgressError, not a subclass: a running apply is transient, while this needs recovery.
+    """
+
+    HTTP_CODE: int = 423
 
 
 class EnterpriseRequiredError(Error):

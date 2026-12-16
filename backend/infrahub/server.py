@@ -34,6 +34,7 @@ from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.initialization import initialization
 from infrahub.core.merge.failure_identifier import scan_for_failed_merges
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.staging.apply_failure_identifier import scan_for_stopped_staged_applies
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError
@@ -131,6 +132,11 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
             await scan_for_failed_merges(db=db, service=service)
         except Exception:
             log.exception("Failed-merge detection on startup failed; the recurring scan will retry")
+        # Detect an apply of a staged schema change whose worker stopped, best effort to not block startup
+        try:
+            await scan_for_stopped_staged_applies(db=db, service=service)
+        except Exception:
+            log.exception("Stopped-apply detection on startup failed; the recurring scan will retry")
 
     async with database.start_session() as dbs:
         await validate_graph_version(db=dbs)

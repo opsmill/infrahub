@@ -8,9 +8,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub import lock
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core.initialization import create_branch
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
@@ -94,9 +93,7 @@ class TestReadersOfAnOlderRegistry:
             db=db,
             candidate_builder=build_schema_candidate_builder(),
             schema_reader=build_reader(db=db),
-            branch_status_checker=BranchStatusChecker(
-                db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache())
-            ),
+            branch_status_checker=build_branch_status_checker(db=db, cache=MemoryCache()),
             default_branch_name=registry.default_branch,
         )
 

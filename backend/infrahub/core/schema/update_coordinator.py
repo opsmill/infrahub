@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, ClassVar, NoReturn, Protocol
 
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.query.rollback import RollbackScope
-from infrahub.exceptions import MigrationError
+from infrahub.exceptions import MigrationError, SchemaUpdateRollbackError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -138,6 +138,7 @@ class SchemaUpdateCoordinator:
         Raises:
             RuntimeError: When migrations must run through the workflow service but the context is not provided.
             MigrationError: If migrations fail and rollback completes
+            SchemaUpdateRollbackError: If the update fails and its rollback does not complete
             Exception: Original exception if migrations fail via exception, or the exception of `final_step`
 
         """
@@ -307,7 +308,9 @@ class SchemaUpdateCoordinator:
         """Log, roll back the schema update, and raise. Never returns.
 
         Raises:
-            MigrationError: Always raised after rollback, wrapping the original exception or aggregated error messages.
+            SchemaUpdateRollbackError: When the rollback or the restore of the registry and the branch hash raises.
+            MigrationError: Raised after a rollback that completed, wrapping the original exception or aggregated error
+                messages.
 
         """
         if exception:
@@ -326,13 +329,19 @@ class SchemaUpdateCoordinator:
                 extra={"branch": branch.name},
             )
 
-        await self._rollback(branch=branch, at=at)
-        await self._restore_registry_state(
-            branch=branch,
-            rollback_schema=rollback_schema,
-            origin_schema_changed_at=origin_schema_changed_at,
-            origin_schema_hash=origin_schema_hash,
-        )
+        try:
+            await self._rollback(branch=branch, at=at)
+            await self._restore_registry_state(
+                branch=branch,
+                rollback_schema=rollback_schema,
+                origin_schema_changed_at=origin_schema_changed_at,
+                origin_schema_hash=origin_schema_hash,
+            )
+        # The rollback reads and writes the database and the registry, which raise many types, and each one leaves
+        # part of the update in place.
+        except Exception as rollback_exc:
+            self.log.exception("Schema rollback did not complete", extra={"branch": branch.name})
+            raise SchemaUpdateRollbackError(branch_name=branch.name, error=str(rollback_exc)) from rollback_exc
         self.log.info("Schema rollback completed", extra={"branch": branch.name})
 
         if exception:

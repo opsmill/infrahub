@@ -13,13 +13,12 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
-from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.exceptions import ValidationError
 from tests.adapters.cache import MemoryCache
 from tests.component.core.schema_change.helpers import RegistrySchemaReader
-from tests.helpers.schema_load import NO_FIELD_CLEARS
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -68,9 +67,13 @@ class TestStagingReaderRefusesABlockedBranch:
             db=db,
             candidate_builder=build_schema_candidate_builder(),
             schema_reader=RegistrySchemaReader(),
-            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=merge_write_blocker),
+            branch_status_checker=BranchStatusChecker(
+                db=db,
+                merge_write_blocker=merge_write_blocker,
+                apply_write_blocker=StagedApplyWriteBlocker(cache=merge_write_blocker.cache),
+            ),
             default_branch_name=registry.default_branch,
         )
 
         with pytest.raises(ValidationError, match=rf"^{re.escape(case.message)}$"):
-            await reader.read(branch_name=case.branch_name, schemas=[SchemaRoot()], clears=NO_FIELD_CLEARS)
+            await reader.read_branch(branch_name=case.branch_name)

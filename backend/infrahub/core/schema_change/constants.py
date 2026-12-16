@@ -49,6 +49,18 @@ SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
 SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
 """The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
 
+SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' is running, so the branch accepts no change. "
+    "Wait until the task 'Apply the staged schema change' of the branch ends, then retry."
+)
+"""The refusal of a change to a branch while the apply of its staged schema change runs."""
+
+SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' did not end, so the branch accepts no change. "
+    "An administrator must run 'infrahub recover apply {branch}' to roll the apply back."
+)
+"""The refusal of a change to a branch whose apply failed without a complete rollback, or whose worker stopped."""
+
 SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
     "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
@@ -75,7 +87,7 @@ SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
     "A migration of the apply is recorded as waiting or running. "
     f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
-    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force."
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "
@@ -84,14 +96,7 @@ SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR = (
     'The {step} failed with the error "{error}". Review the logs, then run the recovery again.'
 )
-"""The error of a recovery step that runs before the locks of the apply are cleared, so a run without --force finds the
-apply again."""
-
-SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_RECORDS_FAILED_ERROR = (
-    'The {step} failed with the error "{error}" after the locks of the apply were cleared. '
-    "Review the logs, then run the recovery again with --force."
-)
-"""The error of the last recovery step, after which a run without --force finds no lock of the apply and refuses."""
+"""The error of a recovery step; the branch stays blocked, so the next run finds it again."""
 
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR = (
     "The apply had already ended when the recovery set it to failed, so its records were not changed. "

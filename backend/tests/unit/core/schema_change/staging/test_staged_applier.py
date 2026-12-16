@@ -14,6 +14,7 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.path import SchemaPath
@@ -49,13 +50,14 @@ from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchNeedsRebaseError, DatabaseError, MigrationError
+from infrahub.exceptions import BranchNeedsRebaseError, DatabaseError, MigrationError, SchemaUpdateRollbackError
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, InfrahubLockRegistry
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
@@ -76,8 +78,11 @@ from tests.unit.core.schema_change.staging.helpers import (
     APPLY_START_UPDATE,
     CALCULATE_IMPACT,
     CHECK_BRANCH_STATUS,
+    MARK_APPLY_FAILED,
+    MARK_APPLYING,
     READ_BRANCH,
     READ_SCHEMA,
+    REOPEN_BRANCH,
     REPLACE_IMPACT,
     AppliedAnnouncement,
     ApplyCompleteCall,
@@ -88,6 +93,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     ApplyRefuseCall,
     ApplyStartCall,
     ApplyStartUpdateCall,
+    BranchStatusChange,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedBranchWriteChecker,
@@ -99,6 +105,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingImpactStore,
     RecordingMigrationCounter,
     RecordingStagedApplyAnnouncer,
+    RecordingStagedApplyBranchStatusWriter,
     RecordingStagedApplyRecorder,
     RecordingStepValidator,
     SequencedStagedSchemaChangeReader,
@@ -267,6 +274,7 @@ def build_gate(schema_changes: SequencedStagedSchemaChangeReader) -> StagedApply
         schema_changes=schema_changes,
         apply_state_reader=StagedApplyStateReader(
             cache=MemoryCache(),
+            write_blocker=StagedApplyWriteBlocker(cache=MemoryCache()),
             worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
             grace_period_seconds=GRACE_PERIOD_SECONDS,
         ),
@@ -316,6 +324,7 @@ class Apply:
     executor: GatedSchemaUpdateExecutor
     executor_calls: list[SchemaApplicationCall]
     announcer: RecordingStagedApplyAnnouncer
+    branch_status: RecordingStagedApplyBranchStatusWriter
     lock_registry: InfrahubLockRegistry
     staged_reader: SequencedStagedSchemaChangeReader
     clock: SteppingClock
@@ -366,6 +375,7 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
     executor_calls: list[SchemaApplicationCall] = []
     executor = GatedSchemaUpdateExecutor(calls=executor_calls, updated_hash=UPDATED_HASH, error=setup.update_error)
     announcer = RecordingStagedApplyAnnouncer(journal=journal)
+    branch_status = RecordingStagedApplyBranchStatusWriter(journal=journal)
     lock_registry = InfrahubLockRegistry(local_only=True)
     clock = SteppingClock(start=STARTED_AT, step_seconds=CLOCK_STEP_SECONDS)
     context = InfrahubContext.init(
@@ -392,6 +402,7 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         recorder=recorder,
         update_executor=executor,
         announcer=announcer,
+        branch_status=branch_status,
         clock=clock,
     )
     return Apply(
@@ -406,6 +417,7 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         executor=executor,
         executor_calls=executor_calls,
         announcer=announcer,
+        branch_status=branch_status,
         lock_registry=lock_registry,
         staged_reader=staged_reader,
         clock=clock,
@@ -446,12 +458,14 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
         READ_BRANCH,
         CHECK_BRANCH_STATUS,
         READ_SCHEMA,
+        MARK_APPLYING,
         APPLY_START,
         REPLACE_IMPACT,
         CALCULATE_IMPACT,
         APPLY_START_UPDATE,
         APPLY_RESOLVE_VERSION,
         APPLY_COMPLETE,
+        REOPEN_BRANCH,
         ANNOUNCE_APPLIED,
     ]
     assert apply.recorder.calls[0] == ApplyStartCall(
@@ -692,6 +706,64 @@ async def test_update_that_raises_is_recorded_as_failed_with_its_error_is_not_an
     await assert_every_lock_released(apply)
 
 
+async def test_update_whose_rollback_does_not_complete_leaves_the_branch_apply_failed_and_records_no_failure(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture
+) -> None:
+    rollback_error = SchemaUpdateRollbackError(branch_name=BRANCH_NAME, error=MIGRATION_FAILURE)
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(update_error=rollback_error))
+    apply.executor.released.set()
+
+    with caplog.at_level(logging.ERROR, logger="infrahub"), pytest.raises(SchemaUpdateRollbackError):
+        await apply.run()
+
+    assert apply.recorded() == []
+    assert apply.branch_status.changes == [
+        BranchStatusChange(branch=BRANCH_NAME, status=BranchStatus.APPLYING),
+        BranchStatusChange(branch=BRANCH_NAME, status=BranchStatus.APPLY_FAILED),
+    ]
+    assert apply.journal[-2:] == [APPLY_RESOLVE_VERSION, MARK_APPLY_FAILED]
+    assert apply.announcer.announcements == []
+    (failure,) = find_logged_events(
+        caplog,
+        event="The rollback of a failed apply of a staged schema change did not complete",
+        schema_change_id=SCHEMA_CHANGE_ID,
+    )
+    assert failure["exc_info"]
+    await assert_every_lock_released(apply)
+
+
+async def test_update_that_raises_reopens_the_branch_with_its_status_from_before_the_apply(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(
+        schema=equivalence_base_schema, setup=ApplySetup(update_error=MigrationError(message=MIGRATION_FAILURE))
+    )
+    apply.branch.status = BranchStatus.NEED_UPGRADE_REBASE
+    apply.executor.released.set()
+
+    with pytest.raises(MigrationError):
+        await apply.run()
+
+    assert apply.branch_status.changes == [
+        BranchStatusChange(branch=BRANCH_NAME, status=BranchStatus.APPLYING),
+        BranchStatusChange(branch=BRANCH_NAME, status=BranchStatus.NEED_UPGRADE_REBASE),
+    ]
+
+
+async def test_apply_on_a_branch_left_applying_is_refused_before_it_changes_the_branch(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
+    apply.branch.status = BranchStatus.APPLYING
+
+    result = await apply.run()
+
+    assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=APPLY_STOPPED_WITHOUT_LOCK)
+    assert apply.journal == [READ_BRANCH]
+    assert (apply.branch_status.changes, apply.recorded(), apply.executor_calls) == ([], [], [])
+    await assert_every_lock_released(apply)
+
+
 async def test_apply_whose_records_ended_before_the_update_fails_without_an_update_or_a_record(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
@@ -700,7 +772,7 @@ async def test_apply_whose_records_ended_before_the_update_fails_without_an_upda
 
     result = await apply.run()
 
-    assert apply.journal[-1] == APPLY_START_UPDATE
+    assert apply.journal[-2:] == [APPLY_START_UPDATE, REOPEN_BRANCH]
     assert (apply.recorded(), apply.executor_calls, apply.announcer.announcements) == ([], [], [])
     assert result == UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=APPLY_ENDED)
     await assert_every_lock_released(apply)
@@ -913,7 +985,7 @@ REFUSED_BEFORE_START_CASES: list[RefusedBeforeStartCase] = [
         name="a_staged_change_that_is_gone_when_the_apply_starts",
         setup=ApplySetup(is_apply_started=False),
         expected_error=NO_STAGED_CHANGE,
-        expected_journal=[READ_BRANCH, CHECK_BRANCH_STATUS, READ_SCHEMA, APPLY_START],
+        expected_journal=[READ_BRANCH, CHECK_BRANCH_STATUS, READ_SCHEMA, MARK_APPLYING, APPLY_START, REOPEN_BRANCH],
     ),
 ]
 
@@ -1045,6 +1117,7 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         recorder=RecordingStagedApplyRecorder(started=STARTED, version=VERSION, journal=[]),
         update_executor=executor,
         announcer=RecordingStagedApplyAnnouncer(journal=[]),
+        branch_status=RecordingStagedApplyBranchStatusWriter(journal=[]),
         clock=SteppingClock(start=STARTED_AT, step_seconds=CLOCK_STEP_SECONDS),
     )
     context = InfrahubContext.init(

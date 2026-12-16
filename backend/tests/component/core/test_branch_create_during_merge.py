@@ -11,7 +11,7 @@ import pytest
 from infrahub import lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.components import ComponentType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
@@ -91,7 +91,7 @@ def _creation_harness(db: InfrahubDatabase, cache: InfrahubCache) -> CreationHar
             ),
             event_service=event_service,
             workflow=WorkflowRecorder(),
-            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
+            branch_status_checker=build_branch_status_checker(db=db, cache=cache),
         ),
         event_service=event_service,
         timeline=timeline,
@@ -346,7 +346,7 @@ def _creation_harness_with(harness: CreationHarness, db: InfrahubDatabase, cache
             ),
             event_service=harness.event_service,
             workflow=WorkflowRecorder(),
-            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
+            branch_status_checker=build_branch_status_checker(db=db, cache=cache),
         ),
         event_service=harness.event_service,
         timeline=harness.timeline,

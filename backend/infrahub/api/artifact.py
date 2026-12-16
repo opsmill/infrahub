@@ -17,7 +17,7 @@ from infrahub.api.dependencies import (
 )
 from infrahub.artifacts.content import ArtifactContentReader  # noqa: TC001
 from infrahub.artifacts.encryption import may_store_artifact_encryption, store_artifact_encryption, stored_encryption
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core import registry
 from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, ArtifactEncryption, InfrahubKind, PermissionAction
@@ -142,9 +142,9 @@ async def generate_artifact(
     context: InfrahubContext = Depends(get_context),
 ) -> None:
     try:
-        await BranchStatusChecker(
-            db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-        ).check(branch=branch_params.branch)
+        await build_branch_status_checker(db=db, cache=request.app.state.service.cache).check(
+            branch=branch_params.branch
+        )
     except BranchStatusError as err:
         raise ValidationError(input_value=str(err)) from err
 

@@ -4,10 +4,9 @@ from prefect import flow
 from prefect.runtime import flow_run
 
 from infrahub import lock
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core.constants import SYSTEM_USER_ID
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
@@ -76,7 +75,7 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
             migration_counter=MigrationImpactCounter(
                 database=database, concurrency=SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
             ),
-            status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
+            status_checker=build_branch_status_checker(db=db, cache=cache),
             update_executor=SchemaUpdateCoordinator(
                 db=db,
                 schema_manager=registry.schema,

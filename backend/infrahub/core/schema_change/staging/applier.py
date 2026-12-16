@@ -6,6 +6,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR,
@@ -14,8 +15,9 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.staging.apply_planner import RefusedStagedUpdate, UncalculatedStagedUpdate
+from infrahub.core.schema_change.staging.apply_state import describe_stopped_apply_without_lock
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchStatusError, StagedSchemaChangeNotFoundError
+from infrahub.exceptions import BranchStatusError, SchemaUpdateRollbackError, StagedSchemaChangeNotFoundError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -30,6 +32,7 @@ if TYPE_CHECKING:
         BranchStateReader,
         BranchWriteChecker,
         StagedApplyAnnouncer,
+        StagedApplyBranchStatusWriter,
         StagedApplyRecorder,
     )
     from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
@@ -68,6 +71,17 @@ class UnappliedStagedChange:
 type StagedApplyResult = AppliedStagedChange | UnappliedStagedChange
 
 
+@dataclass
+class _ApplyingBranch:
+    """The branch of an apply once it is set to applying, with whether the apply already set the status it ends with."""
+
+    branch: Branch
+    status_before: BranchStatus
+    """The status that the branch takes again when the apply ends with no part of its update left in place."""
+
+    has_ended: bool = False
+
+
 @dataclass(frozen=True)
 class _StartedStagedApply:
     branch: Branch
@@ -90,6 +104,7 @@ class StagedSchemaChangeApplier:
         recorder: StagedApplyRecorder,
         update_executor: SchemaUpdateExecutor,
         announcer: StagedApplyAnnouncer,
+        branch_status: StagedApplyBranchStatusWriter,
         clock: Callable[[], Timestamp],
     ) -> None:
         self.gate = gate
@@ -101,6 +116,7 @@ class StagedSchemaChangeApplier:
         self.recorder = recorder
         self.update_executor = update_executor
         self.announcer = announcer
+        self.branch_status = branch_status
         self.clock = clock
 
     async def apply(
@@ -123,6 +139,8 @@ class StagedSchemaChangeApplier:
             BranchNotFoundError: When the database does not hold the branch.
             CancelledError: When the caller is cancelled, once the start and the update of the apply ended; a
                 cancellation before the update records the apply as failed.
+            SchemaUpdateRollbackError: When the update failed and its rollback did not complete; the branch is left in
+                the status apply failed, with its writes blocked, until a recovery.
             Exception: What the calculation or the update raised, after the apply is recorded as failed.
 
         """
@@ -158,6 +176,9 @@ class StagedSchemaChangeApplier:
         self, branch_name: str, schema_change_id: str, user_id: str, migrations_run: WorkflowMigrations, task_id: str
     ) -> StagedApplyResult:
         branch = await self.branch_reader.get_branch(name=branch_name)
+        # This apply holds the apply lock of the branch, so a branch still applying was left by a worker that stopped.
+        if branch.status == BranchStatus.APPLYING:
+            return _refused(error=describe_stopped_apply_without_lock(branch_name=branch_name))
         try:
             await self.status_checker.check(branch)
         except BranchStatusError as exc:
@@ -170,6 +191,36 @@ class StagedSchemaChangeApplier:
         )
         if isinstance(staged, UnappliedStagedChange):
             return staged
+
+        applying = _ApplyingBranch(branch=branch, status_before=branch.status)
+        try:
+            await self.branch_status.mark_applying(branch=branch)
+            result = await self._apply_on_applying_branch(
+                applying=applying,
+                staged=staged,
+                user_id=user_id,
+                migrations_run=migrations_run,
+                task_id=task_id,
+            )
+        # A worker that stops runs nothing more, while an error or a cancellation leaves the schema of the branch as it
+        # was unless the apply already set the branch to apply failed.
+        except (Exception, asyncio.CancelledError):
+            await self._reopen(applying=applying)
+            raise
+        await self._reopen(applying=applying)
+        return result
+
+    async def _apply_on_applying_branch(
+        self,
+        applying: _ApplyingBranch,
+        staged: StagedSchemaChangeState,
+        user_id: str,
+        migrations_run: WorkflowMigrations,
+        task_id: str,
+    ) -> StagedApplyResult:
+        branch = applying.branch
+        branch_name = branch.name
+        schema_change_id = staged.schema_change.uuid
         started_at = self.clock()
         started = await self._start(branch=branch, staged=staged, at=started_at, user_id=user_id)
         if started is None:
@@ -210,7 +261,12 @@ class StagedSchemaChangeApplier:
         # A cancelled apply must still end as applied or rolled back, because nothing else rolls back a stopped update.
         return await finish_despite_cancellation(
             self._update_and_announce(
-                apply=apply, update=plan, at=update_at, user_id=user_id, context=migrations_run.context
+                apply=apply,
+                applying=applying,
+                update=plan,
+                at=update_at,
+                user_id=user_id,
+                context=migrations_run.context,
             ),
             failure_event="The apply of a staged schema change failed after it was cancelled",
             schema_change_id=schema_change_id,
@@ -266,6 +322,7 @@ class StagedSchemaChangeApplier:
     async def _update_and_announce(
         self,
         apply: _StartedStagedApply,
+        applying: _ApplyingBranch,
         update: PlannedStagedUpdate,
         at: Timestamp,
         user_id: str,
@@ -301,6 +358,20 @@ class StagedSchemaChangeApplier:
                 step_id=started.step_id,
                 final_step=record_completion,
             )
+        except SchemaUpdateRollbackError:
+            log.exception(
+                "The rollback of a failed apply of a staged schema change did not complete",
+                schema_change_id=started.schema_change_id,
+                step_id=started.step_id,
+            )
+            # The application stays running and its migration records keep their status, for the recovery to roll back.
+            applying.has_ended = True
+            await finish_despite_cancellation(
+                self.branch_status.mark_apply_failed(branch=applying.branch),
+                failure_event="Could not set the branch of an apply of a staged schema change to apply failed",
+                branch=applying.branch.name,
+            )
+            raise
         # The update saves a schema and runs migrations that raise many types, and each one must end the application.
         except Exception as exc:
             log.exception(
@@ -311,6 +382,8 @@ class StagedSchemaChangeApplier:
             await self._record_failure(started=started, error=error_text(exc), user_id=user_id)
             raise
 
+        # Writes on the branch are accepted again before the events, whose triggers can write on it.
+        await self._reopen(applying=applying)
         await self.announcer.announce_applied(
             branch=apply.branch,
             schema_change_id=started.schema_change_id,
@@ -319,6 +392,17 @@ class StagedSchemaChangeApplier:
             context=context,
         )
         return AppliedStagedChange(version=version.version, schema_hash=apply.branch.active_schema_hash.main)
+
+    async def _reopen(self, applying: _ApplyingBranch) -> None:
+        """Give the branch its status from before the apply and lift the block of its writes, unless the apply already set the status it ends with."""
+        if applying.has_ended:
+            return
+        applying.has_ended = True
+        await finish_despite_cancellation(
+            self.branch_status.reopen(branch=applying.branch, status=applying.status_before),
+            failure_event="Could not reopen the branch of an apply of a staged schema change",
+            branch=applying.branch.name,
+        )
 
     async def _record_failure(self, started: StartedApply, error: str, user_id: str) -> None:
         """Record the failure of an apply whose error the caller raises, so a failure to record it is logged only."""

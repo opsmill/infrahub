@@ -6,14 +6,16 @@ from graphene import Boolean, Field, InputField, InputObjectType, Mutation, Stri
 from opentelemetry import trace
 
 from infrahub.branch.merge_mutation_checker import verify_branch_merge_mutation_allowed
-from infrahub.branch.status_checker import MERGE_RECOVERY_REQUIRED_MESSAGE, BranchStatusChecker
+from infrahub.branch.status_checker import (
+    MERGE_RECOVERY_REQUIRED_MESSAGE,
+    build_branch_status_checker,
+)
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.schema_change.factory import build_staged_schema_change_guard
 from infrahub.database import retry_db_transaction
@@ -107,8 +109,8 @@ class BranchCreate(Mutation):
             pass
 
         # The workflow checks again under a lock; this check gives the error before a workflow is submitted.
-        await BranchStatusChecker(
-            db=graphql_context.db, merge_write_blocker=MergeWriteBlocker(cache=graphql_context.active_service.cache)
+        await build_branch_status_checker(
+            db=graphql_context.db, cache=graphql_context.active_service.cache
         ).check_branch_creation(branch_name=model.name)
 
         if background_execution or not wait_until_completion:
@@ -183,10 +185,12 @@ class BranchDelete(Mutation):
 
         # Branch deletes are exempt from the merge write gate, but must verify that the branch being deleted is
         # not the one being merged
-        merge_write_blocker = MergeWriteBlocker(cache=graphql_context.active_service.cache)
-        await BranchStatusChecker(db=graphql_context.db, merge_write_blocker=merge_write_blocker).check_merging_status(
-            branch=obj
+        branch_status_checker = build_branch_status_checker(
+            db=graphql_context.db, cache=graphql_context.active_service.cache
         )
+        await branch_status_checker.check_merging_status(branch=obj)
+        # The apply of the staged schema change of the branch writes on it until it ends or is recovered.
+        await branch_status_checker.check_applying_status(branch=obj)
 
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
@@ -290,6 +294,9 @@ class BranchRebase(Mutation):
             raise ValidationError(f"Branch '{obj.name}' has been merged and is read-only. Rebase is not allowed.")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{obj.name}' is currently being merged. Rebase is not allowed.")
+        await build_branch_status_checker(
+            db=graphql_context.db, cache=graphql_context.active_service.cache
+        ).check_applying_status(branch=obj)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
         task: dict | None = None
 
@@ -401,6 +408,9 @@ class BranchMerge(Mutation):
             raise ValidationError(f"Branch '{branch_name}' has already been merged")
         if obj.status == BranchStatus.MERGING:
             raise ValidationError(f"Branch '{branch_name}' is currently being merged")
+        await build_branch_status_checker(
+            db=graphql_context.db, cache=graphql_context.active_service.cache
+        ).check_applying_status(branch=obj)
         await build_staged_schema_change_guard(db=graphql_context.db).refuse_branch_merge(branch=branch_name)
 
         if wait_until_completion:

@@ -27,9 +27,14 @@ if TYPE_CHECKING:
 
 CONSOLE_WIDTH = 400
 REFUSAL_WITHOUT_A_LOCK = (
-    "The stopped apply on branch '{branch}' was not recovered. No worker holds the lock of the apply, so the apply may "
+    "The apply on branch '{branch}' was not recovered. No worker holds the lock of the apply, so the apply may "
     "still run. Recover the apply with --force once no worker runs it."
 )
+ROLLBACK_PREVIEW = (
+    "An apply of the schema change staged on branch '{branch}' did not end; its writes at {at} will be rolled back "
+    "and the branch reopened."
+)
+RECOVERED = "Recovered the apply on branch '{branch}'. The branch is open again, and the schema change stays staged."
 
 
 def _console() -> Console:
@@ -115,9 +120,8 @@ class TestRecoverApplyCommand:
         )
 
         assert _printed_lines(console) == [
-            f"An apply of the schema change staged on branch 'apply-of-a-stopped-worker' stopped; its writes at "
-            f"{step_at} will be rolled back.",
-            "Recovered the stopped apply on branch 'apply-of-a-stopped-worker'. The schema change stays staged.",
+            ROLLBACK_PREVIEW.format(branch="apply-of-a-stopped-worker", at=step_at),
+            RECOVERED.format(branch="apply-of-a-stopped-worker"),
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
@@ -141,10 +145,9 @@ class TestRecoverApplyCommand:
 
         assert exit_info.value.exit_code == 1
         assert _printed_lines(console) == [
-            f"An apply of the schema change staged on branch 'recovered-apply' stopped; its writes at {step_at} will "
-            "be rolled back.",
+            ROLLBACK_PREVIEW.format(branch="recovered-apply", at=step_at),
             REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock"),
-            "Recovered the stopped apply on branch 'recovered-apply'. The schema change stays staged.",
+            RECOVERED.format(branch="recovered-apply"),
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[recovered.application_id].properties["status"] == "failed"

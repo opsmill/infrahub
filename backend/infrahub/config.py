@@ -268,8 +268,9 @@ class MainSettings(BaseSettings):
         default=180,
         ge=0,
         description="How long a branch may stay in MERGING with a dead merge-lock holder before it is "
-        "flagged MERGE_FAILED, and how long the apply of a staged schema change is reported as running after it "
-        "started, before a lock held by no active worker reports it as stopped.",
+        "flagged MERGE_FAILED, and how long a branch may stay in APPLYING, after the worker of its apply asked for "
+        "the apply lock, before a lock held by no active worker flags it APPLY_FAILED. The apply of a staged schema "
+        "change is also reported as running for this long after it started.",
     )
 
     @field_validator("docs_index_path", mode="before")

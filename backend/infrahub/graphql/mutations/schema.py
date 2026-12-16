@@ -7,12 +7,11 @@ from graphene import Boolean, Field, InputObjectType, Mutation, String
 from pydantic_core import to_jsonable_python
 
 from infrahub import lock
-from infrahub.branch.status_checker import BranchStatusChecker
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import (
@@ -450,9 +449,7 @@ async def apply_attribute_property_change(
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
-        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
-            branch=stored_branch
-        )
+        await build_branch_status_checker(db=db, cache=service.cache).check(branch=stored_branch)
         await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
