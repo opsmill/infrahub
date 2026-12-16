@@ -4,7 +4,7 @@
 - Spec directory: `/home/ubuntu/emdash/worktrees/infrahub-9a2bed99/feat-selective-user-checks-ifc-3720/dev/specs/ifc-3720-selective-user-checks`
 - Status: DONE. Every test that the run added or changed has local-pass evidence. The review ran in plugin mode.
 - Base commit: `9075d080`, the commit that moves `python_sdk` to the tip of `origin/infrahub-develop`. The spec branch head before setup was `070353d064`.
-- Head of `feat-selective-user-checks-ifc-3754` before this report commit: `d667cd4311c196e06ffa9409096acef99f1a3477`.
+- Head of `feat-selective-user-checks-ifc-3754` before the first report commit: `d667cd4311c196e06ffa9409096acef99f1a3477`. Before the report update for the follow-up fixes: `8f91b667c1`.
 - Head of `feat-check-instance-subscriber-ihs-327` (in `python_sdk/`): `14d1efc6d47f0747d6a6674e7bb1ef141b249b2a`. The `python_sdk` pointer in the main repository points at this commit.
 - Wall-clock time: from about 14:00Z to 21:40Z on 2026-12-14.
 - Nothing is pushed and no pull request is open. Neither branch has an upstream.
@@ -211,6 +211,52 @@ Five agents reviewed `9075d080..55918f78a9`: code-reviewer, pr-test-analyzer, si
   - `graphql/mutations/check_definition.py:94`: store the workflow service once.
   - `core/regeneration/definition_selection.py:56`: move the setup of `flags` and `reasons` next to their loop.
 
+### Follow-up fixes and decisions after the review
+
+The owner went through the deferred findings on 2026-12-15 and 2026-12-16. Commits on `feat-selective-user-checks-ifc-3754`:
+
+| Commit | Change |
+| --- | --- |
+| `a8f8d80c2e` | When a later step of an import fails, the runs of the check definitions whose fingerprints changed are still submitted before the error is raised. Before, a later import of the same commit found the fingerprints unchanged and never ran them. |
+| `09c8dca95a` | A member check that cannot run is logged with its traceback, and `CheckDefinitionRunError` chains the first failure. |
+| `483a15ce93` | `UserCheckData` drops the five fields that nothing read, including the branch diff copied into every member payload. The proposed change ID and validator ID are one optional `UserCheckValidation`, and `run_reason` is typed `MemberRunReason`. The validator IDs of `CheckRepositoryImportStatus` and `CheckRepositoryMergeConflicts` are required again. |
+| `4c78c93af0` | Tests: a run with only the create or only the update permission is refused; the functional result helpers fail on two results with the same name; the helper that removes the check instance kind from a branch schema restores the schema on exit. |
+| `e2ebc794c8` | Tests: the data, generator, schema and test retries on a repository with merge conflicts. |
+| `85acdac089` | Docs, comments and docstrings that were wrong or too broad, listed in the commit message. The E2E test waits for every user validator to complete and no longer hides errors from its branch deletion. The pipeline plan and the result reconciliation, both frozen, are built once instead of being changed after creation. The four code-simplifier edits are applied. |
+| `8f91b667c1` | The spec documents describe the implementation, for the disagreements below. |
+
+Tests run for these commits, from `backend/`:
+
+- unit tests of proposed_change, checks, core/regeneration, core/merge/selective_regen and git: 1415 passed;
+- component modules `test_mutation_check_definition_run.py`, `test_branch_not_rebased.py` and `test_repository_checks_retry_split.py`: 25 passed;
+- functional modules `test_selective_user_checks.py` and `test_user_check_cleanup.py`: 20 passed;
+- `uv run invoke docs.lint` passes; ruff and mypy pass on the changed files.
+
+The E2E test was changed but not run again.
+
+Findings dropped because they match how generators and artifact definitions already behave, or a case that is not supported:
+
+- the mutation returns `ok: true` when none of the requested nodes is a member;
+- member runs start all at once, with no limit;
+- an empty `target_members` list means every member;
+- the validator ends as SUCCESS when every member is deleted between loads;
+- workers on two releases at once during an upgrade (this also covers `HeldRegeneration.format`).
+
+Kept outside this epic, as core work:
+
+- the upgrade should mark branches `NEED_UPGRADE_REBASE` when the core schema changes, and the proposed change pipeline should stop early on such a branch; the fallback for branches that are not rebased can be removed then;
+- pipeline runs are not ordered under the lock, so the request of an older pipeline can delete a validator or results that a newer one wrote.
+
+Not changed, by decision or because the fix was larger than expected:
+
+- A global check is keyed by the definition ID in its member decision and by `None` in the check instance store. Using one key would change `MemberDecision.member_id`, which `core/regeneration/member_selection.py` shares. Both reads of a global instance test `group_id is None`, so the code is consistent.
+- The E2E wait makes an unexpected validator less likely to pass unnoticed; it does not rule one out, because each definition flow creates its validator when it starts.
+- A USER retry on a repository with merge conflicts only logs a warning, as owner decision 2 asks.
+- The functional test classes keep depending on the order of their methods, to share one costly setup.
+- `MemberDecision.runs` stays a field; the lookup tables of reasons, the reason of a validator deletion, `httpx_mock` in `test_branch_schema.py`, the unit-only coverage of FR-001 and the negative case of FR-005, the single ordering of the rebase case, the cancelled run that leaves a validator IN_PROGRESS (as for artifacts), and `import_python_check_definitions` (older than this branch and called only by integration tests) are left as they are.
+
+Follow-up: the user check definition flow keeps its database session open while the member runs wait. Releasing it needs `UserCheckDefinitionValidation.validate()` split into a planning step and a running step.
+
 ## Autonomous decisions
 
 - **Review fixes:**
@@ -223,6 +269,9 @@ Five agents reviewed `9075d080..55918f78a9`: code-reviewer, pr-test-analyzer, si
 - **Tests that depend on order:** the functional test classes share data and depend on the order of their methods, as the review notes. I left them that way.
 
 ### Disagreements between the code and the spec documents
+
+`8f91b667c1` updates the spec documents for every item below except 13, where no spec text disagreed, and 19, which was wrong: `python_sdk/infrahub_sdk/schema/generated/` exists, `uv run invoke backend.generate` writes it and CI checks it. Two items are more precise than the list says. For 8, the permission check still runs first and the rebase check second, before the definition is read. For 12, only the pipeline reads the branch schema; the definition flow reads `BRANCH_NOT_REBASED` from the selection reasons of its request.
+
 
 1. `member_run_reason` has no `member_id` parameter.
 2. The `DefinitionChangeSelector` constructor takes an extra `branch` argument.
@@ -254,19 +303,20 @@ After the upgrade, the first import of each repository on the default branch run
 
 Add a `watch` block to each check definition in `.infrahub.yml`, then import each repository again. A check definition without `watch` runs every member after each import of a new commit on the default branch.
 
-Steps after the upgrade: upgrade, let the first import of each repository finish on the default branch, then rebase the open branches. A proposed change on a branch that is not rebased runs every check definition for every member. So does a proposed change on a branch that was rebased before that first import, until the branch is rebased again.
+Steps for administrators, in this order:
+
+1. Upgrade Infrahub.
+2. Let the first import of each repository finish on the default branch.
+3. Rebase every open branch. A proposed change on a branch that is not rebased runs every check definition for every member, and so does a proposed change on a branch rebased before step 2, until the branch is rebased again.
+4. Add a `watch` block to each check definition in `.infrahub.yml` and import the repository again, so that an import of a new commit runs only the check definitions whose definition or watched files changed.
 
 The count of the `git-repository-run-user-check` workflow in the usage telemetry now also includes the checks that run on the default branch and through the `CoreCheckDefinitionRun` mutation.
 
 ## Suggested next steps
 
-1. Merge the current `origin/develop` into the branch and rerun the tests that the merge affects.
+1. Update `feat-selective-user-checks-ifc-3720` from `origin/develop` first and push it (needs the owner's go-ahead), then merge the updated feature branch into `feat-selective-user-checks-ifc-3754`, so that the pull request does not show the develop changes. A trial merge of develop conflicts in `backend/infrahub/git/tasks.py`, `backend/tests/integration/git/fingerprint_base.py` and the generated frontend GraphQL files.
 2. Run `/pre-ci` (T104). Only you can start it.
-3. Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack (T103).
-4. Decide on the deferred medium findings, in particular:
-   - the order of pipeline runs under the lock;
-   - the cleanup on branches that are not rebased;
-   - runs lost when an import fails after saving the fingerprint.
-5. Decide whether the disagreements change the spec documents or the code.
-6. Open the T024 follow-up ticket with the proposed text.
-7. Push the SDK branch and open its pull request, then the main pull request, in the merge order of T105 and T106.
+3. Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack (T103), and the E2E test of T102 again.
+4. Open tickets for the two core issues above and the session follow-up, if wanted.
+5. Open the T024 follow-up ticket with the proposed text.
+6. Push the SDK branch and open its pull request, then the main pull request, in the merge order of T105 and T106.
