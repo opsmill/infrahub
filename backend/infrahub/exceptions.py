@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.log import suppress_traceback_in_logs
 
@@ -638,20 +638,22 @@ class UnsubmittedImpactState(StrEnum):
     """Setting the impact to failed raised, so it is still running."""
 
 
-UNSUBMITTED_IMPACT_STATE_SENTENCES: dict[UnsubmittedImpactState, str] = {
-    UnsubmittedImpactState.FAILED: (
-        "The impact is marked as failed. Recalculate the impact once the task manager is available again."
-    ),
-    UnsubmittedImpactState.NO_LONGER_RUNNING: (
-        "Another request replaced or discarded this impact while this request ran, so the staged schema change of "
-        "the branch now has a newer impact, or none. Query the staged schema change of the branch to read its "
-        "current impact."
-    ),
-    UnsubmittedImpactState.LEFT_RUNNING: (
-        "The impact could not be marked as failed, so it still shows as running although no calculation runs for "
-        "it. Recalculate the impact to replace it."
-    ),
-}
+def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
+    match impact_state:
+        case UnsubmittedImpactState.FAILED:
+            return "The impact is marked as failed. Try again later."
+        case UnsubmittedImpactState.NO_LONGER_RUNNING:
+            return (
+                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
+                "branch to read its current impact."
+            )
+        case UnsubmittedImpactState.LEFT_RUNNING:
+            return (
+                "The impact still shows as running, although no calculation runs for it. Recalculate the impact to "
+                "replace it."
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 class StagedImpactNotSubmittedError(Error):
@@ -664,8 +666,8 @@ class StagedImpactNotSubmittedError(Error):
         self.impact_id = impact_id
         self.impact_state = impact_state
         self.message = (
-            f"The calculation of the impact of the schema change staged on the branch '{branch_name}' did not start, "
-            f"because the request to the task manager failed. {UNSUBMITTED_IMPACT_STATE_SENTENCES[impact_state]}"
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
         )
         super().__init__(self.message)
 
