@@ -313,7 +313,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             schema_manager=registry.schema,
             rollbacker=GraphRollbacker(db=db),
             migration_runner=SchemaUpdateMigrationRunner(
-                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT, workflow=workflow
+                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
+                record_store=build_schema_change_repository(db=db),
+                workflow=workflow,
             ),
             logger=log,
         )

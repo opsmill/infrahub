@@ -600,6 +600,18 @@ class SchemaChangeStepNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaChangeStepNotRunningError(Error):
+    """The migrations of a step of a schema application were stopped, because the step is no longer running."""
+
+    def __init__(self, *, step_id: str) -> None:
+        self.step_id = step_id
+        self.message = (
+            f"The step {step_id} is no longer running or is not stored, so no further migration of the step runs. Its "
+            "update ended or was recovered, or its branch was deleted."
+        )
+        super().__init__(self.message)
+
+
 class SchemaChangeWithoutOperationError(Error):
     """Schema files change the schema of a branch, but no operation was built from their changes."""
 

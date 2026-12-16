@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
-from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus
+from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeStepStatus
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -96,11 +96,15 @@ class SchemaChangeMigrationCreateQuery(Query):
 
 
 class SchemaChangeMigrationStatusUpdateQuery(Query):
-    """Set the status, the result and the errors of the migration records of a step at the positions given."""
+    """Set the status, the result and the errors of the migration records of a step at the positions given, while the step is running.
+
+    A step that is not running, or not stored, gives no row, and then no record changes.
+    """
 
     name = "schema-change-migration-status-update"
     type = QueryType.WRITE
     insert_return = False
+    raise_error_if_empty = False
 
     def __init__(
         self,
@@ -119,17 +123,64 @@ class SchemaChangeMigrationStatusUpdateQuery(Query):
         self.params["nbr_migrations_executed"] = nbr_migrations_executed
         self.params["errors"] = list(errors)
         self.params["updated_at"] = updated_at
+        self.params["running_step_status"] = SchemaChangeStepStatus.RUNNING.value
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        # The step is locked before its records, as every statement that ends a step does, and matched again after the
+        # lock, because only a new match reads the status that such a statement committed.
         query = (
             """
-        MATCH (:%(step_label)s {uuid: $step_id})-[:%(step_has_migration)s]->(record:%(migration_label)s)
-        WHERE record.position IN $positions
-        SET record.status = $status,
-            record.nbr_migrations_executed = $nbr_migrations_executed,
-            record.errors = $errors,
-            record.updated_at = $updated_at
+        MATCH (candidate:%(step_label)s {uuid: $step_id})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (step:%(step_label)s {uuid: locked_id})
+        WHERE step.status = $running_step_status
+        CALL (step) {
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
+            WHERE record.position IN $positions
+            SET record.status = $status,
+                record.nbr_migrations_executed = $nbr_migrations_executed,
+                record.errors = $errors,
+                record.updated_at = $updated_at
+        }
+        RETURN step.uuid AS step_id
         """
             % CYPHER_NAMES
         )
         self.add_to_query(query)
+        self.return_labels = ["step_id"]
+
+    def get_data(self) -> bool:
+        """Return whether the step was running."""
+        return self.get_result() is not None
+
+
+class SchemaChangeStepStatusQuery(Query):
+    """Read the status of a step of a schema application."""
+
+    name = "schema-change-step-status"
+    type = QueryType.READ
+    insert_return = False
+
+    def __init__(self, step_id: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["step_id"] = step_id
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        query = (
+            """
+        MATCH (step:%(step_label)s {uuid: $step_id})
+        RETURN step.status AS status
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["status"]
+
+    def get_data(self) -> SchemaChangeStepStatus | None:
+        """Return the status of the step, or None when the step is not stored."""
+        result = self.get_result()
+        if result is None:
+            return None
+        return SchemaChangeStepStatus(result.get_as_type(label="status", return_type=str))

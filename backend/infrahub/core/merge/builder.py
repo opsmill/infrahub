@@ -232,7 +232,9 @@ async def build_branch_merge_orchestrator(
         sleep=asyncio.sleep,
         logger=logger,
     )
-    migration_runner = SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow)
+    migration_runner = SchemaUpdateMigrationRunner(
+        executor=MigrationExecutor.WORKFLOW, record_store=build_schema_change_repository(db=db), workflow=workflow
+    )
     schema_step_applier = build_merge_schema_step_applier(
         db=db,
         step_runner=build_schema_replay_step_runner(

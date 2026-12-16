@@ -39,6 +39,7 @@ from infrahub.core.schema_change.queries.load import (
 from infrahub.core.schema_change.queries.migration import (
     SchemaChangeMigrationCreateQuery,
     SchemaChangeMigrationStatusUpdateQuery,
+    SchemaChangeStepStatusQuery,
 )
 from infrahub.core.schema_change.queries.rebase import (
     SchemaChangeAppliedCreateQuery,
@@ -629,10 +630,13 @@ class SchemaChangeRepository:
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
         errors: Sequence[str],
-    ) -> None:
-        if not positions:
-            return
+    ) -> bool:
+        """Set the migration records of a step at the positions given, while the step is running.
 
+        Returns:
+            Whether the step is running; False when it ended or is not stored, and then no record changes.
+
+        """
         query = await SchemaChangeMigrationStatusUpdateQuery.init(
             db=self.db,
             step_id=step_id,
@@ -643,6 +647,13 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
         )
         await self._write(query=query)
+        return query.get_data()
+
+    async def get_step_status(self, *, step_id: str) -> SchemaChangeStepStatus | None:
+        """Return the status of a step of a schema application, or None when the step is not stored."""
+        query = await SchemaChangeStepStatusQuery.init(db=self.db, step_id=step_id)
+        await query.execute(db=self.db)
+        return query.get_data()
 
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
         query = await SchemaChangeHighestVersionQuery.init(db=self.db, branch_name=branch)
