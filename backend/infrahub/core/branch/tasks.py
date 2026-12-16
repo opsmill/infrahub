@@ -616,7 +616,7 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
             if source_branch.status != BranchStatus.OPEN:
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
-            # Refused before the write block so that the refusal blocks no write; the merge checks again under its lock.
+            # Refused before the write block so that the refusal blocks no write; the merge checks again under the graph lock.
             await build_staged_schema_change_guard(db=db).refuse_merge(
                 branch=source_branch.name, proposed_change_id=proposed_change_id
             )
