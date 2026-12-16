@@ -66,6 +66,7 @@ describe("reading the staged schema change of a branch", () => {
             {
               node: {
                 id: "staged-1",
+                name: "locationsite_shortname_update",
                 impact: {
                   status: "DONE",
                   calculated_at: "2026-12-15T09:00:00Z",

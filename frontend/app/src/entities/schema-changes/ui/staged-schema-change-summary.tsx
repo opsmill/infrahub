@@ -98,6 +98,39 @@ interface StatusContent {
   action?: ReactNode;
 }
 
+/** Where a staged schema change stands, in the words of the title of its status row. */
+export function getStagedStateTitle(
+  state: StagedState,
+  branch: ReactNode,
+  lastApplyStatus: SchemaChangeApplicationStatus | null
+): ReactNode {
+  switch (state) {
+    case "APPLYING":
+      return <>Running: Apply on {branch}</>;
+    case "APPLY_FAILED":
+      return (
+        <>
+          Apply on {branch}{" "}
+          {lastApplyStatus === SchemaChangeApplicationStatus.REFUSED ? "was refused" : "failed"}
+        </>
+      );
+    case "NOT_CALCULATED":
+      return "The impact is not calculated";
+    case "CALCULATING":
+      return "Calculating the impact…";
+    case "IMPACT_FAILED":
+      return "The impact could not be calculated";
+    case "INVALID":
+      return "The staged schema is invalid";
+    case "OUT_OF_DATE":
+      return "The impact is out of date";
+    case "WOULD_FAIL":
+      return "Applying would fail";
+    case "READY":
+      return "Ready to apply";
+  }
+}
+
 function getStatusContent(
   change: SchemaChangeDetail,
   state: StagedState,
@@ -106,22 +139,19 @@ function getStatusContent(
   const branch = <Highlight>{change.branch}</Highlight>;
   const impact = change.impact;
   const lastApply = getApplySteps(change).at(-1);
+  const title = getStagedStateTitle(state, branch, lastApply?.application.status ?? null);
 
   switch (state) {
     case "APPLYING":
       return {
-        title: <>Running: Apply on {branch}</>,
+        title,
         sentence: "The branch keeps its current schema until the last migration ends.",
       };
     case "APPLY_FAILED": {
       const isRefused = lastApply?.application.status === SchemaChangeApplicationStatus.REFUSED;
       const error = lastApply?.error ?? lastApply?.application.error;
       return {
-        title: (
-          <>
-            Apply on {branch} {isRefused ? "was refused" : "failed"}
-          </>
-        ),
+        title,
         sentence: (
           <>
             {isRefused
@@ -139,17 +169,17 @@ function getStatusContent(
     }
     case "NOT_CALCULATED":
       return {
-        title: "The impact is not calculated",
+        title,
         sentence: "Recalculate it to view what applying would do to the data of the branch.",
       };
     case "CALCULATING":
       return {
-        title: "Calculating the impact…",
+        title,
         sentence: <>Nothing changes on {branch} while Infrahub calculates it.</>,
       };
     case "IMPACT_FAILED":
       return {
-        title: "The impact could not be calculated",
+        title,
         sentence: impact?.error,
         action: impact?.task_id && (
           <LinkButton
@@ -165,7 +195,7 @@ function getStatusContent(
     case "INVALID": {
       const invalidCount = impact?.invalid_operations.length ?? 0;
       return {
-        title: "The staged schema is invalid",
+        title,
         sentence:
           invalidCount > 0 ? (
             <>
@@ -185,7 +215,7 @@ function getStatusContent(
     }
     case "OUT_OF_DATE":
       return {
-        title: "The impact is out of date",
+        title,
         sentence: (
           <>
             The schema of {branch} changed after the impact was calculated. Recalculate it to view
@@ -196,7 +226,7 @@ function getStatusContent(
     case "WOULD_FAIL": {
       const objects = pluralize(impact ? countFailingNodes(impact) : 0, "object");
       return {
-        title: "Applying would fail",
+        title,
         sentence:
           failedOperationCount > 0
             ? `${pluralize(failedOperationCount, "operation")} would make ${objects} fail. Fix the objects or the schema file, then recalculate the impact.`
@@ -209,7 +239,7 @@ function getStatusContent(
       };
     }
     case "READY":
-      return { title: "Ready to apply", sentence: "Every object meets the staged schema." };
+      return { title, sentence: "Every object meets the staged schema." };
   }
 }
 

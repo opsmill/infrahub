@@ -47,6 +47,7 @@ export interface StagedStateInput {
 /** The staged schema change of a branch, as the banner of every page reads it. */
 export interface StagedSchemaChange extends StagedStateInput {
   id: string;
+  name: string;
 }
 
 /** What a unit of deletion is: an object of a removed kind, a value of a removed attribute, or a peer of a removed relationship. */

@@ -25,6 +25,12 @@ export function formatSchemaChangeVersion(version: number): string {
   return String(version).padStart(SCHEMA_CHANGE_VERSION_DIGITS, "0");
 }
 
+/** The highest version among the applied schema changes, or null when none is applied. */
+export function getLatestAppliedVersion(changes: Pick<SchemaChangeSummary, "version">[]) {
+  const versions = changes.flatMap(({ version }) => (version === null ? [] : [version]));
+  return versions.length > 0 ? Math.max(...versions) : null;
+}
+
 /** The version of an applied schema change, or its status in lower case when it has none. */
 export function getSchemaChangeVersionLabel(
   change: Pick<SchemaChangeSummary, "version" | "status">

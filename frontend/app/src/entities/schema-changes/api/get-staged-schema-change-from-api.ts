@@ -19,6 +19,7 @@ const STAGED_SCHEMA_CHANGE = graphql(
       edges {
         node {
           id
+          name
           impact {
             status
             calculated_at

@@ -294,6 +294,7 @@ export function mapToStepMigrationPage(
 export function mapToStagedSchemaChange(node: StagedWire): StagedSchemaChange {
   return {
     id: node.id,
+    name: node.name,
     impact: node.impact
       ? {
           status: node.impact.status,

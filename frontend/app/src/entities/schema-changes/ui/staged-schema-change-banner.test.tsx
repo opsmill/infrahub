@@ -27,6 +27,7 @@ function mockStaged(stepStatus: "PASSES" | "WOULD_FAIL" | null) {
                 {
                   node: {
                     id: "staged-1",
+                    name: "locationsite_shortname_update",
                     impact: {
                       status: "DONE",
                       calculated_at: "2026-12-15T09:00:00Z",
