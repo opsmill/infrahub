@@ -142,9 +142,12 @@ stopped before it started an application, or after it ended one, leaves the appl
 | `LEFT_RUNNING` | The task that reads holds the apply lock (`InfrahubLock.is_held_by_current_task`) and finds a `running` application; it reads neither the lock nor the workers | `infrahub recover apply <branch> --force` |
 
 The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
-merge](branch-status.md#failed-merge-detection). These mutations are also refused by [the write
+merge](branch-status.md#failed-merge-detection). The four requests are also refused by [the write
 block](#the-branch-status-and-the-write-block-of-an-apply) while the branch is `APPLYING` or
-`APPLY_FAILED`, except the discard, which reads only this state.
+`APPLY_FAILED`, the discard included: the staging route through `BranchStatusChecker.check`, and
+the three mutations through [the GraphQL
+middleware](branch-status.md#1-graphql-middleware-catch-all), which lets only `BranchDelete`
+through during an apply.
 
 The write of a recalculation or a discard writes nothing when it finds a `running` application, so
 the request reads the staged schema change and the state of its apply once more, and chooses its

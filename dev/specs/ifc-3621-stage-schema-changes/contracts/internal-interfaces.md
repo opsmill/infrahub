@@ -435,9 +435,10 @@ class StagedApplyStateReader:
 ```
 
 `running_apply_started_at` is the `at` of the `running` apply application that
-`get_staged_schema_change` returns, or `None` when there is none. The recalculation mutation (through
-`StagedApplyGate`), the apply, the discard, the staging and the recoverer read the state through it;
-the calculation does not read it.
+`get_staged_schema_change` returns, or `None` when there is none. The staging, the recalculation,
+the apply and the discard read the state through `StagedApplyGate`, which calls it. The recoverer
+and the detection read only the holder of the apply lock, with `read_apply_lock_holder`. The
+calculation does not read the state.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
 text of `STOPPED` names `infrahub recover apply <branch>`, the text of `STOPPED_WITHOUT_LOCK`
@@ -759,7 +760,8 @@ New methods, each one statement:
 
 | Method | Writes or reads |
 | --- | --- |
-| `replace_staged_impact(*, branch, schema_change_id, at, user_id, allows_running_apply) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `running` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or, unless `allows_running_apply`, when an apply of it is `running` (a recalculation passes false, the apply true) |
+| `replace_staged_impact_for_recalculation(*, branch, schema_change_id, at, user_id) -> str \| None` | deletes the branch's `staged` impact with its step and records; creates a `running` one linked to the staged change; returns `None` and writes nothing when the branch does not hold that staged change, or when an apply of it is `running` |
+| `replace_staged_impact_for_apply(*, branch, schema_change_id, at, user_id) -> str \| None` | as `replace_staged_impact_for_recalculation`, and also while an apply of the change is `running`, because the apply replaces the impact of the change it applies; returns `None` and writes nothing when the branch does not hold that staged change |
 | `get_impact(*, impact_id) -> SchemaChangeImpact \| None` | |
 | `get_schema_change_impacts(*, schema_change_ids) -> dict[str, SchemaChangeImpact]` | for the GraphQL loader |
 | `complete_impact(*, impact_id, built: BuiltImpact \| None, facts: ImpactCalculationFacts, invalid_operations, schema_error) -> bool` | the step, the planned migration records with `kind_counts` and their cause edges, the validation records with their cause edges, and the impact's fields; `built` is `None` when `invalid_operations` is not empty or `schema_error` is set, and then no step is stored; matches the `running` impact and its staged change, and writes nothing when either is gone or the impact is no longer `running`; raises `ValueError` when `built` is given together with a problem, when neither is given, or when `built` does not hold exactly one step |

@@ -123,13 +123,18 @@ SchemaChangeApplicationType = Enum.from_enum(
 SchemaChangeApplicationStatus = Enum.from_enum(
     SchemaChangeApplicationStatusEnum,
     description=_describe_values(
-        description="Status of one load, merge or rebase that applied schema changes to a branch.",
+        description=(
+            "Status of one load, merge, rebase or apply of a staged schema change that applied schema changes to a "
+            "branch."
+        ),
         values={
             SchemaChangeApplicationStatusEnum.REFUSED: (
-                "A merge that was refused before any write to the default branch."
+                "A merge that was refused before any write to the default branch, or an apply that was refused "
+                "because of the impact that it calculated."
             ),
             SchemaChangeApplicationStatusEnum.FAILED: (
-                "A load that failed, or a merge that stopped and is not rolled back yet."
+                "A load that failed, a merge that stopped and is not rolled back yet, or an apply that failed or was "
+                "cancelled and whose writes, if any, were rolled back."
             ),
             SchemaChangeApplicationStatusEnum.ROLLED_BACK: "A merge that failed and whose writes were rolled back.",
         },
@@ -697,7 +702,7 @@ class InfrahubSchemaChangeSteps(ObjectType):
 
 
 class InfrahubSchemaChangeApplication(ObjectType):
-    """One load, merge or rebase that applied one or more schema changes to a branch."""
+    """One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch."""
 
     id = ID(required=True)
     type = Field(SchemaChangeApplicationType, required=True)

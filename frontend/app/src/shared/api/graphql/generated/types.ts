@@ -18722,7 +18722,7 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
   /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
@@ -18746,14 +18746,14 @@ export type InfrahubSchemaChangeApplication = {
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch. */
 export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
-/** One load, merge or rebase that applied one or more schema changes to a branch. */
+/** One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch. */
 export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -40716,12 +40716,12 @@ export type ScheduledWorkflows = {
   edges: Array<ScheduledWorkflow>;
 };
 
-/** Status of one load, merge or rebase that applied schema changes to a branch. */
+/** Status of one load, merge, rebase or apply of a staged schema change that applied schema changes to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
-  /** A load that failed, or a merge that stopped and is not rolled back yet. */
+  /** A load that failed, a merge that stopped and is not rolled back yet, or an apply that failed or was cancelled and whose writes, if any, were rolled back. */
   FAILED: 'FAILED',
-  /** A merge that was refused before any write to the default branch. */
+  /** A merge that was refused before any write to the default branch, or an apply that was refused because of the impact that it calculated. */
   REFUSED: 'REFUSED',
   /** A merge that failed and whose writes were rolled back. */
   ROLLED_BACK: 'ROLLED_BACK',
