@@ -10,7 +10,7 @@ A run updates the check instances (`CoreCheckInstance`) of the branch, which sto
 
 - The account or API token you use needs the `create` and the `update` permission on the `CoreCheckInstance` kind for the branch:
   - on a branch other than the default branch: `object:Core:CheckInstance:create:allow_other` and `object:Core:CheckInstance:update:allow_other`;
-  - on the default branch: `object:Core:CheckInstance:create:allow_default` and `object:Core:CheckInstance:update:allow_default`, plus `global:edit_default_branch:allow_all`, which every mutation on the default branch requires.
+  - on the default branch: `object:Core:CheckInstance:create:allow_default` and `object:Core:CheckInstance:update:allow_default`, plus `global:edit_default_branch:allow_all`, which mutations that change data on the default branch require.
 
   A permission with the `allow_all` decision covers both cases. An external CI pipeline that runs checks on the default branch therefore needs an API token with both the object permissions and `global:edit_default_branch:allow_all`. See [Permissions and roles](../deploy-manage/user-management/permissions-roles/overview.mdx).
 - A branch created before the upgrade to a release with selective checks must be rebased first. Until then, its schema has no `CoreCheckInstance` kind, and the mutation returns an error that asks you to rebase the branch.
@@ -57,7 +57,7 @@ mutation {
 }
 ```
 
-`ok` never reports whether the checks passed. With `wait_until_completion: true`, it reports that every member has run: a check that finds a problem still completes, and records the failure in its check instance. With `wait_until_completion: false`, it reports only that Infrahub has submitted the run as a task. The checks run afterwards, so follow the task to know when the results are ready.
+`ok` never reports whether the checks passed. With `wait_until_completion: true`, it reports that every member has run: a check that finds a problem still completes, and records the failure in its check instance. When a member cannot run, for example because its check times out or its file is missing, Infrahub records the conclusion `failure` and the severity `critical` in its check instance, and the mutation returns an error. With `wait_until_completion: false`, it reports only that Infrahub has submitted the run as a task. The checks run afterwards, so follow the task to know when the results are ready.
 
 ## Read the results
 
@@ -84,10 +84,10 @@ Each check instance has these fields:
 
 | Field | Description |
 |---|---|
-| `name` | The name of the check definition and the display label of the member, separated by a colon. For a global check, the name of the check definition. |
+| `name` | The name of the check definition and the display label of the member, separated by a colon. For a global check, the name of the check definition. Infrahub sets the name when it creates the check instance. |
 | `object` | The member the result is for. Empty for a global check. |
 | `conclusion` | `success`, `failure`, or `unknown` when the check has not completed a run. |
-| `severity` | `success`, `info`, `warning`, `error` or `critical`. |
+| `severity` | `info` when the check passed, `critical` when it failed or could not run. |
 | `message` | The message of the last run. |
 | `last_run_at` | The time the last run finished. |
 
