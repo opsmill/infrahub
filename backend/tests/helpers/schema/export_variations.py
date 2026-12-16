@@ -722,6 +722,38 @@ The node takes the generic's attribute and relationship and gets a profile and a
 builds as copies that also hold the entries.
 """
 
+MIGRATE_ENTRIES_ON_AN_OVERRIDE = VariationSchema(
+    name="migrate_entries_on_an_override",
+    schema={
+        "version": SCHEMA_FILE_VERSION,
+        "generics": [
+            {
+                "name": "Asset",
+                "namespace": "Shifted",
+                "attributes": [{"name": "title", "kind": "Text", "optional": True, "migrate": [{"name": "label"}]}],
+            }
+        ],
+        "nodes": [
+            {
+                "name": "Server",
+                "namespace": "Shifted",
+                "inherit_from": ["ShiftedAsset"],
+                "attributes": [
+                    {"name": "name", "kind": "Text", "unique": True},
+                    {
+                        "name": "title",
+                        "kind": "Text",
+                        "optional": True,
+                        "description": "Title of the server",
+                        "migrate": [{"name": "label"}],
+                    },
+                ],
+            }
+        ],
+    },
+)
+"""A node attribute that overrides the generic's attribute of the same name, both with previous names in `migrate`."""
+
 VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     INHERITED_PROPERTIES,
     INHERITED_HFID_WITH_UNIQUE_ATTRIBUTE,
@@ -740,6 +772,7 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     ATTRIBUTE_SETTINGS,
     RELATIONSHIP_SETTINGS,
     MIGRATE_ENTRIES,
+    MIGRATE_ENTRIES_ON_AN_OVERRIDE,
 )
 
 LOADABLE_VARIATION_SCHEMAS: tuple[VariationSchema, ...] = tuple(

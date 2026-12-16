@@ -235,15 +235,6 @@ class SchemaRenameFileChecker:
                 names.update(_field_names(stored))
             return names - absent_fields.get(generic_kind, set())
 
-        def overridden_names(
-            node: NodeSchema, stored_node: NodeSchema | GenericSchema, path_type: SchemaPathType
-        ) -> set[str]:
-            generic_names: set[str] = set()
-            for generic_kind in node.inherit_from:
-                if (stored := stored_generic(generic_kind)) is not None:
-                    generic_names |= _local_names(model=stored, path_type=path_type)
-            return _local_names(model=stored_node, path_type=path_type) & generic_names
-
         errors: dict[_ElementName, str] = {}
         for schema, state in zip(schemas, states, strict=True):
             for node in schema.nodes:
@@ -253,9 +244,11 @@ class SchemaRenameFileChecker:
                     stated_list = state.stated_list(path=path, definition=definition)
                     if not stated_list:
                         continue
-                    # The stored node's own field that overrides a generic field of the same name is renamed with it.
+                    # A file defines every field it lists on a node, so only the stored node shows an inherited field.
                     stored_names = {definition.name, *(entry.name for entry in stated_list)}
-                    if stored_node is not None and stored_names & overridden_names(node, stored_node, path_type):
+                    if stored_node is None or not stored_names & _inherited_names(
+                        model=stored_node, path_type=path_type
+                    ):
                         continue
                     generic_kind = next(
                         (kind for kind in node.inherit_from if definition.name in fields_of(kind)), None
@@ -343,10 +336,9 @@ def _stored_model(branch_schema: SchemaBranch, kinds: list[str]) -> NodeSchema |
     return None
 
 
-def _local_names(model: NodeSchema | GenericSchema, path_type: SchemaPathType) -> set[str]:
-    if path_type == SchemaPathType.ATTRIBUTE:
-        return set(model.local_attribute_names)
-    return set(model.local_relationship_names)
+def _inherited_names(model: NodeSchema | GenericSchema, path_type: SchemaPathType) -> set[str]:
+    fields = model.attributes if path_type == SchemaPathType.ATTRIBUTE else model.relationships
+    return {definition.name for definition in fields if definition.inherited}
 
 
 def _models(schema: SchemaRoot) -> list[NodeSchema | GenericSchema]:

@@ -273,6 +273,9 @@ finding except one:
   version of the override rule also accepted a node's own field renamed onto a name the node
   inherits, and that the new resolver refusal also refused files that keep their entries after
   the rename. Both are fixed, with tests that fail without the fix.
+- The inherited-field check now reads only the stored node, because a schema file defines every
+  field it lists on a node. An export that holds a renamed override failed to load on a new
+  instance; the export round-trip tests now load one (`MIGRATE_ENTRIES_ON_AN_OVERRIDE`).
 - Not fixed: cubic reported that `migrate: null` on an extension field with `state: absent` is
   accepted. A `null` there renames nothing, and an empty `migrate` gets no handling of its own.
 

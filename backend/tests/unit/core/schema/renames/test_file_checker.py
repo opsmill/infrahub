@@ -17,21 +17,27 @@ def _empty_branch_schema() -> SchemaBranch:
     return SchemaBranch(cache={}, name="main")
 
 
-def _branch_schema_with_endpoint_generic() -> SchemaBranch:
+def _branch_schema_with_endpoint_generic(*, generic: bool = True) -> SchemaBranch:
+    """Return a branch with `DcimDevice`, which inherits `hostname` and `site`, and optionally its generic."""
     schema_branch = SchemaBranch(cache={}, name="main")
-    schema_branch.load_schema(
-        schema=SchemaRoot(
-            generics=[
-                GenericSchema(
-                    id="stored-endpoint",
-                    name="Endpoint",
-                    namespace="Infra",
-                    attributes=[AttributeSchema(name="hostname", kind="Text")],
-                    relationships=[RelationshipSchema(name="site", peer="InfraSite")],
-                )
-            ]
+    generics = [
+        GenericSchema(
+            id="stored-endpoint",
+            name="Endpoint",
+            namespace="Infra",
+            attributes=[AttributeSchema(name="hostname", kind="Text")],
+            relationships=[RelationshipSchema(name="site", peer="InfraSite")],
         )
+    ]
+    device = NodeSchema(
+        id="stored-device",
+        name="Device",
+        namespace="Dcim",
+        inherit_from=["InfraEndpoint"],
+        attributes=[AttributeSchema(name="hostname", kind="Text", inherited=True)],
+        relationships=[RelationshipSchema(name="site", peer="InfraSite", inherited=True)],
     )
+    schema_branch.load_schema(schema=SchemaRoot(generics=generics if generic else [], nodes=[device]))
     return schema_branch
 
 
@@ -379,7 +385,7 @@ def test_migrate_with_entries_on_an_inherited_field_at_node_level_is_refused(tes
 
     errors = _check(
         _file(nodes=[node], generics=generics),
-        branch_schema=_empty_branch_schema() if test_case.generic_in_files else _branch_schema_with_endpoint_generic(),
+        branch_schema=_branch_schema_with_endpoint_generic(generic=not test_case.generic_in_files),
     )
 
     assert errors == test_case.expected
@@ -528,6 +534,26 @@ def test_migrate_on_an_extension_field_is_checked_apart_from_the_node_defined_in
     test_case: ExtensionOfDefinedNodeCase,
 ) -> None:
     assert _check(_file(nodes=[test_case.node], extensions=[test_case.extension])) == test_case.expected
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        pytest.param(_attribute(name="hostname", migrate=[{"name": "previous"}]), id="attribute"),
+        pytest.param(_relationship(name="site", migrate=[{"name": "previous"}]), id="relationship"),
+    ],
+)
+def test_migrate_on_a_node_field_named_like_a_generic_field_is_accepted_without_the_stored_node(
+    field: dict[str, Any],
+) -> None:
+    is_attribute = "kind" in field
+    node = _node(
+        inherit_from=["InfraEndpoint"],
+        attributes=[field] if is_attribute else [],
+        relationships=[] if is_attribute else [field],
+    )
+
+    assert _check(_file(nodes=[node], generics=[_generic(relationships=[_relationship(name="site")])])) == []
 
 
 @dataclass(frozen=True)
@@ -697,6 +723,14 @@ TITLE_REFUSED = ["DcimDevice.title: 'title' is inherited from 'InfraEndpoint', s
             ),
             file=_title_file(migrate=[{"namespace": "Infra"}]),
             expected=[],
+        ),
+        StoredNodeFieldCase(
+            name="attribute_the_node_inherits_renamed_with_the_node",
+            branch_schema=_branch_schema_with_device(
+                generic_fields=[_label()], device_fields=[_label(inherited=True)], device_namespace="Infra"
+            ),
+            file=_title_file(migrate=[{"namespace": "Infra"}]),
+            expected=TITLE_REFUSED,
         ),
         StoredNodeFieldCase(
             name="attribute_the_node_inherits",
