@@ -74,25 +74,25 @@ class BannerLinkAPI(BaseModel):
 
 
 class BannerAPI(BaseModel):
-    """The license banner the UI shows, if any."""
+    """The license banner, if any."""
 
     audience: BannerAudience = Field(
         description=(
-            "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on;"
-            " `none` means no banner"
+            "The `all_users` audience includes anonymous visitors when anonymous access is enabled."
+            " The `none` audience means no banner"
         )
     )
     message: str | None = Field(
         description=(
-            "Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI"
-            " shows as a date in the viewer's time zone"
+            "Banner text, required when the audience is not `none`."
+            " It may contain the `{ends_at}` placeholder when `ends_at` is set"
         )
     )
-    link: BannerLinkAPI | None = Field(description="Link the banner shows, if any")
+    link: BannerLinkAPI | None = Field(description="Optional link in the banner")
 
 
 class LicenseInfoAPI(BaseModel):
-    """The license of this deployment, as the license service reports it, and the banner the UI shows for it."""
+    """The license status and banner reported by the license service for this deployment."""
 
     status: LicenseValidity = Field(
         description=(
@@ -108,7 +108,7 @@ class LicenseInfoAPI(BaseModel):
         description="First instant of the current evaluation or license, in UTC; null when none"
     )
     ends_at: datetime | None = Field(description="First instant after it, in UTC; null when none")
-    banner: BannerAPI = Field(description="Banner the UI shows for the license")
+    banner: BannerAPI = Field(description="Banner for this license")
 
     @classmethod
     def from_status(cls, status: LicenseStatus) -> Self:
@@ -134,7 +134,7 @@ class InfoAPI(BaseModel):
         default=False, description="Whether new artifacts and files are stored encrypted"
     )
     license: LicenseInfoAPI = Field(
-        description="License state of this deployment, returned to every caller of this endpoint"
+        description="Deployment license status, also returned to anonymous callers when anonymous access is enabled"
     )
 
 

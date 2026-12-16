@@ -34,12 +34,10 @@ builds them and the type checker does not cover its values. A status the API can
 - a field of another type, such as text for a date; a dictionary for the banner or the link is converted;
 - a date without a time zone, or an `ends_at` that is not after `starts_at` (both dates are stored in UTC);
 - a banner whose audience is not `none` and that has no message, or a link without a label or an address;
-- a message that contains `{ends_at}` when the status has no `ends_at`. The UI replaces `{ends_at}` with
-  the date in the viewer's time zone.
+- a message that contains the `{ends_at}` placeholder when the status has no `ends_at`.
 
-Only a replacing service reports `valid` or `invalid`; Community reports `not_required`, and `unknown`
-when the service fails. The model does not check who built it, because a replacing service builds it
-with the same constructor.
+Only a replacing service reports `valid` or `invalid`. Community reports `not_required`, and `unknown`
+when the service fails.
 
 The UI builds the banner from `banner` alone. The "License status" entry of the account menu and the
 License page at `/license` show on every deployment. On an edition that requires a license they read
@@ -83,17 +81,17 @@ stand-in serves the rest of the process: it allows every start, does nothing at 
 
 ### How an edition replaces the service
 
-Override `build_license_service` through the `dependency_provider` in every process that reads the
-license: the API server, the task worker and the command line. The overriding builder:
-
-- must be a plain function, not `async def`: the service is resolved without awaiting, because the start
-  check runs before the process waits on anything, so an `async` builder fails and the stand-in takes
-  over;
-- must cache its instance, because the service is resolved on every request and `/api/info` asks for
-  the status on every call.
+Override `build_license_service` through the `dependency_provider` in the API server, the task worker
+and the command line. The builder must be synchronous because the start check resolves the service
+without awaiting it.
 
 ✅ `def build_edition_license_service() -> LicenseService:`
 ❌ `async def build_edition_license_service() -> LicenseService:`
+
+The API server resolves the service once at startup. Each `/api/info` request reads the current
+status through the reader on `app.state`. Task worker setup, `infrahub upgrade` and each telemetry
+run also resolve the service. Community caches its service per process. An overriding builder can
+choose whether to reuse its instance.
 
 A replacing service that keeps data on the Root node writes and reads it with its own queries. A save of
 the Root node merges properties (`SET n += $node_prop`), so a save such as the one `infrahub upgrade`
@@ -102,11 +100,11 @@ Root node skips it.
 
 ## The license agreement setting
 
-`INFRAHUB_LICENSE_AGREEMENT`, or `agreement` under `[license]` in the settings file. That file is the
-path in `INFRAHUB_CONFIG`, or `infrahub.toml` in the working directory when the variable is unset; when
-the file does not exist, the settings come from the environment only. A value in the file wins over the
-variable, as for every setting. Community keeps it as text and never reads it; the replacing service
-decides which values it accepts.
+Set `INFRAHUB_LICENSE_AGREEMENT` or specify `agreement` under `[license]` in the settings file. Infrahub
+reads the file at `INFRAHUB_CONFIG`, or `infrahub.toml` in the working directory when the variable is
+unset. A nonblank file value takes precedence. If the file or setting is missing, or the file value is
+empty or contains only whitespace, Infrahub falls back to the environment variable. Infrahub preserves
+nonblank values verbatim. The replacing service decides which values it accepts.
 
 - Build the variable name from `LICENSE_AGREEMENT_ENV_VAR` instead of writing it out in code or
   messages, so every message names the variable the settings read.
@@ -130,28 +128,19 @@ because Compose forwards only declared variables.
 | `infrahub upgrade` | Whether the start is refused for the settings of the command; otherwise the label (or the status when there is none) and the dates; a line saying the status could not be determined for `unknown`; nothing for `not_required` |
 | Telemetry | The `license` block of the daily snapshot (`status`, `kind`, `starts_at`, `ends_at`), absent for `not_required`; see [Telemetry](telemetry.md#license-block) |
 
-`/api/info` returns the same license object to every caller, including a caller who is not signed in
-when anonymous access is on, because the banner reaches those visitors too. `GET /api/config` carries
-no license information.
+`/api/info` returns the same license object to every caller, including anonymous visitors when
+anonymous access is enabled.
 
 The upgrade section appears after "Upgrade complete" in a real upgrade and after the branch report in
 `--check`. It reads the status only when the start is allowed. Licensing never changes the exit code and
 never prompts, because upgrades run unattended: a refused start is reported rather than raised, and a
 failing service reads as `unknown`.
 
-The startup error names `INFRAHUB_LICENSE_AGREEMENT`; it does not link to the agreement text.
-
 ## Test containers
 
 The test-container package passes `INFRAHUB_TESTING_LICENSE_AGREEMENT` to the API servers and task
 workers as `INFRAHUB_LICENSE_AGREEMENT`, with no default. When `INFRAHUB_TESTING_ENTERPRISE` is set and
 the value is missing or blank, creating the stack raises `ValueError` before any container starts.
-
-## Not in this code
-
-- No license value, evaluation period, banner rule, banner text or record of an evaluation start: the
-  replacing service owns them.
-- No response header carries the license status.
 
 ## Testing
 

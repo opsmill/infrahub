@@ -89,11 +89,10 @@ graph. The count of artifact targets can read one edge of every node in the grap
 ## License block
 
 `license` holds the license status of the deployment. It appears whenever the license service reports
-a status other than `not_required`, which only a service that an edition puts in place of the Community
-default does, whatever licensing input that edition reads. The daily flow runs on a task worker, so
-`AnonymousTelemetryGatherer` reads the status from the task worker's license service, which
-`build_anonymous_telemetry_gatherer` passes in, through a `LicenseStatusReader`, and
-`license/reporting.py::license_block` builds the block:
+a status other than `not_required`. The daily flow runs on a task worker.
+`build_anonymous_telemetry_gatherer` passes a `LicenseStatusReader` for the worker's license service
+to `AnonymousTelemetryGatherer`. The gatherer reads the status and calls
+`license/reporting.py::license_block` to build the block.
 
 | Field | Value |
 |-------|-------|
@@ -102,9 +101,8 @@ default does, whatever licensing input that edition reads. The daily flow runs o
 | `starts_at` | First instant of the current evaluation or license as ISO 8601 text, or `null` |
 | `ends_at` | First instant after it as ISO 8601 text, or `null` |
 
-- Infrahub Community reports `not_required`, and the snapshot then has no `license` key at all, not
-  `license: null`. The field is excluded when it is empty (`exclude_if` on `TelemetryData.license`),
-  so a Community snapshot has the same keys as before the block existed.
+- Infrahub Community reports `not_required`. The snapshot omits the `license` key when the field is
+  empty (`exclude_if` on `TelemetryData.license`).
 - Every value is text or `null`, never a number, so the block cannot break the checksum (see
   [CPU and memory figures](#cpu-and-memory-figures)).
 - A license service that raises gives `status: unknown` with every other field `null`;
@@ -113,8 +111,8 @@ default does, whatever licensing input that edition reads. The daily flow runs o
 - It is part of the stored snapshot, so it is kept when sending is turned off, and the air-gapped
   export carries it.
 
-The `license` key is an addition, so the snapshot's `payload_format` (`TELEMETRY_VERSION` in
-`telemetry/constants.py`) does not change.
+Adding a key does not change the snapshot's `payload_format` (`TELEMETRY_VERSION` in
+`telemetry/constants.py`).
 
 ## CPU and memory figures
 

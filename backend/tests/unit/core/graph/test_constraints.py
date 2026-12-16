@@ -35,7 +35,7 @@ class ConstraintCase:
     expected: list[tuple[GraphPropertyType, bool]]
 
 
-CONSTRAINT_CASES = [
+CONSTRAINT_CASES: list[ConstraintCase] = [
     ConstraintCase(name="node_required", item="examplenode", field="name", expected=[(GraphPropertyType.STRING, True)]),
     ConstraintCase(
         name="node_pipe_optional",

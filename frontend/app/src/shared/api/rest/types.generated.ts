@@ -814,17 +814,17 @@ export interface components {
         AttributeParametersWrite: Record<string, never>;
         /**
          * BannerAPI
-         * @description The license banner the UI shows, if any.
+         * @description The license banner, if any.
          */
         BannerAPI: {
-            /** @description Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner */
+            /** @description The `all_users` audience includes anonymous visitors when anonymous access is enabled. The `none` audience means no banner */
             audience: components["schemas"]["BannerAudience"];
             /**
              * Message
-             * @description Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone
+             * @description Banner text, required when the audience is not `none`. It may contain the `{ends_at}` placeholder when `ends_at` is set
              */
             message: string | null;
-            /** @description Link the banner shows, if any */
+            /** @description Optional link in the banner */
             link: components["schemas"]["BannerLinkAPI"] | null;
         };
         /**
@@ -1840,7 +1840,7 @@ export interface components {
              * @default false
              */
             storage_encryption_enabled: boolean;
-            /** @description License state of this deployment, returned to every caller of this endpoint */
+            /** @description Deployment license status, also returned to anonymous callers when anonymous access is enabled */
             license: components["schemas"]["LicenseInfoAPI"];
         };
         /**
@@ -1962,7 +1962,7 @@ export interface components {
         };
         /**
          * LicenseInfoAPI
-         * @description The license of this deployment, as the license service reports it, and the banner the UI shows for it.
+         * @description The license status and banner reported by the license service for this deployment.
          */
         LicenseInfoAPI: {
             /** @description `not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined */
@@ -1987,7 +1987,7 @@ export interface components {
              * @description First instant after it, in UTC; null when none
              */
             ends_at: string | null;
-            /** @description Banner the UI shows for the license */
+            /** @description Banner for this license */
             banner: components["schemas"]["BannerAPI"];
         };
         /**

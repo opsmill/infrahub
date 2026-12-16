@@ -3272,7 +3272,7 @@
                 "properties": {
                     "audience": {
                         "$ref": "#/components/schemas/BannerAudience",
-                        "description": "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner"
+                        "description": "The `all_users` audience includes anonymous visitors when anonymous access is enabled. The `none` audience means no banner"
                     },
                     "message": {
                         "anyOf": [
@@ -3284,7 +3284,7 @@
                             }
                         ],
                         "title": "Message",
-                        "description": "Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone"
+                        "description": "Banner text, required when the audience is not `none`. It may contain the `{ends_at}` placeholder when `ends_at` is set"
                     },
                     "link": {
                         "anyOf": [
@@ -3295,7 +3295,7 @@
                                 "type": "null"
                             }
                         ],
-                        "description": "Link the banner shows, if any"
+                        "description": "Optional link in the banner"
                     }
                 },
                 "type": "object",
@@ -3305,7 +3305,7 @@
                     "link"
                 ],
                 "title": "BannerAPI",
-                "description": "The license banner the UI shows, if any."
+                "description": "The license banner, if any."
             },
             "BannerAudience": {
                 "type": "string",
@@ -5737,7 +5737,7 @@
                     },
                     "license": {
                         "$ref": "#/components/schemas/LicenseInfoAPI",
-                        "description": "License state of this deployment, returned to every caller of this endpoint"
+                        "description": "Deployment license status, also returned to anonymous callers when anonymous access is enabled"
                     }
                 },
                 "type": "object",
@@ -6066,7 +6066,7 @@
                     },
                     "banner": {
                         "$ref": "#/components/schemas/BannerAPI",
-                        "description": "Banner the UI shows for the license"
+                        "description": "Banner for this license"
                     }
                 },
                 "type": "object",
@@ -6079,7 +6079,7 @@
                     "banner"
                 ],
                 "title": "LicenseInfoAPI",
-                "description": "The license of this deployment, as the license service reports it, and the banner the UI shows for it."
+                "description": "The license status and banner reported by the license service for this deployment."
             },
             "LicenseValidity": {
                 "type": "string",

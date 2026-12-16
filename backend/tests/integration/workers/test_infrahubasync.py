@@ -94,6 +94,15 @@ def restore_worker_process_state() -> Generator[None]:
     dependencies._singletons.update(saved_singletons)
 
 
+async def run_worker_setup(client: InfrahubClient, work_pool: WorkPool) -> None:
+    """Keep setup and teardown in the same task so Prefect can exit its AnyIO cancel scopes."""
+    worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
+    try:
+        await worker.setup(client=client, metric_port=0)
+    finally:
+        await worker.teardown(None, None, None)
+
+
 class TestWorker(TestWorkerInfrahubAsync):
     async def test_flow_configuration(
         self,
@@ -240,14 +249,10 @@ class TestWorker(TestWorkerInfrahubAsync):
         restore_worker_process_state: None,
     ) -> None:
         service = RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID))
-        worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
-        try:
-            with override_dependency(
-                original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
-            ):
-                await worker.setup(client=client, metric_port=0)
-        finally:
-            await worker.teardown(None, None, None)
+        with override_dependency(
+            original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
+        ):
+            await run_worker_setup(client=client, work_pool=work_pool)
 
         assert len(service.startup_runs) == 1
         assert service.requested_at == []
@@ -262,17 +267,13 @@ class TestWorker(TestWorkerInfrahubAsync):
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         service = FailingLicenseService()
-        worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
-        try:
-            with (
-                override_dependency(
-                    original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
-                ),
-                caplog.at_level("INFO", logger="infrahub"),
-            ):
-                await worker.setup(client=client, metric_port=0)
-        finally:
-            await worker.teardown(None, None, None)
+        with (
+            override_dependency(
+                original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
+            ),
+            caplog.at_level("INFO", logger="infrahub"),
+        ):
+            await run_worker_setup(client=client, work_pool=work_pool)
 
         license_errors = [
             (payload["level"], payload["event"], payload["exc_info"])

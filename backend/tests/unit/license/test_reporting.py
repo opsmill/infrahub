@@ -23,7 +23,7 @@ class ReportLinesCase:
     expected: list[str]
 
 
-REPORT_LINES_CASES = [
+REPORT_LINES_CASES: list[ReportLinesCase] = [
     ReportLinesCase(name="not_required", status=LicenseStatus(status=LicenseValidity.NOT_REQUIRED), expected=[]),
     ReportLinesCase(
         name="status_without_a_label",
@@ -76,7 +76,7 @@ class LicenseBlockCase:
     expected: TelemetryLicenseData | None
 
 
-LICENSE_BLOCK_CASES = [
+LICENSE_BLOCK_CASES: list[LicenseBlockCase] = [
     LicenseBlockCase(name="not_required", status=LicenseStatus(status=LicenseValidity.NOT_REQUIRED), expected=None),
     LicenseBlockCase(
         name="status_only",
