@@ -45,7 +45,7 @@ class DefinitionSelectorBase[DefinitionT: DefinitionModel, RequestT](ABC):
     """
 
     follows_repository_fallback: ClassVar[bool]
-    """Whether a definition of the repository without a fingerprint forces every definition of this kind."""
+    """Whether every definition of this kind in a repository runs when a definition of that repository has no fingerprint."""
     subscriber_kind: str
     workflow: WorkflowDefinition
     """The workflow that runs this selector's requests."""

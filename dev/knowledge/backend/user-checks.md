@@ -23,18 +23,21 @@ conclusion, severity, message and `last_run_at`. The relationship `definition` i
   attribute, not a relationship, because the result is `AGNOSTIC` and a relationship to a `LOCAL` node
   would be `LOCAL` too. `run_user_check` finds a result by `check_instance_id` first, then by name
   among the results with no `check_instance_id`.
-- The check's query registers the instance as a subscriber of the query group: the SDK sets
-  `InfrahubCheck.check_instance`, and `collect_data` sends `update_group` and `subscribers`. The flag
-  is set after the check is built, never as a constructor argument, because a user check can override
+- The check's query registers the instance as a subscriber of the query group:
+  `execute_python_check` (`git/integrator.py`) sets `InfrahubCheck.check_instance` to the instance ID,
+  and the SDK's `collect_data` sends `update_group` and `subscribers`. The flag is set after the check
+  is built, never as a constructor argument, because a user check can override
   `__init__` with a fixed parameter list. A check that overrides `collect_data` registers nothing
   unless it passes both itself.
-- An instance that belongs to no group counts as missing in every selection
+- On a targeted check, an instance that belongs to no group counts as missing in every selection
   (`MemberRunReason.NO_SUBSCRIPTION`), the same as a member without an instance
-  (`NO_CHECK_INSTANCE`): nothing records what its last run read. The test reads
+  (`NO_CHECK_INSTANCE`): nothing records what its last run read. A global check tests only whether
+  its instance exists, because its selection does not read subscriptions. The test reads
   `subscriber_of_groups`, so it covers any group, which is enough because only query groups subscribe
   check instances.
 - `run_user_check` writes the outcome on the instance on `model.branch_name`. When the instance no
-  longer exists, it logs a warning and returns the conclusion.
+  longer exists, it logs a warning and writes nothing on it, but still writes the result in a
+  proposed change and returns the conclusion of the check.
 - When the check cannot run (the repository or the commit cannot be loaded, the file is missing or
   outside the repository, or the task times out), `run_user_check` writes the conclusion `failure`,
   the severity `critical` and the error on the instance and on the result, then raises the error, so
@@ -90,8 +93,11 @@ The definition flow (`UserCheckDefinitionValidation`) plans the members with
 | Global check | the one instance, when selected or without an instance | `NO_CHECK_INSTANCE`, `EVERY_MEMBER` or `IMPACTED` |
 | Otherwise | `MemberSelector` decides | `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `EVERY_MEMBER`, `IMPACTED`, `NOT_IMPACTED` |
 
-In the first four rows, a member without an instance still reports `NO_CHECK_INSTANCE` or
-`NO_SUBSCRIPTION`. `MemberSelector` marks a member that the branch added to the target group as
+In the rows "No query" and "No fingerprint", a member without an instance reports
+`NO_CHECK_INSTANCE`, and a member whose instance has no subscription reports `NO_SUBSCRIPTION`. A
+global check reports only `NO_CHECK_INSTANCE`, in those rows and in the row "Global check". On a
+branch that is not rebased, every member reports `BRANCH_NOT_REBASED`, because the planner reads no
+instance. `MemberSelector` marks a member that the branch added to the target group as
 `IMPACTED` in every run. Without that, the second run would find its new instance, count it as not
 impacted, and delete its failed result.
 
@@ -139,9 +145,11 @@ Take `user-check-validation` before `check-instance`, never the other way round:
 `request-check-definition-run` takes only the second, so the two cannot deadlock. Branch names cannot
 contain `:`, so the names are unambiguous.
 
-The validation lock is held until every submitted member run has stopped writing. On cancellation,
-`run_checks_until_drained` waits for the runs, cancels them after a timeout, and only then raises, so
-a replacement run never acquires the lock while an old run still writes a result.
+On cancellation, `run_checks_until_drained` keeps the validation lock while it waits for the member
+runs, up to `CHECK_RUN_DRAIN_TIMEOUT_SECONDS`, then cancels the tasks that wait for them and waits up
+to `CHECK_RUN_STOP_TIMEOUT_SECONDS` more. It raises after that whether or not the runs stopped.
+Cancelling a waiting task does not cancel a member flow run that a worker has already started, so a
+run that outlasts both waits can still write its result after the lock is released.
 
 ## Runs outside a proposed change
 

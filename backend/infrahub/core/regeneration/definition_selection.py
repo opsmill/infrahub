@@ -40,8 +40,6 @@ class DefinitionChangeSelector:
         )
 
     def select(self, *, definition: RegenerationDefinition, query_kinds: set[str]) -> DefinitionSelection:
-        flags = DefinitionSelect.NONE
-        reasons: list[RegenerationTrigger] = []
         outcomes = [
             (query_changed(definition=definition, diff_summary=self._diff_summary), DefinitionSelect.QUERY_CHANGED),
             (
@@ -55,6 +53,8 @@ class DefinitionChangeSelector:
                 (transform_changed(definition=definition, repo_diff=repo_diff), DefinitionSelect.FILE_CHANGES)
             )
 
+        flags = DefinitionSelect.NONE
+        reasons: list[RegenerationTrigger] = []
         for outcome, flag in outcomes:
             flags = DefinitionSelect.add_flag(current=flags, flag=flag, condition=outcome.matched)
             if outcome.trigger is not None:

@@ -181,10 +181,10 @@ class CheckDefinitionRunner:
         if not target_members:
             return list(group_members)
         member_ids = {member.member_id for member in group_members}
-        ignored = sorted(set(target_members) - member_ids)
+        requested = set(target_members)
+        ignored = sorted(requested - member_ids)
         if ignored:
             self.log.info(f"Ignored nodes that are not members of the target group: {', '.join(ignored)}")
-        requested = set(target_members)
         return [member for member in group_members if member.member_id in requested]
 
     async def _execute(self, *, checks: Sequence[UserCheckData]) -> None:

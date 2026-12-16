@@ -90,9 +90,8 @@ class MergeSelectiveRegeneration(RegenerationPlanner):
             (participant, await participant.load(target_branch=target_branch)) for participant in participants
         ]
 
-        # Aggregated over the definitions of every participant that follows the fallback, so a repository
-        # escalated by any missing fingerprint regenerates all of those definitions, not only the kind that
-        # carried the null one.
+        # One list for every kind that follows the fallback, so a definition without a fingerprint makes every
+        # definition of those kinds in its repository run, not only the definitions of its own kind.
         fallback_definitions: list[DefinitionModel] = [
             loaded.definition
             for participant, loaded_definitions in loaded_by_participant

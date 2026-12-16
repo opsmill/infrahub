@@ -110,7 +110,8 @@ async def run_checks_until_drained(
 ) -> None:
     """Run the checks and update the validator, and when cancelled, wait for the checks to stop before raising.
 
-    A caller that holds a lock over the validator keeps it until no check still writes.
+    A caller that holds a lock over the validator keeps it during these bounded waits; a check run that a worker has
+    already started is not cancelled and can still write after them.
     """
     tasks = [asyncio.create_task(check) for check in checks]
 
@@ -146,8 +147,8 @@ async def wait_for_check_run(
     except asyncio.CancelledError:
         if check_run.cancelled():
             raise
-        # Submitted checks must stop writing before a replacement run can acquire the definition lock, and the shield
-        # keeps a cancellation that is delivered again on every loop pass from cutting these waits short.
+        # Waiting for the submitted checks makes it less likely that a replacement run finds one still writing, and the
+        # shield keeps a cancellation that is delivered again on every loop pass from cutting these waits short.
         with anyio.CancelScope(shield=True):
             with anyio.move_on_after(drain_timeout_seconds):
                 await asyncio.wait([check_run])

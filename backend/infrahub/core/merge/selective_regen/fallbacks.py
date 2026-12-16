@@ -14,10 +14,9 @@ if TYPE_CHECKING:
 def repositories_forcing_full_regeneration(*, definitions: Sequence[DefinitionModel]) -> dict[str, RegenerationTrigger]:
     """Map each repository that must regenerate every artifact definition and generator to the trigger that escalated it.
 
-    An artifact definition or generator with no computed fingerprint has no trustworthy change signal, so
-    every artifact definition and generator of its repository is regenerated rather than risk leaving a
-    stale definition behind. The escalation
-    self-heals once the repository is re-imported and its fingerprints are populated.
+    Without a fingerprint, a change to an artifact definition or generator cannot be detected, so every artifact
+    definition and generator of its repository runs, so that none is left out of date. This stops once an import
+    of the repository stores the fingerprints.
     """
     forced: dict[str, RegenerationTrigger] = {}
     for definition in definitions:

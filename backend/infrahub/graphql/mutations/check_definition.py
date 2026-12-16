@@ -91,15 +91,16 @@ class CheckDefinitionRequestRun(Mutation):
             source=CheckDefinitionRunSource.USER,
         )
 
+        workflow_service = graphql_context.active_service.workflow
         if not wait_until_completion:
-            workflow = await graphql_context.active_service.workflow.submit_workflow(
+            workflow = await workflow_service.submit_workflow(
                 workflow=REQUEST_CHECK_DEFINITION_RUN,
                 context=graphql_context.get_context(),
                 parameters={"model": request_model},
             )
             return cls(ok=True, task={"id": workflow.id})
 
-        await graphql_context.active_service.workflow.execute_workflow(
+        await workflow_service.execute_workflow(
             workflow=REQUEST_CHECK_DEFINITION_RUN,
             context=graphql_context.get_context(),
             parameters={"model": request_model},

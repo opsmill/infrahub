@@ -713,7 +713,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 for stale_nodes in stale_nodes_in_delete_order:
                     await self._delete_stale_nodes(branch_name=plan.infrahub_branch_name, nodes=stale_nodes)
         except (RepositoryConnectionError, RepositoryCredentialsError, RepositoryImportError):
-            # The changed fingerprints are already saved, so a later import of an unchanged commit would not run them.
+            # The new fingerprints are already saved, so importing the same commit again would not run these definitions.
             if check_import is not None:
                 await self._run_imported_check_definitions_after_failure(
                     infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import

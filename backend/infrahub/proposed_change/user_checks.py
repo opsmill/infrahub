@@ -101,7 +101,7 @@ class ValidatorDeletion:
 
 @dataclass(frozen=True, kw_only=True)
 class UserCheckPipelinePlan:
-    """The check definitions a proposed change runs, the validators it deletes and the lines explaining the rest."""
+    """The check definitions for a proposed change to run, the validators to delete and the lines explaining the rest."""
 
     selected: list[SelectedCheckDefinition] = field(default_factory=list)
     deletions: list[ValidatorDeletion] = field(default_factory=list)
@@ -168,7 +168,7 @@ def _count_members(count: int) -> str:
 
 
 class UserCheckPipelineSelector:
-    """Choose the check definitions a proposed change runs, and the validators of the others it deletes."""
+    """Choose the check definitions for a proposed change to run, and the validators of the others to delete."""
 
     def __init__(self, *, definition_selector: DefinitionSelector, query_analyzer: QueryAnalyzer, branch: str) -> None:
         self.definition_selector = definition_selector
@@ -183,14 +183,16 @@ class UserCheckPipelineSelector:
         validator_ids_by_definition: Mapping[str, Sequence[str]],
     ) -> UserCheckPipelinePlan:
         """Select each definition from the branch changes and its state; ``states`` is keyed by definition ID."""
-        plan = UserCheckPipelinePlan()
+        selected: list[SelectedCheckDefinition] = []
+        deletions: list[ValidatorDeletion] = []
+        not_run: list[str] = []
         for definition in definitions:
             reasons = self._reasons(definition=definition, state=states[definition.definition_id])
             if reasons is not None:
-                plan.selected.append(SelectedCheckDefinition(definition=definition, reasons=reasons))
+                selected.append(SelectedCheckDefinition(definition=definition, reasons=reasons))
                 continue
-            plan.not_run.append(f"The check definition {definition.definition_name} did not run: {NOT_SELECTED_DETAIL}")
-            plan.deletions.extend(
+            not_run.append(f"The check definition {definition.definition_name} did not run: {NOT_SELECTED_DETAIL}")
+            deletions.extend(
                 ValidatorDeletion(
                     check_definition_id=definition.definition_id, validator_id=validator_id, reason=NOT_SELECTED_DETAIL
                 )
@@ -201,7 +203,7 @@ class UserCheckPipelineSelector:
         for definition_id, validator_ids in validator_ids_by_definition.items():
             if definition_id in known_ids:
                 continue
-            plan.deletions.extend(
+            deletions.extend(
                 ValidatorDeletion(
                     check_definition_id=definition_id,
                     validator_id=validator_id,
@@ -209,7 +211,7 @@ class UserCheckPipelineSelector:
                 )
                 for validator_id in validator_ids
             )
-        return plan
+        return UserCheckPipelinePlan(selected=selected, deletions=deletions, not_run=not_run)
 
     def _reasons(
         self, *, definition: ProposedChangeCheckDefinitionModel, state: CheckDefinitionState
@@ -501,7 +503,8 @@ def reconcile_results(
     for check in running:
         instance_ids_by_name[check.name].append(check.check_instance_id)
 
-    reconciliation = ResultReconciliation()
+    links: dict[str, str] = {}
+    deletions: list[ResultDeletion] = []
     claimed: set[str] = set()
     ordered = sorted(results, key=lambda result: (result.check_instance_id is None, result.result_id))
     for result in ordered:
@@ -512,15 +515,13 @@ def reconcile_results(
             if reason is None:
                 claimed.add(result.check_instance_id)
             else:
-                reconciliation.deletions.append(
-                    ResultDeletion(result_id=result.result_id, name=result.name, reason=reason)
-                )
+                deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
             continue
 
         candidates = instance_ids_by_name.get(result.name, [])
         if len(candidates) == 1 and candidates[0] not in claimed:
             claimed.add(candidates[0])
-            reconciliation.links[result.result_id] = candidates[0]
+            links[result.result_id] = candidates[0]
             continue
         if len(candidates) == 1:
             reason = "its check already has a result"
@@ -528,8 +529,8 @@ def reconcile_results(
             reason = "its name matches more than one check that runs"
         else:
             reason = "its name matches no check that runs"
-        reconciliation.deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
-    return reconciliation
+        deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
+    return ResultReconciliation(links=links, deletions=deletions)
 
 
 def _linked_result_reason(
@@ -621,7 +622,11 @@ def stored_result(result: CoreStandardCheck) -> StoredResult:
 
 
 class UserCheckDefinitionValidation:
-    """Runs the selected members of one check definition in a proposed change and keeps only their results."""
+    """Runs the selected members of one check definition in a proposed change.
+
+    On a rebased branch, only the results of the members that run are kept; on a branch that is not rebased, every
+    member runs and no result is deleted.
+    """
 
     def __init__(
         self,
@@ -732,7 +737,8 @@ class UserCheckDefinitionValidation:
     ) -> list[UserCheckData]:
         """Write the instances of the running members, reconcile the results, and build the member checks."""
         definition = model.check_definition
-        running = [member for member in members if member.member_id in {decision.member_id for decision in decisions}]
+        running_ids = {decision.member_id for decision in decisions}
+        running = [member for member in members if member.member_id in running_ids]
         instance_ids: dict[str | None, str | None] = {}
         if instances is not None:
             written = await self.instance_store.write(

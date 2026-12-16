@@ -11,10 +11,11 @@ one class and the chain relies on pytest's default definition-order collection
 artifact / generator / user validators) come from the demo-edge repository and
 the demo dataset behind it, hence the `demo_edge_repo` dependency.
 
-A proposed change runs a user check only when its branch changes data that the
-check's query reads, so the source branch is cut from main after the repository
-import (which brings the `backbone_link_redundancy` check definition along) and
-drains one backbone circuit, a node that check reads.
+Once the repository import has run the check on main, a proposed change runs it
+again only for a reason such as a change to data that the check's query reads.
+So the source branch is cut from main after the repository import (which brings
+the `backbone_link_redundancy` check definition along) and drains one backbone
+circuit, a node that check reads.
 
 The screenshot-only reload/poll loop (gated on UPDATE_DOCS_SCREENSHOTS in the
 source, where checks are async and the page is reloaded until they appear) is
@@ -23,7 +24,6 @@ ported faithfully.
 
 from __future__ import annotations
 
-import contextlib
 import os
 from typing import TYPE_CHECKING
 
@@ -52,8 +52,7 @@ class TestProposedChangesChecks:
         circuits[0].status.value = "drained"
         await circuits[0].save()
         yield name
-        with contextlib.suppress(Exception):
-            await infrahub_client.branch.delete(branch_name=name)
+        await infrahub_client.branch.delete(branch_name=name)
 
     async def test_should_display_checks_on_a_proposed_change(
         self, admin_page: Page, infrahub_client: InfrahubClient, checks_branch: str
@@ -70,12 +69,14 @@ class TestProposedChangesChecks:
 
         # the branch drains a backbone circuit, so the user check that reads backbone circuits runs
         proposed_change = await infrahub_client.get(kind="CoreProposedChange", name__value=PROPOSED_CHANGE_NAME)
-        deadline = Deadline(f"a user validator on the proposed change {PROPOSED_CHANGE_NAME}")
+        # Waiting for every validator to complete, not for the first one to appear, gives the other definitions that the
+        # pipeline submitted time to create their validators, so an unexpected one fails the assertion below.
+        deadline = Deadline(f"the user validators on the proposed change {PROPOSED_CHANGE_NAME} to complete")
         while not (
             validators := await infrahub_client.filters(
                 kind="CoreUserValidator", proposed_change__ids=[proposed_change.id], prefetch_relationships=True
             )
-        ):
+        ) or any(validator.state.value != "completed" for validator in validators):
             await deadline.tick(pause=2)
         assert [validator.check_definition.peer.name.value for validator in validators] == [USER_CHECK_DEFINITION]
 

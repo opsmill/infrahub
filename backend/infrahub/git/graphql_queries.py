@@ -77,8 +77,8 @@ class StoredUserCheckQuery(BaseModel):
     A check that belongs to the check instance wins; otherwise the lookup falls back to a check with the same name
     that belongs to no check instance, so a check stored before check instances existed is updated instead of
     duplicated, and a check of another member with the same display label is never taken over.
-    The name is a member's display label, so it is bound as a variable: the SDK writes an inline filter value that
-    starts with `$` as a variable reference.
+    The name is a member's display label, so it is bound as a variable: `convert_to_graphql_as_string` in
+    infrahub-sdk 1.15 and later writes an inline filter value that starts with `$` as a variable reference.
     """
 
     validator_id: str

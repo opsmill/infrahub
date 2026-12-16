@@ -2210,7 +2210,7 @@ async def _store_user_check_outcome(
     run_at = Timestamp().to_string()
 
     if model.check_instance_id is not None:
-        # The check instance only exists on the branch of the run.
+        # Check instances are local to a branch, so the instance is read on the branch of the run.
         check_instance = await client.get(
             kind=CoreCheckInstance, id=model.check_instance_id, branch=model.branch_name, raise_when_missing=False
         )

@@ -57,7 +57,7 @@ mutation {
 }
 ```
 
-`ok` reports that the run finished, not that the checks passed. A check that finds a problem still completes, and records the failure in its check instance.
+`ok` never reports whether the checks passed. With `wait_until_completion: true`, it reports that every member has run: a check that finds a problem still completes, and records the failure in its check instance. With `wait_until_completion: false`, it reports only that Infrahub has submitted the run as a task. The checks run afterwards, so follow the task to know when the results are ready.
 
 ## Read the results
 
