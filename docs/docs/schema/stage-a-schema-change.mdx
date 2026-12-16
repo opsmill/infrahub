@@ -362,7 +362,7 @@ The branch can change after Infrahub accepts the mutation and before the task st
 - A new staging replaced the staged schema change. The branch keeps the new staged schema change, and the task fails with this error:
 
   ```text
-  The schema change staged on branch '<branch>' was replaced after the apply was requested. Read the staged schema change of the branch again, and review it before you apply it.
+  The schema change '<schema_change_id>' is not the one staged on branch '<branch>'. Read the staged schema change of the branch again, and review it before you apply or discard it.
   ```
 
 - The branch was merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery. The task fails with the error of the branch, for example `Branch '<branch>' has been merged and is read-only. No modifications are allowed.`
