@@ -294,7 +294,7 @@ async def recover_apply_cmd(
     and makes no changes. A branch in the status apply failed is recovered without --force. A branch still in the
     status applying is recovered when a worker that is no longer active holds the lock of its apply; pass --force to
     recover it when no worker holds that lock. An apply with a migration recorded as running is recovered only with
-    --force, which sets that record to failed: pass it once every task 'Apply schema migrations' of the branch is
+    --force, which sets that record to failed: pass it once every task `Apply schema migrations` of the branch is
     COMPLETED, FAILED, CANCELLED or CRASHED, because a worker that stops during a migration leaves its record running.
     A migration that waits for a task worker writes nothing once the recovery has run.
 
