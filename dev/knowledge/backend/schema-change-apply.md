@@ -222,9 +222,16 @@ failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker
     or the grace period has not passed, it is skipped;
   - a branch with neither status whose apply lock is held by a worker that is not active, past the
     grace period. Without a branch, it finds them by listing the keys of the apply locks.
-- A branch whose running application has a migration record `waiting` or `running` is refused,
-  with or without `--force` (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR`),
-  because a worker may still write for it.
+- A branch whose running application has a migration record `running` is refused, with or without
+  `--force` (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR`), because a worker may
+  still write for it. A `waiting` record refuses nothing: the recovery sets the step to `failed`
+  before it rolls back, so a migration flow that a task worker starts later writes nothing.
+- Known limits: a migration whose worker stopped during the migration leaves its record `running`,
+  and no code changes that record, so the recovery of that apply is refused on every run. A
+  migration whose write of `running` failed after its retries runs with its record still
+  `waiting` ([How a load records its schema
+  change](schema-change-recording.md#how-a-load-records-its-schema-change)), so the recovery does
+  not see it.
 - Each report names its action (`StagedApplyRecoveryAction`): `ROLLBACK` for a blocked branch with a
   `running` application, `REOPEN` for a blocked branch without one, and `LOCK_CLEARING` for a branch
   that is not blocked.
@@ -236,24 +243,35 @@ failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker
 - Each branch is recovered on its own, in this order:
   1. It sets a branch that is still `APPLYING` to `APPLY_FAILED`, so a run that stops part way
      leaves a branch that the next run recovers without `--force`.
-  2. When an application is `running`, it rolls back the writes at the `at` of the step on the
-     branch with `RollbackScope.AT_TIMESTAMP`, restores the schema hash with
-     `branch_schema_changed_at`, as the realignment after a merge does ([Destination schema
+  2. When an application is `running`, it calls `fail_stopped_apply_step`, which sets the step to
+     `failed` in one statement unless a migration record of the step is `running`, and leaves the
+     application `running`, so a run that stops after it finds the apply again. A migration flow
+     that starts after that statement finds the step `failed` and writes nothing. A `running`
+     record found by the statement refuses the recovery with the text of the check above; an
+     application that is no longer `running` refuses it with
+     `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`, because another run of the
+     recovery or the worker of the apply ended it, and the recovery rolls back nothing. Both
+     refusals leave the branch `APPLY_FAILED`.
+  3. It rolls back the writes at the `at` of the step on the branch with
+     `RollbackScope.AT_TIMESTAMP`, restores the schema hash with `branch_schema_changed_at`, as the
+     realignment after a merge does ([Destination schema
      metadata](merge-failure-recovery.md#destination-schema-metadata)), then calls
-     `mark_stopped_apply_failed` with `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`. The schema change
-     stays `staged`.
-  3. It clears the locks: the impact lock, the apply lock of the branch and the global schema lock
-     when a worker that is not active holds them. With `--force` it also deletes the apply lock and
-     the global schema lock when their token names no worker; they have no time to live, and the
-     impact lock ends with its own.
-  4. It sets the branch to `OPEN` and deletes its write-block key.
-  A `LOCK_CLEARING` recovery runs step 3 only, without `--force`.
+     `mark_staged_failed` with `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`. The schema change stays
+     `staged`.
+  4. It clears the locks: the impact lock, the apply lock of the branch and the global schema lock
+     when a worker that is not active holds them. The active workers are listed once for the
+     branches that the run recovers. With `--force` it also deletes the apply lock and the global
+     schema lock when their token names no worker; they have no time to live, and the impact lock
+     ends with its own.
+  5. It sets the branch to `OPEN` and deletes its write-block key.
+  A `LOCK_CLEARING` recovery runs step 4 only, without `--force`.
 - A step that raises ends the recovery of that branch with a failure that names the step and the
   error (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR`); the branch stays `APPLY_FAILED`,
   so the next run finds it again without `--force`, and the next branch is still recovered. When
-  `mark_stopped_apply_failed` writes nothing, because the apply already ended, the recovery reports
-  a failure (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`) after the rollback and
-  leaves the branch `APPLY_FAILED`.
+  `mark_staged_failed` writes nothing, because the apply ended during the rollback, the recovery
+  reports a failure (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR`), which tells
+  the operator to check the schema of the branch and the status of the schema change, and leaves the
+  branch `APPLY_FAILED`.
 - A second run finds no blocked branch and no lock of a stopped worker, and reports that there is
   nothing to recover.
 
@@ -305,10 +323,11 @@ An apply is an application of type `apply` with one `direct` step, linked to the
 change. The update writes the migration records of the step as a load does, each with an edge to
 the operations of the staged schema change that caused it, so `causes` of a migration and
 `migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)). The
-records are created `waiting` before the migration flow is submitted, so a flow that waits for a
-task worker after the worker of the apply stopped counts as an unfinished migration, and the flow
-writes nothing once the step is no longer `running` ([How a load records its schema
-change](schema-change-recording.md#how-a-load-records-its-schema-change)).
+records are created `waiting` before the migration flow is submitted. The flow writes nothing once
+the step is no longer `running` ([How a load records its schema
+change](schema-change-recording.md#how-a-load-records-its-schema-change)), so a flow that waits for a
+task worker after the worker of the apply stopped writes nothing once the recovery has set the step
+to `failed`.
 `SchemaChangeRepository` writes and reads them, with the `Query` classes of
 `core/schema_change/queries/staged_apply.py`:
 
@@ -328,24 +347,31 @@ change](schema-change-recording.md#how-a-load-records-its-schema-change)).
   stay. It writes nothing when the parent is not stored.
 - `mark_staged_refused` (`SchemaChangeStagedApplyEndQuery`): sets the application to `refused` with
   the text as its error, and its step to `not_reached` with no error.
-- `mark_staged_failed` and `mark_stopped_apply_failed` (the same query): set the application and its
-  step to `failed` with the error, and close the migration records of the step as the failure of a
-  load does ([When each status is set](schema-change-recording.md#when-each-status-is-set)). The
-  schema change stays `staged` and keeps its impact. The apply calls `mark_staged_failed` only when
-  the rollback of a failed update completed; after a rollback that did not complete, the recovery
-  calls `mark_stopped_apply_failed` once it rolled the writes back.
+- `mark_staged_failed` (`SchemaChangeStagedApplyEndQuery`): sets the application and its step to
+  `failed` with the error, and closes the migration records of the step as the failure of a load
+  does ([When each status is set](schema-change-recording.md#when-each-status-is-set)). The schema
+  change stays `staged` and keeps its impact. The apply calls it only when the rollback of a failed
+  update completed; after a rollback that did not complete, or after the worker stopped, the
+  recovery calls it once it rolled the writes back.
+- `fail_stopped_apply_step` (`SchemaChangeStoppedApplyStepFailQuery`): sets the step of the running
+  application to `failed` with the error, unless a migration record of the step is `running`, and
+  leaves the application `running` and the migration records as they are. It returns
+  `StoppedApplyStepFailure`: `FAILED`, `MIGRATION_RUNNING` when it wrote nothing because of a
+  `running` record, or `APPLY_ENDED` when the application is not the `running` application of an
+  apply.
 - `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
   applications of the staged schema change of one branch, or of every branch, in the order of the
   branch: the IDs of the schema change, the application and the step, the `at` of the application
   (the start of the apply), the `at` of the step (the timestamp of the update once the update
   started, or else the start of the apply), `branch_schema_changed_at`, and whether a migration
-  record of the step is `waiting` or `running`. With no branch, it reads every `SchemaChange`
+  record of the step is `running`. With no branch, it reads every `SchemaChange`
   vertex, because no index holds the status; the recovery command that calls it runs by hand and
   rarely.
 
-`set_staged_apply_update_at` and the four statements that end an apply take the ID of its
-application, and write only when it is the `running` application of an `apply` whose schema change
-is `staged`; each returns whether it wrote.
+`set_staged_apply_update_at`, `fail_stopped_apply_step` and the three statements that end an apply
+take the ID of its application, and write only when it is the `running` application of an `apply`
+whose schema change is `staged`; each returns whether it wrote, and `fail_stopped_apply_step` also
+whether a `running` migration record stopped it.
 
 The statements that write an apply take the write lock of the schema change first, and read the
 status of the schema change and of the application only after a new match. `start_staged_apply`
@@ -354,6 +380,10 @@ recalculation that waits behind the start of an apply finds its `running` applic
 nothing. A start that waits behind a discard finds no schema change and creates nothing. Of two
 statements that end the same apply, the second finds the application no longer `running` and writes
 nothing. `mark_staged_applied` takes the lock of the schema change, then that of the impact.
+`fail_stopped_apply_step` takes the lock of the schema change, then that of the step, and reads the
+migration records after it. A migration sets its record to `running` under the lock of the step,
+only while the step is `running`, so the statement either finds that record or makes the migration
+find the step `failed`.
 
 An applied staged schema change keeps the `created_at` of its staging, so `created_at` does not give
 the order of the versions: a load forced between the staging and the apply has a lower version and
@@ -365,4 +395,5 @@ The application and its step are set:
 - `running`: by `start_staged_apply`;
 - `applied`: by `mark_staged_applied`, with the schema change;
 - `refused`, with the step `not_reached`: by `mark_staged_refused`;
-- `failed`: by `mark_staged_failed` or `mark_stopped_apply_failed`.
+- `failed`: by `mark_staged_failed`. The recovery sets the step alone to `failed` first, with
+  `fail_stopped_apply_step`.

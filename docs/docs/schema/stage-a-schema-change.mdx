@@ -441,10 +441,11 @@ Without a branch, the command recovers the applies of every branch. It first lis
 
 For each branch, the recovery does the following:
 
-1. It rolls back the writes of the apply on the branch, and restores the schema hash of the branch.
-2. It sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.`
-3. It clears the locks of the apply.
-4. It sets the branch to the status `OPEN`, so the branch accepts changes again.
+1. It sets the step of the apply to `FAILED`, so a migration of the apply that has not started yet changes no data when a task worker starts it.
+2. It rolls back the writes of the apply on the branch, and restores the schema hash of the branch.
+3. It sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.`
+4. It clears the locks of the apply.
+5. It sets the branch to the status `OPEN`, so the branch accepts changes again.
 
 The schema change stays `STAGED`, so you can apply it again. When you run the command again, it reports `No stopped apply to recover.` and changes nothing. When a step fails, the branch keeps the status `APPLY_FAILED`: read the log of the command, then run it again.
 
@@ -454,31 +455,32 @@ A worker can stop while it holds the locks of an apply that has not started its 
 
 ### Recover an apply whose worker stopped during a migration
 
-The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When the worker stopped while a migration was waiting or running, `infrahub recover apply` refuses to recover the apply, with or without `--force`, asks for no confirmation for it, and exits with a non-zero status:
+The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When a migration of the apply is recorded as running, `infrahub recover apply` refuses to recover the apply, with or without `--force`, asks for no confirmation for it, and exits with a non-zero status:
 
 ```text
-The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again. A task that stays SCHEDULED or PENDING waits for a task worker to start it.
+The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as running, so a task worker may still write for the apply. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again.
 ```
 
 1. In the [task list](../deploy-manage/run-observe/tasks), find the tasks `Apply schema migrations` of the branch. A task whose worker stopped stays `RUNNING` until Infrahub sets it to `CRASHED`, a few minutes later.
-2. A task that stays `SCHEDULED` or `PENDING` waits for a task worker to start it. When a task worker starts the task after the apply stopped, the migrations run, and the recovery rolls them back with the rest of the apply.
-3. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again.
+2. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again.
+
+A migration that waits for a task worker, in a task that is `SCHEDULED` or `PENDING`, does not stop the recovery. The recovery sets the step of the apply to `FAILED` before it rolls back, so when a task worker starts the task later, the task fails and changes no data.
 
 ### Recover a branch that still has the status `APPLYING`
 
 Infrahub deletes the lock of an apply whose worker stopped about 15 minutes after the worker asked for it. When it deletes the lock before the task that sets `APPLY_FAILED` reads it, for example because the apply ran for more than 15 minutes before its worker stopped, the branch keeps the status `APPLYING`. Infrahub then cannot tell whether the apply still runs, and the recovery refuses it:
 
 ```text
-The apply on branch 'add-serial' was not recovered. No worker holds the lock of the apply, so the apply may still run. Recover the apply with --force once no worker runs it.
+The apply on branch 'add-serial' was not recovered. No worker holds the lock of the apply, so the apply may still run. Check in the task list that the task 'Apply the staged schema change' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then recover the apply with --force.
 ```
 
-The error of a refused request can also name `infrahub recover apply <branch> --force`. Check in the task list that no task `Apply the staged schema change` of the branch is running, then run the command with `--force`:
+The error of a refused request can also name `infrahub recover apply <branch> --force`. Check in the task list that the task `Apply the staged schema change` of the branch is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, then run the command with `--force`:
 
 ```shell
 infrahub recover apply add-serial --force
 ```
 
-`--force` does not recover an apply with a migration that is waiting or running.
+`--force` does not recover an apply with a migration that is recorded as running.
 
 The command exits with a non-zero status when you decline the confirmation, or when it refuses or fails to recover an apply. A failure names the step of the recovery that failed and its error.
 

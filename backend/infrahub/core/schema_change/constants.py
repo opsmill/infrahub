@@ -90,15 +90,17 @@ SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR = (
 
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
-SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
-    "A migration of the apply is recorded as waiting or running. "
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR = (
+    "A migration of the apply is recorded as running, so a task worker may still write for the apply. "
     f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
-    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again. "
-    "A task that stays SCHEDULED or PENDING waits for a task worker to start it."
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again."
 )
+"""The refusal of the recovery of an apply whose migration runs; a migration that waits for a task worker refuses nothing."""
+
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "
-    "Recover the apply with --force once no worker runs it."
+    "Check in the task list that the task 'Apply the staged schema change' of the branch is COMPLETED, FAILED, "
+    "CANCELLED or CRASHED, then recover the apply with --force."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR = (
     'The {step} failed with the error "{error}". Review the logs, then run the recovery again.'
@@ -106,9 +108,19 @@ SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR = (
 """The error of a recovery step; the branch stays blocked, so the next run finds it again."""
 
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR = (
-    "The apply had already ended when the recovery set it to failed, so its records were not changed. "
-    "The writes of the apply on the branch were rolled back."
+    "The apply ended before the recovery rolled back its writes, because another run of the recovery or the worker "
+    "of the apply ended it, so the recovery rolled back nothing. Run the recovery again: it reopens the branch "
+    "unless another run of the recovery does."
 )
+"""The refusal of the recovery of an apply that ended before its rollback."""
+
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR = (
+    "The apply ended while the recovery rolled back its writes, because another run of the recovery or the worker of "
+    "the apply ended it, so its records were not changed. Check the schema of the branch and the status of the schema "
+    "change in the history of the branch, then run the recovery again."
+)
+"""The failure of the recovery of an apply that ended after its rollback started; the branch stays blocked."""
+
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."
 SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (

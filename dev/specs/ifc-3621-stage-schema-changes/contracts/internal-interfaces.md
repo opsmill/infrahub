@@ -399,7 +399,7 @@ and its submission.
 when the submitter set the impact to `failed`, and `stage` raises `StagedImpactNotSubmittedError`
 when the impact is left `running` (spec FR-010).
 
-### `StagedApplyStateReader` (`apply_state.py`)
+### `StagedApplyState` (`apply_state.py`) and `StagedApplyLockReader` (`apply_lock_reader.py`)
 
 Tells an apply that runs from an apply that stopped (research R19).
 
@@ -416,38 +416,45 @@ class StagedApplyState(Enum):
 def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> str | None: ...
 
 
+class StagedApplyLockStatus(Enum):
+    ABSENT = "absent"  # no worker holds the lock: absent, or its token names no worker
+    HELD = "held"      # an active worker holds it, or its holder asked for it less than the grace period ago
+    LEFT = "left"      # a worker that is not active holds it, and asked for it more than the grace period ago
+
+
 @dataclass(frozen=True)
-class ApplyLockHolder:
-    worker_id: str
-    requested_at: Timestamp | None
-    def has_stopped(self, *, active_worker_ids: Collection[str], now: Timestamp, grace_period_seconds: int) -> bool: ...
+class StagedApplyLock:
+    status: StagedApplyLockStatus
+    worker_id: str | None
 
 
-async def read_apply_lock_holder(*, cache: InfrahubCache, branch: str) -> ApplyLockHolder | None: ...
-
-
-class StagedApplyStateReader:
+class StagedApplyLockReader:
     def __init__(
-        self, *, cache: InfrahubCache, write_blocker: StagedApplyWriteBlocker,
-        worker_liveness: WorkerLiveness, grace_period_seconds: int,
+        self, *, cache: InfrahubCache, lock_registry: InfrahubLockRegistry, worker_liveness: WorkerLiveness,
+        grace_period_seconds: int, clock: Callable[[], Timestamp],
     ) -> None: ...
-    async def read(self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp) -> StagedApplyState: ...
+    def is_held_by_current_task(self, *, branch: str) -> bool: ...
+    def is_in_grace_period(self, *, since: Timestamp) -> bool: ...
+    def cache_key(self, *, branch: str) -> str: ...
+    async def read(self, *, branch: str) -> StagedApplyLock: ...
+    async def read_each(self, *, branches: Sequence[str]) -> dict[str, StagedApplyLock]: ...
+    async def list_locked_branches(self) -> list[str]: ...
 ```
 
-`running_apply_started_at` is the `at` of the `running` apply application that
-`get_staged_schema_change` returns, or `None` when there is none. The staging, the recalculation,
-the apply and the discard read the state through `StagedApplyGate`, which calls it. The recoverer
-and the detection read only the holder of the apply lock, with `read_apply_lock_holder`. The
-calculation does not read the state.
+The staging, the recalculation, the apply and the discard read the state of an apply through
+`StagedApplyGate`, which reads the stored status of the branch and reads the apply lock through
+`StagedApplyLockReader`. The detection (`StagedApplyFailureIdentifier`) and the recovery
+(`StagedApplyRecoverer`) read the apply lock through the same reader, with `read_each`, which lists
+the active workers at most once for every branch. The lock key format is in `cache_key` only. The
+calculation does not read the state. The factory is `build_staged_apply_lock_reader(cache,
+lock_registry, worker_liveness)`, which takes the grace period from
+`merge_failure_grace_period_seconds`.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
-text of `STOPPED` names `infrahub recover apply <branch>`, the text of `STOPPED_WITHOUT_LOCK`
-names `infrahub recover apply <branch> --force`, and the text of `LOCK_LEFT` names the wait for the
-lock cleanup task and `infrahub recover apply <branch>`. The reader reads `STOPPED` when the write
-block of the branch is `APPLY_FAILED`. With no running application, it reads the apply lock:
-`LOCK_LEFT` when its holder has stopped, `RUNNING` when another holder holds it, `NONE` when it is
-absent. `ApplyLockHolder.has_stopped` measures the grace period from the time the worker asked for
-the lock.
+text of `STOPPED` names `infrahub recover apply <branch>`, the texts of `STOPPED_WITHOUT_LOCK` and
+`LEFT_RUNNING` name `infrahub recover apply <branch> --force`, and the text of `LOCK_LEFT` names the
+wait for the lock cleanup task and `infrahub recover apply <branch>`. The lock reader measures the
+grace period from the time in the token of the lock, which is the time the worker asked for it.
 
 ### `StagedApplyWriteBlocker` (`apply_write_blocker.py`)
 
@@ -493,18 +500,20 @@ class StagedApplyBranchStatusWriter(Protocol):
 ```python
 class StagedApplyFailureIdentifier:
     def __init__(
-        self, *, db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness,
+        self, *, db: InfrahubDatabase, lock_reader: StagedApplyLockReader,
         write_blocker: StagedApplyWriteBlocker, branch_status: StagedApplyBranchStatusWriter,
-        grace_period_seconds: int,
     ) -> None: ...
     async def scan(self) -> list[str]: ...
 
 
+# factory.py
 async def scan_for_stopped_staged_applies(db: InfrahubDatabase, service: InfrahubServices) -> list[str]: ...
 ```
 
 `scan` sets each `APPLYING` branch whose apply lock holder has stopped to `APPLY_FAILED`, returns
-their names, then reconciles the write blocks with the branch statuses. The flow
+their names, then reconciles the write blocks with the branch statuses, with the mapping
+`STAGED_APPLY_PROTECTION_OF_STATUS` (`apply_write_blocker.py`), which `BranchStatusChecker` also
+reads. The flow
 `tasks/staged_apply_watcher.py::detect_stopped_staged_applies` (workflow `STAGED_APPLY_WATCHER`,
 every minute) and the start of the API server call `scan_for_stopped_staged_applies`.
 
@@ -513,25 +522,26 @@ every minute) and the start of the API server call `scan_for_stopped_staged_appl
 ```python
 class StagedApplyGate:
     def __init__(
-        self, *, schema_changes: StagedSchemaChangeReader, apply_state_reader: ApplyStateReader,
-        clock: Callable[[], Timestamp],
+        self, *, schema_changes: StagedSchemaChangeReader, branch_reader: BranchStateReader,
+        lock_reader: ApplyLockReader,
     ) -> None: ...
-    async def read(self, *, branch_name: str, holds_apply_lock: bool) -> GatedStagedSchemaChange | None: ...
+    async def read(self, *, branch_name: str) -> GatedStagedSchemaChange | None: ...
     async def refuse_unfinished_apply(self, *, branch_name: str) -> StagedSchemaChangeState | None: ...
-    async def refuse_apply_found_running(self, *, branch_name: str) -> NoReturn: ...
+    async def check_reviewed(
+        self, *, branch_name: str, schema_change_id: str
+    ) -> StagedSchemaChangeState | ReviewedChangeRefusal: ...
 ```
 
-`clock` gives the time against which the state reader measures the grace period.
-
-`refuse_unfinished_apply` returns the staged schema change of the branch, or `None` when the branch
-holds none, and raises `StagedSchemaChangeApplyUnfinishedError` (`exceptions.py`, a
-`ValidationError`) with the text of `describe_unfinished_apply` while an apply runs and after an
-apply stopped. `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`,
-`StagedSchemaChangeDiscarder` and `SchemaChangeStager` call it; the factory is
-`build_staged_apply_gate`. `StagedSchemaChangeApplier` calls `read`, which returns the staged change
-with the refusal instead of raising it; with `holds_apply_lock=True`, a `running` apply application is one that no worker runs
-(`LEFT_RUNNING`). `refuse_apply_found_running` raises the refusal for a write that found a running
-apply application.
+`read` returns the staged schema change of the branch with the refusal of its apply state, or `None`
+when the branch holds none; it never waits for the apply lock. When the task that reads holds the
+apply lock (`ApplyLockReader.is_held_by_current_task`), a `running` apply application is one that no
+worker runs (`LEFT_RUNNING`). `refuse_unfinished_apply` raises `StagedSchemaChangeApplyUnfinishedError`
+(`exceptions.py`, a `ValidationError`) with the text of `describe_unfinished_apply` while an apply
+runs and after an apply stopped; `StagedSchemaChangeDiscarder`, `StagedImpactRecalculator` and
+`SchemaChangeStager` call it. `check_reviewed` returns, in this order, the refusal of a branch with
+no staged schema change, of an unfinished apply, and of a branch that stages another schema change
+than `schema_change_id`; `SchemaChangeStagedApply`, `StagedApplyAdmission` and
+`StagedSchemaChangeDiscarder` call it. The factory is `build_staged_apply_gate`.
 
 ### `StagedApplyRecoverer` (`apply_recoverer.py`)
 
@@ -542,9 +552,9 @@ class StagedApplyRecoverer:
     def __init__(
         self, *, db: InfrahubDatabase, repository: SchemaChangeRepository,
         branch_reader: BranchStateReader, branch_status: StagedApplyBranchStatusWriter,
-        cache: InfrahubCache, worker_liveness: WorkerLiveness, rollbacker: GraphRollbacker,
+        lock_reader: StagedApplyLockReader, rollbacker: GraphRollbacker,
         schema_realigner: DestinationSchemaRealigner, lock_cleaner: StaleLockCleaner,
-        grace_period_seconds: int, clock: Callable[[], Timestamp],
+        worker_liveness: WorkerLiveness,
     ) -> None: ...
     async def preview(self, *, branch_name: str | None, force: bool) -> list[StagedApplyRecoveryReport]: ...
     async def recover(
@@ -563,16 +573,22 @@ listed as recoverable.
 The branches to recover are those in `APPLY_FAILED`; those still `APPLYING` whose apply lock
 holder has stopped, or, with `force`, whose apply lock is absent; and the other branches whose apply
 lock holder has stopped, whose locks only are cleared. A branch whose running application has a
-migration `waiting` or `running` is `refused`, with or without `force`. For each blocked branch,
-the recovery sets a branch still `APPLYING` to `APPLY_FAILED`; with a running application, it rolls
-back at the step's `at`, realigns the branch and calls `mark_stopped_apply_failed`; it clears the
-impact lock and the apply lock of the branch and the global schema lock with
-`StaleLockCleaner.clear_if_holder_dead` (and, with `force`, the apply lock and the global schema
-lock with `clear_if_token_unreadable` when their token names no worker); then it sets the branch to
-`OPEN` and deletes the write block. A failed step gives `failed` with an error that names the step
-(`StagedApplyRecoveryStep`) and leaves the branch `APPLY_FAILED`, and a `mark_stopped_apply_failed`
-that returns false gives `failed` with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`.
-The factory is `build_staged_apply_recoverer(db, schema_manager, cache, worker_liveness)`.
+migration `running` is `refused`, with or without `force`; a `waiting` migration refuses nothing.
+For each blocked branch, the recovery sets a branch still `APPLYING` to `APPLY_FAILED`; with a
+running application, it calls `fail_stopped_apply_step`, which refuses the recovery when it finds a
+`running` migration (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR`) or an apply that
+ended (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`, nothing rolled back), then it rolls
+back at the step's `at`, realigns the branch and calls `mark_staged_failed`; it clears the impact
+lock and the apply lock of the branch and the global schema lock with
+`StaleLockCleaner.clear_if_holder_inactive`, against the active workers listed once for the run
+(and, with `force`, the apply lock and the global schema lock with `clear_if_token_unreadable` when
+their token names no worker); then it sets the branch to `OPEN` and deletes the write block. A
+failed step gives `failed` with an error that names the step (`StagedApplyRecoveryStep`) and leaves
+the branch `APPLY_FAILED`, and a `mark_staged_failed` that returns false gives `failed` with
+`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR`. The factory is
+`build_staged_apply_recoverer(db, schema_manager, cache, lock_registry, worker_liveness)`;
+`cli/recover.py::build_command_staged_apply_recoverer(db, cache, worker_liveness)` builds it with a
+schema manager that holds only the internal schema.
 
 ### `StagedSchemaChangeRecorder` (`recorder.py`)
 
@@ -749,8 +765,8 @@ New methods, each one statement:
 | `stage_schema_change(*, branch, operations, at, user_id) -> StagedSchemaChange \| None` | deletes the branch's staged change with its operations and its impact; creates the staged change, its operations, and a `running` impact linked to it; `None`, and nothing written, when an apply of the replaced change is `running` |
 | `get_staged_schema_change(*, branch) -> StagedSchemaChangeState \| None` | the staged change, its operations, and the `at` of a `running` `apply` application of it |
 | `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion` | the `schema_hash.main` that the branch stores, the one that the default branch stores, and the ID of its staged change, or `None` for the ID; a stored hash of `NULL_VALUE` gives `None`; raises `BranchNotFoundError` for a branch that is not stored or is being deleted |
-| `list_running_staged_applies(*, branch: str \| None) -> list[RunningStagedApply]` | the `running` `apply` applications, of one branch or of every branch (`None`), with the application's `at` (`started_at`, the start of the apply), the step's `at`, the stored `branch_schema_changed_at`, and whether a migration record of the step is `waiting` or `running` (`has_unfinished_migration`) |
-| `mark_stopped_apply_failed(*, application_id, error, user_id) -> bool` | the application and its step to `failed` with the error, and the migration records closed as `SchemaChangeMarkFailedQuery` does; the schema change stays `staged` |
+| `list_running_staged_applies(*, branch: str \| None) -> list[RunningStagedApply]` | the `running` `apply` applications, of one branch or of every branch (`None`), with the application's `at` (`started_at`, the start of the apply), the step's `at`, the stored `branch_schema_changed_at`, and whether a migration record of the step is `running` (`has_running_migration`) |
+| `fail_stopped_apply_step(*, application_id, error) -> StoppedApplyStepFailure` | the step of the running application to `failed` with the error, unless a migration record of the step is `running` (`MIGRATION_RUNNING`, nothing written); the application stays `running`; `APPLY_ENDED` when the application is not the running application of an apply |
 | `discard_staged_schema_change(*, branch, schema_change_id) -> bool` | deletes the schema change of the ID, its operations and its impact, when it is the staged one of the branch and no apply of it runs; returns whether it deleted it |
 | `start_staged_apply(*, schema_change_id, branch, at, branch_schema_changed_at, user_id) -> StartedApply \| None` | the `apply` application and its `running` step, linked to the staged change; `None`, and nothing created, when the change is not staged on the branch or an apply of it is `running`. `StartedApply` (`schema_change_id`, `application_id`, `step_id`) is defined in `repository.py` |
 | `set_staged_apply_update_at(*, application_id, at) -> bool` | the `at` of the step of the `running` application, set to the timestamp of the update before the update writes; the application keeps the start of the apply |

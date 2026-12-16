@@ -41,8 +41,10 @@ writes report progress and are best effort.
    migration its index as its position, so its positions are those of the records.
    When the records cannot be created, the runner submits nothing and returns the error as the
    exception of the migrations, so the coordinator rolls the update back and the load fails. A flow
-   that waits for a task worker therefore has `waiting` records, and the recovery of an apply
-   reads its migrations as unfinished.
+   that waits for a task worker therefore has `waiting` records. The recovery of an apply is refused
+   only by a `running` record: it sets the step to `failed` before it rolls back, so that flow writes
+   nothing when it starts ([Recovery of a failed or stopped
+   apply](schema-change-apply.md#recovery-of-a-failed-or-stopped-apply)).
 
    The flow `core/migrations/schema/tasks.py::schema_apply_migrations` builds a
    `MigrationRecorder` with `build_migration_recorder`, writing through a database session of its
@@ -271,6 +273,11 @@ when the load succeeds. After a failed load, `fail` closes every record that is 
 The records of a migration flow that no task worker starts stay `waiting` while its update stays
 `running`, for example when the worker of an apply stopped after it submitted the flow. They also
 stay `waiting` when the flow run is cancelled before it starts, because no code of the flow runs.
+The recovery of such an apply sets the step to `failed`, so the flow writes nothing when a task
+worker starts it, and then sets the `waiting` records to `cancelled`.
+
+A record stays `running` when the worker of its migration stops during the migration, because no
+code of the flow runs after that.
 
 ## Versions and parents
 

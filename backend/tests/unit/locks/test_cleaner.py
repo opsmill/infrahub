@@ -68,3 +68,19 @@ async def test_clears_only_locks_whose_token_names_no_worker() -> None:
     )
 
     assert cache.storage == {GRAPH_LOCK_KEY: dead_token, SCHEMA_LOCK_KEY: live_token}
+
+
+async def test_clears_only_locks_whose_holder_is_not_among_the_given_workers() -> None:
+    cache = MemoryCache()
+    live_token = _lock_token(LIVE_WORKER)
+    await cache.set(GRAPH_LOCK_KEY, _lock_token(DEAD_WORKER))
+    await cache.set(SCHEMA_LOCK_KEY, live_token)
+    await cache.set(TOKENLESS_KEY, "")
+    # The liveness of the cleaner names no worker, so only the given workers decide.
+    cleaner = StaleLockCleaner(cache=cache, worker_liveness=StaticWorkerLiveness(active_worker_ids=set()))
+
+    await cleaner.clear_if_holder_inactive(
+        keys=[GRAPH_LOCK_KEY, SCHEMA_LOCK_KEY, TOKENLESS_KEY, MISSING_KEY], active_worker_ids={LIVE_WORKER}
+    )
+
+    assert cache.storage == {SCHEMA_LOCK_KEY: live_token, TOKENLESS_KEY: ""}

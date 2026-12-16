@@ -458,6 +458,7 @@ def build_staged_apply_recoverer(
             db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
         ),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+        worker_liveness=worker_liveness,
     )
 
 

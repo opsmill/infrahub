@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
@@ -57,6 +58,7 @@ from infrahub.core.schema_change.queries.staged_apply import (
     SchemaChangeStagedApplyMarkAppliedQuery,
     SchemaChangeStagedApplyStartQuery,
     SchemaChangeStagedApplyUpdateStartQuery,
+    SchemaChangeStoppedApplyStepFailQuery,
 )
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
@@ -91,6 +93,19 @@ class StartedApply:
     step_id: str
 
 
+class StoppedApplyStepFailure(Enum):
+    """What the write that sets the step of a stopped apply to failed found."""
+
+    FAILED = "failed"
+    """The step is failed, and no migration record of it was running."""
+
+    MIGRATION_RUNNING = "migration_running"
+    """A migration record of the step is running, so nothing was written."""
+
+    APPLY_ENDED = "apply_ended"
+    """The application is no longer the running application of an apply of a staged schema change; nothing was written."""
+
+
 @dataclass(frozen=True)
 class RunningStagedApply:
     """An apply of a staged schema change whose application is running."""
@@ -108,8 +123,8 @@ class RunningStagedApply:
     branch_schema_changed_at: Timestamp | None
     """The time the schema of the branch last changed before the apply; none when the branch had no such time."""
 
-    has_unfinished_migration: bool
-    """Whether a migration record of the step is waiting or running."""
+    has_running_migration: bool
+    """Whether a migration record of the step is running."""
 
 
 @dataclass(frozen=True)
@@ -477,6 +492,24 @@ class SchemaChangeRepository:
             application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
         )
 
+    async def fail_stopped_apply_step(self, *, application_id: str, error: str) -> StoppedApplyStepFailure:
+        """Set the step of the running application of an apply to failed with the error, unless a migration of it runs.
+
+        The application stays running and the migration records keep their status. A migration that has not started
+        finds the step failed and writes nothing.
+        """
+        query = SchemaChangeStoppedApplyStepFailQuery(
+            application_id=application_id, error=error, updated_at=Timestamp().to_string()
+        )
+        await self._write(query=query)
+        match query.get_data():
+            case None:
+                return StoppedApplyStepFailure.APPLY_ENDED
+            case True:
+                return StoppedApplyStepFailure.MIGRATION_RUNNING
+            case False:
+                return StoppedApplyStepFailure.FAILED
+
     async def _end_staged_apply(
         self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
     ) -> bool:
@@ -510,7 +543,7 @@ class SchemaChangeRepository:
                 branch_schema_changed_at=Timestamp(row.branch_schema_changed_at)
                 if row.branch_schema_changed_at is not None
                 else None,
-                has_unfinished_migration=row.has_unfinished_migration,
+                has_running_migration=row.has_running_migration,
             )
             for row in query.get_data()
         ]

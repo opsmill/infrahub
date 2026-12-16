@@ -33,6 +33,7 @@ from infrahub.core.schema_change.repository import (
     SchemaChangeRepository,
     StagedSchemaChange,
     StartedApply,
+    StoppedApplyStepFailure,
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
@@ -74,7 +75,7 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from infrahub.core.models import SchemaItemCause
     from infrahub.database import InfrahubDatabase
@@ -1841,12 +1842,12 @@ class StartedApplies:
     """An apply of the staged change of the branch that was refused before the running one started."""
 
     started: StartedApply
-    """The apply of the staged change of the branch, whose step holds one waiting migration record."""
+    """The apply of the staged change of the branch, whose step holds one running migration record."""
 
     at: Timestamp
     other_staged: StagedSchemaChange
     other_started: StartedApply
-    """The apply of the staged change of the other branch, whose step holds one applied migration record."""
+    """The apply of the staged change of the other branch, whose step holds an applied and a waiting migration record."""
 
     other_at: Timestamp
     before: dict[str, StoredSchemaChangeRecord]
@@ -1888,7 +1889,17 @@ async def started_applies(db: InfrahubDatabase, empty_database_scope_class: None
     assert started is not None
     assert other_started is not None
     await repository.create_migration_records(step_id=started.step_id, migrations=[attribute_migration()])
-    await repository.create_migration_records(step_id=other_started.step_id, migrations=[attribute_migration()])
+    await repository.set_migration_records_status(
+        step_id=started.step_id,
+        positions=[0],
+        status=SchemaChangeMigrationStatus.RUNNING,
+        nbr_migrations_executed=None,
+        errors=[],
+    )
+    await repository.create_migration_records(
+        step_id=other_started.step_id,
+        migrations=[attribute_migration(field_name="color"), attribute_migration(field_name="name")],
+    )
     await repository.set_migration_records_status(
         step_id=other_started.step_id,
         positions=[0],
@@ -2050,7 +2061,7 @@ class TestStartStagedApply:
                 started_at=started_applies.at,
                 at=started_applies.at,
                 branch_schema_changed_at=BRANCH_SCHEMA_CHANGED_AT,
-                has_unfinished_migration=True,
+                has_running_migration=True,
             )
         ]
         assert (refused, never_applied) == ([], [])
@@ -2069,7 +2080,7 @@ class TestStartStagedApply:
                 started_at=started_applies.at,
                 at=started_applies.at,
                 branch_schema_changed_at=BRANCH_SCHEMA_CHANGED_AT,
-                has_unfinished_migration=True,
+                has_running_migration=True,
             ),
             RunningStagedApply(
                 branch=OTHER_BRANCH_NAME,
@@ -2079,7 +2090,7 @@ class TestStartStagedApply:
                 started_at=started_applies.other_at,
                 at=started_applies.other_at,
                 branch_schema_changed_at=None,
-                has_unfinished_migration=False,
+                has_running_migration=False,
             ),
         ]
 
@@ -2138,7 +2149,7 @@ async def test_start_of_the_update_sets_the_timestamp_of_the_step_and_keeps_the_
             started_at=started_at,
             at=update_at,
             branch_schema_changed_at=None,
-            has_unfinished_migration=False,
+            has_running_migration=False,
         )
     ]
     staged_state = await repository.get_staged_schema_change(branch=BRANCH_NAME)
@@ -2414,6 +2425,130 @@ async def test_mark_staged_applied_sets_the_schema_change_its_step_and_its_appli
     assert kept.impact_id in records
 
 
+async def _start_apply_with_migration_records(
+    *, db: InfrahubDatabase, branch: str, statuses: Sequence[SchemaChangeMigrationStatus]
+) -> StartedApply:
+    """Stage a schema change on a new branch and start its apply, whose step holds one migration record of each status."""
+    repository = build_schema_change_repository(db=db)
+    staged = await stage_with_completed_impact(
+        db=db, branch=branch, operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+    )
+    started = await start_apply_of_staged_schema_change(db=db, branch=branch, schema_change_id=staged.schema_change_id)
+    await repository.create_migration_records(
+        step_id=started.step_id,
+        migrations=[attribute_migration(field_name=f"field{position}") for position in range(len(statuses))],
+    )
+    for position, status in enumerate(statuses):
+        if status != SchemaChangeMigrationStatus.WAITING:
+            await repository.set_migration_records_status(
+                step_id=started.step_id, positions=[position], status=status, nbr_migrations_executed=None, errors=[]
+            )
+    return started
+
+
+class TestFailureOfTheStepOfAStoppedApply:
+    """Each test starts the apply of a branch of its own."""
+
+    async def test_step_without_a_running_migration_is_set_to_failed_and_the_application_stays_running(
+        self, db: InfrahubDatabase, empty_database_scope_class: None
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+        started = await _start_apply_with_migration_records(
+            db=db,
+            branch="apply-with-a-waiting-migration",
+            statuses=[SchemaChangeMigrationStatus.APPLIED, SchemaChangeMigrationStatus.WAITING],
+        )
+        before = await read_schema_change_records(db=db)
+
+        failure = await repository.fail_stopped_apply_step(
+            application_id=started.application_id, error=STOPPED_APPLY_ERROR
+        )
+
+        records = await read_schema_change_records(db=db)
+        assert failure is StoppedApplyStepFailure.FAILED
+        assert _changed_records(before=before, after=records) == {
+            started.step_id: {
+                "status": "failed",
+                "error": STOPPED_APPLY_ERROR,
+                "updated_at": records[started.step_id].properties["updated_at"],
+            }
+        }
+        assert (
+            await repository.set_migration_records_status(
+                step_id=started.step_id,
+                positions=[1],
+                status=SchemaChangeMigrationStatus.RUNNING,
+                nbr_migrations_executed=None,
+                errors=[],
+            )
+            is False
+        )
+
+    async def test_step_with_a_running_migration_is_left_as_it_is(
+        self, db: InfrahubDatabase, empty_database_scope_class: None
+    ) -> None:
+        started = await _start_apply_with_migration_records(
+            db=db,
+            branch="apply-with-a-running-migration",
+            statuses=[SchemaChangeMigrationStatus.RUNNING, SchemaChangeMigrationStatus.WAITING],
+        )
+        before = await read_schema_change_records(db=db)
+
+        failure = await build_schema_change_repository(db=db).fail_stopped_apply_step(
+            application_id=started.application_id, error=STOPPED_APPLY_ERROR
+        )
+
+        assert failure is StoppedApplyStepFailure.MIGRATION_RUNNING
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_apply_that_ended_is_left_as_it_is(
+        self, db: InfrahubDatabase, empty_database_scope_class: None
+    ) -> None:
+        staged = await stage_with_completed_impact(
+            db=db,
+            branch="refused-apply",
+            operations=build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS),
+        )
+        refused = await store_refused_apply(db=db, branch="refused-apply", schema_change_id=staged.schema_change_id)
+        before = await read_schema_change_records(db=db)
+
+        failure = await build_schema_change_repository(db=db).fail_stopped_apply_step(
+            application_id=refused.application_id, error=STOPPED_APPLY_ERROR
+        )
+
+        assert failure is StoppedApplyStepFailure.APPLY_ENDED
+        assert await read_schema_change_records(db=db) == before
+
+
+async def test_step_failure_that_waits_for_a_migration_to_start_finds_it_running(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    started = await _start_apply_with_migration_records(
+        db=db, branch=BRANCH_NAME, statuses=[SchemaChangeMigrationStatus.WAITING]
+    )
+
+    async with db.start_session() as holding_db, db.start_session() as waiting_db:
+        async with holding_db.start_transaction() as migrating_db:
+            assert await build_schema_change_repository(db=migrating_db).set_migration_records_status(
+                step_id=started.step_id,
+                positions=[0],
+                status=SchemaChangeMigrationStatus.RUNNING,
+                nbr_migrations_executed=None,
+                errors=[],
+            )
+            migrating = await read_schema_change_records(db=migrating_db)
+            waiting = asyncio.create_task(
+                build_schema_change_repository(db=waiting_db).fail_stopped_apply_step(
+                    application_id=started.application_id, error=STOPPED_APPLY_ERROR
+                )
+            )
+            await wait_for_a_blocked_transaction(db=db)
+        failure = await asyncio.wait_for(waiting, timeout=WAITING_WRITE_DEADLINE_SECONDS)
+
+    assert failure is StoppedApplyStepFailure.MIGRATION_RUNNING
+    assert await read_schema_change_records(db=db) == migrating
+
+
 @dataclass(frozen=True)
 class EndedApplyWriteCase:
     name: str
@@ -2556,7 +2691,7 @@ async def test_recalculation_that_waits_for_the_start_of_an_apply_writes_nothing
     assert await read_schema_change_records(db=db) == started
 
 
-async def test_stopped_apply_failure_that_waits_for_the_apply_to_be_applied_writes_nothing(
+async def test_apply_failure_that_waits_for_the_apply_to_be_applied_writes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)

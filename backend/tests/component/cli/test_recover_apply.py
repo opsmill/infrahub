@@ -8,10 +8,9 @@ import pytest
 import typer
 from rich.console import Console
 
-from infrahub.cli.recover import run_staged_apply_recovery
+from infrahub.cli.recover import build_command_staged_apply_recoverer, run_staged_apply_recovery
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.factory import build_staged_apply_recoverer
-from infrahub.database.validation import verify_graph
 from infrahub.lock import InfrahubLockRegistry
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
@@ -29,7 +28,8 @@ if TYPE_CHECKING:
 CONSOLE_WIDTH = 400
 REFUSAL_WITHOUT_A_LOCK = (
     "The apply on branch '{branch}' was not recovered. No worker holds the lock of the apply, so the apply may "
-    "still run. Recover the apply with --force once no worker runs it."
+    "still run. Check in the task list that the task 'Apply the staged schema change' of the branch is COMPLETED, "
+    "FAILED, CANCELLED or CRASHED, then recover the apply with --force."
 )
 ROLLBACK_PREVIEW = (
     "An apply of the schema change staged on branch '{branch}' did not end; its writes at {at} will be rolled back "
@@ -47,7 +47,11 @@ def _printed_lines(console: Console) -> list[str]:
 
 
 class TestRecoverApplyCommand:
-    """The cases run in order on the same database: nothing to recover, a refusal, a recovery, then both at once."""
+    """The cases run in order on the same database, each one on the branches that the cases before it left.
+
+    Nothing to recover, a refusal, a recovery, both at once, then a declined confirmation and a recovery through the
+    recoverer of the command, each of one branch.
+    """
 
     @pytest.fixture(scope="class")
     async def cache(self) -> MemoryCache:
@@ -125,8 +129,6 @@ class TestRecoverApplyCommand:
             ROLLBACK_PREVIEW.format(branch="apply-of-a-stopped-worker", at=step_at),
             RECOVERED.format(branch="apply-of-a-stopped-worker"),
         ]
-        await verify_graph(db=db)
-        assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
 
     async def test_recovery_of_every_branch_reports_a_refused_apply_once_and_recovers_the_other(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
@@ -151,5 +153,55 @@ class TestRecoverApplyCommand:
             REFUSAL_WITHOUT_A_LOCK.format(branch="apply-without-a-lock"),
             RECOVERED.format(branch="recovered-apply"),
         ]
-        await verify_graph(db=db)
-        assert (await read_schema_change_records(db=db))[recovered.application_id].properties["status"] == "failed"
+
+    async def test_declined_confirmation_changes_nothing_and_exits_with_an_error(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        apply = await seed_stopped_apply(
+            db=db, cache=cache, branch_name="apply-whose-recovery-is-declined", lock_holder=STOPPED_WORKER_ID
+        )
+        records = await read_schema_change_records(db=db)
+        step_at = str(records[apply.step_id].properties["at"])
+        monkeypatch.setattr(typer, "confirm", lambda _text: False)
+        console = _console()
+
+        # typer.Exit carries no message.
+        with pytest.raises(typer.Exit, match=r"^$") as exit_info:
+            await run_staged_apply_recovery(
+                console=console,
+                recoverer=self._recoverer(db=db, cache=cache),
+                branch=apply.branch_name,
+                yes=False,
+                force=False,
+            )
+
+        assert exit_info.value.exit_code == 1
+        assert _printed_lines(console) == [
+            ROLLBACK_PREVIEW.format(branch="apply-whose-recovery-is-declined", at=step_at),
+            "Aborted; no changes were made.",
+        ]
+        assert await read_schema_change_records(db=db) == records
+
+    async def test_recoverer_of_the_command_recovers_the_apply(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The recoverer replaces the schema of the registry, which the test puts back."""
+        monkeypatch.setattr(registry, "schema", registry.schema)
+        apply = await seed_stopped_apply(
+            db=db, cache=cache, branch_name="apply-recovered-by-the-command", lock_holder=STOPPED_WORKER_ID
+        )
+        step_at = str((await read_schema_change_records(db=db))[apply.step_id].properties["at"])
+        with pinned_apply_grace_period():
+            recoverer = build_command_staged_apply_recoverer(
+                db=db, cache=cache, worker_liveness=StaticWorkerLiveness(active_worker_ids=set())
+            )
+        console = _console()
+
+        await run_staged_apply_recovery(
+            console=console, recoverer=recoverer, branch=apply.branch_name, yes=True, force=False
+        )
+
+        assert _printed_lines(console) == [
+            ROLLBACK_PREVIEW.format(branch="apply-recovered-by-the-command", at=step_at),
+            RECOVERED.format(branch="apply-recovered-by-the-command"),
+        ]

@@ -237,12 +237,17 @@ stack of the prerequisites, with one task worker so the apply and its migrations
 5. Run `uv run infrahub recover apply add-serial` in the server container.
    - When the worker was stopped during a migration, expected: the run refuses the recovery, prints
      "The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as
-     waiting or running. Wait in the task list until every task 'Apply schema migrations' of the
-     branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again.",
-     asks for no confirmation, and exits with status 1, with or without `--force`. In the task
-     list, the task `Apply schema migrations` of `add-serial` stays `RUNNING` until the task
-     manager sets it to `CRASHED`, a few minutes after the worker stopped. Then run
-     `uv run infrahub recover apply add-serial` again.
+     running, so a task worker may still write for the apply. Wait in the task list until every
+     task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then
+     run the recovery again.", asks for no confirmation, and exits with status 1, with or without
+     `--force`. In the task list, the task `Apply schema migrations` of `add-serial` stays
+     `RUNNING` until the task manager sets it to `CRASHED`, a few minutes after the worker stopped.
+     The migration record that the stopped worker set to `running` keeps that status, so
+     `uv run infrahub recover apply add-serial` run again is refused with the same text: no
+     command recovers the apply in this case.
+   - When the worker was stopped after it submitted the migration task and before a task worker
+     started it, expected: the run recovers the apply. When a task worker starts the task
+     afterwards, the task fails and changes no device.
    - Expected from the run that recovers: a preview of the apply to roll back, a confirmation
      prompt, then one line that reports the recovery.
 6. Expected after the recovery:

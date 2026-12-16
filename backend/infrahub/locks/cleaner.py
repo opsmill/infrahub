@@ -6,6 +6,8 @@ from infrahub.lock import get_worker_id_from_lock_token
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.services.adapters.cache import InfrahubCache
     from infrahub.services.protocols import WorkerLiveness
 
@@ -31,7 +33,15 @@ class StaleLockCleaner:
 
         A key with no token, an unparseable token, or a token naming a live worker is left in place.
         """
-        active_worker_ids = await self.worker_liveness.list_active_worker_ids()
+        await self.clear_if_holder_inactive(
+            keys=keys, active_worker_ids=await self.worker_liveness.list_active_worker_ids()
+        )
+
+    async def clear_if_holder_inactive(self, keys: list[str], active_worker_ids: Collection[str]) -> None:
+        """Delete each lock key whose holder is not in `active_worker_ids`.
+
+        A key with no token, an unparseable token, or a token naming a worker of `active_worker_ids` is left in place.
+        """
         for key in keys:
             token = await self.cache.get(key=key)
             worker_id = get_worker_id_from_lock_token(token)

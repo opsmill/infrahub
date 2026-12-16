@@ -13,17 +13,21 @@ from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR,
-    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
+from infrahub.core.schema_change.repository import StoppedApplyStepFailure
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockStatus
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
     from infrahub.core.rollback import GraphRollbacker
     from infrahub.core.schema_change.protocols import BranchStateReader, StagedApplyBranchStatusWriter
@@ -32,6 +36,7 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.locks.cleaner import StaleLockCleaner
+    from infrahub.services.protocols import WorkerLiveness
 
 log = get_logger()
 
@@ -67,6 +72,7 @@ class StagedApplyRecoveryStep(Enum):
 
     BRANCH_READ = "read of the branch"
     BRANCH_FAILURE = "change of the branch to the status apply failed"
+    STEP_FAILURE = "change of the step of the apply to failed"
     ROLLBACK = "rollback of the writes of the apply"
     REALIGNMENT = "restore of the schema hash of the branch"
     RECORDS_UPDATE = "update of the records of the apply"
@@ -118,9 +124,10 @@ class StagedApplyRecoverer:
     """Recovers the branches whose apply of a staged schema change failed without a complete rollback, or whose worker stopped.
 
     A branch whose apply failed or stopped stays in the status applying or apply failed, with its writes blocked. The
-    recovery rolls back the writes of the apply that the records tell, ends the records as failed, clears the locks of
-    the apply, then gives the branch the status open and lifts the block. The schema change stays staged, so the schema
-    owner can apply it again. The recovery sets an applying branch to apply failed before its first write, so a run that
+    recovery sets the step of the apply to failed, so a migration that has not started writes nothing, rolls back the
+    writes of the apply that the records tell, ends the records as failed, clears the locks of the apply, then gives
+    the branch the status open and lifts the block. The schema change stays staged, so the schema owner can apply it
+    again. The recovery sets an applying branch to apply failed before its first write, so a run that
     stops part way leaves a branch that the next run recovers without force.
     """
 
@@ -135,6 +142,7 @@ class StagedApplyRecoverer:
         rollbacker: GraphRollbacker,
         schema_realigner: DestinationSchemaRealigner,
         lock_cleaner: StaleLockCleaner,
+        worker_liveness: WorkerLiveness,
     ) -> None:
         self.db = db
         self.repository = repository
@@ -144,6 +152,7 @@ class StagedApplyRecoverer:
         self.rollbacker = rollbacker
         self.schema_realigner = schema_realigner
         self.lock_cleaner = lock_cleaner
+        self.worker_liveness = worker_liveness
 
     async def preview(self, *, branch_name: str | None, force: bool) -> list[StagedApplyRecoveryReport]:
         """Return one report for each branch that a recovery would recover or refuse, and write nothing.
@@ -180,19 +189,21 @@ class StagedApplyRecoverer:
             was refused or failed; an empty list when none of them needs one.
 
         """
-        reports: list[StagedApplyRecoveryReport] = []
-        for candidate in await self._find(branch_name=branch_name, force=force):
-            if candidate.branch not in branch_names:
-                continue
-            if candidate.refusal is not None:
-                reports.append(
-                    self._report(
-                        candidate=candidate, outcome=StagedApplyRecoveryOutcome.REFUSED, error=candidate.refusal
-                    )
-                )
-                continue
-            reports.append(await self._recover_one(candidate=candidate, force=force))
-        return reports
+        candidates = [
+            candidate
+            for candidate in await self._find(branch_name=branch_name, force=force)
+            if candidate.branch in branch_names
+        ]
+        if all(candidate.refusal is not None for candidate in candidates):
+            active_worker_ids: set[str] = set()
+        else:
+            active_worker_ids = await self.worker_liveness.list_active_worker_ids()
+        return [
+            self._report(candidate=candidate, outcome=StagedApplyRecoveryOutcome.REFUSED, error=candidate.refusal)
+            if candidate.refusal is not None
+            else await self._recover_one(candidate=candidate, force=force, active_worker_ids=active_worker_ids)
+            for candidate in candidates
+        ]
 
     async def _find(self, *, branch_name: str | None, force: bool) -> list[_RecoveryCandidate]:
         """Return each branch that needs a recovery, with the refusal of its recovery, or none when it can be recovered.
@@ -200,8 +211,9 @@ class StagedApplyRecoverer:
         A branch in apply failed needs one. A branch still applying needs one when a worker that is not active holds the
         lock of its apply past the grace period, and is refused without force when no worker holds that lock. A branch
         that is neither needs its locks cleared when a worker that is not active holds its apply lock past the grace
-        period. A recovery that would roll back an apply with a migration still waiting or running is refused, with or
-        without force, because a worker may still write for it.
+        period. A recovery that would roll back an apply with a migration still running is refused, with or without
+        force, because a worker may still write for it; a migration that waits for a task worker refuses nothing,
+        because the recovery fails the step of the apply before it rolls back.
         """
         blocked = await Branch.get_list(
             db=self.db,
@@ -229,8 +241,8 @@ class StagedApplyRecoverer:
                     refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR
             applies = await self.repository.list_running_staged_applies(branch=branch.name)
             apply = applies[0] if applies else None
-            if apply is not None and apply.has_unfinished_migration:
-                refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR
+            if apply is not None and apply.has_running_migration:
+                refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR
             candidates.append(
                 _RecoveryCandidate(
                     branch=branch.name,
@@ -256,7 +268,9 @@ class StagedApplyRecoverer:
             return [branch_name]
         return await self.lock_reader.list_locked_branches()
 
-    async def _recover_one(self, *, candidate: _RecoveryCandidate, force: bool) -> StagedApplyRecoveryReport:
+    async def _recover_one(
+        self, *, candidate: _RecoveryCandidate, force: bool, active_worker_ids: Collection[str]
+    ) -> StagedApplyRecoveryReport:
         apply = candidate.apply
         log.info(
             "schema_change.staged_apply.recovery.started",
@@ -270,13 +284,31 @@ class StagedApplyRecoverer:
         try:
             if candidate.action is StagedApplyRecoveryAction.LOCK_CLEARING:
                 step = StagedApplyRecoveryStep.LOCK_CLEARING
-                await self._clear_locks(branch_name=candidate.branch, force=False)
+                await self._clear_locks(branch_name=candidate.branch, force=False, active_worker_ids=active_worker_ids)
             else:
                 branch = await self.branch_reader.get_branch(name=candidate.branch)
                 if branch.status == BranchStatus.APPLYING:
                     step = StagedApplyRecoveryStep.BRANCH_FAILURE
                     await self.branch_status.mark_apply_failed(branch=branch)
                 if apply is not None:
+                    step = StagedApplyRecoveryStep.STEP_FAILURE
+                    step_failure = await self.repository.fail_stopped_apply_step(
+                        application_id=apply.application_id, error=SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR
+                    )
+                    if step_failure is not StoppedApplyStepFailure.FAILED:
+                        log.warning(
+                            "schema_change.staged_apply.recovery.refused",
+                            branch=apply.branch,
+                            application_id=apply.application_id,
+                            reason=step_failure.value,
+                        )
+                        return self._report(
+                            candidate=candidate,
+                            outcome=StagedApplyRecoveryOutcome.REFUSED,
+                            error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR
+                            if step_failure is StoppedApplyStepFailure.MIGRATION_RUNNING
+                            else SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
+                        )
                     step = StagedApplyRecoveryStep.ROLLBACK
                     await self.rollbacker.rollback(
                         target_branch=branch, ats=[apply.at], scope=RollbackScope.AT_TIMESTAMP
@@ -296,18 +328,18 @@ class StagedApplyRecoverer:
                     )
                     if not marked:
                         log.warning(
-                            "schema_change.staged_apply.recovery.already_ended",
+                            "schema_change.staged_apply.recovery.ended_during_rollback",
                             branch=apply.branch,
                             application_id=apply.application_id,
                         )
                         return self._report(
                             candidate=candidate,
                             outcome=StagedApplyRecoveryOutcome.FAILED,
-                            error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
+                            error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR,
                         )
                 # The locks are cleared while the writes of the branch are still blocked.
                 step = StagedApplyRecoveryStep.LOCK_CLEARING
-                await self._clear_locks(branch_name=candidate.branch, force=force)
+                await self._clear_locks(branch_name=candidate.branch, force=force, active_worker_ids=active_worker_ids)
                 step = StagedApplyRecoveryStep.BRANCH_REOPENING
                 # The realignment saved the branch, so the branch is read again before its status is saved.
                 await self.branch_status.reopen(
@@ -338,8 +370,8 @@ class StagedApplyRecoverer:
         )
         return self._report(candidate=candidate, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
 
-    async def _clear_locks(self, *, branch_name: str, force: bool) -> None:
-        """Delete the locks that the apply of the branch holds until it ends, unless an active worker holds one.
+    async def _clear_locks(self, *, branch_name: str, force: bool, active_worker_ids: Collection[str]) -> None:
+        """Delete the locks that the apply of the branch holds until it ends, unless a worker of `active_worker_ids` holds one.
 
         The apply lock and the global schema lock have no time to live, so with force they are also deleted when their
         token names no worker; the impact lock ends with its time to live.
@@ -349,7 +381,9 @@ class StagedApplyRecoverer:
             self.lock_reader.cache_key(branch=branch_name),
             get_lock_cache_key(name=GLOBAL_SCHEMA_LOCK),
         ]
-        await self.lock_cleaner.clear_if_holder_dead(keys=[impact_lock, *locks_without_expiry])
+        await self.lock_cleaner.clear_if_holder_inactive(
+            keys=[impact_lock, *locks_without_expiry], active_worker_ids=active_worker_ids
+        )
         if force:
             await self.lock_cleaner.clear_if_token_unreadable(keys=locks_without_expiry)
 

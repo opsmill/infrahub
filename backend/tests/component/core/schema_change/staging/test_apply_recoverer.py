@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 from infrahub_sdk.uuidt import UUIDT
@@ -26,8 +26,9 @@ from infrahub.core.schema.update_coordinator import WorkflowMigrations
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR,
-    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
+    SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
@@ -43,6 +44,7 @@ from infrahub.core.schema_change.factory import (
     build_staged_apply_lock_reader,
     build_staged_apply_recoverer,
     build_staged_schema_change_applier,
+    build_stored_branch_reader,
 )
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.apply_recoverer import (
@@ -84,7 +86,9 @@ from tests.unit.core.schema_change.staging.helpers import RecordingStagedApplyAn
 from .helpers import (
     STOPPED_WORKER_ID,
     BranchReaderThatEndsTheApply,
+    BranchReaderThatStartsAMigration,
     MigrationCounterThatStops,
+    RollbackerThatEndsTheApply,
     SeededApply,
     UpdateExecutorThatStopsBeforeTheFinalStep,
     block_branch_for_an_apply,
@@ -94,9 +98,12 @@ from .helpers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.query.rollback import RollbackScope
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
-    from infrahub.core.schema_change.protocols import MigrationCounter
+    from infrahub.core.schema_change.protocols import BranchStateReader, MigrationCounter
     from infrahub.core.schema_change.repository import StagedSchemaChange
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import StoredSchemaChangeRecord
@@ -244,6 +251,32 @@ def _build_recoverer(db: InfrahubDatabase, cache: MemoryCache, grace_period_seco
         )
 
 
+def _build_recoverer_with(
+    db: InfrahubDatabase,
+    cache: MemoryCache,
+    branch_reader: BranchStateReader | None = None,
+    rollbacker: GraphRollbacker | None = None,
+) -> StagedApplyRecoverer:
+    """Build the recoverer of the command, with the branch reader and the rollbacker given in place of the stored ones."""
+    worker_liveness = StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID})
+    with pinned_apply_grace_period():
+        return StagedApplyRecoverer(
+            db=db,
+            repository=build_schema_change_repository(db=db),
+            branch_reader=branch_reader or build_stored_branch_reader(db=db),
+            branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
+            lock_reader=build_staged_apply_lock_reader(
+                cache=cache, lock_registry=InfrahubLockRegistry(local_only=True), worker_liveness=worker_liveness
+            ),
+            rollbacker=rollbacker or GraphRollbacker(db=db),
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
+            lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+            worker_liveness=worker_liveness,
+        )
+
+
 def _apply_ids(records: dict[str, StoredSchemaChangeRecord], schema_change_id: str) -> tuple[str, str]:
     """Return the IDs of the one application of an apply of the staged schema change, and of its step."""
     step_ids = set(records[schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value))
@@ -256,6 +289,29 @@ def _apply_ids(records: dict[str, StoredSchemaChangeRecord], schema_change_id: s
     ]
     assert len(applies) == 1
     return applies[0]
+
+
+async def _start_a_migration(db: InfrahubDatabase, step_id: str) -> None:
+    """Give the step one migration record and set it to running, as a migration that a task worker runs does."""
+    repository = build_schema_change_repository(db=db)
+    await repository.create_migration_records(
+        step_id=step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
+    )
+    assert await repository.set_migration_records_status(
+        step_id=step_id,
+        positions=[0],
+        status=SchemaChangeMigrationStatus.RUNNING,
+        nbr_migrations_executed=None,
+        errors=[],
+    )
+
+
+class RollbackerThatFails(GraphRollbacker):
+    """Fails any rollback, so a recovery that must not roll back proves it did not try."""
+
+    @override
+    async def rollback(self, target_branch: Branch, ats: Sequence[Timestamp], scope: RollbackScope) -> None:
+        raise AssertionError(f"The writes of the branch {target_branch.name} were rolled back")
 
 
 @dataclass(frozen=True)
@@ -475,15 +531,13 @@ class TestRecoveryThatWaitsForAWorker:
             error=error,
         )
 
-    async def test_unfinished_migration_refuses_the_recovery_even_when_forced(
+    async def test_running_migration_refuses_the_recovery_even_when_forced(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-with-a-waiting-migration", lock_holder=STOPPED_WORKER_ID
+            db=db, cache=cache, branch_name="apply-with-a-running-migration", lock_holder=STOPPED_WORKER_ID
         )
-        await build_schema_change_repository(db=db).create_migration_records(
-            step_id=apply.step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
-        )
+        await _start_a_migration(db=db, step_id=apply.step_id)
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
@@ -498,40 +552,20 @@ class TestRecoveryThatWaitsForAWorker:
             apply=apply,
             records=records,
             outcome=StagedApplyRecoveryOutcome.REFUSED,
-            error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
+            error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
         )
         assert (refused, forced) == ([expected_refusal], [expected_refusal])
         assert await read_schema_change_records(db=db) == records
         assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == APPLYING_AND_BLOCKED
 
-    @pytest.mark.parametrize(
-        "migration_status", [SchemaChangeMigrationStatus.WAITING, SchemaChangeMigrationStatus.RUNNING]
-    )
-    async def test_forced_recovery_of_an_apply_without_a_lock_and_with_an_unfinished_migration_is_refused(
-        self,
-        db: InfrahubDatabase,
-        cache: MemoryCache,
-        stored_schema: None,
-        migration_status: SchemaChangeMigrationStatus,
+    async def test_forced_recovery_of_an_apply_without_a_lock_and_with_a_running_migration_is_refused(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         apply = await seed_stopped_apply(
-            db=db,
-            cache=cache,
-            branch_name=f"apply-without-a-lock-and-a-{migration_status.value}-migration",
-            lock_holder=None,
+            db=db, cache=cache, branch_name="apply-without-a-lock-and-a-running-migration", lock_holder=None
         )
-        repository = build_schema_change_repository(db=db)
-        await repository.create_migration_records(
-            step_id=apply.step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
-        )
-        await repository.set_migration_records_status(
-            step_id=apply.step_id, positions=[0], status=migration_status, nbr_migrations_executed=None, errors=[]
-        )
+        await _start_a_migration(db=db, step_id=apply.step_id)
         records = await read_schema_change_records(db=db)
-        assert {
-            records[migration_id].properties["status"]
-            for migration_id in records[apply.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
-        } == {migration_status.value}
 
         forced = await _build_recoverer(
             db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS
@@ -542,10 +576,45 @@ class TestRecoveryThatWaitsForAWorker:
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.REFUSED,
-                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
+                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
             )
         ]
         assert await read_schema_change_records(db=db) == records
+
+    async def test_migration_that_starts_before_the_step_fails_refuses_the_recovery(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
+    ) -> None:
+        apply = await seed_stopped_apply(
+            db=db, cache=cache, branch_name="apply-whose-migration-starts", lock_holder=STOPPED_WORKER_ID
+        )
+        await build_schema_change_repository(db=db).create_migration_records(
+            step_id=apply.step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
+        )
+        records = await read_schema_change_records(db=db)
+        recoverer = _build_recoverer_with(
+            db=db, cache=cache, branch_reader=BranchReaderThatStartsAMigration(db=db, step_id=apply.step_id)
+        )
+
+        reports = await recoverer.recover(
+            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
+        )
+
+        assert reports == [
+            self._report(
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.REFUSED,
+                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
+            )
+        ]
+        recovered = await read_schema_change_records(db=db)
+        assert (
+            recovered[apply.application_id].properties["status"],
+            recovered[apply.step_id].properties["status"],
+        ) == ("running", "running")
+        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == BranchBlock(
+            status=BranchStatus.APPLY_FAILED, has_write_block=True
+        )
 
     async def test_apply_without_a_lock_is_recovered_only_when_forced(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
@@ -645,31 +714,51 @@ class TestRecoveryThatWaitsForAWorker:
             await _read_branch_block(db=db, cache=cache, branch_name=unlisted.branch_name),
         ) == (OPEN_AND_UNBLOCKED, APPLYING_AND_BLOCKED)
 
-    async def test_apply_that_ended_before_the_recovery_ended_it_is_reported_as_failed(
+    async def test_apply_that_ended_before_its_rollback_is_refused_and_not_rolled_back(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         apply = await seed_stopped_apply(
             db=db, cache=cache, branch_name="apply-ended-by-another-run", lock_holder=STOPPED_WORKER_ID
         )
         records = await read_schema_change_records(db=db)
-        worker_liveness = StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID})
-        with pinned_apply_grace_period():
-            recoverer = StagedApplyRecoverer(
-                db=db,
-                repository=build_schema_change_repository(db=db),
-                branch_reader=BranchReaderThatEndsTheApply(
-                    db=db, application_id=apply.application_id, error=OTHER_RUN_ERROR
-                ),
-                branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
-                lock_reader=build_staged_apply_lock_reader(
-                    cache=cache, lock_registry=InfrahubLockRegistry(local_only=True), worker_liveness=worker_liveness
-                ),
-                rollbacker=GraphRollbacker(db=db),
-                schema_realigner=DestinationSchemaRealigner(
-                    db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
-                ),
-                lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
+        recoverer = _build_recoverer_with(
+            db=db,
+            cache=cache,
+            branch_reader=BranchReaderThatEndsTheApply(
+                db=db, application_id=apply.application_id, error=OTHER_RUN_ERROR
+            ),
+            rollbacker=RollbackerThatFails(db=db),
+        )
+
+        reports = await recoverer.recover(
+            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
+        )
+
+        assert reports == [
+            self._report(
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.REFUSED,
+                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
             )
+        ]
+        assert (await read_schema_change_records(db=db))[apply.application_id].properties["error"] == OTHER_RUN_ERROR
+        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == BranchBlock(
+            status=BranchStatus.APPLY_FAILED, has_write_block=True
+        )
+
+    async def test_apply_that_ended_during_its_rollback_is_reported_as_failed(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
+    ) -> None:
+        apply = await seed_stopped_apply(
+            db=db, cache=cache, branch_name="apply-ended-during-the-rollback", lock_holder=STOPPED_WORKER_ID
+        )
+        records = await read_schema_change_records(db=db)
+        recoverer = _build_recoverer_with(
+            db=db,
+            cache=cache,
+            rollbacker=RollbackerThatEndsTheApply(db=db, application_id=apply.application_id, error=OTHER_RUN_ERROR),
+        )
 
         reports = await recoverer.recover(
             branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
@@ -680,7 +769,7 @@ class TestRecoveryThatWaitsForAWorker:
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.FAILED,
-                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
+                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR,
             )
         ]
         await verify_graph(db=db)

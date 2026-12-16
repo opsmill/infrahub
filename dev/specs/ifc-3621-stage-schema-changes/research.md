@@ -1178,8 +1178,10 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
 - **The command.** A second subcommand of the existing `recover` group, `infrahub recover apply
   [branch]`, in `cli/recover.py` next to `infrahub recover merge`, with the same options: `--yes`
   skips the confirmation, and `--force` recovers a branch still `APPLYING` whose apply lock is
-  absent. `--force` never skips the refusal of an apply with a migration record `waiting` or
-  `running`, because the migration workflow can still write. It builds `StagedApplyRecoverer`
+  absent. `--force` never skips the refusal of an apply with a migration record `running`, because
+  the migration workflow can still write. A `waiting` record refuses nothing, because the recovery
+  sets the step to `failed` first and a migration workflow that starts later writes nothing (owner,
+  2026-12-16). It builds `StagedApplyRecoverer`
   (`core/schema_change/staging/apply_recoverer.py`), which finds:
   - each branch in `APPLY_FAILED`, without `--force`;
   - each branch still `APPLYING` whose apply lock names a worker that is not active, past the grace
@@ -1191,15 +1193,20 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
   For each blocked branch it:
   1. sets a branch still `APPLYING` to `APPLY_FAILED`, so a run that stops part way leaves a branch
      that the next run recovers without `--force`;
-  2. when the branch has a `running` application, rolls back the writes at the step's timestamp on
+  2. when the branch has a `running` application, sets its step to `failed` in one statement that
+     locks the step and checks that no migration record of the step is `running`
+     (`SchemaChangeRepository.fail_stopped_apply_step`); a `running` record refuses the recovery,
+     and an application that already ended refuses it with
+     `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR` before any rollback. It then rolls
+     back the writes at the step's timestamp on
      the branch with `GraphRollbacker` and `RollbackScope.AT_TIMESTAMP`, as the coordinator does;
      restores the branch's schema hash and `schema_changed_at` with `DestinationSchemaRealigner`
      (`core/merge/schema_realigner.py`), from the `schema_changed_at` the apply application stored
      before the apply; then sets the application and its step to `failed` with
      `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR` and closes the migration records as
      `SchemaChangeMarkFailedQuery` does. The schema change stays `staged`, so the schema owner can
-     apply it again. When the statement sets nothing, because the apply had already ended, the
-     report is `failed` with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`;
+     apply it again. When the statement sets nothing, because the apply ended during the rollback,
+     the report is `failed` with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ENDED_DURING_ROLLBACK_ERROR`;
   3. clears the impact lock and the apply lock of the branch and the global schema lock with
      `locks/cleaner.py::StaleLockCleaner`, which deletes a lock only when its holder is not an
      active worker. With `--force`, it also deletes the apply lock and the global schema lock when

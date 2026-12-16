@@ -274,6 +274,57 @@ class SchemaChangeStagedApplyEndQuery(Query):
         return self.get_result() is not None
 
 
+class SchemaChangeStoppedApplyStepFailQuery(Query):
+    """Set the step of the running application of an apply to failed with the error, unless a migration record of the step is running.
+
+    The application stays running, so a recovery that stops before it ends the application finds the apply again. An
+    application that is not stored, or that is not the running application of an apply of a staged schema change,
+    gives no row, and then nothing is written.
+    """
+
+    name = "schema-change-stopped-apply-step-fail"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, application_id: str, error: str, updated_at: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params.update(_locked_running_apply_params(application_id=application_id))
+        self.params["error"] = error
+        self.params["updated_at"] = updated_at
+        self.params["failed_step_status"] = SchemaChangeStepStatus.FAILED.value
+        self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
+        self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
+        # A migration sets its record to running under the lock of the step, while the step is running, so the records
+        # are read once this statement holds that lock.
+        self.add_to_query(
+            """
+        SET step._write_lock = true
+        REMOVE step._write_lock
+        WITH application, step, EXISTS {
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
+            WHERE record.status = $running_migration_status
+        } AS has_running_migration
+        CALL (step, has_running_migration) {
+            WITH * WHERE NOT has_running_migration
+            SET step.status = $failed_step_status,
+                step.error = $error,
+                step.updated_at = $updated_at
+        }
+        RETURN application.uuid AS application_id, has_running_migration
+            """
+            % CYPHER_NAMES
+        )
+        self.return_labels = ["application_id", "has_running_migration"]
+
+    def get_data(self) -> bool | None:
+        """Return whether a migration record of the step is running, or none when the application is not running."""
+        result = self.get_result()
+        if result is None:
+            return None
+        return result.get_as_type(label="has_running_migration", return_type=bool)
+
+
 @dataclass(frozen=True)
 class SchemaChangeRunningStagedApplyQueryResult:
     branch: str
@@ -283,14 +334,14 @@ class SchemaChangeRunningStagedApplyQueryResult:
     started_at: str
     at: str
     branch_schema_changed_at: str | None
-    has_unfinished_migration: bool
+    has_running_migration: bool
 
 
 class SchemaChangeRunningStagedApplyListQuery(Query):
     """Return the running applications of an apply of a staged schema change, of one branch or of every branch.
 
     Each row holds the start of the application, its step with its time, the time the schema of the branch last changed
-    before the apply, and whether a migration record of the step is waiting or running. The rows are in the order of
+    before the apply, and whether a migration record of the step is running. The rows are in the order of
     the branch, then of the application.
     """
 
@@ -304,7 +355,6 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
-        self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
         self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
         if branch_name is not None:
             self.params["branch_name"] = branch_name
@@ -329,8 +379,8 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
             application.branch_schema_changed_at AS branch_schema_changed_at,
             EXISTS {
                 MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
-                WHERE record.status IN [$waiting_migration_status, $running_migration_status]
-            } AS has_unfinished_migration
+                WHERE record.status = $running_migration_status
+            } AS has_running_migration
         ORDER BY branch, application_id
         """
             % CYPHER_NAMES
@@ -344,7 +394,7 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
             "started_at",
             "at",
             "branch_schema_changed_at",
-            "has_unfinished_migration",
+            "has_running_migration",
         ]
 
     def get_data(self) -> Generator[SchemaChangeRunningStagedApplyQueryResult]:
@@ -357,5 +407,5 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
                 started_at=result.get_as_type(label="started_at", return_type=str),
                 at=result.get_as_type(label="at", return_type=str),
                 branch_schema_changed_at=result.get_as_optional_type(label="branch_schema_changed_at", return_type=str),
-                has_unfinished_migration=result.get_as_type(label="has_unfinished_migration", return_type=bool),
+                has_running_migration=result.get_as_type(label="has_running_migration", return_type=bool),
             )

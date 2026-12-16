@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.initialization import create_branch
+from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
+from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.protocols import BranchStateReader, MigrationCounter
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.query.rollback import RollbackScope
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
     from infrahub.database import InfrahubDatabase
@@ -108,6 +111,42 @@ class BranchReaderThatEndsTheApply(BranchStateReader):
         )
         assert ended, f"The application {self.application_id} was not running"
         return await Branch.get_by_name(db=self.db, name=name)
+
+
+class BranchReaderThatStartsAMigration(BranchStateReader):
+    """Sets the first migration record of the step to running before it reads the branch, as a migration that starts at the same time does."""
+
+    def __init__(self, *, db: InfrahubDatabase, step_id: str) -> None:
+        self.db = db
+        self.step_id = step_id
+
+    async def get_branch(self, *, name: str) -> Branch:
+        started = await build_schema_change_repository(db=self.db).set_migration_records_status(
+            step_id=self.step_id,
+            positions=[0],
+            status=SchemaChangeMigrationStatus.RUNNING,
+            nbr_migrations_executed=None,
+            errors=[],
+        )
+        assert started, f"The step {self.step_id} was not running"
+        return await Branch.get_by_name(db=self.db, name=name)
+
+
+class RollbackerThatEndsTheApply(GraphRollbacker):
+    """Ends the running apply as failed with `error` once it rolled back, as a recovery that runs at the same time does."""
+
+    def __init__(self, *, db: InfrahubDatabase, application_id: str, error: str) -> None:
+        super().__init__(db=db)
+        self.application_id = application_id
+        self.error = error
+
+    @override
+    async def rollback(self, target_branch: Branch, ats: Sequence[Timestamp], scope: RollbackScope) -> None:
+        await super().rollback(target_branch=target_branch, ats=ats, scope=scope)
+        ended = await build_schema_change_repository(db=self.db).mark_staged_failed(
+            application_id=self.application_id, error=self.error, user_id=SYSTEM_USER_ID
+        )
+        assert ended, f"The application {self.application_id} was not running"
 
 
 def lock_token(worker_id: str, requested_at: Timestamp | None = None) -> str:

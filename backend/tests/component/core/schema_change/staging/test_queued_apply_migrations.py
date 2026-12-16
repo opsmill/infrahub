@@ -10,6 +10,7 @@ import pytest
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
@@ -19,13 +20,22 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaChangeMigrationStatus
-from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_repository
+from infrahub.core.schema_change.factory import (
+    build_schema_candidate_builder,
+    build_schema_change_repository,
+    build_staged_apply_recoverer,
+)
+from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoveryOutcome
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import SchemaChangeStepNotRunningError
+from infrahub.lock import InfrahubLockRegistry
+from tests.adapters.cache import MemoryCache
+from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.adapters.workflow import WorkflowRecorder
 from tests.component.core.merge.helpers import WorkerStoppedError
-from tests.component.core.schema_change.helpers import start_apply_of_staged_schema_change
+from tests.component.core.schema_change.helpers import pinned_apply_grace_period, start_apply_of_staged_schema_change
+from tests.component.core.schema_change.staging.helpers import block_branch_for_an_apply
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import NO_FIELD_CLEARS, load_schema_on_branch, store_default_branch_schema, widget_file
 
@@ -43,7 +53,6 @@ NAME_ATTRIBUTE = {"name": "name", "kind": "Text", "unique": True}
 SERIAL_ATTRIBUTE = {"name": "serial", "kind": "Text", "optional": True, "default_value": "unknown"}
 NBR_WIDGETS = 2
 BRANCH_NAME = "apply-with-queued-migrations"
-STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 
 
 class WorkflowThatStopsAtTheExecution(WorkflowRecorder):
@@ -102,8 +111,8 @@ async def _migration_statuses(db: InfrahubDatabase, step_id: str) -> list[tuple[
 class TestMigrationsThatWaitForAWorker:
     """An apply whose worker stops once it submitted the migrations, before any task worker starts them.
 
-    The tests run in order on the same apply: the read of the recovery, then the start of the migrations after the
-    apply ended.
+    The tests run in order on the same apply: the read of the recovery, then the recovery and the start of the
+    migrations after it.
     """
 
     @pytest.fixture(scope="class")
@@ -164,26 +173,35 @@ class TestMigrationsThatWaitForAWorker:
         assert message.migrations
         return QueuedApply(started=started, message=message)
 
-    async def test_the_recovery_reads_migrations_that_wait_for_a_worker_as_unfinished(
-        self, db: InfrahubDatabase, queued: QueuedApply
-    ) -> None:
+    async def test_the_recovery_reads_no_running_migration(self, db: InfrahubDatabase, queued: QueuedApply) -> None:
         [apply] = await build_schema_change_repository(db=db).list_running_staged_applies(branch=BRANCH_NAME)
 
-        assert (apply.application_id, apply.has_unfinished_migration) == (queued.started.application_id, True)
+        assert (apply.application_id, apply.has_running_migration) == (queued.started.application_id, False)
         assert await _migration_statuses(db=db, step_id=queued.started.step_id) == [
             (position, SchemaChangeMigrationStatus.WAITING.value) for position in range(len(queued.message.migrations))
         ]
 
-    async def test_migrations_that_start_after_the_apply_ended_write_nothing(
+    async def test_the_recovery_recovers_the_apply_and_the_migrations_that_start_afterwards_write_nothing(
         self, db: InfrahubDatabase, queued: QueuedApply
     ) -> None:
-        assert await build_schema_change_repository(db=db).mark_staged_failed(
-            application_id=queued.started.application_id, error=STOPPED_ERROR, user_id=SYSTEM_USER_ID
-        )
+        cache = MemoryCache()
+        await block_branch_for_an_apply(db=db, cache=cache, branch_name=BRANCH_NAME, status=BranchStatus.APPLY_FAILED)
+        with pinned_apply_grace_period():
+            recoverer = build_staged_apply_recoverer(
+                db=db,
+                schema_manager=registry.schema,
+                cache=cache,
+                lock_registry=InfrahubLockRegistry(local_only=True),
+                worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
+            )
 
+        reports = await recoverer.recover(branch_name=BRANCH_NAME, branch_names=frozenset({BRANCH_NAME}), force=False)
+
+        assert [(report.application_id, report.outcome) for report in reports] == [
+            (queued.started.application_id, StagedApplyRecoveryOutcome.RECOVERED)
+        ]
         with pytest.raises(SchemaChangeStepNotRunningError, match=rf"^The step {queued.started.step_id} is no longer"):
             await schema_apply_migrations(message=queued.message)
-
         assert await _count_serial_attributes(db=db) == 0
         assert await _migration_statuses(db=db, step_id=queued.started.step_id) == [
             (position, SchemaChangeMigrationStatus.CANCELLED.value)

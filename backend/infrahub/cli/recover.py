@@ -35,6 +35,9 @@ from infrahub.workers.dependencies import get_cache, get_component, set_componen
 
 if TYPE_CHECKING:
     from infrahub.cli.context import CliContext
+    from infrahub.database import InfrahubDatabase
+    from infrahub.services.adapters.cache import InfrahubCache
+    from infrahub.services.protocols import WorkerLiveness
 
 app = AsyncTyper()
 
@@ -249,6 +252,22 @@ async def run_staged_apply_recovery(
         raise typer.Exit(code=1)
 
 
+def build_command_staged_apply_recoverer(
+    *, db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedApplyRecoverer:
+    """Return the recoverer of the command, with a schema manager that holds only the internal schema, which becomes the schema of the registry.
+
+    The realignment reads the stored schema of any branch, and the reads of a branch other than the default one find
+    the internal schema through the registry.
+    """
+    schema_manager = SchemaManager()
+    schema_manager.register_schema(schema=SchemaRoot(**internal_schema))
+    registry.schema = schema_manager
+    return build_staged_apply_recoverer(
+        db=db, schema_manager=schema_manager, cache=cache, lock_registry=lock.registry, worker_liveness=worker_liveness
+    )
+
+
 @app.command(name="apply")
 async def recover_apply_cmd(
     ctx: typer.Context,
@@ -271,8 +290,8 @@ async def recover_apply_cmd(
     but whose locks a worker that stopped still holds gets its locks cleared. A run with nothing to recover reports so
     and makes no changes. A branch in the status apply failed is recovered without --force. A branch still in the
     status applying is recovered when a worker that is no longer active holds the lock of its apply; pass --force to
-    recover it when no worker holds that lock. An apply with a migration that is waiting or running is never
-    recovered.
+    recover it when no worker holds that lock. An apply with a migration that is running is never recovered; a migration
+    that waits for a task worker writes nothing once the recovery has run.
 
     Raises:
         Exit: When a recovery is refused or does not complete successfully (raises typer.Exit to signal a non-zero
@@ -298,15 +317,7 @@ async def recover_apply_cmd(
         cache = await get_cache()
         component = await get_component()
 
-        # The realignment reads the stored schema of any branch, and the reads of a branch other than the default one
-        # find the internal schema through the registry.
-        schema_manager = SchemaManager()
-        schema_manager.register_schema(schema=SchemaRoot(**internal_schema))
-        registry.schema = schema_manager
-
-        recoverer = build_staged_apply_recoverer(
-            db=db, schema_manager=schema_manager, cache=cache, lock_registry=lock.registry, worker_liveness=component
-        )
+        recoverer = build_command_staged_apply_recoverer(db=db, cache=cache, worker_liveness=component)
         await run_staged_apply_recovery(console=console, recoverer=recoverer, branch=branch, yes=yes, force=force)
     finally:
         await db.close()
