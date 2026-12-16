@@ -21,6 +21,7 @@ class NullableFieldsNode(StandardNode):
     optional_int: int | None = None
     nested: Nested | None = None
     items: list[str] = []
+    optional_items: list[str] | None = None
 
 
 def test_guess_field_type_resolves_both_nullable_syntaxes() -> None:
@@ -35,6 +36,7 @@ def test_guess_field_type_resolves_both_nullable_syntaxes() -> None:
     assert NullableFieldsNode.guess_field_type(fields["optional_int"]) is int
     assert NullableFieldsNode.guess_field_type(fields["nested"]) is Nested
     assert NullableFieldsNode.guess_field_type(fields["items"]) is str
+    assert NullableFieldsNode.guess_field_type(fields["optional_items"]) is list
 
 
 def test_to_db_serializes_nullable_fields_of_both_syntaxes() -> None:

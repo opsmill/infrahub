@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from types import UnionType
-from typing import TYPE_CHECKING, ForwardRef, Optional, Self, Union, get_args, get_origin
+from typing import TYPE_CHECKING, ForwardRef, Optional, Self
 
 from pydantic import BaseModel
 
 from infrahub.core.query import QueryType
+from infrahub.utils import unwrap_optional
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -166,8 +166,11 @@ TYPE_MAPPING = {
 }
 
 
-# Before Python 3.14, an annotation written as `X | None` has the origin types.UnionType instead of typing.Union.
-OPTIONAL_ORIGINS = (Union, UnionType)
+def _property_type(annotation: object) -> tuple[GraphPropertyType | None, bool]:
+    if isinstance(annotation, ForwardRef):
+        return TYPE_MAPPING.get(annotation.__forward_arg__), True
+    inner = unwrap_optional(annotation)
+    return TYPE_MAPPING.get(inner), inner is annotation
 
 
 class ConstraintManagerBase:
@@ -194,15 +197,7 @@ class ConstraintManagerBase:
             default_label = str(schema_item.model_fields["default_label"].default)
             for field_name, field in properties_class.model_fields.items():
                 clean_field_name = field.alias or field_name
-                item_type = None
-                mandatory = True
-                if isinstance(field.annotation, ForwardRef) and field.annotation.__forward_arg__ in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
-                elif field.annotation in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) in OPTIONAL_ORIGINS and get_args(field.annotation)[0] in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[get_args(field.annotation)[0]]
-                    mandatory = False
+                item_type, mandatory = _property_type(field.annotation)
                 if not item_type or not manager.constraint_node_class:
                     continue
 
@@ -220,15 +215,7 @@ class ConstraintManagerBase:
         for label, schema_item in schema["relationships"].items():
             for field_name, field in schema_item.model_fields.items():
                 clean_field_name = field.alias or field_name
-                item_type = None
-                mandatory = True
-                if isinstance(field.annotation, ForwardRef) and field.annotation.__forward_arg__ in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
-                elif field.annotation in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) in OPTIONAL_ORIGINS and get_args(field.annotation)[0] in TYPE_MAPPING:
-                    item_type = TYPE_MAPPING[get_args(field.annotation)[0]]
-                    mandatory = False
+                item_type, mandatory = _property_type(field.annotation)
                 if not item_type or not manager.constraint_rel_class:
                     continue
 

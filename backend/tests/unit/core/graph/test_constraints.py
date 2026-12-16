@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Optional
 
 import pytest
@@ -11,6 +12,8 @@ class _ExampleNodeProperties(BaseModel):
     name: str
     pipe_optional: str | None = None
     typing_optional: Optional[int] = None  # noqa: UP045
+    reversed_optional: None | float = None  # noqa: RUF036
+    mixed: str | int
 
 
 class _ExampleNode(BaseModel):
@@ -21,24 +24,54 @@ class _ExampleNode(BaseModel):
 class _ExampleRel(BaseModel):
     branch: str
     pipe_optional: str | None = None
+    mixed: int | str | None = None
 
 
-@pytest.mark.parametrize(
-    ("item_name", "item_property", "expected_type", "expected_mandatory"),
-    [
-        pytest.param("examplenode", "name", GraphPropertyType.STRING, True, id="node_required"),
-        pytest.param("examplenode", "pipe_optional", GraphPropertyType.STRING, False, id="node_pipe_optional"),
-        pytest.param("examplenode", "typing_optional", GraphPropertyType.INTEGER, False, id="node_typing_optional"),
-        pytest.param("example_rel", "branch", GraphPropertyType.STRING, True, id="rel_required"),
-        pytest.param("example_rel", "pipe_optional", GraphPropertyType.STRING, False, id="rel_pipe_optional"),
-    ],
-)
+@dataclass(frozen=True)
+class ConstraintCase:
+    name: str
+    item: str
+    field: str
+    expected: list[tuple[GraphPropertyType, bool]]
+
+
+CONSTRAINT_CASES = [
+    ConstraintCase(name="node_required", item="examplenode", field="name", expected=[(GraphPropertyType.STRING, True)]),
+    ConstraintCase(
+        name="node_pipe_optional",
+        item="examplenode",
+        field="pipe_optional",
+        expected=[(GraphPropertyType.STRING, False)],
+    ),
+    ConstraintCase(
+        name="node_typing_optional",
+        item="examplenode",
+        field="typing_optional",
+        expected=[(GraphPropertyType.INTEGER, False)],
+    ),
+    ConstraintCase(
+        name="node_reversed_optional",
+        item="examplenode",
+        field="reversed_optional",
+        expected=[(GraphPropertyType.FLOAT, False)],
+    ),
+    ConstraintCase(name="node_mixed", item="examplenode", field="mixed", expected=[]),
+    ConstraintCase(
+        name="rel_required", item="example_rel", field="branch", expected=[(GraphPropertyType.STRING, True)]
+    ),
+    ConstraintCase(
+        name="rel_pipe_optional",
+        item="example_rel",
+        field="pipe_optional",
+        expected=[(GraphPropertyType.STRING, False)],
+    ),
+    ConstraintCase(name="rel_mixed_nullable", item="example_rel", field="mixed", expected=[]),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in CONSTRAINT_CASES])
 def test_constraint_manager_reads_required_and_optional_properties(
-    unconnected_db: InfrahubDatabase,
-    item_name: str,
-    item_property: str,
-    expected_type: GraphPropertyType,
-    expected_mandatory: bool,
+    unconnected_db: InfrahubDatabase, test_case: ConstraintCase
 ) -> None:
     manager = ConstraintManagerNeo4j.from_graph_schema(
         db=unconnected_db,
@@ -48,6 +81,6 @@ def test_constraint_manager_reads_required_and_optional_properties(
     matching = [
         (item.type, item.mandatory)
         for item in manager.items
-        if item.item_name == item_name and item.property == item_property
+        if item.item_name == test_case.item and item.property == test_case.field
     ]
-    assert matching == [(expected_type, expected_mandatory)]
+    assert matching == test_case.expected

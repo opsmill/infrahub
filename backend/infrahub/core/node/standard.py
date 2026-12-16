@@ -3,8 +3,7 @@ from __future__ import annotations
 import inspect
 from dataclasses import dataclass, field
 from enum import Enum
-from types import UnionType
-from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Any, get_args, get_origin
 from uuid import UUID
 
 import ujson
@@ -23,6 +22,7 @@ from infrahub.core.query.standard_node import (
 )
 from infrahub.core.timestamp import Timestamp, current_timestamp
 from infrahub.exceptions import Error, InitializationError
+from infrahub.utils import unwrap_optional
 
 if TYPE_CHECKING:
     from typing import Self
@@ -79,21 +79,16 @@ class StandardNode(BaseModel):
         Here we mimic a fraction of the old Pydantic type analysis.
         https://github.com/pydantic/pydantic/blob/2e939dc3bfb88f54efb66f8f1a031ff22e4f9865/pydantic/fields.py#L539%23L758
         """
-        annotation_origin = get_origin(field.annotation)
-        annotation_args = get_args(field.annotation)
+        annotation = unwrap_optional(field.annotation)
+        if annotation is not field.annotation:
+            return get_origin(annotation) or annotation
 
-        # `Optional[X]` resolves to `Union` while `X | None` resolves to `UnionType` on Python < 3.14,
-        # where the two are distinct; both must be recognized as nullable fields.
-        if annotation_origin in {Union, UnionType} and len(annotation_args) == 2 and type(None) in annotation_args:
-            # Union member order is preserved, so pick the non-None member rather than assuming its
-            # position: `X | None` and `None | X` must both resolve to `X`.
-            wrapped = next(arg for arg in annotation_args if arg is not type(None))
-            return get_origin(wrapped) or wrapped
-
+        annotation_origin = get_origin(annotation)
+        annotation_args = get_args(annotation)
         if annotation_origin is list and len(annotation_args):
             return get_origin(annotation_args[0]) or annotation_args[0]
 
-        return annotation_origin or field.annotation
+        return annotation_origin or annotation
 
     def get_uuid(self) -> UUID:
         if self.uuid:
