@@ -1,0 +1,66 @@
+backend/infrahub/core/schema_change/staging/apply_lock_reader.py
+  s_5835a37a87d0ae::t_42c543c998463d 1-131
+backend/infrahub/core/schema_change/staging/apply_gate.py
+  s_5835a37a87d0ae::t_7d193adf0c44bf 6,8,17,21-35,50,57-58,61-62,64,70-72,77-79,84-97,109,116-119,121
+  s_5835a37a87d0ae::t_e06926db980857 122-124,127-134
+backend/infrahub/api/schema.py
+  s_5835a37a87d0ae::t_93c4ad13e936d0 559-561
+backend/infrahub/cli/recover.py
+  s_5835a37a87d0ae::t_cf30d270d212d6 10,308
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_da58751762e764 55,318-321,323,326,331,335-338,343,346,352-356,359,384,421-425,432-434
+backend/infrahub/core/schema_change/protocols.py
+  s_5835a37a87d0ae::t_0f8337b8414d08 41,432-433,435-445
+backend/infrahub/core/schema_change/staging/applier.py
+  s_5835a37a87d0ae::t_2d58d66632510c 16,43,157,170-171,173-177,193
+backend/infrahub/core/schema_change/staging/apply_failure_identifier.py
+  s_5835a37a87d0ae::t_a65ad0a3d3c749 5,10,44,49,67,70-71,74-76,101,104,114-120
+backend/infrahub/core/schema_change/staging/apply_recoverer.py
+  s_5835a37a87d0ae::t_480091f575bd00 22,31,134,143,213-219,225-226,228-229,245-251,257,349
+backend/infrahub/core/schema_change/staging/apply_state.py
+  s_5835a37a87d0ae::t_fcb007b75003a0 10
+backend/infrahub/core/schema_change/staging/discarder.py
+  s_5835a37a87d0ae::t_542c5832ffec46 5-6,36-38
+backend/infrahub/graphql/mutations/schema_change.py
+  s_5835a37a87d0ae::t_697d58e772f329 7,15,48-50,83-87,125,128-129,163
+backend/tests/component/api/test_schema_stage.py
+  s_5835a37a87d0ae::t_be5b9ab8632bc6 26,33,403-404
+backend/tests/component/cli/test_recover_apply.py
+  s_5835a37a87d0ae::t_cf10c7a4b84d7c 15,71
+backend/tests/component/core/schema_change/staging/test_apply_failure_identifier.py
+  s_5835a37a87d0ae::t_f09a264280654d 16,22,171-177
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_5835a37a87d0ae::t_8b56e00af9b64b 43,242,664-666
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_0a797edcd7e92c 10,31,374-375,377-381,383-393,395-396,398-399,401-403,406-408
+backend/tests/unit/core/schema_change/staging/test_apply_gate.py
+  s_5835a37a87d0ae::t_ea862dfd5df0ec 8-9,14,22-24,26,34,40-43,87-96,99-100,108-113,118-123,126,128-131,134-153,156,158-159,162,164-181,187,190-195,197,199-201,204-206,208-209,212-213,215,219,221,229,237,243,253,259-260,262,266,274-275,282-289,299-301,303-305,307-308
+backend/tests/unit/core/schema_change/staging/test_apply_lock_reader.py
+  s_5835a37a87d0ae::t_2747ee1048a36b 1-201
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_5835a37a87d0ae::t_127e89f0a09e00 7
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_5835a37a87d0ae::t_420d82dd1d11af 8,21,24,72-73
+backend/tests/unit/core/schema_change/staging/test_recalculator.py
+  s_5835a37a87d0ae::t_cf762dd99e5f91 27,30,101-102
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_5835a37a87d0ae::t_df32653890c9fc 50,164-169,297-299,302-303,305,308,423,1083,1240
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_5835a37a87d0ae::t_76e77378bac0b8 51-52,61,114-115,142-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff7d1a6b0a726f4a4d84655e8dc5907204c8a2e1",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
