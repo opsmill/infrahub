@@ -18,6 +18,7 @@ Report at most five Nits. Put any further small points in one list at the end of
 
 - Name in the summary any change that `AGENTS.md` says needs agreement first: database schema or migrations, the GraphQL schema, new dependencies, CI workflows, and authentication or permissions.
 - Name in the summary a graph migration that this pull request adds and whose only step is to create an index that `backend/infrahub/core/graph/index.py` declares. The API server creates every declared index when it starts, so neither the migration nor its `GRAPH_VERSION` bump is needed. See [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
+- Only when the diff passes the result of `get_database()`, `app.state.db` or `service.database` to a function or a component, or runs a query on it: read [Database Sessions in Application Code](dev/knowledge/backend/database-sessions.md) and report each query that does not run on a `db` from `start_session()` or `start_transaction()`.
 
 ## Product and user impact
 
