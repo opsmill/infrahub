@@ -6,27 +6,27 @@
 |------|-------|
 | Feature | Report what a mutation changed (`action`, `affected_nodes`, SDK `report_changes`) |
 | Spec directory | `dev/specs/infp-717-report-mutation-changes` |
-| Infrahub branch | `pog-report-mutation-changes-ifc-3763`, base commit `037f83630c`, head commit before this report `19ad7edf3e` |
-| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, base `origin/infrahub-develop` (`6aa0b962`), head `05d1a044` |
-| Wall-clock time | About 2 hours 55 minutes (12:08 to 15:04 UTC, 2026-12-15) |
+| Infrahub branch | `pog-report-mutation-changes-ifc-3763`, base commit `4570acedd8` (the spec commit on `feat-mutation-idempotency-markers-ifc-3721`, on top of `develop` at `3f64812f26`), head commit before this report `bc42bc6dfa` |
+| SDK branch | `pog-report-changes-ihs-328` in `python_sdk/`, base `origin/infrahub-develop` (`cf7394a6`), head `456eefb5` |
+| Wall-clock time | About 2 hours 55 minutes for the implementation and review (12:08 to 15:04 UTC, 2026-12-15), then the rebase onto `develop` (see below) |
 | Status | DONE for every task this run was allowed to do. Neither branch is pushed and no pull request is open. |
 
 ## Chunk ledger
 
 | Chunk | Tasks | Done / partial / blocked | Commits | Points raised |
 |-------|-------|--------------------------|---------|---------------|
-| Setup (run by the orchestrator) | T001, T002, T003 | 3 / 0 / 0 | Infrahub `0f48fa0dfc` | The SDK branch was created from `origin/infrahub-develop` with the name the user gave. T002 is the reading list that was passed to every chunk. Upstream tracking was removed from both new branches so that a push cannot reach `origin/feat-mutation-idempotency-markers-ifc-3721` or `origin/infrahub-develop`. |
-| A: Part 1 backend tests | T004 to T008 | 5 / 0 / 0 | Infrahub `9389056e99` | The newer SDK needs `whenever>=0.10.5`, but `uv.lock` pins 0.9.3 (see the decisions section). `RelationshipAdd` and `RelationshipRemove` tests need object permissions. |
-| B1: builder and reporter | T009, T010 | 2 / 0 / 0 | Infrahub `af0be3c2f2` | The graphene enum is built from a Python enum so that mypy accepts `.value`. |
-| B2: `action` on the payloads | T011 to T017 | 7 / 0 / 0 | Infrahub `316ef70017` | The `from_pool` upsert test passed, so the T006 stop rule did not apply. `invoke schema.generate-graphqlschema` resyncs `whenever`, so the export command was run directly. |
-| C: SDK tests for Part 1 | T018 to T020 | 3 / 0 / 0 | SDK `18b292b7`, Infrahub `6bf7a504e8` | An older server's rejection reaches the SDK as `UndefinedError`, a subclass of `GraphQLError`. |
-| D: SDK implementation for Part 1 | T021 to T024 | 4 / 0 / 0 | SDK `99fdaf6e`, Infrahub `6f6a06a1b8` | `save` now calls the private `_create` and `_update` instead of the public `create` and `update`. A null `affected_nodes` raises `InvalidResponseError` after the response is applied. |
-| E: Part 2, delete | T025 to T028 | 4 / 0 / 0 | Infrahub `3fe411d387` | A delete on a user branch of data inherited from the default branch builds no `NodeUpdatedEvent` for the peer that declares the relationship back, so that peer is missing from the list. The test creates its data on the user branch instead. |
-| F: Part 3, save and relationships | T029 to T035 | 6 / 1 / 0 | Infrahub `d447d00200` | T035 was partial because a broad run stopped when memory ran low. The orchestrator ran T035 again (see below) and ticked it in `753a464771`. |
-| H: SDK documentation | T038 to T041 | 4 / 0 / 0 | SDK `05d1a044`, Infrahub `9c5ca5c8c6` | `lint-docs` in the SDK still reports 19 spelling errors that were already in generated reference pages on the base commit. |
-| G: SDK scenarios against this branch's server | T036, T037 | 2 / 0 / 0 | Infrahub `3c7ceb455d` | The sync client cases run the SDK through `asyncio.to_thread` because the sync requester uses the test server's event loop. |
-| I: Infrahub documentation | T042 to T045 | 4 / 0 / 0 | Infrahub `ebd1f9aaa1` | The customer docs use "node"; `docs/AGENTS.md` asks for "object" (see the decisions section). |
-| J: checks and query count measurement | T046, T047, T048, T051 | 4 / 0 / 0 | Infrahub `aa0d3ecbee`, `19ad7edf3e` | Two documentation statements were corrected. The query counts are equal for every mutation. |
+| Setup (run by the orchestrator) | T001, T002, T003 | 3 / 0 / 0 | Infrahub `8bc4a0c9fa` | The SDK branch was created from `origin/infrahub-develop` with the name the user gave. T002 is the reading list that was passed to every chunk. Upstream tracking was removed from both new branches so that a push cannot reach `origin/feat-mutation-idempotency-markers-ifc-3721` or `origin/infrahub-develop`. |
+| A: Part 1 backend tests | T004 to T008 | 5 / 0 / 0 | Infrahub `9f9a17deee` | The newer SDK needs `whenever>=0.10.5`, but `uv.lock` pins 0.9.3 (see the decisions section). `RelationshipAdd` and `RelationshipRemove` tests need object permissions. |
+| B1: builder and reporter | T009, T010 | 2 / 0 / 0 | Infrahub `54e0201fec` | The graphene enum is built from a Python enum so that mypy accepts `.value`. |
+| B2: `action` on the payloads | T011 to T017 | 7 / 0 / 0 | Infrahub `21b9b3f210` | The `from_pool` upsert test passed, so the T006 stop rule did not apply. `invoke schema.generate-graphqlschema` resyncs `whenever`, so the export command was run directly. |
+| C: SDK tests for Part 1 | T018 to T020 | 3 / 0 / 0 | SDK `0f6e3f7e`, Infrahub `1d3d18df2a` | An older server's rejection reaches the SDK as `UndefinedError`, a subclass of `GraphQLError`. |
+| D: SDK implementation for Part 1 | T021 to T024 | 4 / 0 / 0 | SDK `314a8ed2`, Infrahub `8adbfb23b1` | `save` now calls the private `_create` and `_update` instead of the public `create` and `update`. A null `affected_nodes` raises `InvalidResponseError` after the response is applied. |
+| E: Part 2, delete | T025 to T028 | 4 / 0 / 0 | Infrahub `23508cd63e` | A delete on a user branch of data inherited from the default branch builds no `NodeUpdatedEvent` for the peer that declares the relationship back, so that peer is missing from the list. The test creates its data on the user branch instead. |
+| F: Part 3, save and relationships | T029 to T035 | 6 / 1 / 0 | Infrahub `35bbdef5cf` | T035 was partial because a broad run stopped when memory ran low. The orchestrator ran T035 again (see below) and ticked it in `22d8ff4e0b`. |
+| H: SDK documentation | T038 to T041 | 4 / 0 / 0 | SDK `456eefb5`, Infrahub `3b6e6e31d5` | `lint-docs` in the SDK still reports 19 spelling errors that were already in generated reference pages on the base commit. |
+| G: SDK scenarios against this branch's server | T036, T037 | 2 / 0 / 0 | Infrahub `40ab1d4dac` | The sync client cases run the SDK through `asyncio.to_thread` because the sync requester uses the test server's event loop. |
+| I: Infrahub documentation | T042 to T045 | 4 / 0 / 0 | Infrahub `563ae6c2e9` | The customer docs use "node"; `docs/AGENTS.md` asks for "object" (see the decisions section). |
+| J: checks and query count measurement | T046, T047, T048, T051 | 4 / 0 / 0 | Infrahub `829c962884`, `bc42bc6dfa` | Two documentation statements were corrected. The query counts are equal for every mutation. |
 
 Chunk H ran while the orchestrator's T035 rerun was in progress; it changed only SDK documentation and started no containers. No two implementation chunks ran at the same time.
 
@@ -82,6 +82,29 @@ The same test body, without the new fields, ran on the parent commit `037f83630c
 | `RelationshipRemove` | 9 | 9 |
 | delete with cascade delete | 24 | 24 |
 
+## Rebase onto `develop` (2026-12-15 and 2026-12-16)
+
+The spec branch was 108 commits behind `develop` and missed the `whenever` 0.10.5 update. With the user's approval:
+
+1. The spec commit was rebuilt on `origin/develop` (`3f64812f26`) as `4570acedd8` (identical content) and force-pushed to `feat-mutation-idempotency-markers-ifc-3721`, the head of pull request #12026.
+2. `pog-report-mutation-changes-ifc-3763` was rebased onto it with `git rebase --onto`, so the old spec commit `037f83630c` was dropped. The only conflict, in `frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts`, was resolved by running `pnpm codegen` and `pnpm codegen:graphql` again; the regenerated `schema/schema.graphql` was the same as the merged result. The commit SHAs in this report are the rebased ones.
+3. `pog-report-changes-ihs-328` was rebased onto `origin/infrahub-develop` (`cf7394a6`, which drops mypy from the SDK) with no conflict.
+
+Checks after the rebase (UTC):
+
+| Check | Command | Time | Result |
+|-------|---------|------|--------|
+| SDK typing test | `( cd python_sdk && uv run ty check tests/unit/sdk/test_node_report_changes_typing.py )` | 2026-12-15T15:16Z | `All checks passed!` |
+| SDK format and lint | `( cd python_sdk && uv run invoke format lint-code )` | 2026-12-15T15:16Z | `All checks passed!` (ruff and ty) |
+| SDK unit tests | `( cd python_sdk && uv run pytest tests/unit/ -q -p no:randomly )` | 2026-12-15T15:16:38Z | `3520 passed, 2 skipped, 1 xfailed, 17 warnings in 32.43s` |
+| SDK docs | `( cd python_sdk && uv run invoke docs-validate )` | 2026-12-15T15:17Z | passed, no file changed |
+| SDK against Infrahub 1.12.6 | `( cd python_sdk && uv run pytest -p no:cacheprovider tests/integration/test_node_report_changes_older_server.py )` | 2026-12-15T15:18:15Z | `2 passed in 78.77s (0:01:18)` |
+| Infrahub lint | `uv run invoke lint` | 2026-12-15T15:19Z | 34 errors, all in `dev/specs/ifc-2167-placeholder-automations/benchmark-data/benchmark.py` and `commit_benchmark.py`, which came from `develop` (#12015) and which this feature does not change |
+| Infrahub generated files | `uv run invoke docs.validate` | 2026-12-15T15:19Z | passed, no file changed |
+| Infrahub unit tests | `uv run pytest -n 0 -p no:randomly backend/tests/unit/events/ backend/tests/unit/graphql/` | 2026-12-15T15:19:04Z | `362 passed, 17 warnings in 1.32s` |
+| Feature component and functional tests | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 0 -p no:randomly backend/tests/component/graphql/mutations/report_changes/ backend/tests/functional/graphql/test_sdk_report_changes.py` | 2026-12-15T15:22:41Z | `55 passed, 17 warnings in 204.77s (0:03:24)` |
+| Regression (T035 scope) | `env -u INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest -n 3 --dist loadscope -p no:randomly -o session_timeout=3600 backend/tests/component/graphql/mutations/ backend/tests/component/graphql/test_manager.py backend/tests/component/core/` | 2026-12-16T12:20:05Z | `4056 passed, 21 skipped, 12 xfailed, 1 xpassed, 68 warnings in 2317.34s (0:38:37)` |
+
 ## Review findings
 
 Review mode: plugin (pr-review-toolkit)
@@ -115,7 +138,7 @@ Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-
 
 ## Decisions to revisit
 
-- **`whenever` version.** The SDK branch, based on `origin/infrahub-develop`, needs `whenever>=0.10.5,<0.11.0`. Infrahub's `uv.lock` on this branch pins 0.9.3, and with it every component test fails (`'ZonedDateTime' object has no attribute 'to_stdlib'`). The run installed 0.10.5 into the local virtual environment and used `uv run --no-sync`. `pyproject.toml` and `uv.lock` are not changed, because AGENTS.md asks before dependency changes. CI on the Infrahub pull request runs with the pinned `python_sdk` pointer, so it does not use this SDK code until T053.
+- **`whenever` version (resolved by the rebase).** During the implementation, the SDK branch needed `whenever>=0.10.5,<0.11.0` while the spec branch's `uv.lock` pinned 0.9.3, so the run installed 0.10.5 into the local virtual environment and used `uv run --no-sync`. `develop` already pins 0.10.5 (#11978), and after the rebase described below the lockfile installs it, so the workaround is no longer needed. The evidence rows above that show `--no-sync` are from before the rebase.
 - **"node" or "object" in customer docs.** `docs/AGENTS.md` and the changelog skill ask customer docs to call a populated instance an "object". The organization writing rules say "node". Chunk I used "node" in `queries-and-mutations.mdx` and the changelog fragment.
 - **Inherited data on a user branch.** Chunk E found that a delete on a user branch of data that exists on the default branch builds no `NodeUpdatedEvent` for the peer that declares the relationship back. The list matches the events, so the gap is in event building. Whether it exists before this branch is not known. The user-branch test creates its data on the user branch.
 - **T035 by the orchestrator.** Chunk F stopped its broad component run when memory ran low. The orchestrator ran it again with 2 workers, then the files that the run did not reach before its time limit, and ticked T035.
@@ -125,7 +148,7 @@ Five reviewers ran in parallel (code-reviewer, pr-test-analyzer, silent-failure-
 ## Next steps
 
 1. Review both branches.
-2. Decide the questions in "Decisions to revisit", in particular the `whenever` version and "node" or "object".
+2. Decide the questions in "Decisions to revisit", in particular "node" or "object".
 3. Decide which deferred review findings to fix before the pull requests; the medium SDK validation finding and the test gaps are the main candidates.
 4. Approve the pull request descriptions, then push the SDK branch and open its pull request against `infrahub-develop` (T049, T050).
 5. Push the Infrahub branch and open its pull request against `develop` (T052), run `/pre-ci`, and update the `python_sdk` pointer after the SDK pull request merges (T053).
