@@ -1,0 +1,23 @@
+backend/infrahub/branch/status_checker.py
+  s_5835a37a87d0ae::t_77b7adb707dbed 14,207
+backend/infrahub/core/schema_change/staging/apply_failure_identifier.py
+  s_5835a37a87d0ae::t_0a1df0fd83f3e1 12,86
+backend/infrahub/core/schema_change/staging/apply_write_blocker.py
+  s_5835a37a87d0ae::t_156f87f483d35e 3,6,10-11,36-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fbdd9622ab5872f4ad37d206bd50014f954ffb2f",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
