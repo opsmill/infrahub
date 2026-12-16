@@ -1,0 +1,19 @@
+backend/tests/component/core/schema_change/staging/test_candidate_reader.py
+  s_5835a37a87d0ae::t_6638f3c6868cf3 62,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "290eae738f7a1173ec8dba83e6b2394b5cb53f1a",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
