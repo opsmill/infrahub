@@ -151,13 +151,14 @@ class ImpactStoreErrors:
     task: Exception | None = None
     completion: Exception | None = None
     failure: Exception | None = None
+    read: Exception | None = None
 
 
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
     A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a task, a
-    completion or a failure, that call raises it instead.
+    completion, a failure or a read, that call raises it instead.
     """
 
     def __init__(
@@ -173,6 +174,7 @@ class RecordingImpactStore(StagedImpactStore):
         self.task_ids: list[str] = []
         self.completions: list[ImpactCompletion] = []
         self.failures: list[ImpactFailure] = []
+        self.reads = 0
 
     def _is_running(self, impact_id: str) -> bool:
         return (
@@ -189,6 +191,9 @@ class RecordingImpactStore(StagedImpactStore):
         raise NotImplementedError
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
+        self.reads += 1
+        if self.errors.read is not None:
+            raise self.errors.read
         if self.impact is None or self.impact.uuid != impact_id:
             return None
         return self.impact

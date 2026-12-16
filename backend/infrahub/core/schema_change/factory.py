@@ -11,6 +11,7 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
 )
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
@@ -250,6 +251,7 @@ def build_staged_impact_calculator(
         ),
         lock_registry=lock_registry,
         lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
+        impact_check_interval_seconds=SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
         default_branch_name=default_branch_name,
     )
 
