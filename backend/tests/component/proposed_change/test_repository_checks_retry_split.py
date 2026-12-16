@@ -69,6 +69,10 @@ CONFLICT_RETRY_CASES = [
     RetryCase(name="repository", check_type=CheckType.REPOSITORY, internal_per_repository=True, user_checks=False),
     RetryCase(name="all", check_type=CheckType.ALL, internal_per_repository=True, user_checks=False),
     RetryCase(name="artifact", check_type=CheckType.ARTIFACT, internal_per_repository=True, user_checks=False),
+    RetryCase(name="data", check_type=CheckType.DATA, internal_per_repository=True, user_checks=False),
+    RetryCase(name="generator", check_type=CheckType.GENERATOR, internal_per_repository=True, user_checks=False),
+    RetryCase(name="schema", check_type=CheckType.SCHEMA, internal_per_repository=True, user_checks=False),
+    RetryCase(name="test", check_type=CheckType.TEST, internal_per_repository=True, user_checks=False),
 ]
 
 
