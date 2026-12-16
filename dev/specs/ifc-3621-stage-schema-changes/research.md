@@ -102,7 +102,8 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`
    does the submission and the write of the failure for the endpoint and for the recalculation. It
    returns the task, or logs the error of the submission and raises `StagedImpactNotSubmittedError`
-   from it, with `is_impact_left_running`, which is true when the write of the failure raised too.
+   from it, with what became of the impact: `failed`, no longer `running` because another request
+   replaced or discarded it, or still `running` because the write of the failure raised too.
    A cancelled request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
    impact has a task or is `failed` before the cancellation is raised.
 

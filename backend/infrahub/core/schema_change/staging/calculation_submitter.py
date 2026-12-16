@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
-from infrahub.exceptions import StagedImpactNotSubmittedError
+from infrahub.exceptions import StagedImpactNotSubmittedError, UnsubmittedImpactState
 from infrahub.log import get_logger
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from infrahub.workflows.constants import WorkflowTag
@@ -34,8 +34,8 @@ class StagedImpactCalculationSubmitter:
             The task of the calculation.
 
         Raises:
-            StagedImpactNotSubmittedError: When the submission raises, after the impact was set to failed or setting it
-                to failed raised too; the error of the submission is its cause.
+            StagedImpactNotSubmittedError: When the submission raises, after an attempt to set the impact to failed;
+                the error of the submission is its cause.
             CancelledError: When the caller is cancelled, after the submission ended.
 
         """
@@ -54,20 +54,22 @@ class StagedImpactCalculationSubmitter:
                 parameters={"branch_name": branch_name, "impact_id": impact_id},
                 tags=[WorkflowTag.BRANCH.render(identifier=branch_name)],
             )
-        # Every error leaves a running impact that no task calculates, whatever the workflow adapter raised.
+        # Whatever the workflow adapter raised, the impact may be left running with no task to complete it.
         except Exception as error:
             log.exception("schema_change_staged_impact_not_submitted", branch=branch_name, impact_id=impact_id)
-            is_impact_left_running = await self._fail_impact(branch_name=branch_name, impact_id=impact_id)
+            impact_state = await self._fail_impact(branch_name=branch_name, impact_id=impact_id)
             raise StagedImpactNotSubmittedError(
-                branch_name=branch_name, impact_id=impact_id, is_impact_left_running=is_impact_left_running
+                branch_name=branch_name, impact_id=impact_id, impact_state=impact_state
             ) from error
 
-    async def _fail_impact(self, branch_name: str, impact_id: str) -> bool:
-        """Set the impact to failed, and return whether it is left running because that raised."""
+    async def _fail_impact(self, branch_name: str, impact_id: str) -> UnsubmittedImpactState:
+        """Set the impact to failed, and return what became of it."""
         try:
-            await self.impacts.fail_impact(impact_id=impact_id, error=SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR)
+            is_failed = await self.impacts.fail_impact(
+                impact_id=impact_id, error=SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
+            )
         # The caller must receive the error of the submission, whatever the store raised.
         except Exception:
             log.exception("schema_change_staged_impact_not_failed", branch=branch_name, impact_id=impact_id)
-            return True
-        return False
+            return UnsubmittedImpactState.LEFT_RUNNING
+        return UnsubmittedImpactState.FAILED if is_failed else UnsubmittedImpactState.NO_LONGER_RUNNING

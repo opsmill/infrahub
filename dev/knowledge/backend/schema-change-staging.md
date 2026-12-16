@@ -18,8 +18,11 @@ has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
   `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
-  the error of the submission, with whether the impact is left `running`. When `fail_impact` raises
-  too, that error is logged and the impact stays `running`.
+  the error of the submission, with what became of the impact
+  (`exceptions.py::UnsubmittedImpactState`): `failed`; no longer `running`, because another request
+  replaced or discarded it, so `fail_impact` wrote nothing; or still `running`, because
+  `fail_impact` raised too, and that error is logged. The message of the error states which, and
+  leaves out the impact ID, which stays on the error and in the log.
 - A cancellation of the caller does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised.
