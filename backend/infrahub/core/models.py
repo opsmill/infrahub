@@ -131,6 +131,8 @@ class SchemaDiff(BaseModel):
         for node_action, node_info in data.items():
             for node_name, elements in node_info.items():
                 print(f"{str(node_name).ljust(column_size)} | {str(node_action).title()}")
+                if elements is None:
+                    continue
                 for element_action, element_info in elements.items():
                     for element_name, element_children in element_info.items():
                         print(
