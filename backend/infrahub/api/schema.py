@@ -507,7 +507,8 @@ async def load_schema(
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
-        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
+        if not force:
+            await staged_change_guard.refuse_schema_change(branch=stored_branch.name)
 
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database
