@@ -56,7 +56,7 @@ from infrahub.workers.read_cache import ModelReadCache
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.suspension import skip_flow_run_suspension_observer
-from infrahub.workers.utils import get_parameter_name, load_flow_function
+from infrahub.workers.utils import get_parameter_name, load_flow_function, with_opt_in_result_persistence
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 
 if TYPE_CHECKING:
@@ -184,7 +184,6 @@ class InfrahubWorkerAsync(BaseWorker):
             prefect_settings.temporary_settings(
                 updates={
                     prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
-                    prefect_settings.PREFECT_RESULTS_PERSIST_BY_DEFAULT: True,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
                 },
             )
@@ -235,7 +234,7 @@ class InfrahubWorkerAsync(BaseWorker):
         self,
         flow_run: FlowRun,
         configuration: BaseJobConfiguration,
-        task_status: TaskStatus[int] | None = None,
+        task_status: TaskStatus[Any] | None = None,
     ) -> BaseWorkerResult:
         flow_run_logger = self.get_flow_run_logger(flow_run)
 
@@ -243,13 +242,14 @@ class InfrahubWorkerAsync(BaseWorker):
 
         file_path, flow_name = entrypoint.split(":")
         module_path = file_path.removeprefix("backend/").removesuffix(".py").replace("/", ".")
-        flow_func = load_flow_function(module_path=module_path, flow_name=flow_name)
+        flow_func = with_opt_in_result_persistence(load_flow_function(module_path=module_path, flow_name=flow_name))
         inject_service_parameter(func=flow_func, parameters=flow_run.parameters, service=self.service)
         flow_run_logger.debug("Validating parameters")
         params = flow_func.validate_parameters(parameters=flow_run.parameters)
 
         if task_status:
-            task_status.started(True)
+            # Flows run in this worker's event loop, so there is no infrastructure identifier to record.
+            task_status.started()
 
         observe_start_delay(
             flow=flow_func.name,
@@ -283,6 +283,16 @@ class InfrahubWorkerAsync(BaseWorker):
 
         client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
         client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+
+    async def _propose_submitting_state(self, flow_run: FlowRun) -> None:  # noqa: ARG002
+        # Prefect>=3.6.22 proposes Submitting before every run, but a flow starts in this event loop right after
+        # its claim, so the state would only cost the task manager one more state transition per run.
+        return
+
+    async def _give_worker_labels_to_flow_run(self, flow_run_id: UUID) -> None:  # noqa: ARG002
+        # Prefect>=3.1.2 labels every claimed run with the worker and its work pool; nothing reads these labels, and
+        # adding them costs the task manager one more request per run.
+        return
 
     async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.
