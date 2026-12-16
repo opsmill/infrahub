@@ -12,7 +12,11 @@ from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY
-from infrahub.core.schema_change.factory import build_staged_impact_calculator, build_staged_schema_change_applier
+from infrahub.core.schema_change.factory import (
+    build_schema_change_repository,
+    build_staged_impact_calculator,
+    build_staged_schema_change_applier,
+)
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.staging.applier import UnappliedStagedChange
 from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
@@ -80,7 +84,11 @@ async def apply_staged_schema_change(branch_name: str, schema_change_id: str, co
                 db=db,
                 schema_manager=registry.schema,
                 rollbacker=GraphRollbacker(db=db),
-                migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
+                migration_runner=SchemaUpdateMigrationRunner(
+                    executor=MigrationExecutor.WORKFLOW,
+                    record_store=build_schema_change_repository(db=db),
+                    workflow=workflow,
+                ),
             ),
             announcer=SchemaChangeAppliedNotifier(
                 schema_update_notifier=SchemaUpdateNotifier(

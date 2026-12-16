@@ -54,6 +54,7 @@ from infrahub.core.schema_change.candidate import SchemaCandidateBuilder  # noqa
 from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_application_runner,
+    build_schema_change_repository,
     build_schema_change_stager,
     build_staged_apply_gate,
     build_staged_schema_change_guard,
@@ -467,7 +468,11 @@ async def load_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=service.workflow),
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.WORKFLOW,
+            record_store=build_schema_change_repository(db=db),
+            workflow=service.workflow,
+        ),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch

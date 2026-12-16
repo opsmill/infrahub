@@ -16,8 +16,10 @@ when the diff is not empty. A load refused before that point stores nothing.
 The schema change, its application and its step are required records, so a load whose schema change
 cannot be recorded fails and is rolled back. A merge plans its steps from the applied schema changes
 of both branches, and a rebase rewrites the names in them ([What a rebase
-writes](schema-changes.md#what-a-rebase-writes)). The migration records report progress and are best
-effort.
+writes](schema-changes.md#what-a-rebase-writes)). The migration records are created before the
+migrations run, and a load whose migration records cannot be created fails and is rolled back,
+because a recovery reads them to tell whether a migration may still write. Their later status
+writes report progress and are best effort.
 
 1. `SchemaChangeRecorder.start` creates the schema change, one application and its one step, all
    `running`, with the operations, at the timestamp the coordinator then uses for every write. The
@@ -26,16 +28,33 @@ effort.
    order of the versions of the schema changes that loads create. When it fails, the load fails
    before it changes anything. Once it returns, the runner logs a warning for each migration of the
    candidate that has no cause.
-2. The coordinator receives the step ID and puts it in `SchemaApplyMigrationData`. The flow
-   `core/migrations/schema/tasks.py::schema_apply_migrations` builds a `MigrationRecorder` with
-   `build_migration_recorder`, writing through a database session of its own. The positions sort the
-   migrations by phase, then by schema path, then by migration name, because the diff gives them in
-   the order of a set; the positions are then the same each time a load runs, and the records list
-   in the order the phases run. It creates one `waiting` record for each migration, with the edges
-   from the operations that caused it (the `causes` of each migration travel in
-   `SchemaApplyMigrationData`), sets a record to `running` when its migration starts, and sets it to
-   `applied` or `failed` when that migration ends. A record write that fails after its retries is
-   logged, and the migrations go on.
+2. The coordinator passes the step ID to `core/schema/migration_runner.py::SchemaUpdateMigrationRunner`,
+   which runs the migrations of every update that has a step: a load, an apply, and each step of a
+   merge, including a step that only migrates. Before it submits the flow, or runs it in the process
+   with `DirectMigrations`, the runner sorts the migrations with
+   `MigrationScheduler.order`, by phase, then by schema path, then by migration name, because the
+   diff gives them in the order of a set; the positions are then the same each time a load runs,
+   and the records list in the order the phases run. It creates one `waiting` record for each
+   migration, at its position, through the database of the caller, with the edges from the
+   operations that caused it, and puts the migrations in `SchemaApplyMigrationData` in the same
+   order. The flow sorts them again with the same key, so its positions are those of the records.
+   When the records cannot be created, the runner submits nothing and returns the error as the
+   exception of the migrations, so the coordinator rolls the update back and the load fails. A flow
+   that waits for a task worker therefore has `waiting` records, and the recovery of an apply
+   reads its migrations as unfinished.
+
+   The flow `core/migrations/schema/tasks.py::schema_apply_migrations` builds a
+   `MigrationRecorder` with `build_migration_recorder`, writing through a database session of its
+   own. Its `register` creates no record: it reads the status of the step, and raises
+   `SchemaChangeStepNotRunningError` when the step is not `running` or is not stored, before any
+   migration writes. An error of that read stops the flow too. The recorder sets a record to
+   `running` when its migration starts, and to `applied` or `failed` when that migration ends.
+   Each of these statements takes the lock of the step, as the statements that end a step do, and
+   writes only while the step is `running`; otherwise it writes nothing and the recorder raises
+   `SchemaChangeStepNotRunningError`, which stops the other groups of the phase. So a flow that
+   starts after its update was rolled back or recovered writes nothing, and a flow whose step ends
+   while it runs starts no further migration and does not overwrite the status that closed its
+   records. A status write that fails after its retries is logged, and the migrations go on.
 3. `complete` runs as the final step of the coordinator (`SchemaUpdateFinalStep`), after the schema
    is saved and the migrations succeed. It asks `SchemaChangeVersionResolver` for the version and
    the parent and marks the three records `applied`, with `applied_at` equal to the application's
@@ -207,9 +226,10 @@ Schema change, and the application and step of a load:
 
 Migration record:
 
-- `waiting`: when the records are created, before any migration runs.
-- `running`: when the task of its migration starts.
-- `applied` or `failed`: from the result of its migration; `failed` when the result holds errors.
+- `waiting`: when the records are created, before the migrations are submitted.
+- `running`: when the task of its migration starts, while the step is `running`.
+- `applied` or `failed`: from the result of its migration, while the step is `running`; `failed`
+  when the result holds errors.
 - When the load fails, `fail` sets an `applied` record to `rolled_back`, because the rollback
   removes what the migration wrote, a `waiting` record to `cancelled`, and a `running` record to
   `failed` with the error of the load added to its errors. A `failed` record keeps its status.
@@ -245,6 +265,10 @@ is not shielded this way.
 A migration record keeps an earlier status when one of its own writes fails after the retries, even
 when the load succeeds. After a failed load, `fail` closes every record that is `waiting` or
 `running`.
+
+The records of a migration flow that no task worker starts stay `waiting` while its update stays
+`running`, for example when the worker of an apply stopped after it submitted the flow. They also
+stay `waiting` when the flow run is cancelled before it starts, because no code of the flow runs.
 
 ## Versions and parents
 

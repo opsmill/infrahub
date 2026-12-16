@@ -87,7 +87,8 @@ SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
     "A migration of the apply is recorded as waiting or running. "
     f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
-    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again."
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again. "
+    "A task that stays SCHEDULED or PENDING waits for a task worker to start it."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "

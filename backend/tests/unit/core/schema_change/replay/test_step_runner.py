@@ -27,6 +27,7 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import DatabaseError, MigrationError, SchemaChangeStepNotFoundError, ValidationError
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
+from tests.adapters.migration_recorder import RecordingMigrationRecordCreator
 from tests.adapters.workflow import ExecutionRecordingWorkflow
 from tests.unit.core.schema_change.helpers import ApplierCall, derived, stated
 from tests.unit.core.schema_change.replay.helpers import (
@@ -159,7 +160,9 @@ def build_harness(
                 linker=SchemaCauseLinker(),
             ),
             executor=executor,
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW, record_store=RecordingMigrationRecordCreator(), workflow=workflow
+            ),
             step_records=step_records,
             schema_manager=schema_manager,
         ),
@@ -322,7 +325,9 @@ async def test_step_that_saves_the_schema_compares_its_candidate_with_the_schema
         candidate_builder=build_schema_candidate_builder(),
         executor=executor,
         migration_runner=SchemaUpdateMigrationRunner(
-            executor=MigrationExecutor.WORKFLOW, workflow=ExecutionRecordingWorkflow()
+            executor=MigrationExecutor.WORKFLOW,
+            record_store=RecordingMigrationRecordCreator(),
+            workflow=ExecutionRecordingWorkflow(),
         ),
         step_records=RecordingStepRecordStore(order=[]),
         schema_manager=schema_manager,

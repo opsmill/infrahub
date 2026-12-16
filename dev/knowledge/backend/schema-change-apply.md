@@ -271,7 +271,11 @@ A merge into the branch, a rebase and an upgrade of the branch are not refused.
 An apply is an application of type `apply` with one `direct` step, linked to the staged schema
 change. The update writes the migration records of the step as a load does, each with an edge to
 the operations of the staged schema change that caused it, so `causes` of a migration and
-`migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)).
+`migrations` of an operation return them ([Schema Change Causes](schema-change-causes.md)). The
+records are created `waiting` before the migration flow is submitted, so a flow that waits for a
+task worker after the worker of the apply stopped counts as an unfinished migration, and the flow
+writes nothing once the step is no longer `running` ([How a load records its schema
+change](schema-change-recording.md#how-a-load-records-its-schema-change)).
 `SchemaChangeRepository` writes and reads them, with the `Query` classes of
 `core/schema_change/queries/staged_apply.py`:
 
