@@ -131,6 +131,7 @@ class SSOInfo(BaseModel):
     providers: list[SSOProviderInfo] = Field(default_factory=list)
 
     @computed_field
+    @property
     def enabled(self) -> bool:
         return bool(self.providers)
 
@@ -142,10 +143,12 @@ class SSOProviderInfo(BaseModel):
     protocol: SSOProtocol
 
     @computed_field
+    @property
     def authorize_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/authorize"
 
     @computed_field
+    @property
     def token_path(self) -> str:
         return f"/api/{self.protocol.value}/{self.name}/token"
 

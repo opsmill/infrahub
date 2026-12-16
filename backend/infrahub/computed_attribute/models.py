@@ -92,6 +92,7 @@ class PythonTransformComputedAttribute(BaseModel):
     branch_commit: dict[str, str | None] = field(default_factory=dict)
 
     @computed_field
+    @property
     def repository_commit(self) -> str | None:
         return self.branch_commit[self.branch_name]
 
