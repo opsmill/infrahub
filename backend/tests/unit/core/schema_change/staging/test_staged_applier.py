@@ -31,7 +31,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeValidationResult,
     SchemaOperationSection,
 )
-from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
+from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -52,8 +52,6 @@ from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
-from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
@@ -85,6 +83,8 @@ from tests.unit.core.schema_change.staging.helpers import (
     BRANCH_NAME,
     CALCULATE_IMPACT,
     CHECK_BRANCH_STATUS,
+    DEFAULT_BRANCH_NAME,
+    LOCK_TTL_SECONDS,
     MARK_APPLY_FAILED,
     MARK_APPLYING,
     READ_BRANCH,
@@ -104,6 +104,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     ApplyStoreErrors,
     ApplyStoreProgress,
     BranchStatusChange,
+    CalculatorCollaborators,
     FixedAppliedVersionReader,
     FixedBranchReader,
     FixedBranchSchemaReader,
@@ -122,6 +123,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     SequencedStagedSchemaChangeReader,
     SteppingClock,
     build_staged,
+    build_staged_impact_calculator,
 )
 
 if TYPE_CHECKING:
@@ -132,7 +134,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
-DEFAULT_BRANCH_NAME = "main"
 BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
 BRANCHED_FROM = "2026-03-01T08:00:00.000000Z"
 SCHEMA_CHANGED_AT = "2026-03-01T12:00:00.000000Z"
@@ -151,7 +152,6 @@ BRANCH_SCHEMA_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
 UPDATED_HASH = "c41d7e90a2b3f568"
 VERSION = SchemaChangeVersion(version=4, parent_id=PARENT_ID)
 GRACE_PERIOD_SECONDS = 60
-LOCK_TTL_SECONDS = 60
 WAIT_TIMEOUT_SECONDS = 10
 """The longest a test waits for the apply or a double to reach a point, so a regression fails instead of hanging."""
 
@@ -1176,22 +1176,16 @@ def build_calculator(
         lock_registry=lock_registry,
         is_gated=is_gated,
     )
-    calculator = StagedImpactCalculator(
+    calculator = build_staged_impact_calculator(
         impacts=impacts,
         schema_changes=SequencedStagedSchemaChangeReader(
             sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
         ),
         schema_reader=schema_reader,
-        operation_checker=build_staged_operation_checker(),
-        planner=build_schema_replay_planner(),
-        impact_builder=SchemaChangeImpactBuilder(
-            dependency_detector=MigrationCountDependencyDetector(),
-            validation_runner=RecordingStepValidator(outcomes=(PART_NUMBER_PASSED,)),
-            migration_counter=RecordingMigrationCounter(),
-        ),
         lock_registry=lock_registry,
-        lock_ttl_seconds=LOCK_TTL_SECONDS,
-        default_branch_name=DEFAULT_BRANCH_NAME,
+        collaborators=CalculatorCollaborators(
+            validator=RecordingStepValidator(outcomes=(PART_NUMBER_PASSED,)), counter=RecordingMigrationCounter()
+        ),
     )
     return calculator, schema_reader
 

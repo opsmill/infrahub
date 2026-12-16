@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyLockReader,
@@ -31,6 +32,9 @@ from infrahub.core.schema_change.protocols import (
 )
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock, StagedApplyLockStatus
+from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
+from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
@@ -79,6 +83,8 @@ BRANCH_NAME = "device-serials"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+DEFAULT_BRANCH_NAME = "main"
+LOCK_TTL_SECONDS = 60
 
 
 def build_staged(
@@ -1098,3 +1104,44 @@ class CheckpointingWorkflow(ContextRecordingWorkflow):
         return await super().submit_workflow(
             workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )
+
+
+@dataclass(frozen=True)
+class CalculatorCollaborators:
+    """The collaborators of a calculation that a test replaces; each one left out is the real one or a recording double."""
+
+    operation_checker: StagedOperationFitChecker | None = None
+    planner: SchemaChangeStepPlanner | None = None
+    validator: StepValidator | None = None
+    counter: MigrationCounter | None = None
+
+
+REAL_CALCULATOR_COLLABORATORS = CalculatorCollaborators()
+
+
+def build_staged_impact_calculator(
+    *,
+    impacts: StagedImpactStore,
+    schema_changes: StagedSchemaChangeReader,
+    schema_reader: BranchSchemaStateReader,
+    lock_registry: InfrahubLockRegistry,
+    collaborators: CalculatorCollaborators = REAL_CALCULATOR_COLLABORATORS,
+) -> StagedImpactCalculator:
+    """Return a calculator of the impact of a staged schema change, with the real checker, planner and builder unless replaced."""
+    return StagedImpactCalculator(
+        impacts=impacts,
+        schema_changes=schema_changes,
+        schema_reader=schema_reader,
+        operation_checker=build_staged_operation_checker()
+        if collaborators.operation_checker is None
+        else collaborators.operation_checker,
+        planner=build_schema_replay_planner() if collaborators.planner is None else collaborators.planner,
+        impact_builder=SchemaChangeImpactBuilder(
+            dependency_detector=MigrationCountDependencyDetector(),
+            validation_runner=RecordingStepValidator() if collaborators.validator is None else collaborators.validator,
+            migration_counter=RecordingMigrationCounter() if collaborators.counter is None else collaborators.counter,
+        ),
+        lock_registry=lock_registry,
+        lock_ttl_seconds=LOCK_TTL_SECONDS,
+        default_branch_name=DEFAULT_BRANCH_NAME,
+    )
