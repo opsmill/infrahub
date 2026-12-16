@@ -9,8 +9,8 @@ from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader, StagedApplyLockStatus
 from infrahub.core.schema_change.staging.apply_write_blocker import (
+    STAGED_APPLY_PROTECTION_OF_STATUS,
     MalformedStagedApplyProtectionError,
-    StagedApplyProtectionState,
     StagedApplyWriteBlocker,
 )
 from infrahub.core.timestamp import Timestamp
@@ -22,11 +22,6 @@ if TYPE_CHECKING:
     from infrahub.services import InfrahubServices
 
 log = get_logger()
-
-_PROTECTION_OF_STATUS: dict[BranchStatus, StagedApplyProtectionState] = {
-    BranchStatus.APPLYING: StagedApplyProtectionState.APPLYING,
-    BranchStatus.APPLY_FAILED: StagedApplyProtectionState.APPLY_FAILED,
-}
 
 
 class StagedApplyFailureIdentifier:
@@ -88,7 +83,7 @@ class StagedApplyFailureIdentifier:
             db=self.db,
             branch_filters=BranchListFilters(statuses=[BranchStatus.APPLYING, BranchStatus.APPLY_FAILED]),
         )
-        expected = {branch.name: _PROTECTION_OF_STATUS[branch.status] for branch in protected}
+        expected = {branch.name: STAGED_APPLY_PROTECTION_OF_STATUS[branch.status] for branch in protected}
         for branch_name, state in expected.items():
             try:
                 current = await self.write_blocker.get(branch=branch_name)

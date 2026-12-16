@@ -11,6 +11,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR,
 )
 from infrahub.core.schema_change.staging.apply_write_blocker import (
+    STAGED_APPLY_PROTECTION_OF_STATUS,
     StagedApplyProtectionState,
     StagedApplyWriteBlocker,
 )
@@ -40,12 +41,6 @@ MERGE_RECOVERY_REQUIRED_MESSAGE = (
 
 def _merging_branch_message(branch_name: str) -> str:
     return f"Branch '{branch_name}' is being merged and is read-only. No modifications are allowed."
-
-
-_APPLY_PROTECTION_OF_STATUS: dict[BranchStatus, StagedApplyProtectionState] = {
-    BranchStatus.APPLYING: StagedApplyProtectionState.APPLYING,
-    BranchStatus.APPLY_FAILED: StagedApplyProtectionState.APPLY_FAILED,
-}
 
 
 def _raise_if_apply_protected(branch_name: str, protection: StagedApplyProtectionState | None) -> None:
@@ -209,7 +204,7 @@ class BranchStatusChecker:
 
     async def _get_apply_protection_from_db(self, branch_name: str) -> StagedApplyProtectionState | None:
         stored = await Branch.get_by_name(db=self.db, name=branch_name)
-        return _APPLY_PROTECTION_OF_STATUS.get(stored.status)
+        return STAGED_APPLY_PROTECTION_OF_STATUS.get(stored.status)
 
     async def check(self, branch: Branch) -> None:
         self.check_needs_rebase_status(branch)

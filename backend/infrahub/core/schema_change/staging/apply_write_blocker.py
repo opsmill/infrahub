@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.utils import InfrahubStringEnum
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from infrahub.services.adapters.cache import InfrahubCache
 
 STAGED_APPLY_PROTECTED_CACHE_KEY_PREFIX = "schema_change:apply_protected:"
@@ -27,6 +31,15 @@ class StagedApplyProtectionState(InfrahubStringEnum):
 
     APPLYING = "APPLYING"
     APPLY_FAILED = "APPLY_FAILED"
+
+
+STAGED_APPLY_PROTECTION_OF_STATUS: Mapping[BranchStatus, StagedApplyProtectionState] = MappingProxyType(
+    {
+        BranchStatus.APPLYING: StagedApplyProtectionState.APPLYING,
+        BranchStatus.APPLY_FAILED: StagedApplyProtectionState.APPLY_FAILED,
+    }
+)
+"""The state of the write block of a branch, by the branch status of an apply; a branch with another status has none."""
 
 
 def _cache_key(branch: str) -> str:
