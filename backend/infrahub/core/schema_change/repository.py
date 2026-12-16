@@ -477,21 +477,6 @@ class SchemaChangeRepository:
             application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
         )
 
-    async def mark_stopped_apply_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
-        """Set the running application of an apply whose worker stopped, and its step, to failed with the error.
-
-        The migration records of the step are closed as for an apply whose update failed, and the schema change stays
-        staged.
-
-        Returns:
-            Whether the application was set to failed; False when it is not stored, or is not the running application
-            of an apply of a staged schema change.
-
-        """
-        return await self._end_staged_apply(
-            application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
-        )
-
     async def _end_staged_apply(
         self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
     ) -> bool:

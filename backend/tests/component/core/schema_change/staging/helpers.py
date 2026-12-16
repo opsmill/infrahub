@@ -103,7 +103,7 @@ class BranchReaderThatEndsTheApply(BranchStateReader):
         self.error = error
 
     async def get_branch(self, *, name: str) -> Branch:
-        ended = await build_schema_change_repository(db=self.db).mark_stopped_apply_failed(
+        ended = await build_schema_change_repository(db=self.db).mark_staged_failed(
             application_id=self.application_id, error=self.error, user_id=SYSTEM_USER_ID
         )
         assert ended, f"The application {self.application_id} was not running"

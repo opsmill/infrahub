@@ -177,7 +177,7 @@ class TestMigrationsThatWaitForAWorker:
     async def test_migrations_that_start_after_the_apply_ended_write_nothing(
         self, db: InfrahubDatabase, queued: QueuedApply
     ) -> None:
-        assert await build_schema_change_repository(db=db).mark_stopped_apply_failed(
+        assert await build_schema_change_repository(db=db).mark_staged_failed(
             application_id=queued.started.application_id, error=STOPPED_ERROR, user_id=SYSTEM_USER_ID
         )
 

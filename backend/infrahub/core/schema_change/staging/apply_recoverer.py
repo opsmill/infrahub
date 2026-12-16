@@ -289,7 +289,7 @@ class StagedApplyRecoverer:
                         else None,
                     )
                     step = StagedApplyRecoveryStep.RECORDS_UPDATE
-                    marked = await self.repository.mark_stopped_apply_failed(
+                    marked = await self.repository.mark_staged_failed(
                         application_id=apply.application_id,
                         error=SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR,
                         user_id=SYSTEM_USER_ID,
