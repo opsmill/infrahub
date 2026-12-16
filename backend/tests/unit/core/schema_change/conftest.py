@@ -9,6 +9,7 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.unit.core.schema_change.equivalence_cases import COMBINED_LOAD_CASES
 from tests.unit.core.schema_change.helpers import (
+    RECORD_WRITE_RETRY_LIMIT,
     CombinedLoad,
     build_direct_load_result,
     build_operations,
@@ -16,8 +17,6 @@ from tests.unit.core.schema_change.helpers import (
     merge_schema_files,
     validate_candidate_schema,
 )
-
-RECORD_WRITE_RETRY_LIMIT = 3
 
 
 @pytest.fixture(scope="session")

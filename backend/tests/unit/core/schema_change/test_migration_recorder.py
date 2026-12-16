@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from neo4j.exceptions import TransientError
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.schema.models import SchemaMigrationPathResponseData
@@ -18,6 +19,7 @@ from tests.helpers.log import find_logged_events
 from tests.unit.core.schema_change.helpers import (
     FAILING_STORE_ERROR,
     GET_STEP_STATUS,
+    RECORD_WRITE_RETRY_LIMIT,
     SET_MIGRATION_RECORDS_STATUS,
     FakeMigrationRecordStore,
     MigrationRecordStoreCall,
@@ -29,7 +31,6 @@ if TYPE_CHECKING:
 
 STEP_ID = "18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
-STARTED_FAILURE_EVENT = "Could not set the migration record of a migration to running"
 MIGRATION_FAILURE_EVENT = "Could not update the migration record of a migration"
 STEP_NOT_RUNNING_ERROR = (
     rf"^The step {STEP_ID} is no longer running or is not stored, so no further migration of the step runs\. Its "
@@ -113,21 +114,16 @@ async def test_register_raises_the_error_of_the_read_of_the_step() -> None:
         await recorder.register(migrations=MIGRATIONS)
 
 
-async def test_migration_started_logs_a_failure_to_update_the_record_and_does_not_raise(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_migration_started_raises_a_failure_to_update_the_record() -> None:
     store = FakeMigrationRecordStore(failing_methods=frozenset({SET_MIGRATION_RECORDS_STATUS}))
     recorder = ApplicationMigrationRecorder(store=store, step_id=STEP_ID)
 
-    with caplog.at_level(logging.WARNING, logger="infrahub"):
+    with pytest.raises(DatabaseError, match=rf"^{FAILING_STORE_ERROR}$"):
         await recorder.migration_started(position=1)
 
     assert store.calls == [
         _status_call(status=SchemaChangeMigrationStatus.RUNNING, nbr_migrations_executed=None, errors=[])
     ]
-    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, step_id=STEP_ID, position=1)
-    assert len(failures) == 1
-    assert failures[0]["exc_info"]
 
 
 async def test_migration_ended_logs_a_failure_to_update_the_record_and_does_not_raise(
@@ -235,42 +231,22 @@ async def test_recorder_without_application_writes_nothing() -> None:
     assert db.write_names == []
 
 
-@dataclass(frozen=True)
-class TransientWriteCase:
-    name: str
-    nbr_failures: int
-    """The number of status writes that fail with a transient error before the others succeed."""
-    expected_nbr_status_writes: int
-    expected_nbr_logged_failures: int
+@pytest.mark.usefixtures("fast_record_write_retries")
+async def test_migration_started_retries_a_transient_error() -> None:
+    db = TransientFailingDatabase(failing_query_name=STATUS_QUERY_NAME, nbr_failures=1)
+    recorder = ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=STEP_ID)
 
+    await recorder.migration_started(position=0)
 
-TRANSIENT_WRITE_CASES = [
-    TransientWriteCase(
-        name="one_transient_error_is_retried",
-        nbr_failures=1,
-        expected_nbr_status_writes=2,
-        expected_nbr_logged_failures=0,
-    ),
-    TransientWriteCase(
-        name="a_transient_error_on_every_attempt_is_logged",
-        nbr_failures=100,
-        expected_nbr_status_writes=3,
-        expected_nbr_logged_failures=1,
-    ),
-]
+    assert db.write_names == [STATUS_QUERY_NAME] * 2
 
 
 @pytest.mark.usefixtures("fast_record_write_retries")
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TRANSIENT_WRITE_CASES])
-async def test_migration_started_retries_a_transient_error_then_logs_the_failure(
-    test_case: TransientWriteCase, caplog: pytest.LogCaptureFixture
-) -> None:
-    db = TransientFailingDatabase(failing_query_name=STATUS_QUERY_NAME, nbr_failures=test_case.nbr_failures)
+async def test_migration_started_raises_a_transient_error_on_every_attempt() -> None:
+    db = TransientFailingDatabase(failing_query_name=STATUS_QUERY_NAME, nbr_failures=RECORD_WRITE_RETRY_LIMIT)
     recorder = ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=STEP_ID)
 
-    with caplog.at_level(logging.WARNING, logger="infrahub"):
+    with pytest.raises(TransientError):
         await recorder.migration_started(position=0)
 
-    assert db.write_names == [STATUS_QUERY_NAME] * test_case.expected_nbr_status_writes
-    failures = find_logged_events(caplog, event=STARTED_FAILURE_EVENT, step_id=STEP_ID, position=0)
-    assert len(failures) == test_case.expected_nbr_logged_failures
+    assert db.write_names == [STATUS_QUERY_NAME] * RECORD_WRITE_RETRY_LIMIT

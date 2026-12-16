@@ -43,15 +43,15 @@ class RecordingMigrationRecorder(MigrationRecorder):
 
 
 class FailingMigrationRecorder(RecordingMigrationRecorder):
-    """Raise when the end of a migration at one of the given positions is recorded, as a record write that loses its connection does."""
+    """Raise when the start of a migration at one of the given positions is recorded, as a write of running that fails after its retries does."""
 
     def __init__(self, failing_positions: set[int]) -> None:
         super().__init__()
         self.failing_positions = failing_positions
 
     @override
-    async def migration_ended(self, *, position: int, result: SchemaMigrationPathResponseData) -> None:
-        await super().migration_ended(position=position, result=result)
+    async def migration_started(self, *, position: int) -> None:
+        await super().migration_started(position=position)
         if position in self.failing_positions:
             raise RuntimeError(f"record write failed: {position}")
 

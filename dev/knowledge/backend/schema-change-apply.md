@@ -229,7 +229,10 @@ failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker
   then to run the recovery with `--force`, which recovers the apply and sets that record to
   `failed`. No code asks Prefect whether those tasks ended. A `waiting` record refuses nothing: the
   recovery sets the step to `failed` before it rolls back, so a migration flow that a task worker
-  starts later writes nothing.
+  starts later writes nothing. A migration runs only once its record is `running`, because a failed
+  write of `running` stops the flow ([How a load records its schema
+  change](schema-change-recording.md#how-a-load-records-its-schema-change)), so the recovery sees
+  every migration that may write.
 - Each report names its action (`StagedApplyRecoveryAction`): `ROLLBACK` for a blocked branch with a
   `running` application, `REOPEN` for a blocked branch without one, and `LOCK_CLEARING` for a branch
   that is not blocked.

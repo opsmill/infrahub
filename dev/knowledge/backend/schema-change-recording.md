@@ -18,8 +18,10 @@ cannot be recorded fails and is rolled back. A merge plans its steps from the ap
 of both branches, and a rebase rewrites the names in them ([What a rebase
 writes](schema-changes.md#what-a-rebase-writes)). The migration records are created before the
 migrations run, and a load whose migration records cannot be created fails and is rolled back,
-because a recovery reads them to tell whether a migration may still write. Their later status
-writes report progress and are best effort.
+because a recovery reads them to tell whether a migration may still write. For the same reason, a
+migration whose record cannot be set to `running` does not run, and the load fails and is rolled
+back. The write of `applied` or `failed` at the end of a migration reports progress and is best
+effort.
 
 1. `SchemaChangeRecorder.start` creates the schema change, one application and its one step, all
    `running`, with the operations, at the timestamp the coordinator then uses for every write. The
@@ -57,7 +59,11 @@ writes report progress and are best effort.
    `SchemaChangeStepNotRunningError`, which stops the other groups of the phase. So a flow that
    starts after its update was rolled back or recovered writes nothing, and a flow whose step ends
    while it runs starts no further migration and does not overwrite the status that closed its
-   records. A status write that fails after its retries is logged, and the migrations go on.
+   records. When the write of `running` fails after its retries, the recorder raises its error
+   before the migration runs, so the flow stops as for a failed migration and the coordinator rolls
+   the update back; this applies to a load, an apply and each step of a merge. When the write of
+   `applied` or `failed` fails after its retries, the recorder logs it, the record stays `running`,
+   and the migrations go on.
 3. `complete` runs as the final step of the coordinator (`SchemaUpdateFinalStep`), after the schema
    is saved and the migrations succeed. It asks `SchemaChangeVersionResolver` for the version and
    the parent and marks the three records `applied`, with `applied_at` equal to the application's
@@ -266,7 +272,7 @@ cancellation does not reach the coordinator during a load, because the runner sh
 schema update that calls the coordinator without the runner, such as a rebase or a step of a merge,
 is not shielded this way.
 
-A migration record keeps an earlier status when one of its own writes fails after the retries, even
+A migration record stays `running` when the write of its end status fails after the retries, even
 when the load succeeds. After a failed load, `fail` closes every record that is `waiting` or
 `running`.
 

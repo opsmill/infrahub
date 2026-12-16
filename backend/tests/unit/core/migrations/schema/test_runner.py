@@ -311,11 +311,12 @@ async def test_an_error_starts_no_new_migration_in_other_groups() -> None:
     ]
 
 
-async def test_a_recorder_exception_starts_no_new_migration_in_other_groups() -> None:
+async def test_a_failed_record_of_the_start_of_a_migration_raises_before_the_migration_runs() -> None:
     migrator = RecordingMigrator(errors_by_field={})
+    recorder = FailingMigrationRecorder(failing_positions={2})
 
-    with pytest.raises(RuntimeError, match=r"^record write failed: 0$"):
-        await _runner(migrator=migrator, recorder=FailingMigrationRecorder(failing_positions={0})).run(
+    with pytest.raises(RuntimeError, match=r"^record write failed: 2$"):
+        await _runner(migrator=migrator, recorder=recorder).run(
             data=_data(migrations=[CAR_OWNER_REMOVE, PHYSICAL_DUPLEX_REMOVE, PHYSICAL_SPEED_REMOVE])
         )
 
@@ -326,6 +327,7 @@ async def test_a_recorder_exception_starts_no_new_migration_in_other_groups() ->
         (END, "TestingCar", "owner"),
         (END, "TestingPhysicalInterface", "duplex"),
     ]
+    assert [call.arguments["position"] for call in recorder.calls if call.method == MIGRATION_ENDED] == [0, 1]
 
 
 async def test_a_step_that_is_no_longer_running_resolves_no_scope_and_starts_no_migration() -> None:

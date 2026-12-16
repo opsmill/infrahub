@@ -35,8 +35,9 @@ class MigrationRecordStore(Protocol):
 class ApplicationMigrationRecorder(MigrationRecorder):
     """Keep the status of the migration record of each migration of a step of a schema application, identified by its position.
 
-    The records are created, waiting, before the migrations are submitted. A status that cannot be written is logged
-    and the record keeps its earlier status, so the migrations go on.
+    The records are created, waiting, before the migrations are submitted. A migration runs only once its record is
+    running, so a recovery that reads the records sees every migration that may write. An end status that cannot be
+    written is logged and the record keeps its earlier status, so the migrations go on.
     """
 
     def __init__(self, store: MigrationRecordStore, step_id: str) -> None:
@@ -65,53 +66,57 @@ class ApplicationMigrationRecorder(MigrationRecorder):
 
         Raises:
             SchemaChangeStepNotRunningError: When the step is no longer running, before the migration writes.
+            Exception: The error of the write after its retries, as it is, so the migration does not run unrecorded.
 
         """
-        await self._set_status(
-            position=position,
-            status=SchemaChangeMigrationStatus.RUNNING,
-            nbr_migrations_executed=None,
-            errors=[],
-            failure_event="Could not set the migration record of a migration to running",
+        step_running = await self._write_status(
+            position=position, status=SchemaChangeMigrationStatus.RUNNING, nbr_migrations_executed=None, errors=[]
         )
+        if not step_running:
+            raise SchemaChangeStepNotRunningError(step_id=self.step_id)
 
     @override
     async def migration_ended(self, *, position: int, result: SchemaMigrationPathResponseData) -> None:
         """Set the record of the migration to applied, or to failed when the result holds errors.
+
+        A write that fails after its retries is logged, and the record keeps the status running.
 
         Raises:
             SchemaChangeStepNotRunningError: When the step is no longer running; the record keeps the status that
                 ended it.
 
         """
-        await self._set_status(
-            position=position,
-            status=SchemaChangeMigrationStatus.FAILED if result.errors else SchemaChangeMigrationStatus.APPLIED,
-            nbr_migrations_executed=result.nbr_migrations_executed,
-            errors=result.errors,
-            failure_event="Could not update the migration record of a migration",
-        )
+        try:
+            step_running = await self._write_status(
+                position=position,
+                status=SchemaChangeMigrationStatus.FAILED if result.errors else SchemaChangeMigrationStatus.APPLIED,
+                nbr_migrations_executed=result.nbr_migrations_executed,
+                errors=result.errors,
+            )
+        except RECORD_WRITE_ERRORS:
+            log.warning(
+                "Could not update the migration record of a migration",
+                step_id=self.step_id,
+                position=position,
+                exc_info=True,
+            )
+            return
+        if not step_running:
+            raise SchemaChangeStepNotRunningError(step_id=self.step_id)
 
-    async def _set_status(
+    async def _write_status(
         self,
         *,
         position: int,
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
         errors: Sequence[str],
-        failure_event: str,
-    ) -> None:
-        try:
-            async with self._write_lock:
-                step_running = await self.store.set_migration_records_status(
-                    step_id=self.step_id,
-                    positions=[position],
-                    status=status,
-                    nbr_migrations_executed=nbr_migrations_executed,
-                    errors=errors,
-                )
-        except RECORD_WRITE_ERRORS:
-            log.warning(failure_event, step_id=self.step_id, position=position, exc_info=True)
-            return
-        if not step_running:
-            raise SchemaChangeStepNotRunningError(step_id=self.step_id)
+    ) -> bool:
+        async with self._write_lock:
+            return await self.store.set_migration_records_status(
+                step_id=self.step_id,
+                positions=[position],
+                status=status,
+                nbr_migrations_executed=nbr_migrations_executed,
+                errors=errors,
+            )

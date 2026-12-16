@@ -986,6 +986,10 @@ class RecordingStoredSchemaReader(StoredSchemaReader):
 TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"
 
 
+RECORD_WRITE_RETRY_LIMIT = 3
+"""The number of attempts of a write that fails with a transient database error, under `fast_record_write_retries`."""
+
+
 class TransientFailingDatabase(InfrahubDatabase):
     """A database that records the name of each write, and fails the first writes of one query with a transient error.
 

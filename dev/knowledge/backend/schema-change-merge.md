@@ -247,7 +247,8 @@ operation are JSON values.
 The migration records of a closed step follow the same rule: `waiting` becomes `cancelled`, `running`
 becomes `failed` with the error added, and `applied` becomes `rolled_back` only with `rolled_back`.
 The application creation and the step status writes are required: when one fails, the merge fails.
-The migration records are best effort, as for a load.
+The migration records follow the rules of a load: a migration whose record cannot be set to
+`running` fails the step, and the write of its end status is best effort.
 
 `InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
 branch, whatever its status and the branch of the request. While a branch of that name exists, a
