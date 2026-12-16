@@ -415,11 +415,12 @@ For each apply, the recovery rolls back the writes of the apply on the branch, r
 The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When the worker stopped while a migration was waiting or running, the first run of `infrahub recover apply` refuses to recover the apply, asks for no confirmation for it, and exits with a non-zero status:
 
 ```text
-The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force.
+The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force. A task that stays SCHEDULED or PENDING waits for a task worker: start a task worker, or cancel the task with 'prefect flow-run cancel <task ID>' on the Infrahub server.
 ```
 
 1. In the [task list](../deploy-manage/run-observe/tasks), find the tasks `Apply schema migrations` of the branch. A task whose worker stopped stays `RUNNING` until Infrahub sets it to `CRASHED`, a few minutes later.
-2. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again with `--force`:
+2. A task that stays `SCHEDULED` or `PENDING` waits for a task worker to start it. Start a task worker, or cancel the task: in a container of the Infrahub server, run `prefect flow-run cancel` with the ID of the task. When a task worker starts the task after the apply stopped, the migrations run, and the recovery rolls them back with the rest of the apply.
+3. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again with `--force`:
 
    ```shell
    infrahub recover apply add-serial --force

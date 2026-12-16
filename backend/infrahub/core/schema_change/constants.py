@@ -75,7 +75,9 @@ SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
     "A migration of the apply is recorded as waiting or running. "
     f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
-    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force."
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force. "
+    "A task that stays SCHEDULED or PENDING waits for a task worker: start a task worker, or cancel the task with "
+    "'prefect flow-run cancel <task ID>' on the Infrahub server."
 )
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "

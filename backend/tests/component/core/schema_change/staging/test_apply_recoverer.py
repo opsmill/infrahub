@@ -96,7 +96,8 @@ STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 MIGRATION_UNFINISHED_REFUSAL = (
     "A migration of the apply is recorded as waiting or running. Wait in the task list until every task "
     "'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again "
-    "with --force."
+    "with --force. A task that stays SCHEDULED or PENDING waits for a task worker: start a task worker, or cancel the "
+    "task with 'prefect flow-run cancel <task ID>' on the Infrahub server."
 )
 BRANCH_STOPPED_DURING_THE_UPDATE = "apply-stopped-during-the-update"
 BRANCH_STOPPED_DURING_THE_CALCULATION = "apply-stopped-during-the-calculation"
