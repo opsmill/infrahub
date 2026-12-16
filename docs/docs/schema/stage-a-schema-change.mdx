@@ -278,6 +278,20 @@ Infrahub deletes the stored impact, creates one with the status `RUNNING`, and r
 
 Infrahub refuses the mutation on the branches that refuse a staging request: a merged branch, a branch that needs a rebase, and the branch being merged and the default branch while a merge is in progress or while a failed merge waits for its recovery.
 
+Infrahub deletes no impact, recalculates nothing, and returns an error in these cases:
+
+- A new staging replaced the staged schema change while Infrahub was replacing its impact. Send the mutation again to recalculate the impact of the schema change that is staged now. The error is:
+
+  ```text
+  The schema change staged on branch '<branch>' was replaced while its impact was being recalculated, so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now.
+  ```
+
+- An apply of the staged schema change was running when Infrahub tried to replace the impact, and ended before Infrahub answered. Send the mutation again. The error is:
+
+  ```text
+  An apply of the schema change staged on branch '<branch>' was running when this request ran, and has ended since. Retry the request.
+  ```
+
 ## Find the operations that no longer fit the schema
 
 A staged schema change holds operations, such as "change `optional` of the attribute `serial` from `true` to `false`". When the schema of the branch changes after staging, through a schema load, a rebase, or a merge into the branch, an operation can no longer fit the schema. In each calculation, Infrahub first compares the operations with the schema of the branch, and calculates no migration and no validation when an operation no longer fits.
@@ -508,6 +522,12 @@ When the branch stages another schema change than the one of `schema_change_id`,
 
 ```text
 The schema change '<schema_change_id>' is not the one staged on branch '<branch>'. Read the staged schema change of the branch again, and review it before you apply or discard it.
+```
+
+When an apply of the staged schema change was running when Infrahub tried to delete it, and ended before Infrahub answered, the discard deletes nothing and returns this error. Send the mutation again:
+
+```text
+An apply of the schema change staged on branch '<branch>' was running when this request ran, and has ended since. Retry the request.
 ```
 
 ## Actions refused while a schema change is staged
