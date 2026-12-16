@@ -59,6 +59,7 @@ from infrahub.workers.dependencies import (
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusSimulator
 from tests.helpers.db_query_failer import TimingOutQueryInfrahubDatabase
+from tests.helpers.db_session_guard import SessionOnlyInfrahubDatabase
 from tests.helpers.dependency_override import override_dependency
 
 from .conftest import create_generated_artifact, create_generator_instance
@@ -182,6 +183,20 @@ async def test_active_branches_excludes_default_and_global(
     assert any(branch.is_global for branch in registry.branch.values())
 
     assert await count_active_branches(db=db) == 2
+
+
+async def test_account_gatherer_and_branch_counter_count_on_a_session_of_their_own(
+    db: InfrahubDatabase, register_core_models_schema: SchemaBranch
+) -> None:
+    await _create_account(db=db, name="active-one", status=AccountStatus.ACTIVE.value)
+    await _create_account_group(db=db, name="group-one")
+    await create_branch(branch_name="feature-a", db=db)
+    shared_db = SessionOnlyInfrahubDatabase.from_db(db)
+
+    accounts = await DefaultAccountGatherer(db=shared_db).gather()
+    active_branches = await DefaultActiveBranchCounter(db=shared_db).gather()
+
+    assert (accounts, active_branches) == (TelemetryAccountData(active=1, groups=1), 1)
 
 
 async def test_list_validator_kinds(db: InfrahubDatabase, register_core_models_schema: SchemaBranch) -> None:

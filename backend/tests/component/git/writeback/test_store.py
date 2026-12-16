@@ -40,6 +40,7 @@ from infrahub.git.writeback.models import (
 )
 from infrahub.git.writeback.store import STATE_LOCK_NAMESPACE, LeaseRenewer, WritebackIntentStore
 from tests.adapters.lock import LockAction, RecordingLockRegistry
+from tests.helpers.db_session_guard import SessionOnlyInfrahubDatabase
 
 from .conftest import (
     DELIVERED_COMMIT,
@@ -789,6 +790,20 @@ async def test_pending_repository_ids_names_every_repository_with_a_status_other
     assert pending == frozenset({subject.repository_id, blocked.id})
     assert (await store.read(repository_id=unused.id)).status == RepositoryDeliveryStatus.NONE
     assert subject.timeline.events[first_event:] == []
+
+
+async def test_store_on_a_shared_database_runs_each_read_on_a_session_of_its_own(subject: StoreUnderTest) -> None:
+    store = WritebackIntentStore(
+        db=SessionOnlyInfrahubDatabase.from_db(subject.db),
+        lock_registry=subject.lock_registry,
+        default_branch=subject.branch,
+        clock=subject.clock,
+    )
+
+    await store.enqueue(repository_id=subject.repository_id, entry=pending_merge("e1"), widen=False)
+
+    assert (await store.read(repository_id=subject.repository_id)).status == RepositoryDeliveryStatus.PENDING
+    assert await store.pending_repository_ids() == frozenset({subject.repository_id})
 
 
 async def test_reads_ignore_the_copy_that_a_branch_holds(subject: StoreUnderTest) -> None:
