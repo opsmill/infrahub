@@ -43,7 +43,7 @@ class _RecordingDiffMerger(DiffMerger):
 
     async def rollback(self, merge_started_at: Timestamp, step_timestamps: Sequence[Timestamp] = ()) -> None:
         """Record whether the global schema lock is held, without reverting anything."""
-        self.schema_lock_held_during_rollback = lock.registry.get(name=GLOBAL_SCHEMA_LOCK).held_by_current_task()
+        self.schema_lock_held_during_rollback = lock.registry.get(name=GLOBAL_SCHEMA_LOCK).is_held_by_current_task()
 
 
 @dataclass
