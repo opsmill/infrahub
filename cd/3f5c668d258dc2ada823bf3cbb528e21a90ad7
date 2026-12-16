@@ -1,0 +1,23 @@
+backend/infrahub/core/graph/constraints.py
+  s_6c95c7b98dcf6d::t_5cf4fbc11e17d4 4-5,169-172,203-204,229-230
+backend/tests/unit/conftest.py
+  s_6c95c7b98dcf6d::t_edcb6c83553837 2,5,15,23-30
+backend/tests/unit/core/graph/test_constraints.py
+  s_6c95c7b98dcf6d::t_9b8f2bad39228b 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd3f5c668d258dc2ada823bf3cbb528e21a90ad7",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
