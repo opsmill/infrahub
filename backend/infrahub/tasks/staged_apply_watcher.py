@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from prefect import flow
 
-from infrahub.core.schema_change.staging.apply_failure_identifier import scan_for_stopped_staged_applies
+from infrahub.core.schema_change.factory import scan_for_stopped_staged_applies
 from infrahub.services import InfrahubServices  # noqa: TC001  needed for prefect flow
 
 

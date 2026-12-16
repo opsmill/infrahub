@@ -34,7 +34,7 @@ from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.initialization import initialization
 from infrahub.core.merge.failure_identifier import scan_for_failed_merges
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.staging.apply_failure_identifier import scan_for_stopped_staged_applies
+from infrahub.core.schema_change.factory import scan_for_stopped_staged_applies
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError

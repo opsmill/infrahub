@@ -2,24 +2,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub import config, lock
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
-from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
-from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader, StagedApplyLockStatus
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockStatus
 from infrahub.core.schema_change.staging.apply_write_blocker import (
     STAGED_APPLY_PROTECTION_OF_STATUS,
     MalformedStagedApplyProtectionError,
     StagedApplyWriteBlocker,
 )
-from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import StagedApplyBranchStatusWriter
+    from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
     from infrahub.database import InfrahubDatabase
-    from infrahub.services import InfrahubServices
 
 log = get_logger()
 
@@ -99,21 +96,3 @@ class StagedApplyFailureIdentifier:
             if locks[branch_name].status is StagedApplyLockStatus.HELD:
                 continue
             await self.write_blocker.delete(branch=branch_name)
-
-
-async def scan_for_stopped_staged_applies(db: InfrahubDatabase, service: InfrahubServices) -> list[str]:
-    """Build the identifier from the running service and run one detection scan."""
-    write_blocker = StagedApplyWriteBlocker(cache=service.cache)
-    identifier = StagedApplyFailureIdentifier(
-        db=db,
-        lock_reader=StagedApplyLockReader(
-            cache=service.cache,
-            lock_registry=lock.registry,
-            worker_liveness=service.component,
-            grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
-            clock=Timestamp,
-        ),
-        write_blocker=write_blocker,
-        branch_status=StoredStagedApplyBranchStatusWriter(db=db, write_blocker=write_blocker),
-    )
-    return await identifier.scan()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.rollback import GraphRollbacker
@@ -52,6 +52,7 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
 from infrahub.core.schema_change.staging.apply_admission import StagedApplyAdmission
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
+from infrahub.core.schema_change.staging.apply_failure_identifier import StagedApplyFailureIdentifier
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
@@ -94,6 +95,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchRegistryReloader
     from infrahub.database import InfrahubDatabase
     from infrahub.lock import InfrahubLockRegistry
+    from infrahub.services import InfrahubServices
     from infrahub.services.adapters.cache import InfrahubCache
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
@@ -420,6 +422,20 @@ def build_staged_apply_branch_status_writer(
     db: InfrahubDatabase, cache: InfrahubCache
 ) -> StoredStagedApplyBranchStatusWriter:
     return StoredStagedApplyBranchStatusWriter(db=db, write_blocker=StagedApplyWriteBlocker(cache=cache))
+
+
+async def scan_for_stopped_staged_applies(db: InfrahubDatabase, service: InfrahubServices) -> list[str]:
+    """Build the detection of a stopped apply from the running service and run one scan."""
+    branch_status = build_staged_apply_branch_status_writer(db=db, cache=service.cache)
+    identifier = StagedApplyFailureIdentifier(
+        db=db,
+        lock_reader=build_staged_apply_lock_reader(
+            cache=service.cache, lock_registry=lock.registry, worker_liveness=service.component
+        ),
+        write_blocker=branch_status.write_blocker,
+        branch_status=branch_status,
+    )
+    return await identifier.scan()
 
 
 def build_staged_apply_recoverer(
