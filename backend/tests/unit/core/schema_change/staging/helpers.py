@@ -170,13 +170,18 @@ class ImpactFailure:
     error: str
 
 
+RECALCULATION_REPLACEMENT = "recalculation"
+APPLY_REPLACEMENT = "apply"
+
+
 @dataclass(frozen=True)
 class ImpactReplacement:
     branch: str
     schema_change_id: str
     at: Timestamp
     user_id: str
-    allows_running_apply: bool
+    purpose: str
+    """`RECALCULATION_REPLACEMENT` or `APPLY_REPLACEMENT`, after the method called."""
 
 
 STORE_TASK_ID = "store_task_id"
@@ -226,24 +231,36 @@ class RecordingImpactStore(StagedImpactStore):
             and not self.failures
         )
 
-    async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
+    async def replace_staged_impact_for_recalculation(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
+        return await self._replace(
+            replacement=ImpactReplacement(
+                branch=branch,
+                schema_change_id=schema_change_id,
+                at=at,
+                user_id=user_id,
+                purpose=RECALCULATION_REPLACEMENT,
+            )
+        )
+
+    async def replace_staged_impact_for_apply(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        return await self._replace(
+            replacement=ImpactReplacement(
+                branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id, purpose=APPLY_REPLACEMENT
+            )
+        )
+
+    async def _replace(self, replacement: ImpactReplacement) -> str | None:
         """Return the ID of the impact it holds, as the running impact that replaces the one of the branch."""
         if self.errors.replacement is not None:
             raise self.errors.replacement
         if self.impact is None:
             return None
         self.journal.append(REPLACE_IMPACT)
-        self.replacements.append(
-            ImpactReplacement(
-                branch=branch,
-                schema_change_id=schema_change_id,
-                at=at,
-                user_id=user_id,
-                allows_running_apply=allows_running_apply,
-            )
-        )
+        self.replacements.append(replacement)
         return self.impact.uuid
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
@@ -307,18 +324,10 @@ class HeldImpactReplacingStore(RecordingImpactStore):
         self.waiting = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
-    ) -> str | None:
+    async def _replace(self, replacement: ImpactReplacement) -> str | None:
         self.waiting.set()
         await self.release.wait()
-        return await super().replace_staged_impact(
-            branch=branch,
-            schema_change_id=schema_change_id,
-            at=at,
-            user_id=user_id,
-            allows_running_apply=allows_running_apply,
-        )
+        return await super()._replace(replacement=replacement)
 
 
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):

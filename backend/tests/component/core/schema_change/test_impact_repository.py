@@ -387,12 +387,11 @@ class TestReplaceStagedImpact:
             *records[staged.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
         }
         replaced_at = Timestamp()
-        new_impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+        new_impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_recalculation(
             branch=BRANCH_NAME,
             schema_change_id=staged.schema_change_id,
             at=replaced_at,
             user_id=RECALCULATING_USER_ID,
-            allows_running_apply=False,
         )
         return ReplacedImpact(
             staged=staged,
@@ -467,12 +466,11 @@ class TestReplaceStagedImpact:
             "other_branch": other_branch_schema_change_id,
         }[case.name]
 
-        new_impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+        new_impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_recalculation(
             branch=BRANCH_NAME,
             schema_change_id=schema_change_id,
             at=Timestamp(),
             user_id=RECALCULATING_USER_ID,
-            allows_running_apply=False,
         )
 
         assert new_impact_id is None
@@ -535,12 +533,11 @@ async def test_completion_and_failure_write_nothing_when_the_impact_was_replaced
 ) -> None:
     staged = await _stage(db=db)
     repository = build_schema_change_impact_repository(db=db)
-    new_impact_id = await repository.replace_staged_impact(
+    new_impact_id = await repository.replace_staged_impact_for_recalculation(
         branch=BRANCH_NAME,
         schema_change_id=staged.schema_change_id,
         at=Timestamp(),
         user_id=RECALCULATING_USER_ID,
-        allows_running_apply=False,
     )
     before = await read_schema_change_records(db=db)
 
@@ -710,12 +707,11 @@ async def test_replacement_that_waits_for_the_completion_of_the_impact_deletes_i
                 schema_error=None,
             )
             waiting = asyncio.create_task(
-                build_schema_change_impact_repository(db=waiting_db).replace_staged_impact(
+                build_schema_change_impact_repository(db=waiting_db).replace_staged_impact_for_recalculation(
                     branch=BRANCH_NAME,
                     schema_change_id=staged.schema_change_id,
                     at=Timestamp(),
                     user_id=RECALCULATING_USER_ID,
-                    allows_running_apply=False,
                 )
             )
             await wait_for_a_blocked_transaction(db=db)

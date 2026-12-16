@@ -104,7 +104,11 @@ class SchemaChangeImpactReplaceQuery(Query):
         self.return_labels = ["impact_id"]
 
     def get_data(self) -> str | None:
-        """Return the ID of the impact created, or none when the branch does not hold the staged schema change."""
+        """Return the ID of the impact created.
+
+        Returns none when the branch does not hold the staged schema change, or when `allows_running_apply` is not set
+        and the schema change has a running application of an apply.
+        """
         result = self.get_result()
         if result is None:
             return None

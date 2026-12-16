@@ -71,6 +71,7 @@ from tests.unit.core.schema_change.replay.helpers import add_element, set_elemen
 from tests.unit.core.schema_change.staging.helpers import (
     ANNOUNCE_APPLIED,
     APPLY_COMPLETE,
+    APPLY_REPLACEMENT,
     APPLY_RESOLVE_VERSION,
     APPLY_START,
     APPLY_START_UPDATE,
@@ -467,7 +468,7 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
             schema_change_id=SCHEMA_CHANGE_ID,
             at=STARTED_AT,
             user_id=USER_ID,
-            allows_running_apply=True,
+            purpose=APPLY_REPLACEMENT,
         )
     ]
     assert apply.calculator.calls == [

@@ -102,12 +102,11 @@ class StagedApplyPlanner:
 
         """
         schema_change = staged.schema_change
-        impact_id = await self.impacts.replace_staged_impact(
+        impact_id = await self.impacts.replace_staged_impact_for_apply(
             branch=schema_change.branch,
             schema_change_id=schema_change.uuid,
             at=at,
             user_id=user_id,
-            allows_running_apply=True,
         )
         if impact_id is None:
             return UncalculatedStagedUpdate(error=SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR)

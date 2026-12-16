@@ -1999,12 +1999,11 @@ class TestStartStagedApply:
     async def test_recalculation_while_the_apply_runs_returns_no_impact_and_writes_nothing(
         self, db: InfrahubDatabase, started_applies: StartedApplies
     ) -> None:
-        impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+        impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_recalculation(
             branch=BRANCH_NAME,
             schema_change_id=started_applies.staged.schema_change_id,
             at=Timestamp(),
             user_id=STAGING_USER_ID,
-            allows_running_apply=False,
         )
 
         assert impact_id is None
@@ -2091,12 +2090,11 @@ async def test_replacement_of_the_impact_by_the_apply_itself_creates_a_running_i
     )
     await start_apply_of_staged_schema_change(db=db, branch=BRANCH_NAME, schema_change_id=staged.schema_change_id)
 
-    impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact(
+    impact_id = await build_schema_change_impact_repository(db=db).replace_staged_impact_for_apply(
         branch=BRANCH_NAME,
         schema_change_id=staged.schema_change_id,
         at=Timestamp(),
         user_id=STAGING_USER_ID,
-        allows_running_apply=True,
     )
 
     records = await read_schema_change_records(db=db)
