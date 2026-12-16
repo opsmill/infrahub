@@ -1,0 +1,34 @@
+backend/tests/unit/license/test_models.py
+  s_1df8eb94da3d51::t_65c51d4b4c1445 1-2,4-66,86-95
+  s_1df8eb94da3d51::t_865eaaf26759eb 3,97-104
+  s_1df8eb94da3d51::t_da1e212e23defe 75-81
+  s_6c95c7b98dcf6d::t_3352aa1f02b708 67-74,82-85,96,105
+backend/infrahub/license/models.py
+  s_1df8eb94da3d51::t_cf9d715898ed27 1-39,46-72,83-89
+  s_1df8eb94da3d51::t_d136cc20311177 42-45,74-80,91
+  s_6c95c7b98dcf6d::t_f4bcbf7185872d 40-41,73,81-82,90,92-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3501beeab23dd0710aa28d6f69f7876613740d1",
+  "prompts": {},
+  "sessions": {
+    "s_1df8eb94da3d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6a82980-5a58-459a-a19c-297b9025dff8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Saltaferis Dimitrios <d.saltaferis@gmail.com>"
+    },
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
