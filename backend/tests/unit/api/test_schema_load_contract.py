@@ -555,6 +555,6 @@ def test_empty_name_in_a_migrate_entry_is_rejected() -> None:
         SchemaLoadAPI.model_validate(payload)
 
     assert [(error["loc"], error["msg"]) for error in exc_info.value.errors()] == [
-        (("nodes", 0, "attributes", 0, "migrate", 0, "name"), r"String should match pattern '^[a-z0-9\_]+$'"),
+        (("nodes", 0, "attributes", 0, "Text", "migrate", 0, "name"), r"String should match pattern '^[a-z0-9\_]+$'"),
         (("nodes", 0, "migrate", 0, "name"), "String should match pattern '^[A-Z][a-zA-Z0-9]+$'"),
     ]

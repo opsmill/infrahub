@@ -953,7 +953,14 @@ class SdkSchemaGenerator:
     def __init__(self, context: Context) -> None:
         from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-        from infrahub.core.constants import ComputedAttributeKind, UpdateSupport, Visibility
+        from infrahub.core.constants import (
+            NAME_REGEX,
+            NAMESPACE_REGEX,
+            NODE_NAME_REGEX,
+            ComputedAttributeKind,
+            UpdateSupport,
+            Visibility,
+        )
         from infrahub.core.schema.definitions.internal import (
             SchemaAttribute,
             attribute_schema,
@@ -1011,16 +1018,18 @@ class SdkSchemaGenerator:
                 "Text",
                 "Previous name of the node or generic; defaults to the current name when not set.",
                 optional=True,
+                regex=NODE_NAME_REGEX,
             ),
             self._field(
                 "namespace",
                 "Text",
                 "Previous namespace of the node or generic; defaults to the current namespace when not set.",
                 optional=True,
+                regex=NAMESPACE_REGEX,
             ),
         ]
         self.element_migrate_entry_fields = [
-            self._field("name", "Text", "Previous name of the attribute or relationship."),
+            self._field("name", "Text", "Previous name of the attribute or relationship.", regex=NAME_REGEX),
         ]
 
         self.list_parameters_fields = [
