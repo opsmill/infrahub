@@ -1,0 +1,23 @@
+backend/infrahub/git/branch_status.py
+  s_5835a37a87d0ae::t_f8f28dfc84583b 17-18
+backend/tests/unit/git/test_tasks.py
+  s_5835a37a87d0ae::t_2fa49f4ddbbdc9 305-306
+python_sdk
+  s_5835a37a87d0ae::t_5e1b19abe9f764 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2092ce158433c8fec13ca338b6d8fa2ce79dc32",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
