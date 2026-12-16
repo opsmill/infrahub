@@ -193,12 +193,20 @@ class StagingCandidateReader(Protocol):
         ...
 
     async def build_candidate(
-        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch: Branch,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         """Build the candidate of the schema files over the schema of the branch.
 
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
+
         Raises:
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the

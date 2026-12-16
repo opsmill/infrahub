@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.log import suppress_traceback_in_logs
 
@@ -667,25 +668,53 @@ class StagedSchemaChangeReplacedDuringRecalculationError(Error):
         super().__init__(self.message)
 
 
+class UnsubmittedImpactState(StrEnum):
+    """What became of a running impact of a staged schema change after the submission of its calculation raised."""
+
+    FAILED = "failed"
+    """The impact was set to failed."""
+    NO_LONGER_RUNNING = "no_longer_running"
+    """The impact was not running any more, so setting it to failed wrote nothing."""
+    LEFT_RUNNING = "left_running"
+    """Setting the impact to failed raised, so it is still running."""
+
+
+def _unsubmitted_impact_state_sentence(impact_state: UnsubmittedImpactState) -> str:
+    match impact_state:
+        case UnsubmittedImpactState.FAILED:
+            return "The impact is marked as failed. Try again later."
+        case UnsubmittedImpactState.NO_LONGER_RUNNING:
+            return (
+                "Another request replaced or discarded this impact meanwhile. Query the staged schema change of the "
+                "branch to read its current impact."
+            )
+        case UnsubmittedImpactState.LEFT_RUNNING:
+            return (
+                "The impact still shows as running, although no calculation runs for it. Recalculate the impact to "
+                "replace it."
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
+
+
 class StagedImpactNotSubmittedError(Error):
     """The submission of the calculation of a running impact of a staged schema change raised."""
 
     HTTP_CODE: int = 503
 
-    def __init__(self, *, branch_name: str, impact_id: str, is_impact_left_running: bool) -> None:
+    def __init__(self, *, branch_name: str, impact_id: str, impact_state: UnsubmittedImpactState) -> None:
         self.branch_name = branch_name
         self.impact_id = impact_id
-        self.is_impact_left_running = is_impact_left_running
-        impact_state = (
-            "The impact could not be set to failed and is still running."
-            if is_impact_left_running
-            else "The impact was set to failed."
-        )
+        self.impact_state = impact_state
         self.message = (
-            f"The calculation of the impact {impact_id} of the schema change staged on the branch {branch_name} was "
-            f"not submitted, because its submission raised an error. {impact_state}"
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            f"{_unsubmitted_impact_state_sentence(impact_state=impact_state)}"
         )
         super().__init__(self.message)
+
+    @property
+    def is_impact_left_running(self) -> bool:
+        return self.impact_state is UnsubmittedImpactState.LEFT_RUNNING
 
 
 class QueryError(Error):

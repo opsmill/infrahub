@@ -74,3 +74,19 @@ def test_schema_diff_with_a_removed_kind_is_read_back_from_its_json() -> None:
     diff = SchemaDiff(removed={SLOT_KIND: None, POWER_SLOT_KIND: HashableModelDiff()})
 
     assert SchemaDiff.model_validate_json(diff.model_dump_json()) == diff
+
+
+def test_schema_diff_prints_a_removed_kind_without_elements(capsys: pytest.CaptureFixture[str]) -> None:
+    diff = SchemaDiff(
+        changed={CAR_KIND: HashableModelDiff(changed={"attributes": HashableModelDiff(changed={"color": None})})},
+        removed={SLOT_KIND: None},
+    )
+
+    diff.print()
+
+    assert capsys.readouterr().out == (
+        "TestingCar                       | Changed\n"
+        "    attributes                   | Changed\n"
+        "        color                    | Changed\n"
+        "TestingSlot                      | Removed\n"
+    )

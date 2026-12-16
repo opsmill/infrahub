@@ -26,6 +26,7 @@ from infrahub.exceptions import (
     SchemaNotValidError,
     StagedImpactNotSubmittedError,
     StagedSchemaChangeApplyUnfinishedError,
+    UnsubmittedImpactState,
 )
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
@@ -76,8 +77,8 @@ NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 LEFT_RUNNING_ERROR = (
-    f"The calculation of the impact {IMPACT_ID} of the schema change staged on the branch {BRANCH_NAME} was not "
-    "submitted, because its submission raised an error. The impact could not be set to failed and is still running."
+    f"Could not submit the impact calculation of the schema change staged on the branch '{BRANCH_NAME}'. The impact "
+    "still shows as running, although no calculation runs for it. Recalculate the impact to replace it."
 )
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
@@ -159,6 +160,7 @@ class Staging:
             branch_name=BRANCH_NAME,
             schemas=schemas,
             clears=NO_FIELD_CLEARS,
+            file_clears=[NO_FIELD_CLEARS] * len(schemas),
             account_id=USER_ID,
             context=self.context,
             request_id=REQUEST_ID,
@@ -173,17 +175,28 @@ class Staging:
         ]
 
 
-def build_staging(
-    candidate: SchemaCandidate,
-    events: MemoryInfrahubEvent | None = None,
-    store_errors: ImpactStoreErrors | None = None,
-    refusal: RefusedStagingCase | None = None,
-    writer: RecordingStagedSchemaChangeWriter | None = None,
-) -> Staging:
-    """Build a staging that no apply refuses, or that the apply of the refusal case refuses.
+@dataclass(frozen=True)
+class StagingSetup:
+    """What a staging finds, and the collaborators that replace the ones that raise nothing."""
 
-    The writer returns `STAGED`, or none when the refusal case stores nothing, unless another writer is given.
-    """
+    events: MemoryInfrahubEvent | None = None
+    store_errors: ImpactStoreErrors | None = None
+    refusal: RefusedStagingCase | None = None
+    """The apply that refuses the staging; none when no apply refuses it."""
+
+    writer: RecordingStagedSchemaChangeWriter | None = None
+    """The writer of the staging; by default it returns `STAGED`, or none when the refusal case stores nothing."""
+
+    is_impact_held: bool = True
+    """Whether the impact store holds the impact; it does not when another request replaced it."""
+
+
+DEFAULT_STAGING_SETUP = StagingSetup()
+
+
+def build_staging(candidate: SchemaCandidate, setup: StagingSetup = DEFAULT_STAGING_SETUP) -> Staging:
+    """Build a staging over the candidate, as the setup describes."""
+    refusal = setup.refusal
     branch = Branch(name=BRANCH_NAME)
     impact = replace(
         build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), uuid=IMPACT_ID
@@ -192,11 +205,14 @@ def build_staging(
         reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING]),
         candidate_error=None if refusal is None else refusal.candidate_error,
     )
-    if writer is None:
-        writer = RecordingStagedSchemaChangeWriter(staged=STAGED if refusal is None or refusal.stores else None)
-    events = MemoryInfrahubEvent() if events is None else events
+    writer = (
+        RecordingStagedSchemaChangeWriter(staged=STAGED if refusal is None or refusal.stores else None)
+        if setup.writer is None
+        else setup.writer
+    )
+    events = MemoryInfrahubEvent() if setup.events is None else setup.events
     workflow = ContextRecordingWorkflow()
-    store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
+    store = RecordingImpactStore(impact=impact if setup.is_impact_held else None, journal=[], errors=setup.store_errors)
     return Staging(
         stager=SchemaChangeStager(
             lock_registry=InfrahubLockRegistry(local_only=True),
@@ -231,7 +247,9 @@ async def test_stage_of_files_that_change_the_schema_stores_it_sends_its_event_a
 
     assert staging.reader.branch_reads == [BRANCH_NAME]
     assert staging.reader.calls == [
-        CandidateReadCall(branch_name=BRANCH_NAME, schemas=tuple(schemas), clears=NO_FIELD_CLEARS)
+        CandidateReadCall(
+            branch_name=BRANCH_NAME, schemas=tuple(schemas), clears=NO_FIELD_CLEARS, file_clears=(NO_FIELD_CLEARS,)
+        )
     ]
     [staged] = staging.writer.calls
     assert (staged.branch, staged.operations, staged.user_id) == (BRANCH_NAME, tuple(candidate.operations), USER_ID)
@@ -318,7 +336,7 @@ async def test_stage_while_an_apply_runs_is_refused_and_stores_sends_and_submits
     equivalence_base_schema: SchemaBranch, case: RefusedStagingCase
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
-    staging = build_staging(candidate=candidate, refusal=case)
+    staging = build_staging(candidate=candidate, setup=StagingSetup(refusal=case))
 
     with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(case.expected_error)}$"):
         await staging.run(schemas=[relabel_manufacturer()])
@@ -350,16 +368,33 @@ async def test_stage_whose_submission_raises_raises_its_error_when_the_impact_ca
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
     staging = build_staging(
-        candidate=candidate, store_errors=ImpactStoreErrors(failure=ConnectionError(DATABASE_ERROR))
+        candidate=candidate, setup=StagingSetup(store_errors=ImpactStoreErrors(failure=ConnectionError(DATABASE_ERROR)))
     )
     staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
 
     with pytest.raises(StagedImpactNotSubmittedError, match=rf"^{re.escape(LEFT_RUNNING_ERROR)}$") as raised:
         await staging.run(schemas=[relabel_manufacturer()])
 
-    assert raised.value.is_impact_left_running is True
+    assert raised.value.impact_state is UnsubmittedImpactState.LEFT_RUNNING
     assert str(raised.value.__cause__) == TASK_SERVER_ERROR
     assert len(staging.writer.calls) == 1
+    assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
+    assert staging.store.failures == []
+    assert staging.workflow.submit_calls == []
+
+
+async def test_stage_whose_submission_raises_returns_the_schema_change_without_a_task_when_the_impact_was_replaced(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
+    staging = build_staging(candidate=candidate, setup=StagingSetup(is_impact_held=False))
+    staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
+
+    result = await staging.run(schemas=[relabel_manufacturer()])
+
+    assert result == SchemaStageResult(
+        schema_change_id=SCHEMA_CHANGE_ID, task_id=None, diff=candidate.validation.diff, warnings=[CANDIDATE_WARNING]
+    )
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert staging.store.failures == []
     assert staging.workflow.submit_calls == []
@@ -369,7 +404,9 @@ async def test_stage_whose_event_cannot_be_sent_still_submits_its_calculation(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
-    staging = build_staging(candidate=candidate, events=FailingInfrahubEvent(failing_kind=SchemaChangeStagedEvent))
+    staging = build_staging(
+        candidate=candidate, setup=StagingSetup(events=FailingInfrahubEvent(failing_kind=SchemaChangeStagedEvent))
+    )
 
     result = await staging.run(schemas=[relabel_manufacturer()])
 
@@ -392,7 +429,7 @@ async def test_stage_cancelled_while_its_event_is_sent_still_submits_its_calcula
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
     events = HeldInfrahubEvent()
-    staging = build_staging(candidate=candidate, events=events)
+    staging = build_staging(candidate=candidate, setup=StagingSetup(events=events))
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
     await asyncio.wait_for(events.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
@@ -414,7 +451,7 @@ async def test_stage_cancelled_while_its_schema_change_is_stored_still_sends_its
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
     writer = HeldStagedSchemaChangeWriter(staged=STAGED)
-    staging = build_staging(candidate=candidate, writer=writer)
+    staging = build_staging(candidate=candidate, setup=StagingSetup(writer=writer))
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
     await asyncio.wait_for(writer.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
@@ -460,6 +497,7 @@ async def test_stage_reads_and_stores_under_the_global_schema_lock_then_sends_an
         branch_name=BRANCH_NAME,
         schemas=[relabel_manufacturer()],
         clears=NO_FIELD_CLEARS,
+        file_clears=[NO_FIELD_CLEARS],
         account_id=USER_ID,
         context=InfrahubContext.init(
             branch=branch, account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID)

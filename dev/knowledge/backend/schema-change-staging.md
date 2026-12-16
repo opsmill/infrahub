@@ -78,9 +78,13 @@ always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
   `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
-  the error of the submission, with whether the impact is left `running`. When `fail_impact` raises
-  too, that error is logged and the impact stays `running`. The mutation lets the error propagate in
-  both cases; the staging request raises it only when the impact is left `running`.
+  the error of the submission, with what became of the impact
+  (`exceptions.py::UnsubmittedImpactState`): `failed`; no longer `running`, because another request
+  replaced or discarded it, so `fail_impact` wrote nothing; or still `running`, because
+  `fail_impact` raised too, and that error is logged. The message of the error states which, and
+  leaves out the impact ID, which stays on the error and in the log. The mutation lets the error
+  propagate in all three cases; the staging request raises it only when the impact is left
+  `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised. The staging request runs the whole staging in one
@@ -100,16 +104,16 @@ change", without the branch, and its `branch_name` parameter names the branch.
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
 
-- One calculation runs on a branch at a time. It holds the lock of the branch in the namespace
+- One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of
-  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock
-  `LOCK_RENEWALS_PER_TTL` times per time to live while it runs (`lock.py::RedisLock`, through
-  `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
-  raises `ValueError` when a lock that exists in the process is asked for with another time to
-  live or renewal. The time to live only releases the lock of a worker that stopped. An impact
-  that is `running` for longer than that time can still be running. An impact stays `running`
-  whenever its calculation ends before it stores a result or a failure. A recalculation replaces
-  it and waits for the lock.
+  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock `LOCK_RENEWALS_PER_TTL` times
+  per time to live while it runs (`lock.py::RedisLock`, through `registry.get(..., renew=True)`), so
+  a calculation that runs longer keeps the lock. The registry raises `ValueError` when a lock that
+  exists in the process is asked for with another time to live or renewal. The time to live releases
+  the lock of a worker that stopped, or of a calculation whose renewals failed for a whole time to
+  live. An impact that is `running` for longer than that time can still be running. An impact stays
+  `running` whenever its calculation ends before it stores a result or a failure. A recalculation
+  replaces it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
@@ -118,7 +122,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
   when the branch holds none, or when `set_impact_task_id` writes nothing because the impact is not
   stored, is no longer running, or its staged schema change is not stored, so a staging that
   replaces the schema change between the read and the write still stops it. Each later write
-  matches a `running` impact only.
+  matches a `running` impact only. While the validations run and the migrations are counted, the
+  calculation reads its impact every `SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS`, and cancels
+  them and stores nothing once the impact is no longer stored or no longer `running`. A read that
+  fails is logged and the calculation goes on.
 - The schema is the one the database holds. `BranchSchemaReader` compares the hash of the schema
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
@@ -127,7 +134,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
   the schema of the registry in place while the calculation awaits its validations. It also returns
   the branch it read under that lock, and the calculation takes `branched_from` from it, so that
-  `branched_from` and the hash of the schema come from one read. A calculation on a branch other
+  `branched_from` and the hash of the schema come from one read. The local lock does not stop another
+  worker from loading a schema during a reload, so the reader reads the branch again after each
+  reload, and returns only a branch whose stored hash is the hash of the schema in the registry. It
+  raises `BranchSchemaUnsettledError` after `SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS` reloads that
+  each end with another stored hash. A calculation on a branch other
   than the default branch reads, and copies, the schema of both branches. The impact stores the
   hash of the schema it used. `refresh_registry` runs the same check and reload, takes the local
   schema lock only to reload, and returns the schema of the registry without a copy, for a caller

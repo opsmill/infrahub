@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  globalDecisionOptions,
-  objectDecisionOptions,
+  globalPermissionDecisions,
+  objectPermissionDecisions,
 } from "@/entities/role-manager/domain/model/decision";
 import { getDecisionOptions } from "@/entities/role-manager/domain/use-cases/get-decision-options";
 
 describe("getDecisionOptions", () => {
-  it("returns objectDecisionOptions for CoreObjectPermission decision", () => {
+  it("returns objectPermissionDecisions for CoreObjectPermission decision", () => {
     // GIVEN
     const schemaKind = "CoreObjectPermission";
     const attributeName = "decision";
@@ -16,10 +16,10 @@ describe("getDecisionOptions", () => {
     const result = getDecisionOptions(schemaKind, attributeName);
 
     // THEN
-    expect(result).toBe(objectDecisionOptions);
+    expect(result).toBe(objectPermissionDecisions);
   });
 
-  it("returns globalDecisionOptions for CoreGlobalPermission decision", () => {
+  it("returns globalPermissionDecisions for CoreGlobalPermission decision", () => {
     // GIVEN
     const schemaKind = "CoreGlobalPermission";
     const attributeName = "decision";
@@ -28,7 +28,7 @@ describe("getDecisionOptions", () => {
     const result = getDecisionOptions(schemaKind, attributeName);
 
     // THEN
-    expect(result).toBe(globalDecisionOptions);
+    expect(result).toBe(globalPermissionDecisions);
   });
 
   it("returns null when attributeName is not 'decision'", () => {

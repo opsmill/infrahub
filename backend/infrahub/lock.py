@@ -202,7 +202,7 @@ class RedisLock:
     """Lock held in Redis by one acquisition, whose commands are safe to repeat because each compares its token.
 
     A lock that renews resets the time to live of its key while it is held, so the time to live only limits how long
-    the key outlives a holder that stopped.
+    the key outlives a holder that stopped or whose renewals failed for a whole time to live.
     """
 
     def __init__(

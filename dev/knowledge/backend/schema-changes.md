@@ -45,8 +45,9 @@ change, its application, its step or its impact.
   `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy
   that a merge writes takes the source of the schema change it copies. A vertex without the property
   reads as `user`. A `staged` schema change is stored and not applied: it has no version, no parent,
-  and no `applied_at`. Its steps are the step of its impact and the step of each apply of it.
-  Staging replaces the one the branch holds ([Staged Schema
+  and no `applied_at`. Its steps are the step of each apply of it and at most one step of its
+  impact: none while the calculation runs, and none when an operation no longer fits the branch or
+  the schema it produces is invalid. Staging replaces the one the branch holds ([Staged Schema
   Changes](schema-change-staging.md#staging)). The name, `<version in five digits>_<summary>`, is
   calculated when the GraphQL resolver reads it, and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
@@ -119,8 +120,11 @@ migration.
   of a branch.
 - `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
   impact, and the pages of its steps.
-- The indexes on `from` and on `to` of each edge type of the data graph: `DataChangedQuery` ([Data
-  Changes After a Staged Impact](schema-change-data-changed.md#the-query-and-its-plan)).
+- The indexes on `from` of the seven edge types that change a node (`DATA_CHANGE_EDGE_TYPES`), and
+  the indexes on `to` of `IS_RELATED`, `HAS_SOURCE` and `HAS_OWNER`:
+  `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
+  some kinds after a time ([Data Changes After a Staged
+  Impact](schema-change-data-changed.md#the-query-and-its-plan)).
 
 Operations have no index, because every query reaches them through the edge from their schema
 change. Migration records have no index either: the pages of a step and of an operation reach them

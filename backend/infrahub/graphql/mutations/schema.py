@@ -10,7 +10,7 @@ from infrahub import lock
 from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
+from infrahub.core.constants import RESTRICTED_NAMESPACES
 from infrahub.core.manager import NodeManager
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
@@ -28,11 +28,11 @@ from infrahub.exceptions import SchemaOperationsRebuildError, ValidationError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data, get_logger
-from infrahub.permissions import define_global_permission_from_branch
 from infrahub.utils import InfrahubStringEnum
 from infrahub.worker import WORKER_IDENTITY
 
 from ..types import DropdownFields
+from .schema_permission import raise_for_schema_permission
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -47,14 +47,6 @@ if TYPE_CHECKING:
 log = get_logger()
 
 FORCE_DESCRIPTION = "Change the schema even when a schema change is staged on the branch."
-
-
-def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
-    graphql_context.active_permissions.raise_for_permission(
-        permission=define_global_permission_from_branch(
-            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=graphql_context.branch.name
-        )
-    )
 
 
 class AttributeListProperty(InfrahubStringEnum):
@@ -200,7 +192,7 @@ class SchemaDropdownAdd(Mutation):
     ) -> Self:
         graphql_context: GraphqlContext = info.context
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
@@ -259,7 +251,7 @@ class SchemaDropdownRemove(Mutation):
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
@@ -310,7 +302,7 @@ class SchemaEnumAdd(Mutation):
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
@@ -353,7 +345,7 @@ class SchemaEnumRemove(Mutation):
     ) -> dict[str, bool]:
         graphql_context: GraphqlContext = info.context
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 

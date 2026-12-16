@@ -78,11 +78,11 @@ def device_element_property(
     )
 
 
-def rename_kind(*, kind: str, name: str, previous_name: str) -> SchemaOperation:
+def rename_kind(*, kind: str, name: str, previous_name: str, namespace: str = "Testing") -> SchemaOperation:
     return SchemaOperation(
         operation_type=SchemaOperationType.NODE_RENAME,
         kind=kind,
-        value={"name": name, "namespace": "Testing"},
+        value={"name": name, "namespace": namespace},
         previous_value={"name": previous_name, "namespace": "Testing"},
     )
 
@@ -432,6 +432,7 @@ PART_NUMBER_DEFINITION: dict[str, JsonValue] = {
     "parameters": {"id": None, "state": "present"},
     "deprecation": None,
     "display": "default",
+    "migrate": None,
 }
 SPARE_SFPS_DEFINITION: dict[str, JsonValue] = {
     "name": "spare_sfps",
@@ -445,53 +446,130 @@ SPARE_SFPS_DEFINITION: dict[str, JsonValue] = {
     "branch": "aware",
     "on_delete": "no-action",
 }
+INTERFACES_DEFINITION: dict[str, JsonValue] = {
+    "name": "interfaces",
+    "peer": TestKind.INTERFACE,
+    "kind": "Component",
+    "label": "Interfaces",
+    "identifier": "interfaceholder__interfaces",
+    "cardinality": "many",
+    "order_weight": 1000,
+    "optional": True,
+    "branch": "aware",
+    "inherited": True,
+    "on_delete": "cascade",
+}
+ENABLED_DEFINITION: dict[str, JsonValue] = {
+    "name": "enabled",
+    "kind": "Boolean",
+    "label": "Enabled",
+    "optional": True,
+    "branch": "aware",
+    "order_weight": 2000,
+    "default_value": True,
+}
+RENAME_MANUFACTURER_TO_PART_NUMBER = device_element_property(
+    section=ATTRIBUTES, name="manufacturer", property_name="name", value="part_number", previous="manufacturer"
+)
 
 
 @dataclass(frozen=True)
 class ExistingElementCase:
     name: str
-    operation: SchemaOperation
+    operations: tuple[SchemaOperation, ...]
+    """The operations that follow an unrelated first operation; the first of them is the one that is reported."""
     section: SchemaOperationSection
     definition: dict[str, JsonValue]
     """The definition of the branch, without the ID that the schema gives the element."""
+    kind: str = TestKind.DEVICE
+    """The kind that holds the element on the branch."""
 
 
 EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
     ExistingElementCase(
         name="added_attribute",
-        operation=SchemaOperation(
-            operation_type=SchemaOperationType.ELEMENT_ADD,
-            kind=TestKind.DEVICE,
-            section=ATTRIBUTES,
-            element_name="part_number",
-            value={"name": "part_number", "kind": "Number"},
+        operations=(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.DEVICE,
+                section=ATTRIBUTES,
+                element_name="part_number",
+                value={"name": "part_number", "kind": "Number"},
+            ),
         ),
         section=ATTRIBUTES,
         definition=PART_NUMBER_DEFINITION,
     ),
     ExistingElementCase(
         name="added_relationship",
-        operation=SchemaOperation(
-            operation_type=SchemaOperationType.ELEMENT_ADD,
-            kind=TestKind.DEVICE,
-            section=RELATIONSHIPS,
-            element_name="spare_sfps",
-            value={"name": "spare_sfps", "peer": TestKind.TAG, "cardinality": "one"},
+        operations=(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.DEVICE,
+                section=RELATIONSHIPS,
+                element_name="spare_sfps",
+                value={"name": "spare_sfps", "peer": TestKind.TAG, "cardinality": "one"},
+            ),
         ),
         section=RELATIONSHIPS,
         definition=SPARE_SFPS_DEFINITION,
     ),
     ExistingElementCase(
         name="attribute_renamed_to_the_name_of_another",
-        operation=device_element_property(
-            section=ATTRIBUTES,
-            name="manufacturer",
-            property_name="name",
-            value="part_number",
-            previous="manufacturer",
+        operations=(RENAME_MANUFACTURER_TO_PART_NUMBER,),
+        section=ATTRIBUTES,
+        definition=PART_NUMBER_DEFINITION,
+    ),
+    ExistingElementCase(
+        name="attribute_renamed_to_the_name_of_another_in_a_renamed_kind",
+        operations=(
+            RENAME_MANUFACTURER_TO_PART_NUMBER,
+            rename_kind(kind=TestKind.DEVICE, name="Router", previous_name="Device"),
         ),
         section=ATTRIBUTES,
         definition=PART_NUMBER_DEFINITION,
+    ),
+    ExistingElementCase(
+        name="attribute_renamed_to_the_name_of_another_in_a_kind_moved_to_another_namespace",
+        operations=(
+            RENAME_MANUFACTURER_TO_PART_NUMBER,
+            rename_kind(kind=TestKind.DEVICE, name="Device", previous_name="Device", namespace="Lab"),
+        ),
+        section=ATTRIBUTES,
+        definition=PART_NUMBER_DEFINITION,
+    ),
+    ExistingElementCase(
+        name="relationship_renamed_to_the_name_of_an_inherited_one_in_a_renamed_kind",
+        operations=(
+            device_element_property(
+                section=RELATIONSHIPS,
+                name="spare_sfps",
+                property_name="name",
+                value="interfaces",
+                previous="spare_sfps",
+            ),
+            rename_kind(kind=TestKind.DEVICE, name="Router", previous_name="Device"),
+        ),
+        section=RELATIONSHIPS,
+        definition=INTERFACES_DEFINITION,
+    ),
+    ExistingElementCase(
+        name="attribute_renamed_to_the_name_of_another_in_a_renamed_generic",
+        operations=(
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                kind=TestKind.INTERFACE,
+                section=ATTRIBUTES,
+                element_name="name",
+                property_name="name",
+                value="enabled",
+                previous_value="name",
+            ),
+            rename_kind(kind=TestKind.INTERFACE, name="Port", previous_name="Interface"),
+        ),
+        section=ATTRIBUTES,
+        definition=ENABLED_DEFINITION,
+        kind=TestKind.INTERFACE,
     ),
 ]
 
@@ -500,14 +578,14 @@ EXISTING_ELEMENT_CASES: list[ExistingElementCase] = [
 def test_element_that_the_kind_has_is_reported_with_the_definition_of_the_branch(
     equivalence_base_schema: SchemaBranch, case: ExistingElementCase
 ) -> None:
-    result = check(schema=equivalence_base_schema, operations=[DESCRIBE_SFP, case.operation])
+    result = check(schema=equivalence_base_schema, operations=[DESCRIBE_SFP, *case.operations])
 
     assert result.schema_error is None
     assert [(problem.position, problem.reason) for problem in result.problems] == [
         (1, SchemaChangeInvalidOperationReason.ELEMENT_EXISTS)
     ]
-    device = equivalence_base_schema.get(name=TestKind.DEVICE, duplicate=False)
-    elements = device.attributes if case.section == ATTRIBUTES else device.relationships
+    node = equivalence_base_schema.get(name=case.kind, duplicate=False)
+    elements = node.attributes if case.section == ATTRIBUTES else node.relationships
     (element_id,) = [element.id for element in elements if element.name == case.definition["name"]]
     assert result.problems[0].current_value == {"id": element_id, **case.definition}
 

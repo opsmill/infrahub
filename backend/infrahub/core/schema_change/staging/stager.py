@@ -88,16 +88,19 @@ class SchemaChangeStager:
         branch_name: str,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
         account_id: str,
         context: InfrahubContext,
         request_id: str,
     ) -> SchemaStageResult:
         """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
 
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
+
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
-        submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
-        failed, the result has no task. A cancellation of the caller stops none of this: a schema change that the
-        database stored always has its event sent and its calculation submitted.
+        submitted. A submission that raises leaves the schema change staged; when its impact is set to failed or is no
+        longer running, the result has no task. A cancellation of the caller stops none of this: a schema change that
+        the database stored always has its event sent and its calculation submitted.
 
         Raises:
             StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
@@ -105,12 +108,13 @@ class SchemaChangeStager:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
                 no operation; nothing is staged.
             BranchStatusError: When the branch does not accept writes once the global schema lock is held.
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
                 schema they build differs from the files laid over the branch schema.
-            StagedImpactNotSubmittedError: When the submission raised and the impact could not be set to failed, so
+            StagedImpactNotSubmittedError: When the submission raised and setting the impact to failed raised too, so
                 that it is still running; the schema change stays staged.
             CancelledError: When the caller is cancelled, once the staging ended.
 
@@ -124,6 +128,7 @@ class SchemaChangeStager:
                 branch_name=branch_name,
                 schemas=schemas,
                 clears=clears,
+                file_clears=file_clears,
                 account_id=account_id,
                 context=context,
                 request_id=request_id,
@@ -137,6 +142,7 @@ class SchemaChangeStager:
         branch_name: str,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
         account_id: str,
         context: InfrahubContext,
         request_id: str,
@@ -145,7 +151,9 @@ class SchemaChangeStager:
             branch = await self.candidate_reader.read_branch(branch_name=branch_name)
             # An apply that started while this request waited for the lock is refused before the files are checked.
             await self.apply_gate.refuse_unfinished_apply(branch_name=branch.name)
-            reading = await self.candidate_reader.build_candidate(branch=branch, schemas=schemas, clears=clears)
+            reading = await self.candidate_reader.build_candidate(
+                branch=branch, schemas=schemas, clears=clears, file_clears=file_clears
+            )
             candidate = reading.candidate
             diff = candidate.validation.diff
             if not diff.all:

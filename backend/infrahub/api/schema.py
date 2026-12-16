@@ -222,6 +222,9 @@ class SubmittedSchemaFiles:
     clears: SchemaFieldClears
     """The fields that the files set to null."""
 
+    file_clears: list[SchemaFieldClears]
+    """What each file states on its own, in the order of the files."""
+
 
 def read_submitted_schema_files(
     *, schemas: SchemasLoadAPI, clears_reader: SchemaFieldClearsReader
@@ -244,8 +247,13 @@ def read_submitted_schema_files(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
-    return SubmittedSchemaFiles(schemas=schema_roots, warnings=warnings, clears=clears)
+    file_clears = clears_reader.read_files(payloads=[schema.payload for schema in schemas.schemas])
+    return SubmittedSchemaFiles(
+        schemas=schema_roots,
+        warnings=warnings,
+        clears=clears_reader.combine(file_clears=file_clears),
+        file_clears=file_clears,
+    )
 
 
 @router.get("")
@@ -441,6 +449,11 @@ async def get_staged_schema_change_guard(db: InfrahubDatabase = Depends(get_db))
     return build_staged_schema_change_guard(db=db)
 
 
+async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
+    service: InfrahubServices = request.app.state.service
+    return build_branch_status_checker(db=db, cache=service.cache)
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -454,8 +467,8 @@ async def load_schema(
         default=False, description="Load the schema even when a schema change is staged on the branch."
     ),
     staged_change_guard: StagedSchemaChangeGuard = Depends(get_staged_schema_change_guard),
+    branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
 ) -> SchemaUpdate:
-    branch_status_checker = build_branch_status_checker(db=db, cache=request.app.state.service.cache)
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     _raise_for_schema_write_permission(permission_manager=permission_manager, branch_name=branch.name)
@@ -498,10 +511,12 @@ async def load_schema(
             default_branch_schema=default_branch_schema,
             schemas=files.schemas,
             clears=files.clears,
+            file_clears=files.file_clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += submitted.rename_warnings
         warnings += candidate.warnings
 
         if not result.diff.all:
@@ -543,11 +558,6 @@ async def load_schema(
 async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
     """Build the candidate builder on the event loop, since FastAPI runs a sync dependency in a worker thread."""
     return build_schema_candidate_builder()
-
-
-async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
-    service: InfrahubServices = request.app.state.service
-    return build_branch_status_checker(db=db, cache=service.cache)
 
 
 async def get_staging_event_service(request: Request) -> InfrahubEventService:
@@ -606,6 +616,7 @@ async def stage_schema(
             branch_name=branch.name,
             schemas=files.schemas,
             clears=files.clears,
+            file_clears=files.file_clears,
             account_id=account_session.account_id,
             context=context,
             request_id=get_log_data().get("request_id", ""),
@@ -646,9 +657,11 @@ async def check_schema(
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=files.schemas,
         clears=files.clears,
+        file_clears=files.file_clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += submitted.rename_warnings
     warnings += candidate.warnings
 
     # ----------------------------------------------------------

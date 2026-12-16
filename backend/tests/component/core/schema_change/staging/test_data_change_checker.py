@@ -16,7 +16,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.staging.data_change_checker import StagedDataChangeChecker
 from infrahub.core.timestamp import Timestamp
 from tests.component.core.schema_change.helpers import RegistrySchemaReader
-from tests.helpers.schema.agnostic_retirement import AGNOSTIC_BEACON, BEACON_KIND
+from tests.helpers.schema.agnostic_retirement import AGNOSTIC_BEACON, AGNOSTIC_GADGET, BEACON_KIND, GADGET_KIND
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -27,7 +27,7 @@ BRANCH_NAME = "data-change-branch"
 CAR_GENERIC_KIND = "TestCar"
 CAR_KIND = "TestElectricCar"
 PERSON_KIND = "TestPerson"
-ALL_KINDS = [CAR_GENERIC_KIND, CAR_KIND, PERSON_KIND, BEACON_KIND]
+ALL_KINDS = [CAR_GENERIC_KIND, CAR_KIND, PERSON_KIND, BEACON_KIND, GADGET_KIND]
 MISSING_KIND = "TestMissing"
 EDGE_LIMIT_ABOVE_THE_DATA_SET = 1_000
 
@@ -90,6 +90,12 @@ CHECK_CASES: list[CheckCase] = [
         expected=True,
     ),
     CheckCase(
+        name="branch_does_not_read_the_change_of_the_default_branch",
+        branch_name=BRANCH_NAME,
+        kinds=[GADGET_KIND],
+        expected=False,
+    ),
+    CheckCase(
         name="kind_that_the_schema_does_not_hold_has_no_change",
         branch_name=BRANCH_NAME,
         kinds=[MISSING_KIND],
@@ -106,14 +112,17 @@ class TestStagedDataChangeChecker:
     async def data_changes(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, generic_car_person_schema_scope_class: None
     ) -> DataChanges:
-        """Change cars, a person and a beacon on the branch, and one car on the default branch, after `since`.
+        """Change cars, a person and a beacon on the branch, and a car and a gadget on the default branch, after `since`.
 
         On the branch a car gets a color, a car is created, a car is deleted and a car gets an owner, a person gets a
-        name, and the beacon, whose kind has no branch of its own, gets a name. Before `since` the branch gave a color
-        to one more car, and the default branch removed the owner of a car.
+        name, and the beacon, whose kind has no branch of its own, gets a name. The gadget, which only the default
+        branch changes, gets a name. Before `since` the branch gave a color to one more car, and the default branch removed the owner of a
+        car.
         """
         main = default_branch_scope_class
-        registry.schema.register_schema(schema=SchemaRoot(nodes=[deepcopy(AGNOSTIC_BEACON)]), branch=main.name)
+        registry.schema.register_schema(
+            schema=SchemaRoot(nodes=[deepcopy(AGNOSTIC_BEACON), deepcopy(AGNOSTIC_GADGET)]), branch=main.name
+        )
         edited = await _create(db=db, branch=main, kind=CAR_KIND, name="edited", color="white")
         deleted = await _create(db=db, branch=main, kind=CAR_KIND, name="deleted", color="white")
         given_an_owner = await _create(db=db, branch=main, kind=CAR_KIND, name="given-an-owner", color="white")
@@ -130,6 +139,7 @@ class TestStagedDataChangeChecker:
         await owned.save(db=db)
         await _create(db=db, branch=main, kind=PERSON_KIND, name="not-changed")
         beacon = await _create(db=db, branch=main, kind=BEACON_KIND, name="beacon")
+        gadget = await _create(db=db, branch=main, kind=GADGET_KIND, name="gadget")
         branch = await create_branch(db=db, branch_name=BRANCH_NAME)
         await _set_attribute(db=db, branch=branch, node=edited_before, name="color", value="gray")
 
@@ -151,6 +161,7 @@ class TestStagedDataChangeChecker:
         await _set_attribute(db=db, branch=branch, node=renamed_person, name="name", value="renamed-on-branch")
         await _set_attribute(db=db, branch=branch, node=beacon, name="name", value="beacon-renamed")
         await _set_attribute(db=db, branch=main, node=edited_on_default_branch, name="color", value="blue")
+        await _set_attribute(db=db, branch=main, node=gadget, name="name", value="gadget-renamed")
 
         return DataChanges(since=since, since_the_relationship_removal=since_the_relationship_removal)
 

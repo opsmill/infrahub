@@ -14,11 +14,31 @@ with `SchemaCandidateBuilder`, which `factory.py::build_schema_candidate_builder
 candidate schema is the schema that `SchemaChangeApplier` builds from the operations, except when a
 schema file changes nothing (see step 3 below).
 
-A schema load and a schema check call
-`core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`. It first
-passes the files through `SubmittedSchemaIdResolver`, which keeps only the IDs that the branch
-holds for the same element, removes or skips the others with a warning, or refuses the load (see
-*IDs in a submitted schema* in `schema-definitions.md`). It then calls `from_schema_root` through
+A schema load, a schema check and a staging call
+`core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas` with the
+files, what they state together (`clears`) and what each file states (`file_clears`). It resolves
+the renames and IDs of the files in this order, and any refusal is a `SchemaNotValidError` (HTTP
+422) raised before an operation is built:
+
+- `SchemaRenameFileChecker` first checks the `migrate` blocks of the files on their own. It runs before
+  the ID resolver, which would remove an `id` copied from another instance and hide the refusal of
+  an element that sets both `id` and a `migrate` list with entries.
+- `SchemaRenameResolver` then looks up the previous names on the branch, and returns copies of the files
+  with the `id` of each renamed element set, the IDs it set (`resolved_ids`) and the `renamed` and
+  `migrate_not_found` warnings.
+- `SubmittedSchemaIdResolver` runs on those copies. It keeps only the IDs that the branch holds for
+  the same element, removes or skips the others with a warning, or refuses the load.
+- The resolved IDs join the IDs that the payload walk read from the files, in
+  `SchemaFieldClears.stored_ids`. The walk reads the raw payload, which has no `id` for an element
+  renamed by `migrate`, and the clearer finds the stored element of each path through
+  `stored_ids`. Without the resolved IDs, the clearer would look a renamed element up by its new
+  name and find nothing, so it would not keep the stored `optional` of the attribute and would
+  return no `kept_value` warning for it.
+
+Both resolvers are described in *Renames by previous name in a submitted schema* and *IDs in a
+submitted schema* in `schema-definitions.md`. `SubmittedSchemaCandidate` returns the warnings of the
+ID resolver and of the rename resolver, which the load, the check and the staging add to their
+warnings in that order. The function then calls `from_schema_root` through
 `build_candidate_from_schemas` of the same module:
 
 1. When the file gives a kind of the branch schema an ID that the branch schema does not hold, it
@@ -35,8 +55,8 @@ holds for the same element, removes or skips the others with a warning, or refus
    overwrites the stored row of the renamed kind.
 3. The candidate builder lays the merged file over a copy of the branch schema with
    `LaidOverSchema.lay_over`, which the difference builder of a rebase also uses, and runs
-   `SchemaFieldClearer` on it, which clears each allow-listed field that the file sets to `null`,
-   except `parameters` on a `NumberPool` attribute, which it ignores with an `ignored_value` warning,
+   `SchemaFieldClearer` on it, which clears each allow-listed field that the file sets to `null`
+   and each `migrate` list that it sets to `null` or `[]`, except `parameters` on a `NumberPool` attribute, which it ignores with an `ignored_value` warning,
    and sets `optional` from the file or, for an existing attribute, from the stored value; the
    candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
    [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then reads the stated kinds from the

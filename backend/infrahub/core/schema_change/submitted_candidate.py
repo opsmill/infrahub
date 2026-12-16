@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema.renames.file_checker import SchemaRenameFileChecker
+from infrahub.core.schema.renames.resolver import SchemaRenameResolver
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.exceptions import SchemaNotValidError
@@ -72,6 +75,7 @@ def build_candidate_from_schemas(
 class SubmittedSchemaCandidate:
     candidate: SchemaCandidate
     id_warnings: list[SchemaWarning]
+    rename_warnings: list[SchemaWarning]
 
 
 async def build_candidate_from_submitted_schemas(
@@ -82,19 +86,31 @@ async def build_candidate_from_submitted_schemas(
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
     clears: SchemaFieldClears,
+    file_clears: Sequence[SchemaFieldClears],
 ) -> SubmittedSchemaCandidate:
-    """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
+    """Resolve the renames and IDs of the submitted schema files, then build their candidate schema over the branch schema.
+
+    `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
     Raises:
-        SchemaNotValidError: When a submitted ID refuses the load, or the candidate is not a valid update of the
-            branch schema.
+        SchemaNotValidError: When a `migrate` block or a submitted ID refuses the load, or the candidate is not a
+            valid update of the branch schema.
         SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not hold.
         SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the schema
             they build differs from the files laid over the branch schema.
 
     """
+    # The file check runs first, because the ID resolution removes an `id` that no schema vertex holds.
+    file_errors = SchemaRenameFileChecker().check(branch_schema=branch_schema, schemas=schemas, file_clears=file_clears)
+    if file_errors:
+        raise SchemaNotValidError(message=", ".join(file_errors))
+
+    renames = SchemaRenameResolver().resolve(branch_schema=branch_schema, schemas=list(schemas))
+    if renames.errors:
+        raise SchemaNotValidError(message=", ".join(renames.errors))
+
     resolution = await SubmittedSchemaIdResolver(lookup=SchemaElementRepository(db=db)).resolve(
-        branch_schema=branch_schema, schemas=schemas
+        branch_schema=branch_schema, schemas=renames.schemas
     )
     if resolution.errors:
         raise SchemaNotValidError(message=", ".join(resolution.errors))
@@ -104,6 +120,8 @@ async def build_candidate_from_submitted_schemas(
         branch_schema=branch_schema,
         default_branch_schema=default_branch_schema,
         schemas=resolution.schemas,
-        clears=clears,
+        clears=dataclasses.replace(clears, stored_ids=(*clears.stored_ids, *renames.resolved_ids.items())),
     )
-    return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
+    return SubmittedSchemaCandidate(
+        candidate=candidate, id_warnings=resolution.warnings, rename_warnings=renames.warnings
+    )

@@ -44,6 +44,7 @@ from tests.unit.core.schema_change.replay.helpers import add_element, set_elemen
 from tests.unit.core.schema_change.staging.helpers import (
     BRANCH_NAME,
     DEFAULT_BRANCH_NAME,
+    IMPACT_CHECK_INTERVAL_SECONDS,
     LOCK_TTL_SECONDS,
     READ_SCHEMA,
     SCHEMA_CHANGE_ID,
@@ -70,6 +71,7 @@ from tests.unit.core.schema_change.staging.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.models import SchemaUpdateValidationResult
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.core.schema_change.protocols import (
@@ -170,6 +172,7 @@ class CalculationSetup:
     planner: SchemaChangeStepPlanner | None = None
     completion_error: Exception | None = None
     failure_error: Exception | None = None
+    impact_read_error: Exception | None = None
     schema_changes: StagedSchemaChangeReader | None = None
     lock_registry: InfrahubLockRegistry | None = None
 
@@ -193,6 +196,7 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
             task=setup.task_error,
             completion=setup.completion_error,
             failure=setup.failure_error,
+            read=setup.impact_read_error,
         ),
     )
     validator = RecordingStepValidator() if setup.validator is None else setup.validator
@@ -754,3 +758,81 @@ def test_outcome_with_the_fields_of_two_kinds_of_outcome_is_refused(case: Imposs
             validations=case.validations,
             error=case.error,
         )
+
+
+class ImpactReplacingStepValidator(RecordingStepValidator):
+    """Replaces the impact as a later staging of the branch does, then runs until it is cancelled."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.impacts: RecordingImpactStore | None = None
+        self.cancelled = asyncio.Event()
+
+    async def run(
+        self,
+        *,
+        branch: Branch,
+        schema: SchemaBranch,
+        validation: SchemaUpdateValidationResult,
+        skip: frozenset[SchemaPath],
+        is_isolated: bool,
+    ) -> list[ValidationOutcome]:
+        await super().run(branch=branch, schema=schema, validation=validation, skip=skip, is_isolated=is_isolated)
+        if self.impacts is not None:
+            self.impacts.impact = None
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
+        return []
+
+
+async def test_calculation_whose_impact_is_replaced_during_the_validations_stops_them_and_counts_no_migration(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    validator = ImpactReplacingStepValidator()
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup(validator=validator))
+    validator.impacts = calculation.store
+
+    outcome = await asyncio.wait_for(calculation.run(), timeout=WAIT_TIMEOUT_SECONDS)
+
+    assert outcome == NOT_STORED
+    assert validator.cancelled.is_set()
+    assert calculation.counter.calls == []
+    assert (calculation.store.completions, calculation.store.failures) == ([], [])
+
+
+class SlowStepValidator(RecordingStepValidator):
+    """Runs for several intervals of the impact check, so that the calculation reads its impact meanwhile."""
+
+    async def run(
+        self,
+        *,
+        branch: Branch,
+        schema: SchemaBranch,
+        validation: SchemaUpdateValidationResult,
+        skip: frozenset[SchemaPath],
+        is_isolated: bool,
+    ) -> list[ValidationOutcome]:
+        await asyncio.sleep(IMPACT_CHECK_INTERVAL_SECONDS * 5)
+        return await super().run(
+            branch=branch, schema=schema, validation=validation, skip=skip, is_isolated=is_isolated
+        )
+
+
+async def test_calculation_whose_impact_cannot_be_read_during_the_validations_stores_its_result(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    calculation = build_calculation(
+        schema=equivalence_base_schema,
+        setup=CalculationSetup(
+            validator=SlowStepValidator(), impact_read_error=RedisConnectionError("database unavailable")
+        ),
+    )
+
+    outcome = await asyncio.wait_for(calculation.run(), timeout=WAIT_TIMEOUT_SECONDS)
+
+    assert outcome.is_stored is True
+    assert len(calculation.store.completions) == 1
+    assert calculation.store.reads > 0

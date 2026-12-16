@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from graphene import Boolean, Field, Mutation, ObjectType, String
 
 from infrahub import lock
-from infrahub.core.constants import GlobalPermissions
 from infrahub.core.schema_change.factory import (
     build_staged_apply_gate,
     build_staged_impact_recalculator,
@@ -17,12 +16,12 @@ from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data, get_logger
-from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY
 from infrahub.workflows.constants import WorkflowTag
 
 from ..types.task import TaskInfo
+from .schema_permission import raise_for_schema_permission
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -32,14 +31,6 @@ if TYPE_CHECKING:
     from ..initialization import GraphqlContext
 
 log = get_logger()
-
-
-def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
-    graphql_context.active_permissions.raise_for_permission(
-        permission=define_global_permission_from_branch(
-            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=graphql_context.branch.name
-        )
-    )
 
 
 def _build_staged_apply_gate(graphql_context: GraphqlContext) -> StagedApplyGate:
@@ -75,7 +66,7 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         branch = graphql_context.branch
         service = graphql_context.active_service
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         recalculator = build_staged_impact_recalculator(
@@ -117,7 +108,7 @@ class SchemaChangeStagedApply(Mutation):
         branch = graphql_context.branch
         service = graphql_context.active_service
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         reviewed = await _build_staged_apply_gate(graphql_context=graphql_context).check_reviewed(
@@ -153,7 +144,7 @@ class SchemaChangeStagedDiscard(Mutation):
         graphql_context: GraphqlContext = info.context
         branch = graphql_context.branch
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         service = graphql_context.active_service

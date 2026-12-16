@@ -129,6 +129,12 @@ SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
     "changed."
 )
 
+SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS = 5
+"""How long a calculation runs its validations and counts between two reads of whether its impact is still running."""
+
+SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS = 3
+"""How many times a read of a branch and its schema reloads the schema before it gives up on a schema that keeps changing."""
+
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
 SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR = (
     "The calculation failed while taking the lock of the branch. The log of its task holds the details."

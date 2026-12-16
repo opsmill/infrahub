@@ -85,6 +85,7 @@ STAGED_AT = "2026-03-02T09:00:00.000000Z"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 DEFAULT_BRANCH_NAME = "main"
 LOCK_TTL_SECONDS = 60
+IMPACT_CHECK_INTERVAL_SECONDS = 0.01
 
 
 def build_staged(
@@ -242,13 +243,14 @@ class ImpactStoreErrors:
     task: Exception | None = None
     completion: Exception | None = None
     failure: Exception | None = None
+    read: Exception | None = None
 
 
 class RecordingImpactStore(StagedImpactStore):
     """Holds one impact, or none, and keeps what a calculation writes to it.
 
     A write to an impact that it does not hold, or that is not running, writes nothing. With an error for a
-    replacement, a task, a completion or a failure, that call raises it instead.
+    replacement, a task, a completion, a failure or a read, that call raises it instead.
     """
 
     def __init__(
@@ -265,6 +267,7 @@ class RecordingImpactStore(StagedImpactStore):
         self.task_ids: list[str] = []
         self.completions: list[ImpactCompletion] = []
         self.failures: list[ImpactFailure] = []
+        self.reads = 0
 
     def _is_running(self, impact_id: str) -> bool:
         return (
@@ -308,6 +311,9 @@ class RecordingImpactStore(StagedImpactStore):
         return self.impact.uuid
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
+        self.reads += 1
+        if self.errors.read is not None:
+            raise self.errors.read
         if self.impact is None or self.impact.uuid != impact_id:
             return None
         return self.impact
@@ -531,6 +537,7 @@ class CandidateReadCall:
     branch_name: str
     schemas: tuple[SchemaRoot, ...]
     clears: SchemaFieldClears
+    file_clears: tuple[SchemaFieldClears, ...]
 
 
 class FixedStagingCandidateReader(StagingCandidateReader):
@@ -550,9 +557,18 @@ class FixedStagingCandidateReader(StagingCandidateReader):
         return self.reading.branch
 
     async def build_candidate(
-        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch: Branch,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
-        self.calls.append(CandidateReadCall(branch_name=branch.name, schemas=tuple(schemas), clears=clears))
+        self.calls.append(
+            CandidateReadCall(
+                branch_name=branch.name, schemas=tuple(schemas), clears=clears, file_clears=tuple(file_clears)
+            )
+        )
         if self.candidate_error is not None:
             raise self.candidate_error
         return self.reading
@@ -1053,10 +1069,15 @@ class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
         return await super().read_branch(branch_name=branch_name)
 
     async def build_candidate(
-        self, *, branch: Branch, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch: Branch,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         self.timeline.checkpoint(READ_CANDIDATE)
-        return await super().build_candidate(branch=branch, schemas=schemas, clears=clears)
+        return await super().build_candidate(branch=branch, schemas=schemas, clears=clears, file_clears=file_clears)
 
 
 class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
@@ -1143,5 +1164,6 @@ def build_staged_impact_calculator(
         ),
         lock_registry=lock_registry,
         lock_ttl_seconds=LOCK_TTL_SECONDS,
+        impact_check_interval_seconds=IMPACT_CHECK_INTERVAL_SECONDS,
         default_branch_name=DEFAULT_BRANCH_NAME,
     )

@@ -231,7 +231,8 @@ SchemaChangeInvalidOperationReason = Enum.from_enum(
         values={
             SchemaChangeInvalidOperationReasonEnum.ELEMENT_REMOVED: (
                 "The branch's current schema no longer has the kind, attribute or relationship that the operation "
-                "changes."
+                "changes, or the property that the operation sets, for example a parameter of the previous kind of "
+                "an attribute whose kind the branch changed."
             ),
             SchemaChangeInvalidOperationReasonEnum.VALUE_CHANGED: (
                 "The current value of the property differs from the previous value stored in the operation."
