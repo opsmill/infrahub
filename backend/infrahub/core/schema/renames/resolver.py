@@ -159,8 +159,13 @@ class SchemaRenameResolver:
                         message=f"Renamed from '{match.previous_name}' through 'migrate'",
                     )
                 )
-            elif inherited := self._inherited_previous_names(
-                branch_schema=branch_schema, element=element, stored_kind=stored_kind, previous_names=previous_names
+            elif not current_exists and (
+                inherited := self._inherited_previous_names(
+                    branch_schema=branch_schema,
+                    element=element,
+                    stored_kind=stored_kind,
+                    previous_names=previous_names,
+                )
             ):
                 errors.extend(
                     f"{element.key}: '{name}' is inherited from '{generic_kind}', and 'migrate' cannot move a field "

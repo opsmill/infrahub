@@ -592,7 +592,11 @@ def test_inherited_field_check_reads_the_stored_generic_under_its_previous_kind(
     assert errors == ["DcimDevice.hostname: 'hostname' is inherited from 'DcimEndpoint', set 'migrate' on the generic"]
 
 
-def _branch_schema_with_device_label(inherited: bool) -> SchemaBranch:
+def _branch_schema_with_device(
+    generic_fields: list[AttributeSchema | RelationshipSchema],
+    device_fields: list[AttributeSchema | RelationshipSchema],
+    device_namespace: str = "Dcim",
+) -> SchemaBranch:
     schema_branch = SchemaBranch(cache={}, name="main")
     schema_branch.load_schema(
         schema=SchemaRoot(
@@ -601,16 +605,18 @@ def _branch_schema_with_device_label(inherited: bool) -> SchemaBranch:
                     id="stored-endpoint",
                     name="Endpoint",
                     namespace="Infra",
-                    attributes=[AttributeSchema(name="label", kind="Text")],
+                    attributes=[field for field in generic_fields if isinstance(field, AttributeSchema)],
+                    relationships=[field for field in generic_fields if isinstance(field, RelationshipSchema)],
                 )
             ],
             nodes=[
                 NodeSchema(
                     id="stored-device",
                     name="Device",
-                    namespace="Dcim",
+                    namespace=device_namespace,
                     inherit_from=["InfraEndpoint"],
-                    attributes=[AttributeSchema(name="label", kind="Text", inherited=inherited)],
+                    attributes=[field for field in device_fields if isinstance(field, AttributeSchema)],
+                    relationships=[field for field in device_fields if isinstance(field, RelationshipSchema)],
                 )
             ],
         )
@@ -618,29 +624,110 @@ def _branch_schema_with_device_label(inherited: bool) -> SchemaBranch:
     return schema_branch
 
 
-def _label_renamed_on_the_generic_and_the_node() -> dict[str, Any]:
+@dataclass(frozen=True)
+class StoredNodeFieldCase:
+    name: str
+    branch_schema: SchemaBranch
+    file: dict[str, Any]
+    expected: list[str]
+
+
+def _title_file(**node_fields: Any) -> dict[str, Any]:
     return _file(
         nodes=[
-            _node(inherit_from=["InfraEndpoint"], attributes=[_attribute(name="title", migrate=[{"name": "label"}])])
+            _node(
+                inherit_from=["InfraEndpoint"],
+                attributes=[_attribute(name="title", migrate=[{"name": "label"}])],
+                **node_fields,
+            )
         ],
         generics=[_generic(attributes=[_attribute(name="title", migrate=[{"name": "label"}])])],
     )
 
 
-def test_migrate_on_a_field_that_the_stored_node_overrides_is_accepted() -> None:
-    errors = _check(
-        _label_renamed_on_the_generic_and_the_node(), branch_schema=_branch_schema_with_device_label(inherited=False)
-    )
-
-    assert errors == []
+def _label(inherited: bool = False) -> AttributeSchema:
+    return AttributeSchema(name="label", kind="Text", inherited=inherited)
 
 
-def test_migrate_on_a_field_that_the_stored_node_inherits_is_refused() -> None:
-    errors = _check(
-        _label_renamed_on_the_generic_and_the_node(), branch_schema=_branch_schema_with_device_label(inherited=True)
-    )
+TITLE_REFUSED = ["DcimDevice.title: 'title' is inherited from 'InfraEndpoint', set 'migrate' on the generic"]
 
-    assert errors == ["DcimDevice.title: 'title' is inherited from 'InfraEndpoint', set 'migrate' on the generic"]
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StoredNodeFieldCase(
+            name="attribute_the_node_overrides",
+            branch_schema=_branch_schema_with_device(generic_fields=[_label()], device_fields=[_label()]),
+            file=_title_file(),
+            expected=[],
+        ),
+        StoredNodeFieldCase(
+            name="attribute_the_node_overrides_already_renamed",
+            branch_schema=_branch_schema_with_device(
+                generic_fields=[AttributeSchema(name="title", kind="Text")],
+                device_fields=[AttributeSchema(name="title", kind="Text")],
+            ),
+            file=_title_file(),
+            expected=[],
+        ),
+        StoredNodeFieldCase(
+            name="relationship_the_node_overrides",
+            branch_schema=_branch_schema_with_device(
+                generic_fields=[RelationshipSchema(name="owner", peer="InfraSite")],
+                device_fields=[RelationshipSchema(name="owner", peer="InfraSite")],
+            ),
+            file=_file(
+                nodes=[
+                    _node(
+                        inherit_from=["InfraEndpoint"],
+                        attributes=[],
+                        relationships=[_relationship(name="manager", migrate=[{"name": "owner"}])],
+                    )
+                ],
+                generics=[
+                    _generic(attributes=[], relationships=[_relationship(name="manager", migrate=[{"name": "owner"}])])
+                ],
+            ),
+            expected=[],
+        ),
+        StoredNodeFieldCase(
+            name="attribute_the_node_overrides_renamed_with_the_node",
+            branch_schema=_branch_schema_with_device(
+                generic_fields=[_label()], device_fields=[_label()], device_namespace="Infra"
+            ),
+            file=_title_file(migrate=[{"namespace": "Infra"}]),
+            expected=[],
+        ),
+        StoredNodeFieldCase(
+            name="attribute_the_node_inherits",
+            branch_schema=_branch_schema_with_device(generic_fields=[_label()], device_fields=[_label(inherited=True)]),
+            file=_title_file(),
+            expected=TITLE_REFUSED,
+        ),
+        StoredNodeFieldCase(
+            name="own_attribute_renamed_to_an_inherited_name",
+            branch_schema=_branch_schema_with_device(
+                generic_fields=[AttributeSchema(name="hostname", kind="Text")],
+                device_fields=[_label(), AttributeSchema(name="hostname", kind="Text", inherited=True)],
+            ),
+            file=_file(
+                nodes=[
+                    _node(
+                        inherit_from=["InfraEndpoint"],
+                        attributes=[_attribute(name="hostname", migrate=[{"name": "label"}])],
+                    )
+                ],
+                generics=[_generic()],
+            ),
+            expected=[
+                "DcimDevice.hostname: 'hostname' is inherited from 'InfraEndpoint', set 'migrate' on the generic"
+            ],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_migrate_on_a_node_field_is_checked_against_the_stored_node(test_case: StoredNodeFieldCase) -> None:
+    assert _check(test_case.file, branch_schema=test_case.branch_schema) == test_case.expected
 
 
 def test_field_name_listed_on_one_node_and_used_on_another_node_is_accepted() -> None:

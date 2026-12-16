@@ -269,6 +269,10 @@ finding except one:
   correctly (cubic).
 - `infrahubctl` escapes a warning type it does not know, and the SDK models check the format of
   previous names (cubic, in the SDK).
+- A second local review of these commits (a review agent and the cubic CLI) found that the first
+  version of the override rule also accepted a node's own field renamed onto a name the node
+  inherits, and that the new resolver refusal also refused files that keep their entries after
+  the rename. Both are fixed, with tests that fail without the fix.
 - Not fixed: cubic reported that `migrate: null` on an extension field with `state: absent` is
   accepted. A `null` there renames nothing, and an empty `migrate` gets no handling of its own.
 

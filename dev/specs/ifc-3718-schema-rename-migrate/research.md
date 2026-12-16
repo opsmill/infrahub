@@ -242,9 +242,10 @@ function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refu
   set. A `null` or `[]` there is accepted (changed on 2026-12-15, see spec FR-008). A generic's fields are the fields its files list, plus the
   fields the branch schema in memory holds for it, minus the fields its files mark `state: absent`,
   because a load keeps a stored field that the files leave out. The stored generic is looked up
-  under its kind and under each previous kind that its entries in the files give. A field that the
-  stored node, looked up the same way, defines itself under the new name or a previous name is an
-  override of the generic's field and is accepted (changed on 2026-12-16, see spec FR-008);
+  under its kind and under each previous kind that its entries in the files give. A list is accepted
+  when the stored node, looked up the same way, defines the field itself under the new name or a
+  previous name and the stored generic has a field of the same name, which the node's field
+  overrides (changed on 2026-12-16, see spec FR-008);
 - a `migrate` list with entries on an element with `state: absent`, read from the `SchemaRoot`.
   A `null` or `[]` there is accepted, because it renames nothing (changed on 2026-12-16, see spec
   FR-008);

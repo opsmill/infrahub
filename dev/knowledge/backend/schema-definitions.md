@@ -236,9 +236,9 @@ operations and the save see a rename by `id`:
    lookup can make valid, such as `id` and a `migrate` list with entries on one element, two
    elements that list the same previous name, a previous name that the load also marks
    `state: absent`, a list with entries on a node's inherited field or on an extension field, and
-   two files that give different lists. A node field that the stored node (found under its kind
-   or a previous kind) defines itself, under the new name or a previous name, overrides the
-   generic's field and is not refused. It reads each file with that file's `SchemaFieldClears`,
+   two files that give different lists. A list is not refused when the stored node (found under its
+   kind or a previous kind) defines a field itself, under the new name or a previous name, and
+   the stored generic has a field of the same name, so the node's field overrides it. It reads each file with that file's `SchemaFieldClears`,
    because the parsed file drops a `null`, and it reads the branch schema only for the nodes of
    the files and the fields of the inherited generics, each looked up under its kind or a previous
    kind from its entries: a load keeps a stored generic field that the files leave out, unless

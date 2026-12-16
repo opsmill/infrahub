@@ -539,3 +539,25 @@ def test_field_entry_naming_a_field_the_stored_node_inherits_is_an_error(field: 
 
     assert resolution.errors == [expected]
     assert resolution.warnings == []
+
+
+def test_field_entry_naming_an_inherited_field_is_ignored_when_the_new_name_exists() -> None:
+    stored_device = NodeSchema(
+        id="stored-dcim-device",
+        name="Device",
+        namespace="Dcim",
+        inherit_from=["InfraEndpoint"],
+        attributes=[
+            AttributeSchema(id="stored-dcim-device-hostname", name="hostname", kind="Text"),
+            AttributeSchema(name="name", kind="Text", inherited=True),
+        ],
+    )
+    branch_schema = _branch_schema(nodes=[stored_device], generics=[_stored_infra_endpoint()])
+
+    resolution = _resolve(
+        branch_schema,
+        _file(nodes=[{**_dcim_device(attribute_migrate=[{"name": "name"}]), "inherit_from": ["InfraEndpoint"]}]),
+    )
+
+    assert resolution.errors == []
+    assert resolution.warnings == []

@@ -187,7 +187,7 @@ An element can list several previous names, for example when your instances were
 The load refuses a `migrate` block in these cases, before it changes anything:
 
 - The element also has an `id`. Remove the `id`. An empty list or `null` next to an `id` is accepted, so you can load a schema that you read from the API.
-- An attribute or a relationship that a node inherits from a generic has a list of entries on the node. Set `migrate` on the generic instead. An empty list or `null` on the node is accepted and changes nothing. A list on a node attribute or relationship that overrides the generic's field with the node's own definition is accepted when the branch has the node with its own definition, under the previous name or the new name.
+- An attribute or a relationship that a node inherits from a generic has a list of entries on the node. Set `migrate` on the generic instead. An empty list or `null` on the node is accepted and changes nothing. A list on the node is accepted when the node defines the field itself to override a field of the generic with the same name, and the branch has both under the previous name or the new name.
 - An attribute or a relationship is defined under `extensions`. Set `migrate` on the definition of the node or generic.
 - The element has `state: absent` and a list of entries. An empty list or `null` is accepted.
 - An entry of a node or a generic has neither `name` nor `namespace`.

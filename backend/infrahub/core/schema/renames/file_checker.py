@@ -103,7 +103,8 @@ class SchemaRenameFileChecker:
     ) -> list[str]:
         """Return the errors of the files, given with what each file states, in load order.
 
-        The branch schema is read only for the fields of the generics that the nodes of the files inherit from.
+        The branch schema is read only for the nodes of the files and the generics they inherit from, each looked up
+        under its kind or a previous kind that its entries give.
         """
         states = [_FileMigrateState.from_clears(file_clears=clears) for clears in file_clears]
         elements = self._collect_elements(schemas=schemas, states=states)
@@ -222,14 +223,26 @@ class SchemaRenameFileChecker:
                     fields = absent_fields if definition.state == HashableModelState.ABSENT else file_fields
                     fields.setdefault(generic.kind, set()).add(definition.name)
 
+        def stored_generic(generic_kind: str) -> GenericSchema | None:
+            kinds = [kind for generic in file_generics.get(generic_kind, []) for kind in _kinds(generic)]
+            stored = _stored_model(branch_schema=branch_schema, kinds=kinds or [generic_kind])
+            return stored if isinstance(stored, GenericSchema) else None
+
         def fields_of(generic_kind: str) -> set[str]:
             # A load keeps a stored field that the generic's files leave out, unless they mark it absent.
             names = set(file_fields.get(generic_kind, set()))
-            kinds = [kind for generic in file_generics.get(generic_kind, []) for kind in _kinds(generic)]
-            stored = _stored_model(branch_schema=branch_schema, kinds=kinds or [generic_kind])
-            if isinstance(stored, GenericSchema):
+            if (stored := stored_generic(generic_kind)) is not None:
                 names.update(_field_names(stored))
             return names - absent_fields.get(generic_kind, set())
+
+        def overridden_names(
+            node: NodeSchema, stored_node: NodeSchema | GenericSchema, path_type: SchemaPathType
+        ) -> set[str]:
+            generic_names: set[str] = set()
+            for generic_kind in node.inherit_from:
+                if (stored := stored_generic(generic_kind)) is not None:
+                    generic_names |= _local_names(model=stored, path_type=path_type)
+            return _local_names(model=stored_node, path_type=path_type) & generic_names
 
         errors: dict[_ElementName, str] = {}
         for schema, state in zip(schemas, states, strict=True):
@@ -240,9 +253,9 @@ class SchemaRenameFileChecker:
                     stated_list = state.stated_list(path=path, definition=definition)
                     if not stated_list:
                         continue
-                    # A field that the stored node defines itself overrides the generic's field, so it is renamed.
+                    # The stored node's own field that overrides a generic field of the same name is renamed with it.
                     stored_names = {definition.name, *(entry.name for entry in stated_list)}
-                    if stored_node is not None and stored_names & _local_names(model=stored_node, path_type=path_type):
+                    if stored_node is not None and stored_names & overridden_names(node, stored_node, path_type):
                         continue
                     generic_kind = next(
                         (kind for kind in node.inherit_from if definition.name in fields_of(kind)), None

@@ -89,7 +89,7 @@ file joined with `, ` as the existing endpoint does:
 | Entry equal to the element's own new name | `<element>: 'migrate' lists the element's own name '<name>', remove the entry` |
 | Two elements list the same previous name | `<element>: '<previous>' is also listed in 'migrate' of '<other element>', remove it from one of the lists` |
 | A name reused while listed in `migrate` | `<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name` |
-| A `migrate` list with entries on an inherited attribute or relationship at node level (`null` and `[]` are accepted, and so is a list on a field that the stored node defines itself under the new name or a previous name) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
+| A `migrate` list with entries on an inherited attribute or relationship at node level (`null` and `[]` are accepted, and so is a list on a field that the stored node defines itself, under the new name or a previous name, to override a stored generic field of the same name) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
 | A `migrate` list with entries on an element with `state: absent` (`null` and `[]` are accepted) | `<element>: 'migrate' cannot be set on an element marked absent, remove 'migrate'` |
 | A previous name that the load marks `state: absent` | `<element>: '<name>' is listed in 'migrate' of '<other element>' and has 'state: absent', remove one of them` |
 | Two files give different lists | `<element>: the files give different 'migrate' lists, give the same list in every file` |

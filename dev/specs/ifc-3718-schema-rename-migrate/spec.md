@@ -238,10 +238,10 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   - `migrate` with entries is set at node level on an inherited attribute or relationship. The
     error names the generic, where the entries are set. A `null` or `[]` there is accepted and
     changes nothing, because a schema read back from the API carries it on every inherited field.
-    Decided on 2026-12-15, replacing the refusal of any value. A field that the stored node
-    defines itself, under the new name or a previous name, overrides the generic's field and is
-    accepted, and the generics and nodes of the files are looked up under their previous kinds
-    too. Decided on 2026-12-16 from the review of pull request #12032;
+    Decided on 2026-12-15, replacing the refusal of any value. A list is accepted when the
+    stored node defines the field itself, under the new name or a previous name, and the stored
+    generic has a field of the same name, so the node's field overrides it. The generics and nodes
+    of the files are looked up under their previous kinds too. Decided on 2026-12-16 from the review of pull request #12032;
   - a `migrate` list with entries is set on an element with `state: absent`. A `null` or `[]` is
     accepted. Decided on 2026-12-16 from the review of pull request #12032, replacing the refusal
     of `[]`;
