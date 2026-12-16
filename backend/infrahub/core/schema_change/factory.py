@@ -70,7 +70,6 @@ from infrahub.core.schema_change.staging.impact_data_change_reader import Staged
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.recalculator import StagedImpactRecalculator
-from infrahub.core.schema_change.staging.recorder import StagedSchemaChangeRecorder
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
@@ -357,14 +356,6 @@ def build_staged_schema_change_guard(db: InfrahubDatabase) -> StagedSchemaChange
     return StagedSchemaChangeGuard(schema_changes=build_schema_change_repository(db=db))
 
 
-def build_staged_schema_change_recorder(db: InfrahubDatabase, default_branch_name: str) -> StagedSchemaChangeRecorder:
-    repository = build_schema_change_repository(db=db)
-    return StagedSchemaChangeRecorder(
-        repository=repository,
-        version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
-    )
-
-
 def build_staged_schema_change_applier(
     *,
     db: InfrahubDatabase,
@@ -402,7 +393,8 @@ def build_staged_schema_change_applier(
                 migration_counter=migration_counter,
             ),
         ),
-        recorder=build_staged_schema_change_recorder(db=db, default_branch_name=default_branch_name),
+        store=build_schema_change_repository(db=db),
+        version_resolver=build_schema_change_version_resolver(db=db, default_branch_name=default_branch_name),
         update_executor=update_executor,
         announcer=announcer,
         branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),

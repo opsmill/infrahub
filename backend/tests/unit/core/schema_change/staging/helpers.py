@@ -19,7 +19,7 @@ from infrahub.core.schema_change.protocols import (
     SchemaChangeStepPlanner,
     StagedApplyAnnouncer,
     StagedApplyBranchStatusWriter,
-    StagedApplyRecorder,
+    StagedApplyStore,
     StagedImpactStore,
     StagedOperationFitChecker,
     StagedSchemaChangeDiscardStore,
@@ -29,6 +29,7 @@ from infrahub.core.schema_change.protocols import (
     StepValidator,
 )
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
+from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
@@ -52,13 +53,17 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import (
+        AppliedSchemaChangeVersion,
+        StagedSchemaChange,
+        StagedSchemaChangeState,
+        StartedApply,
+    )
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
-    from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
     from infrahub.core.timestamp import Timestamp
     from infrahub.events import InfrahubEvent
     from infrahub.events.models import EventContext
@@ -765,33 +770,29 @@ class ApplyStartCall:
 
 @dataclass(frozen=True)
 class ApplyRefuseCall:
-    started: StartedApply
+    application_id: str
     text: str
     user_id: str
 
 
 @dataclass(frozen=True)
 class ApplyStartUpdateCall:
-    started: StartedApply
+    application_id: str
     at: Timestamp
 
 
 @dataclass(frozen=True)
-class ApplyResolveVersionCall:
-    branch: Branch
-
-
-@dataclass(frozen=True)
 class ApplyCompleteCall:
-    started: StartedApply
-    version: SchemaChangeVersion
+    application_id: str
+    version: int
+    parent_id: str | None
     applied_at: Timestamp
     user_id: str
 
 
 @dataclass(frozen=True)
 class ApplyFailCall:
-    started: StartedApply
+    application_id: str
     error: str
     user_id: str
 
@@ -799,12 +800,12 @@ class ApplyFailCall:
 type ApplyEndCall = ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall
 """A call that ends the application of an apply."""
 
-type ApplyRecorderCall = ApplyStartCall | ApplyStartUpdateCall | ApplyResolveVersionCall | ApplyEndCall
+type ApplyStoreCall = ApplyStartCall | ApplyStartUpdateCall | ApplyEndCall
 
 
 @dataclass(frozen=True)
-class ApplyRecorderErrors:
-    """The error that each call of an apply recorder raises; none for a call that raises nothing."""
+class ApplyStoreErrors:
+    """The error that each write of an apply store raises; none for a write that raises nothing."""
 
     refusal: Exception | None = None
     update_start: Exception | None = None
@@ -813,47 +814,48 @@ class ApplyRecorderErrors:
 
 
 @dataclass(frozen=True)
-class ApplyRecorderProgress:
-    """How far the writes of an apply recorder let an apply go."""
+class ApplyStoreProgress:
+    """How far the writes of an apply store let an apply go."""
 
     is_start_gated: bool = False
-    """Whether `start` sets `start_entered` and waits for `start_released` before it returns."""
+    """Whether the start sets `start_entered` and waits for `start_released` before it returns."""
 
     is_update_started: bool = True
-    """Whether `start_update` writes; when false, it returns false as for an application that is no longer running."""
+    """Whether the start of the update writes; when false, it returns false as for an application that is no longer running."""
+
+    is_end_recorded: bool = True
+    """Whether a refusal, a completion or a failure writes; when false, it returns false as for an application that is no longer running."""
 
 
-class RecordingStagedApplyRecorder(StagedApplyRecorder):
-    """Keeps each call, and returns the started apply and the version it was built with.
+class RecordingStagedApplyStore(StagedApplyStore):
+    """Keeps each write, and returns the started apply it was built with.
 
-    Without a started apply, `start` returns none. With an error for a refusal, a start of the update, a completion or
-    a failure, that call raises it after it is kept. The progress sets whether `start` waits and whether
-    `start_update` writes.
+    Without a started apply, the start returns none. With an error for a refusal, a start of the update, a completion
+    or a failure, that write raises it after it is kept. The progress sets whether the start waits, and whether the
+    start of the update and the writes that end the application write.
     """
 
     def __init__(
         self,
         *,
         started: StartedApply | None,
-        version: SchemaChangeVersion,
         journal: list[str],
-        errors: ApplyRecorderErrors | None = None,
-        progress: ApplyRecorderProgress | None = None,
+        errors: ApplyStoreErrors | None = None,
+        progress: ApplyStoreProgress | None = None,
     ) -> None:
         self.started = started
-        self.version = version
-        self.progress = ApplyRecorderProgress() if progress is None else progress
+        self.progress = ApplyStoreProgress() if progress is None else progress
         self.journal = journal
-        self.errors = ApplyRecorderErrors() if errors is None else errors
+        self.errors = ApplyStoreErrors() if errors is None else errors
         self.start_entered = asyncio.Event()
         self.start_released = asyncio.Event()
-        self.calls: list[ApplyRecorderCall] = []
+        self.calls: list[ApplyStoreCall] = []
 
-    def _keep(self, method: str, call: ApplyRecorderCall) -> None:
+    def _keep(self, method: str, call: ApplyStoreCall) -> None:
         self.journal.append(method)
         self.calls.append(call)
 
-    async def start(
+    async def start_staged_apply(
         self,
         *,
         schema_change_id: str,
@@ -877,36 +879,55 @@ class RecordingStagedApplyRecorder(StagedApplyRecorder):
             await asyncio.wait_for(self.start_released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         return self.started
 
-    async def refuse(self, *, started: StartedApply, text: str, user_id: str) -> bool:
-        self._keep(APPLY_REFUSE, ApplyRefuseCall(started=started, text=text, user_id=user_id))
-        if self.errors.refusal is not None:
-            raise self.errors.refusal
-        return True
-
-    async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool:
-        self._keep(APPLY_START_UPDATE, ApplyStartUpdateCall(started=started, at=at))
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
+        self._keep(APPLY_START_UPDATE, ApplyStartUpdateCall(application_id=application_id, at=at))
         if self.errors.update_start is not None:
             raise self.errors.update_start
         return self.progress.is_update_started
 
-    async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion:
-        self._keep(APPLY_RESOLVE_VERSION, ApplyResolveVersionCall(branch=branch))
-        return self.version
-
-    async def complete(
-        self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
-    ) -> None:
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
         self._keep(
-            APPLY_COMPLETE, ApplyCompleteCall(started=started, version=version, applied_at=applied_at, user_id=user_id)
+            APPLY_COMPLETE,
+            ApplyCompleteCall(
+                application_id=application_id,
+                version=version,
+                parent_id=parent_id,
+                applied_at=applied_at,
+                user_id=user_id,
+            ),
         )
         if self.errors.completion is not None:
             raise self.errors.completion
+        return self.progress.is_end_recorded
 
-    async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool:
-        self._keep(APPLY_FAIL, ApplyFailCall(started=started, error=error, user_id=user_id))
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        self._keep(APPLY_REFUSE, ApplyRefuseCall(application_id=application_id, text=text, user_id=user_id))
+        if self.errors.refusal is not None:
+            raise self.errors.refusal
+        return self.progress.is_end_recorded
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        self._keep(APPLY_FAIL, ApplyFailCall(application_id=application_id, error=error, user_id=user_id))
         if self.errors.failure is not None:
             raise self.errors.failure
-        return True
+        return self.progress.is_end_recorded
+
+
+class FixedAppliedVersionReader(AppliedVersionReader):
+    """Returns the highest applied version it was built with for every branch, and journals each read."""
+
+    def __init__(self, *, highest: AppliedSchemaChangeVersion | None, journal: list[str]) -> None:
+        self.highest = highest
+        self.journal = journal
+
+    async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
+        self.journal.append(APPLY_RESOLVE_VERSION)
+        return self.highest
+
+    async def get_highest_applied_version_at(self, *, branch: str, at: Timestamp) -> AppliedSchemaChangeVersion | None:
+        return None
 
 
 MARK_APPLYING = "mark_applying"

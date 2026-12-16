@@ -38,7 +38,7 @@ from infrahub.core.schema_change.models import SchemaChange, StagedOperationProb
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, StagedSchemaChangeState, StartedApply
 from infrahub.core.schema_change.staging.applier import (
     AppliedStagedChange,
     StagedApplyResult,
@@ -55,9 +55,15 @@ from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchem
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
-from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
+from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchNeedsRebaseError, DatabaseError, MigrationError, SchemaUpdateRollbackError
+from infrahub.exceptions import (
+    BranchNeedsRebaseError,
+    DatabaseError,
+    MigrationError,
+    SchemaChangeRecordNotFoundError,
+    SchemaUpdateRollbackError,
+)
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, InfrahubLockRegistry
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
@@ -89,12 +95,13 @@ from tests.unit.core.schema_change.staging.helpers import (
     ApplyCompleteCall,
     ApplyEndCall,
     ApplyFailCall,
-    ApplyRecorderErrors,
-    ApplyRecorderProgress,
     ApplyRefuseCall,
     ApplyStartCall,
     ApplyStartUpdateCall,
+    ApplyStoreErrors,
+    ApplyStoreProgress,
     BranchStatusChange,
+    FixedAppliedVersionReader,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedBranchWriteChecker,
@@ -107,7 +114,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingMigrationCounter,
     RecordingStagedApplyAnnouncer,
     RecordingStagedApplyBranchStatusWriter,
-    RecordingStagedApplyRecorder,
+    RecordingStagedApplyStore,
     RecordingStepValidator,
     SequencedStagedSchemaChangeReader,
     SteppingClock,
@@ -176,6 +183,9 @@ NOT_CALCULATED = "The impact of the staged schema change could not be calculated
 FAILING_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and apply again."
 STAGE_AGAIN_ADVICE = "Stage the schema change again."
 CANCELLED_APPLY_FAILURE_EVENT = "The apply of a staged schema change failed after it was cancelled"
+UNRECORDED_END_EVENT = (
+    "The end of the apply of a staged schema change was not recorded, because its application is no longer running"
+)
 
 ADD_SERIAL = add_element(
     kind=TestKind.DEVICE, section=ATTRIBUTES, definition={"name": "serial", "kind": "Text", "optional": True}
@@ -270,6 +280,17 @@ def build_branch() -> Branch:
     )
 
 
+def build_version_resolver(journal: list[str]) -> SchemaChangeVersionResolver:
+    """Return a resolver that gives `VERSION` to the next schema change of the branch."""
+    return SchemaChangeVersionResolver(
+        repository=FixedAppliedVersionReader(
+            highest=AppliedSchemaChangeVersion(schema_change_id=PARENT_ID, version=VERSION.version - 1),
+            journal=journal,
+        ),
+        default_branch_name=DEFAULT_BRANCH_NAME,
+    )
+
+
 def build_gate(schema_changes: SequencedStagedSchemaChangeReader) -> StagedApplyGate:
     return StagedApplyGate(
         schema_changes=schema_changes,
@@ -307,7 +328,8 @@ class ApplySetup:
     is_impact_stored: bool = True
     impact_replacement_error: Exception | None = None
     update_error: Exception | None = None
-    recorder_errors: ApplyRecorderErrors | None = None
+    store_errors: ApplyStoreErrors | None = None
+    is_end_recorded: bool = True
 
 
 @dataclass
@@ -321,7 +343,7 @@ class Apply:
     journal: list[str]
     impacts: RecordingImpactStore
     calculator: FixedImpactCalculator
-    recorder: RecordingStagedApplyRecorder
+    store: RecordingStagedApplyStore
     executor: GatedSchemaUpdateExecutor
     executor_calls: list[SchemaApplicationCall]
     announcer: RecordingStagedApplyAnnouncer
@@ -344,9 +366,7 @@ class Apply:
     def recorded(self) -> list[ApplyEndCall]:
         """Return each call that ended the application of the apply, in their order."""
         return [
-            call
-            for call in self.recorder.calls
-            if isinstance(call, ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall)
+            call for call in self.store.calls if isinstance(call, ApplyRefuseCall | ApplyCompleteCall | ApplyFailCall)
         ]
 
 
@@ -366,12 +386,15 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         journal=journal,
         errors=ImpactStoreErrors(replacement=setup.impact_replacement_error),
     )
-    recorder = RecordingStagedApplyRecorder(
+    store = RecordingStagedApplyStore(
         started=STARTED if setup.is_apply_started else None,
-        version=VERSION,
         journal=journal,
-        errors=setup.recorder_errors,
-        progress=ApplyRecorderProgress(is_start_gated=setup.is_start_gated, is_update_started=setup.is_update_started),
+        errors=setup.store_errors,
+        progress=ApplyStoreProgress(
+            is_start_gated=setup.is_start_gated,
+            is_update_started=setup.is_update_started,
+            is_end_recorded=setup.is_end_recorded,
+        ),
     )
     executor_calls: list[SchemaApplicationCall] = []
     executor = GatedSchemaUpdateExecutor(calls=executor_calls, updated_hash=UPDATED_HASH, error=setup.update_error)
@@ -400,7 +423,8 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
             journal=journal,
         ),
         planner=StagedApplyPlanner(impacts=impacts, calculator=calculator),
-        recorder=recorder,
+        store=store,
+        version_resolver=build_version_resolver(journal=journal),
         update_executor=executor,
         announcer=announcer,
         branch_status=branch_status,
@@ -414,7 +438,7 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         journal=journal,
         impacts=impacts,
         calculator=calculator,
-        recorder=recorder,
+        store=store,
         executor=executor,
         executor_calls=executor_calls,
         announcer=announcer,
@@ -469,7 +493,7 @@ async def test_valid_change_is_started_calculated_updated_and_completed_then_ann
         REOPEN_BRANCH,
         ANNOUNCE_APPLIED,
     ]
-    assert apply.recorder.calls[0] == ApplyStartCall(
+    assert apply.store.calls[0] == ApplyStartCall(
         schema_change_id=SCHEMA_CHANGE_ID,
         branch=BRANCH_NAME,
         at=STARTED_AT,
@@ -523,10 +547,16 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
         "user_id": USER_ID,
         "step_id": STEP_ID,
     }
-    update_calls = [call for call in apply.recorder.calls if isinstance(call, ApplyStartUpdateCall | ApplyCompleteCall)]
+    update_calls = [call for call in apply.store.calls if isinstance(call, ApplyStartUpdateCall | ApplyCompleteCall)]
     assert update_calls == [
-        ApplyStartUpdateCall(started=STARTED, at=UPDATE_AT),
-        ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID),
+        ApplyStartUpdateCall(application_id=APPLICATION_ID, at=UPDATE_AT),
+        ApplyCompleteCall(
+            application_id=APPLICATION_ID,
+            version=VERSION.version,
+            parent_id=VERSION.parent_id,
+            applied_at=UPDATE_AT,
+            user_id=USER_ID,
+        ),
     ]
     assert apply.clock.times == [STARTED_AT, UPDATE_AT]
 
@@ -633,7 +663,7 @@ REFUSED_BY_IMPACT_CASES: list[RefusedByImpactCase] = [
 
 
 @pytest.mark.parametrize("case", REFUSED_BY_IMPACT_CASES, ids=lambda case: case.name)
-async def test_apply_is_refused_through_the_recorder_and_nothing_is_updated_for(
+async def test_apply_is_refused_through_the_store_and_nothing_is_updated_for(
     equivalence_base_schema: SchemaBranch, case: RefusedByImpactCase
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup())
@@ -641,7 +671,9 @@ async def test_apply_is_refused_through_the_recorder_and_nothing_is_updated_for(
 
     result = await apply.run()
 
-    assert apply.recorded() == [ApplyRefuseCall(started=STARTED, text=case.expected_text, user_id=USER_ID)]
+    assert apply.recorded() == [
+        ApplyRefuseCall(application_id=APPLICATION_ID, text=case.expected_text, user_id=USER_ID)
+    ]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=case.expected_text)
     await assert_every_lock_released(apply)
@@ -657,7 +689,7 @@ async def test_step_that_the_planner_refuses_is_refused_with_its_refusal(equival
 
     result = await apply.run()
 
-    assert apply.recorded() == [ApplyRefuseCall(started=STARTED, text=expected_text, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyRefuseCall(application_id=APPLICATION_ID, text=expected_text, user_id=USER_ID)]
     assert apply.executor_calls == []
     assert result == UnappliedStagedChange(status=StagedApplyStatus.REFUSED, error=expected_text)
 
@@ -669,7 +701,7 @@ async def test_refusal_that_cannot_be_recorded_raises_its_error_and_records_no_f
         schema=equivalence_base_schema,
         setup=ApplySetup(
             outcome=StagedImpactOutcome(is_stored=True, validations=(PART_NUMBER_FAILED,)),
-            recorder_errors=ApplyRecorderErrors(refusal=DatabaseError(message=DATABASE_ERROR)),
+            store_errors=ApplyStoreErrors(refusal=DatabaseError(message=DATABASE_ERROR)),
         ),
     )
 
@@ -678,7 +710,7 @@ async def test_refusal_that_cannot_be_recorded_raises_its_error_and_records_no_f
 
     assert apply.recorded() == [
         ApplyRefuseCall(
-            started=STARTED,
+            application_id=APPLICATION_ID,
             text="The validation attribute.optional.update of the attribute 'part_number' of 'TestingDevice' failed "
             "for 12 objects. Cause: the change of 'optional' on the attribute 'part_number' of 'TestingDevice'.\n"
             f"{FAILING_VALIDATIONS_ADVICE}",
@@ -703,7 +735,7 @@ async def test_update_that_raises_is_recorded_as_failed_with_its_error_is_not_an
     ):
         await apply.run()
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert len(apply.executor_calls) == 1
     assert apply.announcer.announcements == []
     (failure,) = find_logged_events(
@@ -788,25 +820,31 @@ async def test_apply_whose_records_ended_before_the_update_fails_without_an_upda
 @dataclass(frozen=True)
 class RecordWriteErrorCase:
     name: str
-    errors: ApplyRecorderErrors
+    errors: ApplyStoreErrors
     expected_recorded: list[ApplyEndCall]
     nbr_updates: int
 
 
-DATABASE_ERROR_FAILURE = ApplyFailCall(started=STARTED, error=DATABASE_ERROR, user_id=USER_ID)
+DATABASE_ERROR_FAILURE = ApplyFailCall(application_id=APPLICATION_ID, error=DATABASE_ERROR, user_id=USER_ID)
 
 RECORD_WRITE_ERROR_CASES: list[RecordWriteErrorCase] = [
     RecordWriteErrorCase(
         name="a_start_of_the_update",
-        errors=ApplyRecorderErrors(update_start=DatabaseError(message=DATABASE_ERROR)),
+        errors=ApplyStoreErrors(update_start=DatabaseError(message=DATABASE_ERROR)),
         expected_recorded=[DATABASE_ERROR_FAILURE],
         nbr_updates=0,
     ),
     RecordWriteErrorCase(
         name="a_completion",
-        errors=ApplyRecorderErrors(completion=DatabaseError(message=DATABASE_ERROR)),
+        errors=ApplyStoreErrors(completion=DatabaseError(message=DATABASE_ERROR)),
         expected_recorded=[
-            ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID),
+            ApplyCompleteCall(
+                application_id=APPLICATION_ID,
+                version=VERSION.version,
+                parent_id=VERSION.parent_id,
+                applied_at=UPDATE_AT,
+                user_id=USER_ID,
+            ),
             DATABASE_ERROR_FAILURE,
         ],
         nbr_updates=1,
@@ -818,7 +856,7 @@ RECORD_WRITE_ERROR_CASES: list[RecordWriteErrorCase] = [
 async def test_record_write_that_raises_fails_the_apply_and_announces_nothing_for(
     equivalence_base_schema: SchemaBranch, case: RecordWriteErrorCase
 ) -> None:
-    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(recorder_errors=case.errors))
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(store_errors=case.errors))
     apply.executor.released.set()
 
     with pytest.raises(DatabaseError, match=f"^{re.escape(DATABASE_ERROR)}$"):
@@ -836,7 +874,7 @@ async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_up
         schema=equivalence_base_schema,
         setup=ApplySetup(
             update_error=MigrationError(message=MIGRATION_FAILURE),
-            recorder_errors=ApplyRecorderErrors(failure=DatabaseError(message=DATABASE_ERROR)),
+            store_errors=ApplyStoreErrors(failure=DatabaseError(message=DATABASE_ERROR)),
         ),
     )
     apply.executor.released.set()
@@ -847,7 +885,7 @@ async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_up
     ):
         await apply.run()
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert (
         len(
             find_logged_events(
@@ -858,6 +896,89 @@ async def test_failure_that_cannot_be_recorded_is_logged_and_the_error_of_the_up
         )
         == 1
     )
+    await assert_every_lock_released(apply)
+
+
+async def test_failure_that_the_store_does_not_write_is_logged_and_the_error_of_the_update_is_raised(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture
+) -> None:
+    apply = build_apply(
+        schema=equivalence_base_schema,
+        setup=ApplySetup(update_error=MigrationError(message=MIGRATION_FAILURE), is_end_recorded=False),
+    )
+    apply.executor.released.set()
+
+    with (
+        caplog.at_level(logging.WARNING, logger="infrahub"),
+        pytest.raises(MigrationError, match=f"^{MIGRATION_FAILURE}$"),
+    ):
+        await apply.run()
+
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=MIGRATION_FAILURE, user_id=USER_ID)]
+    (warning,) = find_logged_events(caplog, event=UNRECORDED_END_EVENT, schema_change_id=SCHEMA_CHANGE_ID)
+    assert warning["status"] == StagedApplyStatus.FAILED.value
+    await assert_every_lock_released(apply)
+
+
+@dataclass(frozen=True)
+class UnrecordedEndCase:
+    name: str
+    outcome: StagedImpactOutcome
+    expected_status: StagedApplyStatus
+
+
+UNRECORDED_END_CASES: list[UnrecordedEndCase] = [
+    UnrecordedEndCase(
+        name="a_refusal",
+        outcome=StagedImpactOutcome(is_stored=True, validations=(PART_NUMBER_FAILED,)),
+        expected_status=StagedApplyStatus.REFUSED,
+    ),
+    UnrecordedEndCase(
+        name="a_failed_calculation",
+        outcome=StagedImpactOutcome(is_stored=True, error=CALCULATION_ERROR),
+        expected_status=StagedApplyStatus.FAILED,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", UNRECORDED_END_CASES, ids=lambda case: case.name)
+async def test_end_before_the_update_that_the_store_does_not_write_is_logged_and_returned_for(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture, case: UnrecordedEndCase
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(outcome=case.outcome, is_end_recorded=False))
+
+    with caplog.at_level(logging.WARNING, logger="infrahub"):
+        result = await apply.run()
+
+    assert isinstance(result, UnappliedStagedChange)
+    assert result.status == case.expected_status
+    (warning,) = find_logged_events(caplog, event=UNRECORDED_END_EVENT, schema_change_id=SCHEMA_CHANGE_ID)
+    assert warning["status"] == case.expected_status.value
+    assert apply.executor_calls == []
+    await assert_every_lock_released(apply)
+
+
+async def test_completion_that_the_store_does_not_write_raises_record_not_found_and_announces_nothing(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_end_recorded=False))
+    apply.executor.released.set()
+
+    with pytest.raises(SchemaChangeRecordNotFoundError) as raised:
+        await apply.run()
+
+    assert raised.value.schema_change_id == SCHEMA_CHANGE_ID
+    assert apply.recorded() == [
+        ApplyCompleteCall(
+            application_id=APPLICATION_ID,
+            version=VERSION.version,
+            parent_id=VERSION.parent_id,
+            applied_at=UPDATE_AT,
+            user_id=USER_ID,
+        ),
+        ApplyFailCall(application_id=APPLICATION_ID, error=raised.value.message, user_id=USER_ID),
+    ]
+    assert apply.announcer.announcements == []
     await assert_every_lock_released(apply)
 
 
@@ -895,7 +1016,9 @@ async def test_apply_is_recorded_as_failed_and_nothing_is_updated_for(
 
     result = await apply.run()
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=case.expected_error, user_id=USER_ID)]
+    assert apply.recorded() == [
+        ApplyFailCall(application_id=APPLICATION_ID, error=case.expected_error, user_id=USER_ID)
+    ]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     assert result == UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=case.expected_error)
     await assert_every_lock_released(apply)
@@ -1121,7 +1244,8 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
             journal=[],
         ),
         planner=StagedApplyPlanner(impacts=apply_impacts, calculator=apply_calculator),
-        recorder=RecordingStagedApplyRecorder(started=STARTED, version=VERSION, journal=[]),
+        store=RecordingStagedApplyStore(started=STARTED, journal=[]),
+        version_resolver=build_version_resolver(journal=[]),
         update_executor=executor,
         announcer=RecordingStagedApplyAnnouncer(journal=[]),
         branch_status=RecordingStagedApplyBranchStatusWriter(journal=[]),
@@ -1178,7 +1302,13 @@ async def test_apply_cancelled_during_the_update_is_completed_and_announced_then
     assert apply.step is not None
     assert apply.step.candidate is not None
     assert apply.recorded() == [
-        ApplyCompleteCall(started=STARTED, version=VERSION, applied_at=UPDATE_AT, user_id=USER_ID)
+        ApplyCompleteCall(
+            application_id=APPLICATION_ID,
+            version=VERSION.version,
+            parent_id=VERSION.parent_id,
+            applied_at=UPDATE_AT,
+            user_id=USER_ID,
+        )
     ]
     assert apply.announcer.announcements == [
         AppliedAnnouncement(
@@ -1208,7 +1338,7 @@ async def test_apply_cancelled_during_an_update_that_fails_is_recorded_as_failed
         with pytest.raises(asyncio.CancelledError, match=r"^$"):
             await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=MIGRATION_FAILURE, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=MIGRATION_FAILURE, user_id=USER_ID)]
     assert apply.announcer.announcements == []
     (failure,) = find_logged_events(caplog, event=CANCELLED_APPLY_FAILURE_EVENT, schema_change_id=SCHEMA_CHANGE_ID)
     assert failure["exc_info"]
@@ -1226,7 +1356,7 @@ async def test_apply_cancelled_during_the_calculation_is_recorded_as_failed_and_
     with pytest.raises(asyncio.CancelledError, match=r"^$"):
         await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=APPLY_CANCELLED, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=APPLY_CANCELLED, user_id=USER_ID)]
     assert (apply.executor_calls, apply.announcer.announcements) == ([], [])
     await assert_every_lock_released(apply)
 
@@ -1236,14 +1366,14 @@ async def test_apply_cancelled_while_its_start_is_written_is_recorded_as_failed_
 ) -> None:
     apply = build_apply(schema=equivalence_base_schema, setup=ApplySetup(is_start_gated=True))
     running = asyncio.create_task(apply.run())
-    await asyncio.wait_for(apply.recorder.start_entered.wait(), timeout=WAIT_TIMEOUT_SECONDS)
+    await asyncio.wait_for(apply.store.start_entered.wait(), timeout=WAIT_TIMEOUT_SECONDS)
     running.cancel()
     await asyncio.sleep(0)
-    apply.recorder.start_released.set()
+    apply.store.start_released.set()
 
     with pytest.raises(asyncio.CancelledError, match=r"^$"):
         await asyncio.wait_for(running, timeout=WAIT_TIMEOUT_SECONDS)
 
-    assert apply.recorded() == [ApplyFailCall(started=STARTED, error=APPLY_CANCELLED, user_id=USER_ID)]
+    assert apply.recorded() == [ApplyFailCall(application_id=APPLICATION_ID, error=APPLY_CANCELLED, user_id=USER_ID)]
     assert (apply.calculator.calls, apply.executor_calls) == ([], [])
     await assert_every_lock_released(apply)

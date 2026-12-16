@@ -17,7 +17,12 @@ from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.staging.apply_planner import RefusedStagedUpdate, UncalculatedStagedUpdate
 from infrahub.core.schema_change.staging.apply_state import describe_stopped_apply_without_lock
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import BranchStatusError, SchemaUpdateRollbackError, StagedSchemaChangeNotFoundError
+from infrahub.exceptions import (
+    BranchStatusError,
+    SchemaChangeRecordNotFoundError,
+    SchemaUpdateRollbackError,
+    StagedSchemaChangeNotFoundError,
+)
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -33,12 +38,13 @@ if TYPE_CHECKING:
         BranchWriteChecker,
         StagedApplyAnnouncer,
         StagedApplyBranchStatusWriter,
-        StagedApplyRecorder,
+        StagedApplyStore,
     )
     from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
     from infrahub.core.schema_change.staging.apply_planner import PlannedStagedUpdate, StagedApplyPlanner
+    from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
 
 log = get_logger()
 
@@ -85,7 +91,6 @@ class _ApplyingBranch:
 @dataclass(frozen=True)
 class _StartedStagedApply:
     branch: Branch
-    staged: StagedSchemaChangeState
     started: StartedApply
 
 
@@ -101,7 +106,8 @@ class StagedSchemaChangeApplier:
         status_checker: BranchWriteChecker,
         schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner,
-        recorder: StagedApplyRecorder,
+        store: StagedApplyStore,
+        version_resolver: SchemaChangeVersionResolver,
         update_executor: SchemaUpdateExecutor,
         announcer: StagedApplyAnnouncer,
         branch_status: StagedApplyBranchStatusWriter,
@@ -113,7 +119,8 @@ class StagedSchemaChangeApplier:
         self.status_checker = status_checker
         self.schema_reader = schema_reader
         self.planner = planner
-        self.recorder = recorder
+        self.store = store
+        self.version_resolver = version_resolver
         self.update_executor = update_executor
         self.announcer = announcer
         self.branch_status = branch_status
@@ -129,6 +136,9 @@ class StagedSchemaChangeApplier:
         task_id: str,
     ) -> StagedApplyResult:
         """Apply the staged schema change of a branch once its impact, calculated again, allows it; record how it ended.
+
+        The next version of the branch is read and written under the global schema lock that this method holds, so no
+        other schema change of the branch takes that version in between.
 
         Args:
             schema_change_id: The staged schema change that the request read; the apply is refused when the branch
@@ -226,7 +236,7 @@ class StagedSchemaChangeApplier:
         if started is None:
             return _refused(error=StagedSchemaChangeNotFoundError(branch_name=branch_name).message)
 
-        apply = _StartedStagedApply(branch=branch, staged=staged, started=started)
+        apply = _StartedStagedApply(branch=branch, started=started)
         try:
             plan = await self.planner.plan(staged=staged, at=started_at, user_id=user_id, task_id=task_id)
         except asyncio.CancelledError:
@@ -242,23 +252,25 @@ class StagedSchemaChangeApplier:
             raise
 
         if isinstance(plan, RefusedStagedUpdate):
-            await finish_despite_cancellation(
-                self.recorder.refuse(started=started, text=plan.text, user_id=user_id),
+            refused = await finish_despite_cancellation(
+                self.store.mark_staged_refused(application_id=started.application_id, text=plan.text, user_id=user_id),
                 failure_event="Could not record the refusal of the apply of a staged schema change",
                 schema_change_id=schema_change_id,
             )
+            _warn_if_unrecorded(started=started, is_recorded=refused, status=StagedApplyStatus.REFUSED)
             return _refused(error=plan.text)
         if isinstance(plan, UncalculatedStagedUpdate):
-            await finish_despite_cancellation(
-                self.recorder.fail(started=started, error=plan.error, user_id=user_id),
+            failed = await finish_despite_cancellation(
+                self.store.mark_staged_failed(application_id=started.application_id, error=plan.error, user_id=user_id),
                 failure_event="Could not record the failure of the apply of a staged schema change",
                 schema_change_id=schema_change_id,
             )
+            _warn_if_unrecorded(started=started, is_recorded=failed, status=StagedApplyStatus.FAILED)
             return UnappliedStagedChange(status=StagedApplyStatus.FAILED, error=plan.error)
 
         # A node created on the branch during the calculation must get the migrations of the update.
         update_at = self.clock()
-        # A cancelled apply must still end as applied or rolled back, because nothing else rolls back a stopped update.
+        # A cancelled update must not leave a half-applied schema on the branch while the worker stays alive.
         return await finish_despite_cancellation(
             self._update_and_announce(
                 apply=apply,
@@ -286,7 +298,7 @@ class StagedSchemaChangeApplier:
 
         """
         start = asyncio.create_task(
-            self.recorder.start(
+            self.store.start_staged_apply(
                 schema_change_id=staged.schema_change.uuid,
                 branch=branch.name,
                 at=at,
@@ -335,14 +347,14 @@ class StagedSchemaChangeApplier:
         try:
             # The step holds the timestamp of the update before the update can write, because the recovery of a
             # stopped apply rolls back the writes at the timestamp of its step.
-            if not await self.recorder.start_update(started=started, at=at):
+            if not await self.store.set_staged_apply_update_at(application_id=started.application_id, at=at):
                 return UnappliedStagedChange(
                     status=StagedApplyStatus.FAILED, error=SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR
                 )
-            version = await self.recorder.resolve_version(branch=apply.branch)
+            version = await self.version_resolver.resolve_next(branch=apply.branch)
 
             async def record_completion() -> None:
-                await self.recorder.complete(started=started, version=version, applied_at=at, user_id=user_id)
+                await self._complete(started=started, version=version, applied_at=at, user_id=user_id)
 
             await self.update_executor.execute(
                 branch=apply.branch,
@@ -404,10 +416,32 @@ class StagedSchemaChangeApplier:
             branch=applying.branch.name,
         )
 
+    async def _complete(
+        self, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
+    ) -> None:
+        """Set the schema change, the step and the application to applied, with the version and its parent.
+
+        Raises:
+            SchemaChangeRecordNotFoundError: When the application is no longer the running application of the apply, or
+                the parent is no longer stored.
+
+        """
+        applied = await self.store.mark_staged_applied(
+            application_id=started.application_id,
+            version=version.version,
+            parent_id=version.parent_id,
+            applied_at=applied_at,
+            user_id=user_id,
+        )
+        if not applied:
+            raise SchemaChangeRecordNotFoundError(schema_change_id=started.schema_change_id)
+
     async def _record_failure(self, started: StartedApply, error: str, user_id: str) -> None:
         """Record the failure of an apply whose error the caller raises, so a failure to record it is logged only."""
         try:
-            recorded = await self.recorder.fail(started=started, error=error, user_id=user_id)
+            failed = await self.store.mark_staged_failed(
+                application_id=started.application_id, error=error, user_id=user_id
+            )
         except RECORD_WRITE_ERRORS:
             log.exception(
                 "Could not record the failure of the apply of a staged schema change",
@@ -415,12 +449,18 @@ class StagedSchemaChangeApplier:
                 step_id=started.step_id,
             )
             return
-        if not recorded:
-            log.warning(
-                "The records of the apply of a staged schema change were deleted before its failure could be recorded",
-                schema_change_id=started.schema_change_id,
-                step_id=started.step_id,
-            )
+        _warn_if_unrecorded(started=started, is_recorded=failed, status=StagedApplyStatus.FAILED)
+
+
+def _warn_if_unrecorded(started: StartedApply, is_recorded: bool, status: StagedApplyStatus) -> None:
+    if not is_recorded:
+        log.warning(
+            "The end of the apply of a staged schema change was not recorded, because its application is no longer "
+            "running",
+            schema_change_id=started.schema_change_id,
+            step_id=started.step_id,
+            status=status.value,
+        )
 
 
 def _refused(error: str) -> UnappliedStagedChange:

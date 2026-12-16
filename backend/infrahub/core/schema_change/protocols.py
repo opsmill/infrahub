@@ -44,7 +44,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
     from infrahub.core.schema_change.staging.stager import StagingCandidate
-    from infrahub.core.schema_change.version_resolver import SchemaChangeVersion
     from infrahub.core.timestamp import Timestamp
     from infrahub.events import EventMeta
 
@@ -446,10 +445,10 @@ class ImpactCalculator(Protocol):
         ...
 
 
-class StagedApplyRecorder(Protocol):
-    """Writes the records of an apply of a staged schema change, and moves them through their statuses."""
+class StagedApplyStore(Protocol):
+    """Writes the records of an apply of a staged schema change, an application with one step, and moves them through their statuses."""
 
-    async def start(
+    async def start_staged_apply(
         self,
         *,
         schema_change_id: str,
@@ -458,37 +457,38 @@ class StagedApplyRecorder(Protocol):
         branch_schema_changed_at: Timestamp | None,
         user_id: str,
     ) -> StartedApply | None:
-        """Create the running application of the apply and its step, or return none when the schema change is not staged on the branch."""
+        """Create the running application of the apply at `at`, with its one running step; the schema change stays staged.
+
+        Returns:
+            The IDs of the records; none, and nothing created, when the schema change is not staged on the branch or an
+            application of an apply of it is running.
+
+        """
         ...
 
-    async def refuse(self, *, started: StartedApply, text: str, user_id: str) -> bool:
-        """Set the application to refused with the text, and return whether it was written."""
-        ...
-
-    async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool:
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool:
         """Set the timestamp of the step of the apply to `at`, the timestamp of the graph writes of its update.
 
-        Returns false, and writes nothing, when the application of the apply is no longer running.
+        Returns false, and writes nothing, when the application is no longer the running application of the apply.
         """
         ...
 
-    async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion:
-        """Return the next version of the branch and its parent, which the completion of the apply writes."""
-        ...
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str
+    ) -> bool:
+        """Set the schema change, the step and the application to applied with the version, and delete the impact.
 
-    async def complete(
-        self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str
-    ) -> None:
-        """Set the schema change to applied with the version.
-
-        Raises:
-            SchemaChangeRecordNotFoundError: When the records of the apply are no longer stored.
-
+        Returns false when the application is no longer the running application of the apply, or the parent is no
+        longer stored.
         """
         ...
 
-    async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool:
-        """Set the application to failed with the error, and return whether it was written."""
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
+        """Set the application to refused with the text, and return false when it is no longer running."""
+        ...
+
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool:
+        """Set the application and its step to failed with the error, close its migration records, and return false when it is no longer running."""
         ...
 
 
