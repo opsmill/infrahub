@@ -63,7 +63,7 @@ describe("StagedSchemaChangeBanner", () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
   });
 
   test("tells a user who can manage the schema that the branch has a staged schema, and links to it", async () => {
