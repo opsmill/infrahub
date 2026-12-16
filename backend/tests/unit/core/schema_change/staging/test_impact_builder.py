@@ -9,6 +9,7 @@ import pytest
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
+from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import (
     SchemaChangeMigrationCountUnknownReason,
@@ -20,7 +21,11 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.staging.impact_builder import ImpactValidationError, SchemaChangeImpactBuilder
+from infrahub.core.schema_change.staging.impact_builder import (
+    ImpactValidationError,
+    PlannedMigration,
+    SchemaChangeImpactBuilder,
+)
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.timestamp import Timestamp
 from tests.constants import TestKind
@@ -294,7 +299,7 @@ async def test_a_migration_that_depends_on_an_earlier_one_is_not_counted_and_has
         "schema/TestingLabel/name": ("node.name.update", (), None),
         "schema/TestingLabel/description": (
             ATTRIBUTE_REMOVE,
-            (),
+            None,
             SchemaChangeMigrationCountUnknownReason.KIND_RENAMED,
         ),
     }
@@ -357,3 +362,57 @@ async def test_migration_count_that_raises_lets_its_error_propagate(equivalence_
         await builder.build(steps=steps, branch=build_default_branch(), is_isolated=True, at=CALCULATED_AT)
 
     assert raised.value is error
+
+
+WEIGHT_REMOVE_MIGRATION = SchemaUpdateMigrationInfo(
+    migration_name=ATTRIBUTE_REMOVE,
+    path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=TestKind.DEVICE, field_name="weight"),
+)
+
+
+@dataclass(frozen=True)
+class ImpossiblePlannedMigrationCase:
+    name: str
+    kind_counts: tuple[MigrationKindCount, ...] | None
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None
+    message: str
+
+
+IMPOSSIBLE_PLANNED_MIGRATION_CASES: list[ImpossiblePlannedMigrationCase] = [
+    ImpossiblePlannedMigrationCase(
+        name="counts_and_a_reason",
+        kind_counts=WEIGHT_COUNTS,
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_RENAMED,
+        message=(
+            f"The planned migration {ATTRIBUTE_REMOVE} holds both counts by kind and a reason why it was not counted"
+        ),
+    ),
+    ImpossiblePlannedMigrationCase(
+        name="no_count_of_a_migration_with_no_node_to_change_and_a_reason",
+        kind_counts=(),
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_RENAMED,
+        message=(
+            f"The planned migration {ATTRIBUTE_REMOVE} holds both counts by kind and a reason why it was not counted"
+        ),
+    ),
+    ImpossiblePlannedMigrationCase(
+        name="neither_counts_nor_a_reason",
+        kind_counts=None,
+        kind_counts_unknown_reason=None,
+        message=(
+            f"The planned migration {ATTRIBUTE_REMOVE} holds neither counts by kind nor a reason why it was not counted"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", IMPOSSIBLE_PLANNED_MIGRATION_CASES, ids=lambda case: case.name)
+def test_planned_migration_with_counts_that_contradict_its_reason_is_refused(
+    case: ImpossiblePlannedMigrationCase,
+) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(case.message)}$"):
+        PlannedMigration(
+            migration=WEIGHT_REMOVE_MIGRATION,
+            kind_counts=case.kind_counts,
+            kind_counts_unknown_reason=case.kind_counts_unknown_reason,
+        )

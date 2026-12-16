@@ -27,6 +27,7 @@ from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.exceptions import (
     SchemaChangeWithoutOperationError,
     SchemaNotValidError,
+    StagedImpactNotSubmittedError,
     StagedSchemaChangeApplyUnfinishedError,
 )
 from infrahub.lock import InfrahubLockRegistry
@@ -37,6 +38,7 @@ from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
 from tests.unit.core.schema_change.staging.helpers import (
+    HELD_CALL_WAIT_SECONDS,
     READ_CANDIDATE,
     READ_STAGING_BRANCH,
     SEND_EVENT,
@@ -67,10 +69,16 @@ BRANCH_NAME = "device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 REQUEST_ID = "7c1e5a90-4b2d-4f38-a6e1-0d9b3c5f7a24"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+IMPACT_ID = "18a2cd60-3333-4a6b-9c3d-2e4f6a8b0c1d"
+STAGED = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=IMPACT_ID)
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
+LEFT_RUNNING_ERROR = (
+    f"The calculation of the impact {IMPACT_ID} of the schema change staged on the branch {BRANCH_NAME} was not "
+    "submitted, because its submission raised an error. The impact could not be set to failed and is still running."
+)
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "
     "nothing was staged. This is an error in Infrahub, not in the schema files: please report it."
@@ -181,16 +189,22 @@ def build_staging(
     events: MemoryInfrahubEvent | None = None,
     store_errors: ImpactStoreErrors | None = None,
     refusal: RefusedStagingCase | None = None,
+    writer: RecordingStagedSchemaChangeWriter | None = None,
 ) -> Staging:
-    """Build a staging that no apply refuses, or that the apply of the refusal case refuses."""
+    """Build a staging that no apply refuses, or that the apply of the refusal case refuses.
+
+    The writer returns `STAGED`, or none when the refusal case stores nothing, unless another writer is given.
+    """
     branch = Branch(name=BRANCH_NAME)
-    impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
+    impact = replace(
+        build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID), uuid=IMPACT_ID
+    )
     reader = FixedStagingCandidateReader(
         reading=StagingCandidate(branch=branch, candidate=candidate, warnings=[CANDIDATE_WARNING]),
         candidate_error=None if refusal is None else refusal.candidate_error,
     )
-    stored = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=impact.uuid)
-    writer = RecordingStagedSchemaChangeWriter(staged=stored if refusal is None or refusal.stores else None)
+    if writer is None:
+        writer = RecordingStagedSchemaChangeWriter(staged=STAGED if refusal is None or refusal.stores else None)
     events = MemoryInfrahubEvent() if events is None else events
     workflow = ContextRecordingWorkflow()
     store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
@@ -347,9 +361,11 @@ async def test_stage_whose_submission_raises_raises_its_error_when_the_impact_ca
     )
     staging.workflow.failures.append(RuntimeError(TASK_SERVER_ERROR))
 
-    with pytest.raises(RuntimeError, match=f"^{TASK_SERVER_ERROR}$"):
+    with pytest.raises(StagedImpactNotSubmittedError, match=rf"^{re.escape(LEFT_RUNNING_ERROR)}$") as raised:
         await staging.run(schemas=[relabel_manufacturer()])
 
+    assert raised.value.is_impact_left_running is True
+    assert str(raised.value.__cause__) == TASK_SERVER_ERROR
     assert len(staging.writer.calls) == 1
     assert staging.staged_events() == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, REQUEST_ID)]
     assert staging.store.failures == []
@@ -385,7 +401,7 @@ async def test_stage_cancelled_while_its_event_is_sent_still_submits_its_calcula
     events = HeldInfrahubEvent()
     staging = build_staging(candidate=candidate, events=events)
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
-    await events.waiting.wait()
+    await asyncio.wait_for(events.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
     request.cancel()
     events.release.set()
@@ -404,11 +420,10 @@ async def test_stage_cancelled_while_its_schema_change_is_stored_still_sends_its
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
-    staging = build_staging(candidate=candidate)
-    writer = HeldStagedSchemaChangeWriter(staged=staging.writer.staged)
-    staging.stager.schema_changes = writer
+    writer = HeldStagedSchemaChangeWriter(staged=STAGED)
+    staging = build_staging(candidate=candidate, writer=writer)
     request = asyncio.create_task(staging.run(schemas=[relabel_manufacturer()]))
-    await writer.waiting.wait()
+    await asyncio.wait_for(writer.waiting.wait(), timeout=HELD_CALL_WAIT_SECONDS)
 
     request.cancel()
     writer.release.set()

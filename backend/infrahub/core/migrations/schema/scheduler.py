@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from infrahub.core.migrations.schema.phases import MIGRATION_PHASE_RANKS, MigrationPhase
 
@@ -12,7 +12,16 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
 
-type MigrationSortKey = tuple[int, str, str, str, str, str]
+
+class MigrationSortKey(NamedTuple):
+    """Orders the migrations of one schema application in the order they run, compared field by field."""
+
+    phase_rank: int
+    schema_kind: str
+    field_name: str
+    property_name: str
+    path_type: str
+    migration_name: str
 
 
 def migration_sort_key(
@@ -20,13 +29,13 @@ def migration_sort_key(
 ) -> MigrationSortKey:
     """Return the key that orders the migrations of one schema application in the order they run."""
     path = migration.path
-    return (
-        MIGRATION_PHASE_RANKS[migration_class.phase],
-        path.schema_kind,
-        path.field_name or "",
-        path.property_name or "",
-        path.path_type.value,
-        migration.migration_name,
+    return MigrationSortKey(
+        phase_rank=MIGRATION_PHASE_RANKS[migration_class.phase],
+        schema_kind=path.schema_kind,
+        field_name=path.field_name or "",
+        property_name=path.property_name or "",
+        path_type=path.path_type.value,
+        migration_name=migration.migration_name,
     )
 
 

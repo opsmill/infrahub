@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
+from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -138,9 +139,17 @@ class DataChangedQuery(Query):
         self.return_labels = ["data_changed", "limit_reached"]
 
     def get_data(self) -> DataChangedQueryResult:
+        """Return whether an edge read changed a node with one of the labels, and whether the limit was reached.
+
+        Raises:
+            QueryError: When the query returned no row.
+
+        """
         result = self.get_result()
         if result is None:
-            return DataChangedQueryResult(changed=False, limit_reached=False)
+            raise QueryError(
+                query=self.get_query(), params=self.params, message="The query of the data changes returned no row."
+            )
         return DataChangedQueryResult(
             changed=result.get_as_type(label="data_changed", return_type=bool),
             limit_reached=result.get_as_type(label="limit_reached", return_type=bool),
@@ -171,6 +180,7 @@ class StagedDataChangeChecker:
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
+            QueryError: When the query returned no row.
 
         """
         schema = await self.schema_reader.refresh_registry(branch_name=branch)

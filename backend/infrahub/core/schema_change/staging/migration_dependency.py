@@ -165,7 +165,7 @@ class MigrationCountDependencyDetector:
         for write in writes:
             if write.sort_key >= sort_key:
                 break
-            later_phase = write.sort_key[0] < sort_key[0]
+            later_phase = write.sort_key.phase_rank < sort_key.phase_rank
             match write:
                 case _KindWrite():
                     if not later_phase:

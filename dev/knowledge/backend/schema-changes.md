@@ -119,8 +119,8 @@ migration.
   of a branch.
 - `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
   impact, and the pages of its steps.
-- The indexes on `from` and on `to` of each edge type of the data graph: `DataChangedQuery` ([Staged
-  Schema Changes](schema-change-staging.md#fields-calculated-when-the-impact-is-read)).
+- The indexes on `from` and on `to` of each edge type of the data graph: `DataChangedQuery` ([Data
+  Changes After a Staged Impact](schema-change-data-changed.md#the-query-and-its-plan)).
 
 Operations have no index, because every query reaches them through the edge from their schema
 change. Migration records have no index either: the pages of a step and of an operation reach them

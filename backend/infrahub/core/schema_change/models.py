@@ -170,11 +170,17 @@ class SchemaChangeMigration:
             raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
         if self.status is not SchemaChangeMigrationStatus.PLANNED:
             if self.kind_counts:
-                raise ValueError(f"A {self.status.value} migration holds no count")
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds counts by kind; only a "
+                    "planned migration holds them"
+                )
             if self.kind_counts_unknown_reason is not None:
-                raise ValueError(f"A {self.status.value} migration holds no reason why it was not counted")
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds a reason why it was not "
+                    "counted; only a planned migration holds one"
+                )
         if self.kind_counts_unknown_reason is not None and self.kind_counts:
-            raise ValueError("A migration that was not counted holds no count")
+            raise ValueError("A SchemaChangeMigration holds both counts by kind and a reason why it was not counted")
 
 
 @dataclass(frozen=True)

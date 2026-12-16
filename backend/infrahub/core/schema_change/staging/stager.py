@@ -4,11 +4,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
-from infrahub.core.schema_change.staging.calculation_submitter import SubmittedCalculation
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
-from infrahub.exceptions import SchemaChangeWithoutOperationError
+from infrahub.exceptions import SchemaChangeWithoutOperationError, StagedImpactNotSubmittedError
 from infrahub.log import get_logger
 from infrahub.worker import WORKER_IDENTITY
 
@@ -106,8 +105,8 @@ class SchemaChangeStager:
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
                 schema they build differs from the files laid over the branch schema.
-            Exception: The error of the submission when the impact could not be set to failed, so that it is still
-                running; the schema change stays staged.
+            StagedImpactNotSubmittedError: When the submission raised and the impact could not be set to failed, so
+                that it is still running; the schema change stays staged.
             CancelledError: When the caller is cancelled, once the staging ended.
 
         """
@@ -195,15 +194,17 @@ class SchemaChangeStager:
         )
         try:
             await self.event_service.send(event=event)
-        # The schema change is stored, so a failed send must not stop its calculation from being submitted.
+        # The schema change is stored, so a failed send must not stop its submission, and the message bus, Prefect and
+        # the log forwarding behind the send raise their own errors with no common type to catch instead.
         except Exception:
             log.exception("schema_stage_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
 
     async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> str | None:
-        submission = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
-        if isinstance(submission, SubmittedCalculation):
-            return str(submission.task.id)
-        # An impact left running would report neither a task nor an error, so the request must fail instead.
-        if submission.is_impact_left_running:
-            raise submission.error
-        return None
+        try:
+            task = await self.submitter.submit(branch_name=branch_name, impact_id=impact_id, context=context)
+        except StagedImpactNotSubmittedError as error:
+            # An impact left running would report neither a task nor an error, so the request must fail instead.
+            if error.is_impact_left_running:
+                raise
+            return None
+        return str(task.id)

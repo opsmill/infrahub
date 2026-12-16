@@ -1,0 +1,61 @@
+---
+title: Staged schema changes
+---
+
+# Staged schema changes
+
+A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them, with an impact that Infrahub calculates from the branch: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation. Infrahub calculates the impact once, and the branch can change afterwards, so the numbers of an impact describe the branch at the time of the calculation.
+
+To stage a schema file, view its impact, recalculate it, apply it or discard it, follow [Stage a schema change](./stage-a-schema-change.mdx).
+
+## When an impact is no longer current
+
+`calculated_at` is the time the calculation started reading the branch. Two fields of the impact compare the impact with the branch as it is at the time of the query. Both are `null` while the impact is `RUNNING` or `FAILED`.
+
+`out_of_date` is `true` when the schema of the branch changed after the calculation read it, or when the branch was rebased after the calculation read it. The stored migrations and validations then describe a schema that the branch no longer has. A change to the data of the branch does not set `out_of_date`.
+
+`data_changed` is `true` when an object of a kind that a migration or a validation of the impact names, or of a kind that inherits from it, was created, changed, or deleted on the branch after `calculated_at`. For example, a staged schema change makes the `serial` attribute of `InfraDevice` mandatory, and its impact lists the 12 devices that have no serial as failing objects. Setting a serial on one of these devices on the branch after `calculated_at` sets `data_changed` to `true`, and the impact still lists 12 failing objects until it is recalculated.
+
+`data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
+
+Infrahub reads the database records that were written after `calculated_at`, at most 200,000 of them, counted across all branches, and stops at the first record that changes an object of these kinds. One change to an object writes several records, for example one for each attribute value that it changes. When none of the records it read changes such an object and more than 200,000 records were written after `calculated_at`, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
+
+When `out_of_date` is `true`, or `data_changed` is `true` or `null`, the numbers of the impact can differ from what applying the staged schema change would do now. [Recalculate the impact](./stage-a-schema-change.mdx#recalculate-the-impact) before you use them.
+
+## Actions that delete or keep a staged schema change
+
+A staged schema change stays on its branch until one of these actions ends it:
+
+- A staging request on the branch whose files change the schema of the branch replaces it, and deletes it with its impact.
+- The `SchemaChangeStagedDiscard` mutation deletes it with its impact.
+- An apply that succeeds applies it: the schema change takes the next version of the branch, is no longer staged, and Infrahub deletes its impact. See [Apply the staged schema change](./stage-a-schema-change.mdx#apply-the-staged-schema-change).
+- Deleting the branch deletes it.
+
+Other changes to the branch keep it as it is:
+
+- An apply that Infrahub refuses, or that fails, keeps it with the impact that the apply calculated.
+- A schema load on the branch keeps it. Infrahub refuses the load unless it is forced. After a forced load, a `DONE` impact is out of date: `out_of_date` is `true`, and the next calculation reports each operation that no longer fits the schema. See [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged) and [Find the operations that no longer fit the schema](./stage-a-schema-change.mdx#find-the-operations-that-no-longer-fit-the-schema).
+- A rebase keeps it and does not update the names in its operations. An operation that names a kind, an attribute, or a relationship that the default branch renamed is reported as `ELEMENT_REMOVED` at the next calculation.
+- Infrahub refuses every merge of the branch, so the staged schema change stays until you apply or discard it. See [Merges of the branch](./stage-a-schema-change.mdx#merges-of-the-branch).
+
+## Migrations that Infrahub does not count
+
+Infrahub counts every migration on the data as it is before any migration runs. A migration that selects objects by what an earlier migration of the same staged schema change changes would get a wrong count, so Infrahub does not count it: its `kind_counts` is `null`, and `kind_counts_unknown_reason` names the earlier change:
+
+- `KIND_RENAMED`: the staged schema change renames the kind of the migration, or a kind that inherits from the generic of the migration.
+- `ATTRIBUTE_RENAMED`: the staged schema change renames an attribute of the kind of the migration: the attribute of the migration, the attribute whose previous name the migration uses, or any attribute when the migration changes the kind as a whole.
+- `INHERITANCE_CHANGED`: the staged schema change adds or removes the generic of the migration in the `inherit_from` of a kind, or changes the `inherit_from` of the kind that the migration updates.
+- `KIND_REMOVED`: the staged schema change removes a kind, and the migration acts on that kind or on a generic that the kind inherits from, or removes a relationship whose peer is that kind or one of these generics.
+
+The other migrations of the same staged schema change keep their counts.
+
+## One staged schema change on each branch
+
+A branch holds one staged schema change. To add a change to a staged schema change, stage again with the files of every change in one request. The `schemas` list of the request takes several files.
+
+## Related concepts
+
+- [Stage a schema change](./stage-a-schema-change.mdx): how to stage a schema file, read its impact, recalculate the impact, apply the staged schema change, and discard it
+- [Schema migration](./migration): the validations and migrations that a change to the schema runs
+- [Rebase a branch](../branches/rebase.mdx): what a rebase changes in the schema changes of a branch
+- [Branch-agnostic data](../branches/branch-agnostic-data.mdx): the attributes and relationships whose values every branch shares

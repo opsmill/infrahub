@@ -6,9 +6,9 @@ from prefect.runtime import flow_run
 from infrahub import lock
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
-from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations

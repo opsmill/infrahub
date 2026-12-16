@@ -40,6 +40,7 @@ from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact, pinned_apply_grace_period
+from tests.helpers.db_validation import count_branch_edges_since
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
@@ -477,9 +478,12 @@ class TestSchemaChangeStagedImpactCalculate:
 
         outcome = await environment.run(CALCULATE, branch_name=branch_name, requester=Requester.SCHEMA_OWNER)
 
-        assert outcome.errors == ["The task server did not answer"]
-        assert outcome.data == {"SchemaChangeStagedImpactCalculate": None}
         impact = await environment.read_impact(schema_change_id=staged.schema_change_id)
+        assert outcome.errors == [
+            f"The calculation of the impact {impact.uuid} of the schema change staged on the branch {branch_name} was "
+            "not submitted, because its submission raised an error. The impact was set to failed."
+        ]
+        assert outcome.data == {"SchemaChangeStagedImpactCalculate": None}
         assert impact.uuid != staged.impact_id
         assert impact.status == SchemaChangeImpactStatus.FAILED
         assert impact.error == NOT_STARTED_ERROR
@@ -585,6 +589,8 @@ class TestSchemaChangeStagedDiscard:
         await environment.create_branch(name=f"kept-{case.name}")
         with_both = await read_schema_change_records(db=environment.db)
         await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
+        schema_hash_before = (await Branch.get_by_name(db=environment.db, name=branch_name)).active_schema_hash.main
+        discarded_at = Timestamp().to_string()
 
         try:
             outcome = await environment.run(
@@ -598,6 +604,9 @@ class TestSchemaChangeStagedDiscard:
 
         assert outcome.errors == []
         assert outcome.data == {"SchemaChangeStagedDiscard": {"ok": True}}
+        stored_branch = await Branch.get_by_name(db=environment.db, name=branch_name)
+        assert stored_branch.active_schema_hash.main == schema_hash_before
+        assert await count_branch_edges_since(db=environment.db, branch_name=branch_name, at=discarded_at) == 0
         discarded_ids = set(with_staged) - set(before)
         assert await read_schema_change_records(db=environment.db) == {
             uuid: record for uuid, record in with_both.items() if uuid not in discarded_ids

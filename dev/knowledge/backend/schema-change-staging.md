@@ -1,6 +1,6 @@
 # Staged Schema Changes
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-candidates.md](schema-change-candidates.md), [schema-change-apply.md](schema-change-apply.md), [branch-status.md](branch-status.md), [async-tasks.md](async-tasks.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-candidates.md](schema-change-candidates.md), [schema-change-apply.md](schema-change-apply.md), [branch-status.md](branch-status.md), [async-tasks.md](async-tasks.md), [schema-change-data-changed.md](schema-change-data-changed.md)
 
 A staged schema change is a `SchemaChange` with the status `staged`: its operations are stored, and
 nothing is applied to the schema or the data of the branch. Its impact is a `SchemaChangeImpact` of
@@ -50,17 +50,22 @@ the lock, it sends the event and submits the calculation.
   lock.
 - `SchemaChangeStagedEvent` is sent before the calculation is submitted, and also when the
   submission raises, because the event tells that the schema change is stored. When the event
-  cannot be sent, the error is logged and the calculation is still submitted.
+  cannot be sent, the error is logged and the calculation is still submitted. [Asynchronous Tasks
+  System](async-tasks.md#post-commit-follow-up-work-is-best-effort) asks for such an event to be
+  sent from a background task after the response. This one is sent in the request instead, because
+  the response returns the ID of the task that the submission starts, so the submission, and the
+  event sent before it, run before the response.
 - When the submission raises and the submitter sets the impact to `failed`, the request still
   answers `202`, with the ID of the staged schema change and `task_id` null, because the impact
   reports the error. When setting the impact to `failed` raises too, the impact stays `running`
-  with no task and no error, so the request fails with the error of the submission (`500`); the
+  with no task and no error, so the request fails with `StagedImpactNotSubmittedError` (`503`); the
   schema change stays staged.
 
 The mutation `SchemaChangeStagedImpactCalculate` replaces the impact of the staged schema change
-with a `running` one and submits its calculation. It runs `BranchStatusChecker.check` and is in no
-allowlist of [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), so it is
-refused on a merged branch, on a branch that needs a rebase, and while a merge runs. It needs
+with a `running` one and submits its calculation. It is in none of the allowlists of [the GraphQL
+middleware](branch-status.md#1-graphql-middleware-catch-all), so the middleware refuses it on a
+branch that needs a rebase, a merged branch, and while a merge runs or waits for its recovery, with
+the messages of `BranchStatusChecker`; the mutation runs no branch check of its own. It needs
 `manage_schema`, and `edit_default_branch` on the default branch (`DefaultBranchPermissionChecker`
 refuses every mutation there without it), and raises `StagedSchemaChangeNotFoundError` (404) when
 the branch holds no staged schema change. It is refused while an apply runs and after one stopped;
@@ -72,10 +77,10 @@ Both requests submit the flow through
 always has a task or is replaced by a recalculation:
 
 - When the submission raises, the submitter sets the impact to `failed` with
-  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and returns the error of the submission, with
-  whether the impact is left `running`. When `fail_impact` raises too, that error is logged and the
-  impact stays `running`. The mutation raises the error of the submission in both cases; the
-  staging request raises it only when the impact is left `running`.
+  `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR` and raises `StagedImpactNotSubmittedError` from
+  the error of the submission, with whether the impact is left `running`. When `fail_impact` raises
+  too, that error is logged and the impact stays `running`. The mutation lets the error propagate in
+  both cases; the staging request raises it only when the impact is left `running`.
 - A cancellation of the request does not stop the submission
   (`cancellation.py::finish_despite_cancellation`): the impact has a task or is `failed` before the
   cancellation is raised. The staging request runs the whole staging in one
@@ -102,10 +107,9 @@ change", without the branch, and its `branch_name` parameter names the branch.
   `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
   raises `ValueError` when a lock that exists in the process is asked for with another time to
   live or renewal. The time to live only releases the lock of a worker that stopped. An impact
-  that is `running` for longer than that time can still be running. An impact whose calculation
-  stopped before it could store its result is also left `running`: its worker stopped, the
-  calculation was cancelled, or `fail_impact` raised after the submission or a stage raised. A
-  recalculation replaces it and waits for the lock.
+  that is `running` for longer than that time can still be running. An impact stays `running`
+  whenever its calculation ends before it stores a result or a failure. A recalculation replaces
+  it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
@@ -121,11 +125,13 @@ change", without the branch, and its `branch_name` parameter names the branch.
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
   reader pairs the new schema with the older hash. It returns a copy of the schema
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
-  the schema of the registry in place while the calculation awaits its validations. A calculation
-  on a branch other than the default branch reads, and copies, the schema of both branches. The
-  impact stores the hash of the schema it used. `refresh_registry` runs the same check and
-  reload, takes the local schema lock only to reload, and returns the schema of the registry
-  without a copy, for a caller that does not await while it uses the schema.
+  the schema of the registry in place while the calculation awaits its validations. It also returns
+  the branch it read under that lock, and the calculation takes `branched_from` from it, so that
+  `branched_from` and the hash of the schema come from one read. A calculation on a branch other
+  than the default branch reads, and copies, the schema of both branches. The impact stores the
+  hash of the schema it used. `refresh_registry` runs the same check and reload, takes the local
+  schema lock only to reload, and returns the schema of the registry without a copy, for a caller
+  that does not await while it uses the schema.
 - Nothing is planned for operations that no longer fit
   ([Invalid operations and the schema error](#invalid-operations-and-the-schema-error)).
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
@@ -142,9 +148,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
 log of the task holds it, and sets the impact to `failed` with a fixed text that names the stage:
-reading the branch and its schema, which also covers reading the staged schema change and storing
-the task, checking the operations, planning the schema change, running the validations, counting the
-migrations, or storing the impact (the `SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
+taking the lock of the branch, reading the branch and its schema, which also covers reading the
+staged schema change and storing the task, checking the operations, planning the schema change,
+running the validations, counting the migrations, or storing the impact (the
+`SCHEMA_CHANGE_STAGED_IMPACT_*_ERROR` constants of
 `core/schema_change/constants.py`, apart from the one of a calculation that did not start). The
 impact never stores the text of the exception, which can hold details of the database. When
 `fail_impact` itself raises, `calculate` raises that error and the impact stays `running`. A
@@ -205,8 +212,8 @@ them.
   of 0, and an impact that is not stored has no key. `list_impact_record_kinds` returns, for each
   impact, the kinds that the migration and validation records of its steps name (`schema_kind`), in
   alphabetical order; an impact without a record has no kind.
-- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the request,
-  read with no lock. The branch is read from the database, because the version of a branch with no
+- `expected_version` is `SchemaChangeVersionResolver.resolve_next` for the branch of the schema
+  change, read with no lock. The branch is read from the database, because the version of a branch with no
   applied schema change depends on its `branched_from`, which a rebase on another worker changes.
 - `out_of_date` and `data_changed` are calculated at each read, from the branch as it is then
   ([Fields calculated when the impact is read](#fields-calculated-when-the-impact-is-read)).
@@ -221,57 +228,11 @@ changes of one branch. Both read nothing for a `running` or `failed` impact, and
 - `out_of_date` reads the branch from the database, not from the registry of the worker, and is
   true when its `schema_hash.main` or its `branched_from` differs from the value that the impact
   stores (`models.py::SchemaChangeImpact.is_out_of_date`). A change of the data does not set it.
-- `data_changed` comes from `staging/impact_data_change_reader.py::StagedImpactDataChangeReader`.
-  It reads the kinds that the migration and validation records of the impact name, through
-  `list_impact_record_kinds`, then asks `StagedDataChangeChecker` (`staging/data_change_checker.py`)
-  whether the impact's branch or the global branch changed a node of one of these kinds after
-  `calculated_at`. It is false for an impact with no record.
-
-The check follows these rules:
-
-- A renamed kind is read under its current name. A record names a kind as the staged schema
-  change leaves it, and the nodes of the branch keep their current label until the schema change
-  is applied. A kind that a `node_rename` operation renames is read under the name before the
-  operation. A kind that the stored schema of the branch does not hold has no node and is left out;
-  the check reads the schema through `BranchSchemaReader.refresh_registry`.
-- Only the branch and the global branch are read. A branch other than the default branch does
-  not read the changes of the default branch, which the validations did not read either. A node
-  is of a kind when its vertex has the kind as a label, which holds for its own kind and for each
-  generic that its kind inherits from. A change to a peer of another kind is not read, although a
-  constraint can involve it.
-- A change is an edge of the node that started after `calculated_at`: `IS_PART_OF`,
-  `HAS_ATTRIBUTE` and `IS_RELATED` of the node vertex, and `HAS_VALUE`, `IS_PROTECTED`,
-  `HAS_SOURCE` and `HAS_OWNER` from its attributes and relationships. Some changes only set `to`
-  on an edge and write none: removing a relationship on the default branch ends its `IS_RELATED`
-  edges, and clearing the source or the owner of an attribute or of a relationship ends its
-  `HAS_SOURCE` or `HAS_OWNER` edge on the default branch, and on a branch when that branch wrote
-  the edge (`AttributeClearNodePropertyQuery`, `RelationshipUpdatePropertyQuery`). An edge of these
-  three types whose `to` is after `calculated_at` and whose `from` is not also counts.
-  `test_edges_of_a_change.py` runs the checker after each kind of change, on a branch and on the
-  default branch.
-- `DataChangedQuery` starts from the range indexes on `from` of each edge type, and on `to` of the
-  three types above, with one `MATCH` and one `USING INDEX SEEK` for each, because the planner
-  otherwise seeks the edges that started before the time. The reads have no order, and the result
-  needs none: an edge read that changed such a node is a real change, and a false result needs every
-  changed edge to be read, which the second read below checks, so which edges are read decides only
-  between true and null. It keeps the edges of the branch and of `-global-`, in a filter of its own
-  so that the planner does not expand the edges of other branches, maps each edge to its node
-  (either end of an edge of the node vertex, or the node of the attribute or relationship that a
-  property edge starts from), keeps a node that has one of the kinds as a label predicate in the
-  pattern, and stops at the first match.
-- The indexes hold the edges of every branch, and no index holds `branch` and `from` together, so
-  the query reads the edges that every branch wrote after the calculation. It reads at most
-  `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges, whatever their branch and their kind. When
-  none of them changed a node of the kinds and more edges changed after the calculation,
-  `data_changed` is null: when no edge matched, the query reads the edges again, up to one more
-  than the limit, to tell; that read does not map the edges, and took about half the time of the
-  first one in the benchmark. The limit bounds the edges read from the indexes; each edge read then
-  leads to at most two nodes.
-- A start from the labels of the kinds reads the nodes of the kinds on every branch, so on a kind
-  with many nodes it reads all of them before a node that a branch created, because the label index
-  is ordered by the internal ID; and it expands every edge of each node, which a kind with many
-  peers makes large. The start from the edges reads in proportion to what every branch wrote after
-  the calculation instead.
+- `data_changed` is true when the impact's branch or the global branch changed a node of a kind
+  that the migration and validation records of the impact name after `calculated_at`, and null
+  when the check read `SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT` edges without finding such a
+  change while more edges changed. What counts as a change, the query and its plan, and the edge
+  limit are in [Data Changes After a Staged Impact](schema-change-data-changed.md).
 
 ## Discarding
 

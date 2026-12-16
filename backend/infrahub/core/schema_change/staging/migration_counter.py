@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.migrations.schema.tasks import build_schema_migration, get_migration_node_schemas
 from infrahub.core.migrations.shared import MigrationInput
+from infrahub.core.schema_change.protocols import MigrationCounter
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-class MigrationImpactCounter:
+class MigrationImpactCounter(MigrationCounter):
     """Counts the nodes that each migration of a schema update would change on a branch, and the values it would delete."""
 
     def __init__(self, database: InfrahubDatabase, concurrency: int) -> None:

@@ -441,7 +441,7 @@ IMPOSSIBLE_MIGRATION_COUNT_FIELDS_CASES: list[ImpossibleMigrationCountFieldsCase
         status=SchemaChangeMigrationStatus.PLANNED,
         kind_counts=PROFILE_KIND_COUNTS,
         kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
-        message="A migration that was not counted holds no count",
+        message="A SchemaChangeMigration holds both counts by kind and a reason why it was not counted",
     ),
     *[
         ImpossibleMigrationCountFieldsCase(
@@ -449,7 +449,10 @@ IMPOSSIBLE_MIGRATION_COUNT_FIELDS_CASES: list[ImpossibleMigrationCountFieldsCase
             status=status,
             kind_counts=(),
             kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.KIND_REMOVED,
-            message=f"A {status.value} migration holds no reason why it was not counted",
+            message=(
+                f"A SchemaChangeMigration with the status '{status.value}' holds a reason why it was not counted; "
+                "only a planned migration holds one"
+            ),
         )
         for status in NOT_PLANNED_MIGRATION_STATUSES
     ],
@@ -459,7 +462,10 @@ IMPOSSIBLE_MIGRATION_COUNT_FIELDS_CASES: list[ImpossibleMigrationCountFieldsCase
             status=status,
             kind_counts=PROFILE_KIND_COUNTS,
             kind_counts_unknown_reason=None,
-            message=f"A {status.value} migration holds no count",
+            message=(
+                f"A SchemaChangeMigration with the status '{status.value}' holds counts by kind; only a planned "
+                "migration holds them"
+            ),
         )
         for status in NOT_PLANNED_MIGRATION_STATUSES
     ],

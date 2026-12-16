@@ -26,6 +26,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.unit.core.schema_change.helpers import RELEASE_TIMEOUT_SECONDS
@@ -59,10 +60,12 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.events import InfrahubEvent
     from infrahub.events.models import EventContext
-    from infrahub.lock import InfrahubLockRegistry
     from infrahub.workflows.constants import WorkflowPriority
     from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
     from tests.adapters.lock import LockTimeline
+
+HELD_CALL_WAIT_SECONDS = 30
+"""How long a test waits for a held double to receive its call before the test fails."""
 
 
 @dataclass(frozen=True)
@@ -534,19 +537,49 @@ class FixedBranchReader(BranchStateReader):
 
 
 class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
-    """Returns the schema and the hash it was built with for each branch, by name."""
+    """Returns the branch, the schema and the hash it was built with for each branch, by name.
 
-    def __init__(self, *, states: Mapping[str, BranchSchemaState], journal: list[str]) -> None:
+    With an error, it raises it instead.
+    """
+
+    def __init__(
+        self, *, states: Mapping[str, BranchSchemaState], journal: list[str], error: Exception | None = None
+    ) -> None:
         self.states = dict(states)
         self.journal = journal
+        self.error = error
 
-    async def read(self, *, branch: Branch) -> BranchSchemaState:
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
-        return self.states[branch.name]
+        if self.error is not None:
+            raise self.error
+        return self.states[branch_name]
 
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         self.journal.append(READ_SCHEMA)
         return self.states[branch_name].schema
+
+
+class AcquireFailingLock(InfrahubLock):
+    """A local lock whose acquire raises the error it was built with."""
+
+    def __init__(self, *, name: str, ttl: int | None, renew: bool, error: Exception) -> None:
+        super().__init__(name=name, ttl=ttl, renew=renew)
+        self.error = error
+
+    async def acquire(self) -> None:
+        raise self.error
+
+
+class AcquireFailingLockRegistry(InfrahubLockRegistry):
+    """Local lock registry whose every lock raises the error it was built with when it is acquired."""
+
+    def __init__(self, *, error: Exception) -> None:
+        super().__init__(local_only=True)
+        self.error = error
+
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        return AcquireFailingLock(name=name, ttl=ttl, renew=renew, error=self.error)
 
 
 class LockingBranchSchemaReader(BranchSchemaStateReader):
@@ -564,12 +597,12 @@ class LockingBranchSchemaReader(BranchSchemaStateReader):
         self.started = asyncio.Event()
         self.released = asyncio.Event()
 
-    async def read(self, *, branch: Branch) -> BranchSchemaState:
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
         if self.is_gated:
             self.started.set()
             await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         async with self.lock_registry.local_schema_lock():
-            return self.states[branch.name]
+            return self.states[branch_name]
 
 
 class RaisingOperationChecker(StagedOperationFitChecker):

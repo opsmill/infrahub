@@ -182,6 +182,32 @@ def _operation_to_graphql(
 
 
 @dataclass(frozen=True)
+class SchemaChangeKindCountNodeValue:
+    """The number of nodes of one kind that a planned migration would change, as its GraphQL node reads it."""
+
+    kind: str
+    node_count: int
+    deleted_count: int
+
+
+@dataclass(frozen=True)
+class SchemaChangeCauseNodeValue:
+    """One operation that caused a migration or a validation, as its GraphQL node reads it."""
+
+    position: int
+    cause: str
+
+
+@dataclass(frozen=True)
+class SchemaChangeInvalidOperationNodeValue:
+    """One operation of a staged schema change that no longer fits its branch, as its GraphQL node reads it."""
+
+    position: int
+    reason: str
+    current_value: JsonValue
+
+
+@dataclass(frozen=True)
 class SchemaChangeMigrationNodeValue:
     """A migration record as its GraphQL node reads it."""
 
@@ -196,9 +222,9 @@ class SchemaChangeMigrationNodeValue:
     status: str
     errors: list[str]
     updated_at: datetime | None
-    kind_counts: list[dict[str, Any]] | None
+    kind_counts: list[SchemaChangeKindCountNodeValue] | None
     kind_counts_unknown_reason: str | None
-    causes: list[dict[str, Any]]
+    causes: list[SchemaChangeCauseNodeValue]
 
 
 def _migration_to_graphql(
@@ -225,7 +251,9 @@ def _migration_to_graphql(
         kind_counts=None
         if migration.kind_counts_unknown_reason is not None
         else [
-            {"kind": entry.kind, "node_count": entry.node_count, "deleted_count": entry.deleted_count}
+            SchemaChangeKindCountNodeValue(
+                kind=entry.kind, node_count=entry.node_count, deleted_count=entry.deleted_count
+            )
             for entry in migration.kind_counts
         ],
         kind_counts_unknown_reason=(
@@ -235,8 +263,8 @@ def _migration_to_graphql(
     )
 
 
-def _causes_to_graphql(causes: tuple[SchemaItemCause, ...]) -> list[dict[str, Any]]:
-    return [{"position": cause.operation_position, "cause": cause.cause.value} for cause in causes]
+def _causes_to_graphql(causes: tuple[SchemaItemCause, ...]) -> list[SchemaChangeCauseNodeValue]:
+    return [SchemaChangeCauseNodeValue(position=cause.operation_position, cause=cause.cause.value) for cause in causes]
 
 
 @dataclass(frozen=True)
@@ -293,49 +321,60 @@ def build_schema_change_application_node(
 
 @dataclass(frozen=True)
 class SchemaChangeImpactNodeValue:
-    """An impact as its GraphQL node reads it, with what its calculation read from its branch and the loaders of its request."""
+    """An impact as its GraphQL node reads it, with the loaders of its request."""
 
-    id: str
-    impact_type: str
-    status: str
-    calculated_at: datetime
-    calculated_by: str
-    task_id: str | None
-    error: str | None
-    invalid_operations: list[dict[str, Any]]
-    schema_error: str | None
-    branch: str
     impact: SchemaChangeImpact
-    """The impact as it is stored, which decides whether it is out of date."""
-
     loaders: SchemaChangeLoaders
+
+    @property
+    def id(self) -> str:
+        return self.impact.uuid
+
+    @property
+    def impact_type(self) -> str:
+        return self.impact.impact_type.value
+
+    @property
+    def status(self) -> str:
+        return self.impact.status.value
+
+    @property
+    def calculated_at(self) -> datetime:
+        return Timestamp(self.impact.calculated_at).to_datetime()
+
+    @property
+    def calculated_by(self) -> str:
+        return self.impact.calculated_by
+
+    @property
+    def task_id(self) -> str | None:
+        return self.impact.task_id
+
+    @property
+    def error(self) -> str | None:
+        return self.impact.error
+
+    @property
+    def invalid_operations(self) -> list[SchemaChangeInvalidOperationNodeValue]:
+        return [
+            SchemaChangeInvalidOperationNodeValue(
+                position=problem.position, reason=problem.reason.value, current_value=problem.current_value
+            )
+            for problem in self.impact.invalid_operations
+        ]
+
+    @property
+    def schema_error(self) -> str | None:
+        return self.impact.schema_error
+
+    @property
+    def branch(self) -> str:
+        return self.impact.branch
 
     @property
     def failing_node_scope(self) -> FailingNodeScope:
         """Where the failing nodes of the validations of the impact are read and checked: on its branch only."""
         return FailingNodeScope(branch=self.branch, permission_branches=(self.branch,))
-
-
-def build_schema_change_impact_node(
-    impact: SchemaChangeImpact, loaders: SchemaChangeLoaders
-) -> SchemaChangeImpactNodeValue:
-    return SchemaChangeImpactNodeValue(
-        id=impact.uuid,
-        impact_type=impact.impact_type.value,
-        status=impact.status.value,
-        calculated_at=Timestamp(impact.calculated_at).to_datetime(),
-        calculated_by=impact.calculated_by,
-        task_id=impact.task_id,
-        error=impact.error,
-        invalid_operations=[
-            {"position": problem.position, "reason": problem.reason.value, "current_value": problem.current_value}
-            for problem in impact.invalid_operations
-        ],
-        schema_error=impact.schema_error,
-        branch=impact.branch,
-        impact=impact,
-        loaders=loaders,
-    )
 
 
 @dataclass(frozen=True)
@@ -407,7 +446,7 @@ class SchemaChangeValidationNodeValue:
     property_name: str | None
     result: str
     error: str | None
-    causes: list[dict[str, Any]]
+    causes: list[SchemaChangeCauseNodeValue]
     failing_node_scope: FailingNodeScope
     loaders: SchemaChangeLoaders
 
@@ -550,7 +589,7 @@ async def schema_change_impact_resolver(
     impact = await parent.loaders.impacts().load(parent.id)
     if impact is None:
         return None
-    return build_schema_change_impact_node(impact=impact, loaders=parent.loaders)
+    return SchemaChangeImpactNodeValue(impact=impact, loaders=parent.loaders)
 
 
 async def schema_change_expected_version_resolver(
@@ -563,14 +602,14 @@ async def schema_change_expected_version_resolver(
     version of a branch with no applied schema change depends on.
 
     Raises:
-        BranchNotFoundError: When the database does not hold the branch of the request.
+        BranchNotFoundError: When the database does not hold the branch of the schema change.
 
     """
     if parent.status != SchemaChangeStatus.STAGED.value:
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
-        branch = await build_stored_branch_reader(db=db).get_branch(name=graphql_context.branch.name)
+        branch = await build_stored_branch_reader(db=db).get_branch(name=parent.branch)
         version_resolver = build_schema_change_version_resolver(db=db, default_branch_name=parent.default_branch)
         next_version = await version_resolver.resolve_next(branch=branch)
     return next_version.version
@@ -588,7 +627,7 @@ async def schema_change_impact_out_of_date_resolver(
         BranchNotFoundError: When the database does not hold the branch of the impact.
 
     """
-    if parent.status != SchemaChangeImpactStatus.DONE.value:
+    if parent.impact.status != SchemaChangeImpactStatus.DONE:
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:
@@ -606,7 +645,7 @@ async def schema_change_impact_data_changed_resolver(
 
     An impact whose calculation runs or failed returns `None`.
     """
-    if parent.status != SchemaChangeImpactStatus.DONE.value:
+    if parent.impact.status != SchemaChangeImpactStatus.DONE:
         return None
     graphql_context: GraphqlContext = info.context
     async with graphql_context.db.start_session(read_only=True) as db:

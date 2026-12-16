@@ -252,7 +252,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             field_name=path.field_name,
             property_name=path.property_name,
             status=SchemaChangeMigrationStatus.PLANNED,
-            kind_counts=planned.kind_counts,
+            kind_counts=() if planned.kind_counts is None else planned.kind_counts,
             kind_counts_unknown_reason=planned.kind_counts_unknown_reason,
             created_at=created_at,
             updated_at=created_at,

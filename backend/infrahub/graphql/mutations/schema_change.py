@@ -12,7 +12,6 @@ from infrahub.core.schema_change.factory import (
     build_staged_impact_calculation_submitter,
     build_staged_schema_change_discarder,
 )
-from infrahub.core.schema_change.staging.calculation_submitter import UnsubmittedCalculation
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
@@ -78,28 +77,23 @@ class SchemaChangeStagedImpactCalculate(Mutation):
 
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
-        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
-            branch=branch
-        )
 
         gate = _build_staged_apply_gate(graphql_context=graphql_context)
         staged = await gate.refuse_unfinished_apply(branch_name=branch.name)
         if staged is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
         submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
-        submission = await submitter.recalculate(
+        task = await submitter.recalculate(
             branch_name=branch.name,
             schema_change_id=str(staged.schema_change.uuid),
             user_id=graphql_context.active_account_session.account_id,
             context=graphql_context.get_context(),
         )
-        if submission is None:
+        if task is None:
             # The replacement also writes nothing when an apply started after the first read.
             await gate.refuse_unfinished_apply(branch_name=branch.name)
             raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
-        if isinstance(submission, UnsubmittedCalculation):
-            raise submission.error
-        return SchemaChangeStagedTaskResult(ok=True, task={"id": submission.task.id})
+        return SchemaChangeStagedTaskResult(ok=True, task={"id": task.id})
 
 
 REVIEWED_SCHEMA_CHANGE_DESCRIPTION = (

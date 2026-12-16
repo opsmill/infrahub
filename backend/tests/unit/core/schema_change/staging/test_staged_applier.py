@@ -385,7 +385,8 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         branch_reader=FixedBranchReader(branches=[branch], journal=journal),
         status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
         schema_reader=FixedBranchSchemaReader(
-            states={BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH)}, journal=journal
+            states={BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH)},
+            journal=journal,
         ),
         planner=StagedApplyPlanner(impacts=impacts, calculator=calculator),
         recorder=recorder,
@@ -974,12 +975,13 @@ def build_calculator(
     *, schema: SchemaBranch, impacts: RecordingImpactStore, lock_registry: InfrahubLockRegistry, is_gated: bool
 ) -> tuple[StagedImpactCalculator, LockingBranchSchemaReader]:
     """Return a calculator of the impact of the staged schema change, whose schema reader takes the schema lock."""
-    journal: list[str] = []
     branch = build_branch()
     schema_reader = LockingBranchSchemaReader(
         states={
-            BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
-            DEFAULT_BRANCH_NAME: BranchSchemaState(schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+            BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH),
+            DEFAULT_BRANCH_NAME: BranchSchemaState(
+                branch=Branch(name=DEFAULT_BRANCH_NAME, is_default=True), schema=schema, schema_hash=BRANCH_SCHEMA_HASH
+            ),
         },
         lock_registry=lock_registry,
         is_gated=is_gated,
@@ -988,9 +990,6 @@ def build_calculator(
         impacts=impacts,
         schema_changes=SequencedStagedSchemaChangeReader(
             sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
-        ),
-        branch_reader=FixedBranchReader(
-            branches=[branch, Branch(name=DEFAULT_BRANCH_NAME, is_default=True)], journal=journal
         ),
         schema_reader=schema_reader,
         operation_checker=build_staged_operation_checker(),
@@ -1035,7 +1034,11 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         branch_reader=FixedBranchReader(branches=[branch], journal=[]),
         status_checker=FixedBranchWriteChecker(journal=[]),
         schema_reader=FixedBranchSchemaReader(
-            states={BRANCH_NAME: BranchSchemaState(schema=equivalence_base_schema, schema_hash=BRANCH_SCHEMA_HASH)},
+            states={
+                BRANCH_NAME: BranchSchemaState(
+                    branch=branch, schema=equivalence_base_schema, schema_hash=BRANCH_SCHEMA_HASH
+                )
+            },
             journal=[],
         ),
         planner=StagedApplyPlanner(impacts=apply_impacts, calculator=apply_calculator),

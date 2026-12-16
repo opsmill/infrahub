@@ -40776,7 +40776,7 @@ export const SchemaChangeImpactStatus = {
 export type SchemaChangeImpactStatus = typeof SchemaChangeImpactStatus[keyof typeof SchemaChangeImpactStatus];
 /** What an impact describes. */
 export const SchemaChangeImpactType = {
-  /** What a merge of the branch would run on the default branch. No query returns it yet. */
+  /** What a merge of the branch would run on the default branch. No query returns it. */
   BEFORE_MERGE: 'BEFORE_MERGE',
   /** The impact of the staged schema change of a branch on that branch's data. */
   STAGED: 'STAGED'

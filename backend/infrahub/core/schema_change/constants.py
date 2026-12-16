@@ -111,6 +111,9 @@ SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
 )
 
 SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
+SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR = (
+    "The calculation failed while taking the lock of the branch. The log of its task holds the details."
+)
 SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (
     "The calculation failed while reading the branch and its schema. The log of its task holds the details."
 )
