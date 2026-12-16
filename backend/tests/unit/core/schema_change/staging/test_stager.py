@@ -67,9 +67,8 @@ NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 LEFT_RUNNING_ERROR = (
-    f"The calculation of the impact of the schema change staged on the branch '{BRANCH_NAME}' did not start, because "
-    "the request to the task manager failed. The impact could not be marked as failed, so it still shows as running "
-    "although no calculation runs for it. Recalculate the impact to replace it."
+    f"Could not submit the impact calculation of the schema change staged on the branch '{BRANCH_NAME}'. The impact "
+    "still shows as running, although no calculation runs for it. Recalculate the impact to replace it."
 )
 NO_OPERATION_ERROR = (
     f"The schema files change the schema of the branch {BRANCH_NAME}, but their changes gave no operation, so "

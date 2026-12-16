@@ -361,9 +361,8 @@ class TestSchemaChangeStagedImpactCalculate:
 
         impact = await environment.read_impact(schema_change_id=staged.schema_change_id)
         assert outcome.errors == [
-            f"The calculation of the impact of the schema change staged on the branch '{branch_name}' did not start, "
-            "because the request to the task manager failed. The impact is marked as failed. Recalculate the impact "
-            "once the task manager is available again."
+            f"Could not submit the impact calculation of the schema change staged on the branch '{branch_name}'. "
+            "The impact is marked as failed. Try again later."
         ]
         assert outcome.data == {"SchemaChangeStagedImpactCalculate": None}
         assert impact.uuid != staged.impact_id
