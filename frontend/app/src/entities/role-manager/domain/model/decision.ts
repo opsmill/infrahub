@@ -1,6 +1,6 @@
 import { PERMISSION_DECISION } from "@/entities/permission/domain/model/permission";
 
-export const objectDecisionOptions = [
+export const objectPermissionDecisions = [
   {
     value: PERMISSION_DECISION.DENY,
     label: "Deny everywhere",
@@ -23,7 +23,7 @@ export const objectDecisionOptions = [
   },
 ];
 
-export const globalDecisionOptions = [
+export const globalPermissionDecisions = [
   {
     value: PERMISSION_DECISION.DENY,
     label: "Deny",
