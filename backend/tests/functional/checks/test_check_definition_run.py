@@ -78,7 +78,9 @@ class TestCheckDefinitionRun(TestInfrahubApp):
             yield temp_path, new_folder_name
 
     @pytest.fixture(scope="class")
-    async def context(self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch) -> InfrahubContext:
+    async def infrahub_context(
+        self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch
+    ) -> InfrahubContext:
         admin_account = await NodeManager.get_one_by_hfid(
             db=db, kind=InfrahubKind.ACCOUNT, hfid=["admin"], raise_on_error=True
         )
@@ -173,7 +175,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
     async def test_run_over_every_member(
         self,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         branch_data: dict[str, str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -195,7 +197,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         )
 
         with caplog.at_level(logging.INFO, logger="prefect.flow_runs"):
-            summary = await request_check_definition_run(model=model, context=context)
+            summary = await request_check_definition_run(model=model, context=infrahub_context)
 
         assert summary == CheckDefinitionRunSummary(counts_by_reason={MemberRunReason.EVERY_MEMBER: 2})
         instances = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch=branch)
@@ -277,7 +279,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
     async def test_run_of_named_members_deletes_no_check_instance(
         self,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         branch_data: dict[str, str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -296,7 +298,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         )
 
         with caplog.at_level(logging.INFO, logger="prefect.flow_runs"):
-            summary = await request_check_definition_run(model=model, context=context)
+            summary = await request_check_definition_run(model=model, context=infrahub_context)
 
         assert summary == CheckDefinitionRunSummary(counts_by_reason={MemberRunReason.REQUESTED: 1})
         after = await self.read_instances(client=client, definition_id=branch_data["targeted"], branch=branch)
@@ -317,7 +319,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         assert "The check of 'Paul' runs because of: requested" not in messages
 
     async def test_global_check_run(
-        self, client: InfrahubClient, context: InfrahubContext, branch_data: dict[str, str]
+        self, client: InfrahubClient, infrahub_context: InfrahubContext, branch_data: dict[str, str]
     ) -> None:
         branch = branch_data["branch"]
         model = RequestCheckDefinitionRun(
@@ -327,7 +329,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
             source=CheckDefinitionRunSource.USER,
         )
 
-        summary = await request_check_definition_run(model=model, context=context)
+        summary = await request_check_definition_run(model=model, context=infrahub_context)
 
         assert summary == CheckDefinitionRunSummary(counts_by_reason={MemberRunReason.EVERY_MEMBER: 1})
         instances = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)
@@ -530,7 +532,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
     async def test_run_of_every_check_definition(
         self,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         branch_data: dict[str, str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -551,7 +553,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
         await run_check_definitions(
             branch=branch,
             source=CheckDefinitionRunSource.USER,
-            context=context,
+            context=infrahub_context,
             exclude_repository_ids=[branch_data["repository"]],
         )
         excluded = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)
@@ -559,7 +561,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
             await run_check_definitions(
                 branch=branch,
                 source=CheckDefinitionRunSource.USER,
-                context=context,
+                context=infrahub_context,
                 include_repository_ids=[branch_data["repository"]],
             )
         included = await self.read_instances(client=client, definition_id=branch_data["global"], branch=branch)

@@ -99,7 +99,9 @@ class TestUserCheckCleanup(TestInfrahubApp):
             yield temp_path, new_folder_name
 
     @pytest.fixture(scope="class")
-    async def context(self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch) -> InfrahubContext:
+    async def infrahub_context(
+        self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch
+    ) -> InfrahubContext:
         admin_account = await NodeManager.get_one_by_hfid(
             db=db, kind=InfrahubKind.ACCOUNT, hfid=["admin"], raise_on_error=True
         )
@@ -463,7 +465,7 @@ class TestUserCheckCleanup(TestInfrahubApp):
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         dataset: Dataset,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -480,7 +482,7 @@ class TestUserCheckCleanup(TestInfrahubApp):
         )
 
         with caplog.at_level(logging.INFO, logger=FLOW_RUN_LOGGER):
-            await validate_user_check_definition(model=deletion, context=context)
+            await validate_user_check_definition(model=deletion, context=infrahub_context)
 
         assert (
             await self.validator_ids(
@@ -510,7 +512,7 @@ class TestUserCheckCleanup(TestInfrahubApp):
         with caplog.at_level(logging.INFO, logger=FLOW_RUN_LOGGER):
             await self.run_user_checks(client=client, proposed_change_id=proposed_change_id)
             await validate_user_check_definition(
-                model=deletion.model_copy(update={"validator_id": validator.id}), context=context
+                model=deletion.model_copy(update={"validator_id": validator.id}), context=infrahub_context
             )
 
         messages = flow_messages(caplog)

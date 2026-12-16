@@ -162,7 +162,9 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             yield temp_path, new_folder_name
 
     @pytest.fixture(scope="class")
-    async def context(self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch) -> InfrahubContext:
+    async def infrahub_context(
+        self, db: InfrahubDatabase, initialize_registry: None, default_branch: Branch
+    ) -> InfrahubContext:
         admin_account = await NodeManager.get_one_by_hfid(
             db=db, kind=InfrahubKind.ACCOUNT, hfid=["admin"], raise_on_error=True
         )
@@ -336,7 +338,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         dataset: Dataset,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -389,7 +391,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         assert main_subscribers == {instance.id for instance in main_after.values()}
 
         artifact_targets = await self.regenerated_artifact_targets(
-            db=db, client=client, context=context, proposed_change_id=proposed_change_id, branch=branch
+            db=db, client=client, context=infrahub_context, proposed_change_id=proposed_change_id, branch=branch
         )
         assert artifact_targets == {"Jane"}
 
@@ -531,7 +533,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         dataset: Dataset,
         caplog: pytest.LogCaptureFixture,
         case: EveryMemberCase,
@@ -551,7 +553,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             await self.run_user_checks_with_file_changes(
                 db=db,
                 client=client,
-                context=context,
+                context=infrahub_context,
                 dataset=dataset,
                 proposed_change_id=proposed_change_id,
                 branch_name=branch,
@@ -569,7 +571,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
-        context: InfrahubContext,
+        infrahub_context: InfrahubContext,
         dataset: Dataset,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -580,7 +582,7 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             await self.run_user_checks_with_file_changes(
                 db=db,
                 client=client,
-                context=context,
+                context=infrahub_context,
                 dataset=dataset,
                 proposed_change_id=proposed_change_id,
                 branch_name=branch,
