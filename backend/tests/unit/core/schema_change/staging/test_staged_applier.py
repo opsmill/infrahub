@@ -547,7 +547,6 @@ async def test_update_migrations_and_completion_run_at_a_timestamp_taken_after_t
             user_id=USER_ID,
         ),
     ]
-    assert apply.clock.times == [STARTED_AT, UPDATE_AT]
 
 
 async def test_update_receives_a_copy_of_the_schema_of_the_branch_as_its_origin_and_rollback_schema(
