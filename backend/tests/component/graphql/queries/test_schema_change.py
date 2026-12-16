@@ -3381,7 +3381,7 @@ class TestStagedSchemaChangeQuery:
                                     field_name="name",
                                     causes=[derived_cause(position=0), stated_cause(position=1)],
                                 ),
-                                kind_counts=(),
+                                kind_counts=None,
                                 kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
                             ),
                             PlannedMigration(
