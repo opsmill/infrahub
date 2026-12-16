@@ -13,13 +13,11 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
-from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
 from infrahub.exceptions import ValidationError
 from tests.adapters.cache import MemoryCache
 from tests.component.core.schema_change.helpers import RegistrySchemaReader
-from tests.helpers.schema_load import NO_FIELD_CLEARS
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -61,7 +59,7 @@ class TestStagingReaderRefusesABlockedBranch:
         return blocker
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in BLOCKED_BRANCH_CASES])
-    async def test_read_is_refused(
+    async def test_read_of_the_branch_is_refused(
         self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker, case: BlockedBranchCase
     ) -> None:
         reader = StoredBranchStagingCandidateReader(
@@ -73,4 +71,4 @@ class TestStagingReaderRefusesABlockedBranch:
         )
 
         with pytest.raises(ValidationError, match=rf"^{re.escape(case.message)}$"):
-            await reader.read(branch_name=case.branch_name, schemas=[SchemaRoot()], clears=NO_FIELD_CLEARS)
+            await reader.read_branch(branch_name=case.branch_name)
