@@ -118,7 +118,8 @@ graph migration.
   of a branch.
 - `SchemaChangeImpact(uuid)`: the read, the completion, the failure, and the task ID write of one
   impact, and the pages of its steps.
-- The indexes on `from` and on `to` of each edge type of the data graph:
+- The indexes on `from` of the seven edge types that change a node (`DATA_CHANGE_EDGE_TYPES`), and
+  the indexes on `to` of `IS_RELATED`, `HAS_SOURCE` and `HAS_OWNER`:
   `staging/data_change_checker.py::DataChangedQuery`, which tells whether a branch changed a node of
   some kinds after a time ([Data Changes After a Staged
   Impact](schema-change-data-changed.md#the-query-and-its-plan)).

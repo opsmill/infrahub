@@ -62,4 +62,5 @@ query reads the edges that every branch wrote after the calculation. It reads at
 of them changed a node of the kinds and more edges changed after the calculation, `data_changed` is
 null: when no edge matched, the query reads the edges again, up to one more than the limit, to tell;
 that read does not map the edges, and took about half the time of the first one in the benchmark.
-The limit bounds the edges read from the indexes; each edge read then leads to at most two nodes.
+The limit bounds each read: one check reads at most twice the limit plus one edges from the
+indexes, and each edge of the first read leads to at most two nodes.
