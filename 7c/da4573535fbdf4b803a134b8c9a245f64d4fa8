@@ -1,0 +1,21 @@
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_175f2a944dde1b::t_97fbd85847e3e3 151-153
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_175f2a944dde1b::t_b9719ecf52bc38 16,65,103-106,161-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7cda4573535fbdf4b803a134b8c9a245f64d4fa8",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

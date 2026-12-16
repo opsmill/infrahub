@@ -1,0 +1,43 @@
+backend/infrahub/core/branch/tasks.py
+  s_5835a37a87d0ae::t_57f55f330e54c9 593-594,619-622
+backend/infrahub/core/merge/builder.py
+  s_5835a37a87d0ae::t_c824958da82841 32,299
+backend/infrahub/core/merge/orchestrator.py
+  s_5835a37a87d0ae::t_5b64fabab697cf 47,178,197,211-212,236-238,268-270,277,287-291
+backend/infrahub/core/schema_change/staging/guard.py
+  s_5835a37a87d0ae::t_30d99a762ad0ee 33-44
+backend/tests/component/core/merge/helpers.py
+  s_5835a37a87d0ae::t_55002dd6cbfbbc 530
+backend/tests/component/core/merge/test_merge_of_a_branch_with_a_staged_schema_change.py
+  s_a35ddb2b8fd5df::t_8da16e1421d51a 5-6,13,28,31-32,38-39,44,48-54,56-57,78,90-91,97,122,127,140-192
+backend/tests/component/core/merge/test_orchestrator.py
+  s_5835a37a87d0ae::t_7639ca41405357 52,388
+backend/tests/helpers/schema_change.py
+  s_a35ddb2b8fd5df::t_910ba37ef2a9db 37,48-50,73-96
+backend/tests/unit/core/schema_change/staging/test_guard.py
+  s_5835a37a87d0ae::t_01a983bb790a65 93-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55d4fafb8b510a2ce6fb203a966c631a5643bfd4",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_175f2a944dde1b::t_30a9d4165e0bc6 344,355-357,361-363,397,407-411,413,416-417,422-426
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_175f2a944dde1b::t_53d465aa68e8df 45-46,114-116,126-130,136-140,144-146,148-160,164-165,170-171
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_175f2a944dde1b::t_6ec9fe470e1f69 482-486
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_175f2a944dde1b::t_c9a058cc5d4743 344-349,361-363,446-450
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "814b55b01f5a1558876c396f6e6190fffbf2ecc7",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
