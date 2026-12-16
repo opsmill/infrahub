@@ -17,11 +17,17 @@ from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from tests.adapters.log import FakeLogger
 from tests.component.core.schema_change.helpers import (
+    BUILT_IMPACT_NBR_OPERATIONS,
+    NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE,
+    NBR_RECORDS_OF_A_SEEDED_APPLY,
     MigrationRecordSeed,
     StepSeed,
     ValidationRecordSeed,
     seed_application_with_steps,
+    seed_apply_of_staged_schema_change,
     seed_impact_with_steps,
+    stage_with_completed_impact,
+    staged_record_ids,
 )
 from tests.helpers.schema_change import (
     SEEDED_SUMMARY,
@@ -30,6 +36,7 @@ from tests.helpers.schema_change import (
     SeededSchemaChangeHistory,
     StoredSchemaChangeRecord,
     attribute_migration,
+    build_seeded_operations,
     count_schema_change_record_edges_to_root,
     count_schema_change_records,
     count_schema_operation_migration_links,
@@ -644,3 +651,57 @@ class TestDeleteStepRecordsByBranch:
 
         assert nbr_deleted == 0
         assert await read_schema_change_records(db=db) == records_before
+
+
+@dataclass(frozen=True)
+class StagedDeletionContext:
+    deleted_record_ids: list[str]
+    """The staged change of the deleted branch, its operations, its impact and a refused apply of it, each with its step and records."""
+
+    kept_before: dict[str, StoredSchemaChangeRecord]
+    """The same records of the branch that is kept, before the deletion."""
+
+
+class TestDeleteStagedSchemaChangeByBranch:
+    """Deletes a branch that holds a staged schema change with a completed impact; the fixture does the deletion."""
+
+    @pytest.fixture(scope="class")
+    async def context(self, db: InfrahubDatabase, empty_database_scope_class: None) -> StagedDeletionContext:
+        operations = build_seeded_operations(nbr_operations=BUILT_IMPACT_NBR_OPERATIONS)
+        deleted = await stage_with_completed_impact(db=db, branch=DELETED_BRANCH, operations=operations)
+        deleted_apply_ids = await seed_apply_of_staged_schema_change(
+            db=db, branch=DELETED_BRANCH, schema_change_id=deleted.schema_change_id
+        )
+        kept = await stage_with_completed_impact(db=db, branch=OTHER_BRANCH, operations=operations)
+        kept_apply_ids = await seed_apply_of_staged_schema_change(
+            db=db, branch=OTHER_BRANCH, schema_change_id=kept.schema_change_id
+        )
+        records = await read_schema_change_records(db=db)
+        deleter = BranchDataDeleter(
+            db=db,
+            batch_size=STEP_BATCH_SIZE,
+            schema_change_records=build_schema_change_repository(db=db),
+            log=FakeLogger(),
+        )
+        await deleter.delete_branch_data(branch_name=DELETED_BRANCH)
+        return StagedDeletionContext(
+            deleted_record_ids=[*staged_record_ids(records=records, staged=deleted), *deleted_apply_ids],
+            kept_before={
+                record_id: records[record_id]
+                for record_id in [*staged_record_ids(records=records, staged=kept), *kept_apply_ids]
+            },
+        )
+
+    async def test_deletion_removes_the_staged_change_with_its_operations_and_its_impact_with_its_step_and_records(
+        self, db: InfrahubDatabase, context: StagedDeletionContext
+    ) -> None:
+        assert (
+            len(context.deleted_record_ids) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_SEEDED_APPLY
+        )
+        assert await count_schema_change_records(db=db, uuids=context.deleted_record_ids) == 0
+
+    async def test_deletion_keeps_the_staged_change_and_the_impact_of_another_branch(
+        self, db: InfrahubDatabase, context: StagedDeletionContext
+    ) -> None:
+        assert len(context.kept_before) == NBR_RECORDS_OF_A_COMPLETED_STAGED_CHANGE + NBR_RECORDS_OF_A_SEEDED_APPLY
+        assert await read_schema_change_records(db=db) == context.kept_before

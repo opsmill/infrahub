@@ -18,6 +18,7 @@ from infrahub.events.group_action import (
     GroupAutoCreatedEvent,
     GroupAutoCreateRejectedEvent,
 )
+from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent, SchemaChangeStagedEvent
 from infrahub.exceptions import ServiceUnavailableError
 from infrahub.log import get_logger
 from infrahub.utils import get_nested_dict
@@ -185,6 +186,9 @@ class PrefectEventData(PrefectEventModel):
 
     def _return_branch_migrated(self) -> dict[str, Any]:
         return {"migrated_branch": self._get_branch_name_from_resource()}
+
+    def _return_schema_change_event(self) -> dict[str, Any]:
+        return {"schema_change_id": self.resource.get("infrahub.schema_change.id", "")}
 
     def _return_group_event(self) -> dict[str, Any]:
         members = []
@@ -365,6 +369,8 @@ class PrefectEventData(PrefectEventModel):
                 | "infrahub.proposed_change.merged"
             ):
                 event_specifics = self._return_proposed_change_event()
+            case SchemaChangeStagedEvent.event_name | SchemaChangeDiscardedEvent.event_name:
+                event_specifics = self._return_schema_change_event()
             case "infrahub.account.logged_in":
                 event_specifics = self._return_account_logged_in()
             case "infrahub.account.logged_out":

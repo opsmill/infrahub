@@ -18,6 +18,7 @@ class SchemaChangeApplicationType(InfrahubStringEnum):
     LOAD = "load"
     MERGE = "merge"
     REBASE = "rebase"
+    APPLY = "apply"
 
 
 class SchemaChangeApplicationStatus(InfrahubStringEnum):
@@ -61,6 +62,9 @@ APPLICATION_STEP_STATUSES = (
 )
 """The statuses that a step of an application can have."""
 
+STAGED_IMPACT_STEP_STATUSES = (SchemaChangeStepStatus.PASSES, SchemaChangeStepStatus.WOULD_FAIL)
+"""The statuses that the step of the impact of a staged schema change can have."""
+
 
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"
@@ -84,6 +88,28 @@ class SchemaChangeValidationResult(InfrahubStringEnum):
 
 class SchemaChangeImpactType(InfrahubStringEnum):
     BEFORE_MERGE = "before_merge"
+    STAGED = "staged"
+
+
+class SchemaChangeImpactStatus(InfrahubStringEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class SchemaChangeInvalidOperationReason(InfrahubStringEnum):
+    ELEMENT_REMOVED = "element_removed"
+    VALUE_CHANGED = "value_changed"
+    ELEMENT_EXISTS = "element_exists"
+
+
+class SchemaChangeMigrationCountUnknownReason(InfrahubStringEnum):
+    """Why the impact does not count what a planned migration would change."""
+
+    KIND_RENAMED = "kind_renamed"
+    ATTRIBUTE_RENAMED = "attribute_renamed"
+    INHERITANCE_CHANGED = "inheritance_changed"
+    KIND_REMOVED = "kind_removed"
 
 
 class SchemaChangeMigrationStatus(InfrahubStringEnum):
@@ -134,6 +160,9 @@ class SchemaChangeEdgeType(InfrahubStringEnum):
     SCHEMA_CHANGE_HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
     SCHEMA_APPLICATION_HAS_STEP = "SCHEMA_APPLICATION_HAS_STEP"
     SCHEMA_IMPACT_HAS_STEP = "SCHEMA_IMPACT_HAS_STEP"
+    SCHEMA_IMPACT_HAS_SCHEMA_CHANGE = "SCHEMA_IMPACT_HAS_SCHEMA_CHANGE"
+    """From the impact of a staged schema change to that schema change."""
+
     SCHEMA_STEP_HAS_MIGRATION = "SCHEMA_STEP_HAS_MIGRATION"
     SCHEMA_STEP_HAS_VALIDATION = "SCHEMA_STEP_HAS_VALIDATION"
     SCHEMA_APPLICATION_HAS_VALIDATION = "SCHEMA_APPLICATION_HAS_VALIDATION"

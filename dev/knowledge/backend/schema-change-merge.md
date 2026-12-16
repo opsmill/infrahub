@@ -1,6 +1,6 @@
 # Schema Changes at Merge
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-staging.md](schema-change-staging.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
 
 A merge applies the stored schema changes of both branches one at a time, in version order, after a
 graph merge that leaves out the vertices that store the schema. It records each merge as an
@@ -150,7 +150,7 @@ stores the application as `refused` with the text of the error, its steps `not_r
 `Schema change '<summary>' (version <n>):` and a space, except a refusal of item 3, which belongs to no step. A
 failed validation is a sentence with its constraint, the element it checks, its total of failing
 nodes and its causes, and the text then ends with
-`Fix the nodes that fail these validations, and merge again.`. The text holds no value of a node
+`Fix the objects that fail these validations, and merge again.`. The text holds no value of a node
 and no error of a validation. The gate builds the text. A database error while the gate stores the refused
 application is logged with its traceback (`merge.schema_gate.refused_application_not_created` or
 `merge.schema_gate.refused_application_not_closed`) and does not replace the refusal. When the close fails, or the
@@ -308,5 +308,6 @@ and a cancellation keep their own text: a refusal reaches the user as it is.
 
 The record `SchemaChangeImpact`, its steps (`SCHEMA_IMPACT_HAS_STEP`) and the step statuses `passes`,
 `would_fail`, `conflict` and `not_checked` exist, and the deletion of a branch deletes the impacts of
-the branch with their steps and records. No code writes an impact yet: the check before a merge
-stores nothing.
+the branch with their steps and records. No code writes an impact of type `before_merge`: the check
+before a merge stores nothing. The impact of a staged schema change, the only impact that is
+written, is in [Staged Schema Changes](schema-change-staging.md).

@@ -1,11 +1,12 @@
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
 from pydantic import JsonValue
 
-from infrahub.core.constants import HashableModelState
+from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.schema import (
     AttributeSchema,
     GenericSchema,
@@ -14,6 +15,7 @@ from infrahub.core.schema import (
     SchemaRoot,
 )
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
+from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -730,3 +732,164 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
     )
 
     assert result.operations == []
+
+
+STORED_DEVICE_MIGRATE = [KindMigrateEntry(name="Router")]
+STORED_INTERFACE_MIGRATE = [KindMigrateEntry(namespace="Dcim")]
+STORED_NAME_MIGRATE = [ElementMigrateEntry(name="hostname")]
+STORED_MEMBERS_MIGRATE = [ElementMigrateEntry(name="interfaces")]
+
+
+@pytest.fixture(scope="module")
+def migrate_entries_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with previous names stored on a node, a generic, an attribute and a relationship.
+
+    Built once for the module, so no test may change it.
+    """
+    interface = base_generic_definition(TestKind.INTERFACE)
+    interface.migrate = list(STORED_INTERFACE_MIGRATE)
+    device = base_node_definition(TestKind.DEVICE)
+    device.migrate = list(STORED_DEVICE_MIGRATE)
+    device.get_attribute(name="name").migrate = list(STORED_NAME_MIGRATE)
+    virtual_interface = base_node_definition(TestKind.VIRTUAL_INTERFACE)
+    virtual_interface.relationships.append(
+        RelationshipSchema(
+            name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+            peer=TestKind.PHYSICAL_INTERFACE,
+            kind=RelationshipKind.COMPONENT,
+            cardinality=RelationshipCardinality.MANY,
+            optional=True,
+            migrate=list(STORED_MEMBERS_MIGRATE),
+        )
+    )
+    schema = equivalence_base_schema.duplicate()
+    schema.load_schema(schema=SchemaRoot(generics=[interface], nodes=[device, virtual_interface]))
+    schema.process()
+    return schema
+
+
+def _generic_file_payload(kind: str, **fields: Any) -> dict[str, Any]:
+    generic: dict[str, Any] = base_generic_definition(kind).model_dump(
+        mode="json", exclude_unset=True, exclude={"attributes", "relationships"}
+    )
+    generic.update(fields)
+    generic["attributes"] = []
+    generic["relationships"] = []
+    return {"version": "1.0", "generics": [generic]}
+
+
+def _members_payload(migrate: JsonValue) -> dict[str, Any]:
+    return node_file_payload(
+        TestKind.VIRTUAL_INTERFACE,
+        relationships=[
+            {
+                "name": VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                "peer": TestKind.PHYSICAL_INTERFACE,
+                "kind": "Component",
+                "cardinality": "many",
+                "migrate": migrate,
+            }
+        ],
+    )
+
+
+@dataclass(frozen=True)
+class MigrateOperationCase:
+    name: str
+    payload: Callable[[JsonValue], dict[str, Any]]
+    expected: SchemaOperation
+    entries: JsonValue
+    """A list that differs from the stored list."""
+
+    changed_value: JsonValue
+    """The stored value of `entries`."""
+
+
+MIGRATE_CLEAR_CASES = [
+    MigrateOperationCase(
+        name="node",
+        payload=lambda migrate: node_file_payload(TestKind.DEVICE, migrate=migrate),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=TestKind.DEVICE,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "Router", "namespace": None}],
+        ),
+        entries=[{"name": "Legacy"}],
+        changed_value=[{"name": "Legacy", "namespace": None}],
+    ),
+    MigrateOperationCase(
+        name="generic",
+        payload=lambda migrate: _generic_file_payload(TestKind.INTERFACE, migrate=migrate),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind=TestKind.INTERFACE,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": None, "namespace": "Dcim"}],
+        ),
+        entries=[{"name": "Legacy"}],
+        changed_value=[{"name": "Legacy", "namespace": None}],
+    ),
+    MigrateOperationCase(
+        name="attribute",
+        payload=lambda migrate: node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "unique": True, "migrate": migrate}]
+        ),
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=TestKind.DEVICE,
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="name",
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "hostname"}],
+        ),
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
+    ),
+    MigrateOperationCase(
+        name="relationship",
+        payload=_members_payload,
+        expected=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=TestKind.VIRTUAL_INTERFACE,
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+            property_name="migrate",
+            value=None,
+            previous_value=[{"name": "interfaces"}],
+        ),
+        entries=[{"name": "legacy"}],
+        changed_value=[{"name": "legacy"}],
+    ),
+]
+
+
+@pytest.mark.parametrize("migrate", [pytest.param(None, id="null"), pytest.param([], id="empty_list")])
+@pytest.mark.parametrize("test_case", MIGRATE_CLEAR_CASES, ids=lambda case: case.name)
+def test_a_cleared_migrate_gives_one_operation_that_sets_it_to_none(
+    migrate_entries_schema: SchemaBranch, test_case: MigrateOperationCase, migrate: JsonValue
+) -> None:
+    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(migrate))
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(test_case.expected)
+    ]
+
+
+@pytest.mark.parametrize("test_case", MIGRATE_CLEAR_CASES, ids=lambda case: case.name)
+def test_a_changed_migrate_list_gives_one_operation_and_no_migration_or_constraint_check(
+    migrate_entries_schema: SchemaBranch, test_case: MigrateOperationCase
+) -> None:
+    result = _build_with_nulls(branch_schema=migrate_entries_schema, payload=test_case.payload(test_case.entries))
+
+    assert [describe_operation(operation) for operation in result.operations] == [
+        describe_operation(test_case.expected.model_copy(update={"value": test_case.changed_value}))
+    ]
+    validation = validate_candidate_schema(
+        branch_schema=migrate_entries_schema, candidate_schema=result.direct_load_schema
+    ).validation
+    assert validation.migrations == []
+    assert validation.constraints == []

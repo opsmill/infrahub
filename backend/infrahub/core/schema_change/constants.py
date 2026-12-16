@@ -33,3 +33,44 @@ SCHEMA_VERTEX_METADATA_COPY_BATCH_SIZE = 500
 
 SCHEMA_CHANGE_RECORDS_GRAPH_VERSION = 85
 """The graph version below which the rebase of a branch replaces the stored schema changes of the branch."""
+
+SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE = "schema-change-staged-impact"
+"""The namespace of the lock that lets one impact calculation run on a branch at a time."""
+
+SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS = 30 * 60
+"""How long the lock of an impact calculation is held when its worker stops before it releases the lock."""
+
+SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
+"""How many migrations of a staged schema change have their nodes counted at the same time."""
+
+SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
+"""How many edges that changed after the calculation of an impact, of every branch, the check for data changes reads at most."""
+
+SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS = 5
+"""How long a calculation runs its validations and counts between two reads of whether its impact is still running."""
+
+SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS = 3
+"""How many times a read of a branch and its schema reloads the schema before it gives up on a schema that keeps changing."""
+
+SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR = "The calculation could not be started."
+SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR = (
+    "The calculation failed while taking the lock of the branch. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR = (
+    "The calculation failed while reading the branch and its schema. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR = (
+    "The calculation failed while checking the operations. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR = (
+    "The calculation failed while planning the schema change. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR = (
+    "The calculation failed while running the validations. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR = (
+    "The calculation failed while counting the migrations. The log of its task holds the details."
+)
+SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR = (
+    "The calculation failed while storing the impact. The log of its task holds the details."
+)

@@ -50,6 +50,7 @@ node_indexes: list[IndexItem] = [
     IndexItem(
         name="schema_change_impact_branch", label="SchemaChangeImpact", properties=["branch"], type=IndexType.RANGE
     ),
+    IndexItem(name="schema_change_impact_uuid", label="SchemaChangeImpact", properties=["uuid"], type=IndexType.RANGE),
 ]
 
 rel_indexes: list[IndexItem] = [

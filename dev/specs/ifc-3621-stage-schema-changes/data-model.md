@@ -216,7 +216,8 @@ grace period of a running apply counts from.
 - `BuiltImpact` (frozen dataclass): the steps, planned migrations and validation outcomes that
   `SchemaChangeImpactBuilder` returns before the repository stores them.
 - `PlannedMigration` (frozen dataclass): a migration of the candidate (`SchemaUpdateMigrationInfo`,
-  which holds its causes) and its `kind_counts`.
+  which holds its causes), its `kind_counts`, `None` when the migration is not counted, and its
+  `kind_counts_unknown_reason`. The repository stores `[]` for counts that are `None`.
 - `ImpactCalculationFacts` (frozen dataclass): `calculated_at`, `branched_from` (both `Timestamp`)
   and `schema_hash`, what `complete_impact` stores of a calculation.
 - The staged schema: a `SchemaBranch` built in memory and cached in each worker, never stored.

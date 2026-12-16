@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from infrahub.api.schema import SchemaLoadAPI, build_candidate_from_schemas
+from infrahub.api.schema import SchemaLoadAPI
 from infrahub.core.constants import (
     BranchSupportType,
     HashableModelState,
@@ -38,6 +38,7 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.core.schema_change.submitted_candidate import build_candidate_from_schemas
 from infrahub.exceptions import (
     SchemaDerivationError,
     SchemaNameReusedError,

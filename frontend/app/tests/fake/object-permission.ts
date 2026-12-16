@@ -1,10 +1,9 @@
 import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import type { Namespace } from "@/entities/schema/domain/model/schema";
 
+import { PERMISSION_DECISION } from "../../src/entities/permission/domain/model/permission";
 import { generateNodeAttributeWithMetadata, generateRelationshipNode } from "./node";
 import { generateAttributeSchema, generateNodeSchema, generateRelationshipSchema } from "./schema";
-
-const ALLOW_ALL_DECISION = 6;
 
 export function generateObjectPermissionSchema() {
   return generateNodeSchema({
@@ -15,12 +14,17 @@ export function generateObjectPermissionSchema() {
     attributes: [
       generateAttributeSchema({ name: "namespace", label: "Namespace", kind: "Text" }),
       generateAttributeSchema({ name: "name", label: "Name", kind: "Text" }),
-      generateAttributeSchema({ name: "action", label: "Action", kind: "Text" }),
+      generateAttributeSchema({
+        name: "action",
+        label: "Action",
+        kind: "Text",
+        default_value: "any",
+      }),
       generateAttributeSchema({
         name: "decision",
         label: "Decision",
         kind: "Number",
-        default_value: ALLOW_ALL_DECISION,
+        default_value: PERMISSION_DECISION.ALLOW_ALL,
         description: "Decide to deny or allow the action.",
       }),
     ],
@@ -47,7 +51,7 @@ export function generateObjectPermissionObject(
     namespace: generateNodeAttributeWithMetadata({ value: "Infra" }),
     name: generateNodeAttributeWithMetadata({ value: "Device" }),
     action: generateNodeAttributeWithMetadata({ value: "update" }),
-    decision: generateNodeAttributeWithMetadata({ value: 1 }),
+    decision: generateNodeAttributeWithMetadata({ value: PERMISSION_DECISION.DENY }),
     roles: {
       edges: [
         {

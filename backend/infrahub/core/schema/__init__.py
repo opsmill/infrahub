@@ -57,6 +57,8 @@ class SchemaWarningType(Enum):
     DEPRECATION = "deprecation"
     IGNORED_VALUE = "ignored_value"
     KEPT_VALUE = "kept_value"
+    RENAMED = "renamed"
+    MIGRATE_NOT_FOUND = "migrate_not_found"
 
 
 class SchemaWarningKind(BaseModel):

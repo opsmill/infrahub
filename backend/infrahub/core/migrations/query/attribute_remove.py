@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 class AttributeRemoveQuery(MigrationSelectionQuery):
     name = "attribute_remove"
     insert_return: bool = False
+    deleted_item = "active_attr"
 
     def __init__(
         self,

@@ -20,22 +20,22 @@ const GET_VALIDATORS = graphql(`
             value
           }
           checks {
-            edges {
-              node {
-                conclusion {
-                  value
-                }
-                severity {
-                  value
-                }
-              }
-            }
+            count
+          }
+          failed_checks: checks(conclusion__values: ["failure", "unknown"]) {
+            count
+          }
+          unknown_checks: checks(conclusion__values: ["unknown"]) {
+            count
           }
           ... on CoreArtifactValidator {
             definition {
               node {
                 id
                 display_label
+                artifact_name {
+                  value
+                }
                 __typename
               }
             }
