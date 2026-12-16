@@ -111,6 +111,7 @@ already exists.
 ### Guidelines
 
 - `dev/guidelines/backend/python.md` - Python coding standards — load before writing or reviewing backend Python (imports, data structures, docstrings)
+- `dev/guidelines/backend/naming.md` - Naming — load when naming a variable, a parameter, an attribute or a method, or reviewing code that does
 - `dev/guidelines/backend/typing.md` - Typing — load when a checker flags your change, when narrowing a union or reviewing code that does, or when clearing a mypy/ty suppression
 - `dev/guidelines/backend/exceptions.md` - Exception handling — load when adding, changing or reviewing a `try`/`except`, or when ruff flags a blind except
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
