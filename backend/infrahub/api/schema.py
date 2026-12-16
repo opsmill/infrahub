@@ -433,6 +433,11 @@ def _raise_for_schema_write_permission(permission_manager: PermissionManager, br
         )
 
 
+async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
+    service: InfrahubServices = request.app.state.service
+    return BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -442,10 +447,8 @@ async def load_schema(
     account_session: AccountSession = Depends(get_current_user),
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
+    branch_status_checker: BranchStatusChecker = Depends(get_branch_status_checker),
 ) -> SchemaUpdate:
-    branch_status_checker = BranchStatusChecker(
-        db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-    )
     await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     _raise_for_schema_write_permission(permission_manager=permission_manager, branch_name=branch.name)
@@ -526,11 +529,6 @@ async def load_schema(
 async def get_schema_candidate_builder() -> SchemaCandidateBuilder:
     """Build the candidate builder on the event loop, since FastAPI runs a sync dependency in a worker thread."""
     return build_schema_candidate_builder()
-
-
-async def get_branch_status_checker(request: Request, db: InfrahubDatabase = Depends(get_db)) -> BranchStatusChecker:
-    service: InfrahubServices = request.app.state.service
-    return BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache))
 
 
 async def get_staging_event_service(request: Request) -> InfrahubEventService:
