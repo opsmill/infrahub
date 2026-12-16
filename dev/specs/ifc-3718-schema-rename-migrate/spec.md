@@ -218,19 +218,38 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   receive file names.
 - **FR-007**: System MUST fail the load with an error that names the elements involved when:
   - a previous name and the new name both exist (scenario 4);
-  - more than one previous name of one element exists (edge case 7).
+  - more than one previous name of one element exists (edge case 7);
+  - an entry of a node attribute or relationship names a field that the node inherits from a
+    generic, because `migrate` does not move a field from a generic to a node. Decided on
+    2026-12-16 from the review of pull request #12032; before, the load created the field and
+    returned the `migrate_not_found` warning.
 - **FR-008**: System MUST fail the load before any lookup on the instance, in both `check` and
   `load`, when:
   - a kind or name is reused while another element still lists it in `migrate`. For attributes and
     relationships, this applies within the same node or generic only: an attribute `name` listed
     in `migrate` on one node does not block an attribute `name` on another node;
-  - an element sets both `id` and `migrate`. The error tells the user to remove `id`;
+  - an element sets both `id` and a `migrate` list with entries. The error tells the user to
+    remove `id`. A `null` or `[]` with `id` is accepted, because a schema read back from the API
+    carries both on every element. Decided on 2026-12-15 after CI found the refusal broke loads of
+    such schemas;
   - two elements list the same previous name (edge case 8);
   - an entry refers to the element's own new name, including a node or generic entry that sets
     neither field (edge case 9);
-  - `migrate` is set at node level on an inherited attribute or relationship, with any value,
-    including `null` or `[]`. The error names the generic, where the entries are set or cleared;
-  - `migrate` is set on an element with `state: absent`;
+  - `migrate` with entries is set at node level on an inherited attribute or relationship. The
+    error names the generic, where the entries are set. A `null` or `[]` there is accepted and
+    changes nothing, because a schema read back from the API carries it on every inherited field.
+    Decided on 2026-12-15, replacing the refusal of any value. The field counts as inherited
+    only when the stored node inherits it under the new name or a previous name, because a schema
+    file defines every field it lists on a node. A list on a field that the node overrides, or on
+    any field of a node that the branch does not have, is accepted, so an export that holds a
+    renamed override loads on a new instance. The generics and nodes of the files are looked up
+    under their previous kinds too. Decided on 2026-12-16 from the review of pull request #12032;
+  - a `migrate` list with entries is set on an element with `state: absent`. A `null` or `[]` is
+    accepted. Decided on 2026-12-16 from the review of pull request #12032, replacing the refusal
+    of `[]`;
+  - an entry lists a previous name that the load marks `state: absent`, so the load would rename
+    and remove the same element. For attributes and relationships, this applies within the same
+    node or generic only. Decided on 2026-12-15 after a review;
   - two files give different `migrate` lists for the same element. `null` and `[]` count as the
     same empty list, so an empty list in one file and a list with entries in another also fail the
     load. A file that leaves out the key does not count;
@@ -396,9 +415,9 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   schema vertices out of the graph merge (`dev/knowledge/backend/schema-change-merge.md`). A
   `migrate` change reaches the default branch as the property operation of the load that made it.
   The design doc notes that replaying a property replaces its whole value, so FR-015 holds only
-  because the diff still reports the conflict on the schema vertex: a merge without a proposed
-  change refuses every conflict, and `ConflictDecider` refuses the merge of a proposed change until
-  it selects a branch for the conflict. The FR-015 test confirms this.
+  because the diff still reports the conflict on the schema vertex: `ConflictDecider` refuses a
+  merge until a proposed change selects a branch for the conflict, so a merge without a proposed
+  change is refused. The FR-015 test confirms this.
 - **The recorded schema change history does not replace `migrate`**, because the history is not in
   the schema file. Export reads the stored entries, not the history.
 - **Information messages go into a list named `warnings`.** The design doc (D6) accepted this.
@@ -417,7 +436,6 @@ These limitations of renaming by `id` apply to `migrate` unchanged:
 - A rename and a constraint change in one load are not validated against the data
   (`backend/infrahub/core/validators/attribute/optional.py::AttributeOptionalUpdateValidatorQuery`
   matches the attribute by its new name).
-- A NumberPool keeps pointing to the previous attribute name.
 - A rename on a generic does not migrate the profiles of the nodes that inherit it
   (`backend/tests/unit/core/schema_change/test_applier_known_bugs.py::test_a_rename_on_a_generic_migrates_the_profiles_of_the_inheriting_kinds`).
 - A relationship rename on a generic does not reach the nodes that inherit it
@@ -444,8 +462,6 @@ Also out of scope:
   - D13: option B, the loaded list replaces the stored list.
 - **Bug tickets**:
   - Constraint checks run against the new name before the rename migration.
-  - A NumberPool keeps the previous attribute name. Check first whether Infrahub 1.12 already
-    handles it.
 - **Deprecating `id` for renames**: a ticket that records Baptiste's position from the solution
   overview and the check of other uses of `id` that it needs.
 - **INFP-725 and the solution overview**: update them with the decisions in this spec.

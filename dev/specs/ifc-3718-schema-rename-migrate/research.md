@@ -229,20 +229,26 @@ today, and pass the per-file results to `build_candidate_from_submitted_schemas`
 `build_candidate_from_submitted_schemas`, before the rename resolver and the ID resolver, and the
 function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refuses:
 
-- an element that sets both `id` and `migrate`; the message tells the user to remove `id`;
+- an element that sets both `id` and a `migrate` list with entries; the message tells the user
+  to remove `id`. A `null` or `[]` with `id` is accepted (changed on 2026-12-15, see spec FR-008);
 - a node or generic entry with neither `name` nor `namespace`, or an entry that resolves to the
   element's own new name;
 - two elements that list the same previous name (kinds across the load; field names within one
   owner kind);
 - a kind, or a field name within its owner kind, that one element takes while another element
   lists it in `migrate`;
-- a `migrate` key with any value, `null` and `[]` included, on a node's attribute or relationship
-  whose name one of the node's `inherit_from` generics defines; the message names the generic,
-  where the entries are set or cleared. The generics are read from the files first, then from the
-  branch schema in memory;
-- `migrate` set to a list or `[]` on an element with `state: absent`, read from the `SchemaRoot`.
-  A `migrate: null` there is accepted: the payload walk skips an absent element, and a `null`
-  removes nothing from an element that the load removes;
+- a `migrate` list with entries on a node's attribute or relationship whose name one of the
+  node's `inherit_from` generics defines; the message names the generic, where the entries are
+  set. A `null` or `[]` there is accepted (changed on 2026-12-15, see spec FR-008). A generic's fields are the fields its files list, plus the
+  fields the branch schema in memory holds for it, minus the fields its files mark `state: absent`,
+  because a load keeps a stored field that the files leave out. The stored generic is looked up
+  under its kind and under each previous kind that its entries in the files give. The list is
+  refused only when the stored node, looked up the same way, inherits the field under the new name
+  or a previous name, because a file defines every field it lists on a node; without the stored
+  node the list is accepted (changed on 2026-12-16, see spec FR-008);
+- a `migrate` list with entries on an element with `state: absent`, read from the `SchemaRoot`.
+  A `null` or `[]` there is accepted, because it renames nothing (changed on 2026-12-16, see spec
+  FR-008);
 - two files that give different `migrate` lists for the same element, where `null` and `[]` count
   as the same empty list and an absent key does not count, so the stored list never depends on
   the order of the files. Two lists with the same entries in a different order are the same list,
@@ -252,8 +258,8 @@ function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refu
   refused there by `SchemaRoot.validate_reserved_names`, so only a stated `namespace` can hit this;
 - `migrate` on an attribute or relationship of `extensions.nodes`.
 
-It reads no database and makes no lookup beyond the in-memory branch schema for generics that the
-files do not define.
+It reads no database and makes no lookup beyond the in-memory branch schema for the fields of the
+generics that the nodes of the files inherit from.
 
 ## Decision 8: Messages and warning types
 
@@ -301,9 +307,13 @@ on nodes and generics alike.
 
 The `migrate` list is a `List` attribute of the stored schema vertex, so two branches that change
 it differently still give a conflict in the branch's diff. A merge without a proposed change
-refuses every conflict of the diff (`RefuseEveryConflictGate`). The merge of a proposed change
-refuses unresolved conflicts (`RefuseUnresolvedConflictGate`), and
-`replay/deciders/conflict.py::ConflictDecider` applies the operation of the branch that the
-proposed change selected for the property. Either way the lists are not combined. The FR-015 test
-in `schema_lifecycle` changes the list on the default branch and on a branch, merges without a
-proposed change, and asserts the refusal for the conflict.
+is refused by the merge plan: `replay/deciders/conflict.py::ConflictDecider` finds no branch
+selected for the conflict on the property and refuses the schema change, before
+`RefuseEveryConflictGate` runs. The refusal names the schema change, the property and the first
+element it changes: "Schema change '<name>' (version <n>): The conflict on the property 'migrate'
+of the kind '<kind>' is not resolved. Select the branch to keep for this conflict in a proposed
+change, and merge the proposed change." In the merge of a proposed change, `ConflictDecider`
+applies the operation of the branch that the proposed change selected for the property. Either
+way the lists are not combined. The FR-015 test in `schema_lifecycle` changes the list on the
+default branch and on a branch, merges without a proposed change, and asserts this refusal and
+that the default branch keeps its own lists.

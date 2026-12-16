@@ -55,7 +55,7 @@ or generic. The texts are the planned wording.
 | Requirement | `type` | `kinds` | `message` |
 |-------------|--------|---------|-----------|
 | FR-004 | `renamed` | `{kind: <new kind>, field: <new name or empty>}` | `Renamed from '<previous kind or name>' through 'migrate'` |
-| FR-006, at most one per load | `migrate_not_found` | every `{kind: <new kind>, field: <new name or empty>}` whose entries match nothing | `No previous name in 'migrate' was found, so the elements are created; this is expected on a new environment` |
+| FR-006, at most one per load | `migrate_not_found` | every `{kind: <new kind>, field: <new name or empty>}` whose entries match nothing | `No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; on an environment that has the previous names, check the entries for a typo` |
 
 Example response of `schema check` for scenario 1 of User Story 1:
 
@@ -84,15 +84,16 @@ file joined with `, ` as the existing endpoint does:
 
 | Case | Planned message |
 |------|-----------------|
-| `id` and `migrate` on one element | `<element>: 'id' and 'migrate' are both set, remove 'id'` |
+| `id` and a `migrate` list with entries on one element (`null` and `[]` are accepted) | `<element>: 'id' and 'migrate' are both set, remove 'id'` |
 | Node or generic entry with neither field | `<element>: a 'migrate' entry needs 'name' or 'namespace'` |
-| Entry equal to the element's own new name | `<element>: 'migrate' lists the element's own name '<name>'` |
-| Two elements list the same previous name | `<element>: '<previous>' is also listed in 'migrate' of '<other element>'` |
+| Entry equal to the element's own new name | `<element>: 'migrate' lists the element's own name '<name>', remove the entry` |
+| Two elements list the same previous name | `<element>: '<previous>' is also listed in 'migrate' of '<other element>', remove it from one of the lists` |
 | A name reused while listed in `migrate` | `<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name` |
-| `migrate` on an inherited attribute or relationship at node level, any value including `null` and `[]` | `<element>: '<field>' is inherited from '<generic>', set or clear 'migrate' on the generic` |
-| `migrate` on an element with `state: absent` | `<element>: 'migrate' cannot be set on an element marked absent` |
-| Two files give different lists | `<element>: the files give different 'migrate' lists` |
-| Entry names a restricted namespace | `<element>: 'migrate' cannot name the restricted namespace '<namespace>'` |
+| A `migrate` list with entries at node level on an attribute or relationship that the stored node inherits under the new name or a previous name (`null` and `[]` are accepted, and so is a list when the branch does not have the node) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
+| A `migrate` list with entries on an element with `state: absent` (`null` and `[]` are accepted) | `<element>: 'migrate' cannot be set on an element marked absent, remove 'migrate'` |
+| A previous name that the load marks `state: absent` | `<element>: '<name>' is listed in 'migrate' of '<other element>' and has 'state: absent', remove one of them` |
+| Two files give different lists | `<element>: the files give different 'migrate' lists, give the same list in every file` |
+| Entry names a restricted namespace | `<element>: 'migrate' cannot name the restricted namespace '<namespace>', remove the entry` |
 | `migrate` on an extension's attribute or relationship | `<element>: 'migrate' is not accepted in 'extensions', set it on the node or generic definition` |
 
 Raised after the lookup on the branch schema (FR-007):
@@ -100,7 +101,8 @@ Raised after the lookup on the branch schema (FR-007):
 | Case | Planned message |
 |------|-----------------|
 | A previous name and the new name both exist | `<element>: both '<previous>' and '<new>' exist, remove one of them or the 'migrate' entry` |
-| Two previous names exist | `<element>: 'migrate' matches both '<previous 1>' and '<previous 2>'` |
+| Two previous names exist | `<element>: 'migrate' matches both '<previous 1>' and '<previous 2>', keep only the entry of the element to rename` |
+| An entry of a node field names a field that the stored node inherits | `<element>: '<previous>' is inherited from '<generic>', and 'migrate' cannot move a field from a generic to a node, remove the entry` |
 
 `<element>` is the kind, or `<kind>.<field>` for an attribute or relationship.
 
