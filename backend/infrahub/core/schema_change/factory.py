@@ -67,6 +67,7 @@ from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpac
 from infrahub.core.schema_change.staging.impact_data_change_reader import StagedImpactDataChangeReader
 from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
+from infrahub.core.schema_change.staging.recalculator import StagedImpactRecalculator
 from infrahub.core.schema_change.staging.recorder import StagedSchemaChangeRecorder
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
@@ -337,6 +338,15 @@ def build_staged_schema_change_discarder(
     return StagedSchemaChangeDiscarder(
         gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
         store=build_schema_change_repository(db=db),
+    )
+
+
+def build_staged_impact_recalculator(
+    db: InfrahubDatabase, workflow: InfrahubWorkflow, cache: InfrahubCache, worker_liveness: WorkerLiveness
+) -> StagedImpactRecalculator:
+    return StagedImpactRecalculator(
+        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        submitter=build_staged_impact_calculation_submitter(db=db, workflow=workflow),
     )
 
 

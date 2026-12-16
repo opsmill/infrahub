@@ -641,6 +641,20 @@ class StagedSchemaChangeReplacedError(Error):
         super().__init__(self.message)
 
 
+class StagedSchemaChangeReplacedDuringRecalculationError(Error):
+    """A staging replaced the schema change staged on a branch while a recalculation of its impact ran, so the recalculation replaced nothing."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, *, branch_name: str) -> None:
+        self.branch_name = branch_name
+        self.message = (
+            f"The schema change staged on branch '{branch_name}' was replaced while its impact was being recalculated, "
+            "so no impact was recalculated. Recalculate again to recalculate the impact of the schema change staged now."
+        )
+        super().__init__(self.message)
+
+
 class StagedImpactNotSubmittedError(Error):
     """The submission of the calculation of a running impact of a staged schema change raised."""
 
