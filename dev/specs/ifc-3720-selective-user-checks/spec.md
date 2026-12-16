@@ -83,8 +83,9 @@ After a merge, a change to a check definition, or the first stored fingerprint o
 definition, checks run on the default branch and create or update check instances. Later proposed
 changes can then skip the members the branch does not affect.
 
-**Why this priority**: without check instances on the default branch, every proposed change runs
-every member, so User Story 1 brings no reduction.
+**Why this priority**: without check instances on the default branch, the first run of each check
+definition in every proposed change runs every member, and User Story 1 reduces only the later
+runs.
 
 **Independent Test**: merge a branch that changes one member's data and verify that the check runs
 for that member on the default branch and updates its check instance.
@@ -243,8 +244,11 @@ time that the reviewer did not ask for.
   import of a new repository. This MUST NOT happen on other branches. The upgrade itself contains
   no logic for it (D4, D5).
 - **FR-018**: A merge that does not affect a check definition with no check instances MUST run
-  nothing for it. Proposed changes run every member of that check definition until a merge
-  affects it, its definition changes or a user runs it (D2).
+  nothing for it. In a proposed change, a member without a check instance on the source branch
+  runs (FR-003), so the first run of that check definition in a proposed change runs every member
+  and creates their check instances on the source branch. Later runs of the proposed change select
+  members from the branch changes. Every run of a proposed change runs every member of a check
+  definition that has no fingerprint or no query (FR-004) (D2).
 - **FR-019**: The repository import MUST store the dependency files and the fingerprint of each
   check definition, using its `watch` block (D10). The fingerprint MUST be computed from the same
   inputs as the fingerprint of a generator definition: the query, the content of the Python file
@@ -422,11 +426,15 @@ split in FR-023, which also changes what a retry of Repository checks runs.
 - Q: The first run creates a check instance for a member that the branch added to the target group,
   so later runs no longer see it as missing. Can a later run delete its failed result? → A: No. A
   member whose target group membership the branch adds counts as impacted in every run of the
-  proposed change, because each run reads the whole branch diff (FR-003).
+  proposed change (FR-003). When the branch diff changes the members of a target group, each run
+  compares the members of that group on the source branch with its members on the destination
+  branch, and a member found only on the source branch counts as added.
 - Q: A check definition without a query has no fingerprint, so FR-004 would run every member after a
   merge. Does it? → A: No. Only a definition created through the API or the UI can lack a query, and
   a check run reads the query from the Python class, not from the definition. In a proposed change it
-  runs every member with the reason "no query". After a merge or an import it runs nothing and the
+  is always selected with the reason "no query" and runs every member; the task log of each member
+  that has a subscribed check instance gives the reason "every member" with the detail "the check
+  definition has no query". After a merge or an import it runs nothing and the
   task log records one line for it; it never gets a baseline, so proposed changes keep running every
   member of it.
 - Q: Does the run mutation accept the name of the check definition? → A: Yes. `id` takes the ID or

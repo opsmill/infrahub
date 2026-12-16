@@ -129,7 +129,7 @@ backend/infrahub/
 │   ├── regeneration_barrier.py               # _candidates_by_identifier
 │   ├── regeneration_release.py               # check_requests, check_selector
 │   └── builder.py                            # wires CheckSelector
-├── core/validators/checks_runner.py          # receives _wait_for_check_run from proposed_change/tasks.py
+├── core/validators/checks_runner.py          # receives run_checks_until_drained, wait_for_check_run
 ├── git/
 │   ├── fingerprint/composer.py               # compose_check_definition
 │   ├── integrator.py                         # check closure, fingerprint, import result; sets check.check_instance
@@ -267,7 +267,7 @@ Release notes and docs, in the backend pull request:
   - the count of the `git-repository-run-user-check` workflow now includes default-branch and UI runs.
 - User documentation, in the page that explains when a check runs: a member without a stored result
   (check instance) on the branch always runs, so a check definition runs in a proposed change until
-  the default branch has a result for each of its members (finding 4, R14).
+  a run on the branch has created a check instance for each of its members (finding 4, R14).
 - User documentation of `CoreCheckDefinitionRun`: the permissions it needs, which are create and
   update on `CoreCheckInstance` for the branch, plus `edit_default_branch` for a run on the default
   branch, which every mutation on the default branch requires; an external CI pipeline's API token

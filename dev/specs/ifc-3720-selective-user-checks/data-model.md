@@ -53,10 +53,11 @@ Rules:
   the others in a run over every member.
 - Created or updated by every check run: proposed change runs on the source branch, UI and API runs on
   the branch the user views, default-branch runs after a merge or an import.
-- Deleted only by a run over every member, for members no longer in the target group (FR-014), and by
-  the cascade when its definition is deleted. A run over every member also deletes instances that no
-  longer match the definition: instances with an `object` peer when the definition has no target
-  group, and the instance without one when it has a target group (research R9).
+- Deleted only by a run over every member through `request-check-definition-run`, for members no
+  longer in the target group (FR-014), and by the cascade when its definition is deleted. A run over
+  every member also deletes instances that no longer match the definition: instances with an
+  `object` peer when the definition has no target group, and the instance without one when it has a
+  target group (research R9).
 - Subscriber of the `CoreGraphQLQueryGroup` of its query on the same branch (FR-012). A check instance
   with no subscription counts as missing in the member selection (research R10).
 
@@ -105,7 +106,8 @@ definition runs in a full run, deleted when no result remains (FR-006, D6).
 | `RequestUserCheckDefinitionCheck` (new) | `proposed_change/models.py` | `check_definition: CheckDefinitionModel \| QuerylessCheckDefinition`, `selection_reasons: list[RegenerationTrigger]`, plus the proposed change fields |
 | `RequestUserCheckValidatorDeletion` (new) | `proposed_change/models.py` | `check_definition_id: str`, `validator_id: str`, `proposed_change: str`; sent to the same flow for a definition that is not selected or was deleted on the branch (research R14) |
 | `RequestCheckDefinitionRun` (new) | `checks/models.py` | `branch: str`, `check_definition_id: str`, `repository_id: str`, `target_members: list[str]`, `source: CheckDefinitionRunSource`; property `evaluates_every_member` (true when `target_members` is empty) |
-| `UserCheckData` (changed) | `git/models.py` | `validator_id`, `validator_execution_id`, `check_execution_id`, `proposed_change` and `branch_diff` become optional; adds `check_instance_id: str \| None`, `run_reason: str` (research R8) |
+| `UserCheckData` (changed) | `git/models.py` | drops `validator_id`, `validator_execution_id`, `check_execution_id`, `proposed_change` and `branch_diff`; adds `validation: UserCheckValidation \| None` (set only in a proposed change), `check_instance_id: str \| None` and `run_reason: MemberRunReason` (research R8) |
+| `UserCheckValidation` (new) | `git/models.py` | `proposed_change_id: str`, `validator_id: str` |
 
 `CheckDefinitionRunSource` (`checks/models.py`, because the module layout rule keeps classes out of
 `constants.py`): `IMPORT`, `MERGE`, `USER`. It appears in the task log only.
@@ -129,16 +131,19 @@ Implements the `RegenerationDefinition` protocol (`core/regeneration/models.py`)
 A check definition created through the API or the UI without a query (research R9). Fields:
 `definition_id`, `definition_name`, `repository_id`, `group_id` (optional). It does not implement
 `RegenerationDefinition`. Only the proposed change flows use it: there it skips the shared selection
-and always runs every member with the reason `NO_QUERY`. After a merge and after an import, such a
-definition runs nothing and the task log records one line for it.
+and is always selected with the definition reason `RegenerationReason.NO_QUERY`. It runs every member
+with the member reason `EVERY_MEMBER` and the detail "the check definition has no query"; a member
+without a check instance or without a subscription gets `NO_CHECK_INSTANCE` or `NO_SUBSCRIPTION`.
+After a merge and after an import, such a definition runs nothing and the task log records one line
+for it.
 
 ### Selection results (frozen dataclasses, `core/regeneration/`)
 
 | Type | Fields |
 |---|---|
-| `DefinitionSelection` | `flags: DefinitionSelect`, `reasons: list[RegenerationTrigger]`; property `selected` |
+| `DefinitionSelection` | `flags: DefinitionSelect`, `reasons: list[RegenerationTrigger]`; properties `selected` and `every_member` (true when the query, the definition or a file it depends on changed) |
 | `MemberDecision` | `member_id: str`, `runs: bool`, `reason: MemberRunReason`, `detail: str` |
-| `MemberSelection` | `decisions: list[MemberDecision]`, `widening: Widening \| None`; methods `selected_ids()`, `counts_by_reason()` |
+| `MemberSelection` | `decisions: list[MemberDecision]`, `widening: Widening \| None`, `impacted_subscriber_ids: frozenset[str]` (every subscriber the change reached, including subscribers of other definitions); methods `selected_ids()`, `counts_by_reason()` |
 | `MemberRunReason` (enum) | `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`, `NOT_IMPACTED`, `BRANCH_NOT_REBASED`, `REQUESTED` |
 
 `REQUESTED` marks a member that runs because a caller named it in `target_members`. A member that the

@@ -31,9 +31,11 @@ the new ones (research R14).
    `check.check_instance` after it builds the check, so its query registers the subscriber.
 3. Write conclusion, severity, message and `last_run_at` on the check instance, with
    `branch=model.branch_name`, because the instance is `LOCAL`. When the instance no longer exists,
-   log it and continue.
-4. When `validator_id` is set, upsert the `CoreStandardCheck` found by `check_instance_id`, or by
-   display label among results with no `check_instance_id` (D7), and set `check_instance_id`.
+   log it and continue. An instance deleted before the check query ran cannot be subscribed, so the
+   check fails and the conclusion is `FAILURE`.
+4. When `validation` is set (a run in a proposed change), upsert the `CoreStandardCheck` found by
+   `check_instance_id`, or by display label among results with no `check_instance_id` (D7), and set
+   `check_instance_id`.
 5. Tag the check instance and, when there is one, the proposed change as related nodes of the task
    (`add_tags(nodes=[...])` without `None` entries).
 6. Log `run_reason`.
@@ -48,6 +50,7 @@ class DefinitionChangeSelector:
         diff_summary: list[NodeDiff],
         branch_diff: ProposedChangeBranchDiff,
         schema_expander: SchemaProfileExpander,
+        branch: str,
     ) -> None: ...
 
     def select(self, *, definition: RegenerationDefinition, query_kinds: set[str]) -> DefinitionSelection: ...
@@ -55,7 +58,10 @@ class DefinitionChangeSelector:
 
 `query_kinds` is `InfrahubGraphQLQueryAnalyzer(...).query_report.impacted_models` for the definition's
 query, which the caller computes as `refresh_artifacts` does today. It takes only definitions with a
-query; callers keep a definition without one out of it (research R9).
+query; callers keep a definition without one out of it (research R9). The constructor computes the
+changed kinds of `branch` once, widened by the expander. When the branch changes a kind that the query
+reads, `select` sets the `MODIFIED_KINDS` flag and adds no reason; only the query, definition and file
+predicates add a `RegenerationTrigger`.
 
 ```python
 class MemberSelector:
@@ -64,7 +70,6 @@ class MemberSelector:
     async def select(
         self,
         *,
-        definition: RegenerationDefinition,
         definition_selection: DefinitionSelection,
         diff_summary: list[NodeDiff],
         query_branch: str,
@@ -79,14 +84,16 @@ class MemberSelector:
 
 `subscribed_ids` holds the subscribers that belong to at least one query group; a member whose
 subscriber is not in it gets `NO_SUBSCRIPTION` (research R10). `added_member_ids` holds the members
-whose membership of the target group the branch diff adds; they get `IMPACTED` in every run (FR-003,
-research R14). Artifact callers pass an empty set, so their behavior does not change. The per-definition flow computes
-`definition_selection` again with `DefinitionChangeSelector`, as `_select_artifact_targets`
+that the branch adds to the target group: for each target group whose `members` field the diff
+summary lists, the members on the source branch that are not members on the destination branch. A
+member in it that would otherwise get `NOT_IMPACTED` gets `IMPACTED` in every run (FR-003, research
+R14). Artifact callers pass an empty set, so their behavior does not change. The per-definition flow
+computes `definition_selection` again with `DefinitionChangeSelector`, as `_select_artifact_targets`
 recomputes the predicates today (research R3).
 
 ```python
 def member_run_reason(
-    *, member_id: str, subscriber_id: str | None, subscribed: bool, every_member: bool, impacted_ids: set[str]
+    *, subscriber_id: str | None, subscribed: bool, every_member: bool, impacted_ids: Collection[str]
 ) -> MemberRunReason: ...
 ```
 
@@ -107,7 +114,7 @@ Callers:
 |---|---|---|
 | `artifact-validation` (exists, #11724) | `<proposed change id>:<artifact definition id>` | `validate_artifacts_generation` |
 | `user-check-validation` (new) | `<proposed change id>:<check definition id>` | `validate_user_check_definition`, including its deletion requests |
-| `check-instance` (new) | `<branch>:<check definition id>` | loading, creating and deleting the check instances of a definition, in `validate_user_check_definition` and `request_check_definition_run` |
+| `check-instance` (new) | `<branch>:<check definition id>` | reloading the check instances of a definition and creating the missing ones, in `validate_user_check_definition` and `request_check_definition_run`; deleting the obsolete ones, which only `request_check_definition_run` does, in a run over every member. A proposed change never deletes a check instance |
 
 The lock order is always `user-check-validation` before `check-instance`. Branch names cannot contain
 `:`, so the names are unambiguous.
@@ -201,7 +208,11 @@ has_check_instances = registry.schema.get_schema_branch(name=branch_name).has(na
 
 The first call loads the branch and its schema in this process when they are missing; without it,
 `get_schema_branch` registers an empty schema for an unknown branch. It runs before any query that
-names the new kind or attributes, in the flows and in the mutation. The import has no database
+names the new kind or attributes, in `request_proposed_change_user_checks`,
+`request_check_definition_run` and the mutation. The plan of a branch that is not rebased selects
+every check definition with the reason `RegenerationReason.BRANCH_NOT_REBASED`, and
+`validate_user_check_definition` reads that reason from its request instead of checking the schema
+again. The import has no database
 session, so it checks for the kind in the branch schema that its SDK client loads.
 
 ## SDK (`python_sdk/infrahub_sdk/checks.py`)

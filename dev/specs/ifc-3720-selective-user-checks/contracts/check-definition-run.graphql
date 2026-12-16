@@ -28,9 +28,10 @@ type Mutation {
 # - the account lacks create and update permission on CoreCheckInstance for this branch
 #   (ALLOW_DEFAULT on the default or global branch, ALLOW_OTHER elsewhere), checked first in mutate,
 #   so an account without permission cannot learn which definitions exist
-# - the check definition does not exist on the branch, by ID or by name
 # - the branch has not been rebased since the upgrade, so its schema has no CoreCheckInstance
-#   (research R19); the message tells the user to rebase the branch
+#   (research R19); the message tells the user to rebase the branch. This check runs before the
+#   definition is read
+# - the check definition does not exist on the branch, by ID or by name
 # Errors that apply to every mutation and need nothing in this mutation:
 # - the branch status refuses writes (GraphQL middleware raise_on_mutation_for_branch_status)
 # - on the default branch, the account lacks edit_default_branch (DefaultBranchPermissionChecker)

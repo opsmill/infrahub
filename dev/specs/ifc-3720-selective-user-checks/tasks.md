@@ -62,7 +62,9 @@ quickstart.md and the contracts state them too.
 3. **Check definitions without a query (an exception to FR-004, stated in the spec).** A check run
    reads the query from the Python class, not from `CoreCheckDefinition.query`, and only a
    definition created through the API or the UI can lack the relationship. In a proposed change it
-   runs every member with the reason "no query". After a merge and after an import it runs nothing,
+   is always selected with the definition reason `RegenerationReason.NO_QUERY` and runs every member
+   with the member reason `EVERY_MEMBER` and the detail "the check definition has no query". After a
+   merge and after an import it runs nothing,
    and the task log records one line for it. `CheckSelector` needs no `select` override and
    `HeldDefinitionResolver` needs no change for it.
 4. **Schema check in the import.** The import runs in the Git agent without a database session, so
@@ -83,9 +85,11 @@ quickstart.md and the contracts state them too.
      explicitly confirmed).
    - The `python_sdk` pointer follows plan.md: the pushed head of the SDK branch while both pull
      requests are open, then the SDK merge commit. One changelog fragment per user-visible change.
-9. **Members added to the target group (FR-003).** A member whose membership of the target group the
-   branch diff adds counts as impacted in every run of the proposed change, so a later full run does
-   not delete its failed result once the first run has created its check instance.
+9. **Members added to the target group (FR-003).** A member that the branch adds to the target group
+   counts as impacted in every run of the proposed change, so a later full run does not delete its
+   failed result once the first run has created its check instance. For each target group whose
+   `members` field the diff summary lists, the added members are the members on the source branch
+   that are not members on the destination branch.
 10. **Cleanup covers every result (FR-006).** A full run deletes every result of a selected
     definition that does not belong to a member it runs, including members that left the target
     group and results from before the upgrade that match no member. Before the member runs start,
@@ -216,8 +220,8 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
 **Independent test**: the existing artifact and generator selection tests pass unchanged.
 
 - [X] T015 [P] Unit tests in `backend/tests/unit/core/regeneration/test_members.py` for
-  `core/regeneration/members.py::member_run_reason(*, member_id, subscriber_id, subscribed,
-  every_member, impacted_ids) -> MemberRunReason`: no subscriber gives `NO_CHECK_INSTANCE`, a
+  `core/regeneration/members.py::member_run_reason(*, subscriber_id, subscribed, every_member,
+  impacted_ids) -> MemberRunReason`: no subscriber gives `NO_CHECK_INSTANCE`, a
   subscriber with `subscribed=False` gives `NO_SUBSCRIPTION`, `every_member` gives `EVERY_MEMBER`, a
   subscriber in `impacted_ids` gives `IMPACTED`, otherwise `NOT_IMPACTED` (dataclass test case
   pattern). Move the cases that cover today's functions to the new function, keeping every scenario:
@@ -245,10 +249,11 @@ checks in Phase 9 (SC-003), plus the reason types that Phases 5 to 9 use. Blocks
     this definition runs"), `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`,
     `MEMBERS_ADDED_TO_TARGET_GROUP`, `NO_QUERY` and `BRANCH_NOT_REBASED` (owner decision 6);
   - the frozen dataclasses `DefinitionSelection` (`flags: DefinitionSelect`,
-    `reasons: list[RegenerationTrigger]`, property `selected`), `MemberDecision`
+    `reasons: list[RegenerationTrigger]`, properties `selected` and `every_member`), `MemberDecision`
     (`member_id: str`, `runs: bool`, `reason: MemberRunReason`, `detail: str`) and `MemberSelection`
-    (`decisions: list[MemberDecision]`, `widening: Widening | None`, methods `selected_ids()`,
-    `counts_by_reason()`), as listed in data-model.md, "Selection results".
+    (`decisions: list[MemberDecision]`, `widening: Widening | None`,
+    `impacted_subscriber_ids: frozenset[str]`, methods `selected_ids()`, `counts_by_reason()`), as
+    listed in data-model.md, "Selection results".
 
   Place the dataclasses in the module that owns them if `models.py` is the wrong owner under
   `dev/guidelines/backend/component-design.md`.
@@ -410,8 +415,10 @@ definition on a branch and read the check instances and their query group subscr
 - [X] T038 Add the server-side schema check for branches that are not rebased (contracts/internal-interfaces.md,
   "Schema check"): `await registry.get_branch(db=db, branch=name)` first, then
   `registry.schema.get_schema_branch(name=name).has(name=InfrahubKind.CHECKINSTANCE)`. Put it in
-  `checks/` so both proposed change flows, `request_check_definition_run` and the mutation call the
-  same function. The import uses its own check (T057, owner decision 4).
+  `checks/` so `request_proposed_change_user_checks`, `request_check_definition_run` and the mutation
+  call the same function. `validate_user_check_definition` reads the selection reason
+  `BRANCH_NOT_REBASED` of its request instead. The import uses its own check (T057, owner decision
+  4).
 - [X] T039 Add one component in `checks/` (for example `checks/instances.py::CheckInstanceStore`) that
   owns the check instances of a definition on a branch, so the flows only call it
   (`dev/guidelines/backend/component-design.md`): load them with `subscriber_of_groups` in one
@@ -422,22 +429,26 @@ definition on a branch and read the check instances and their query group subscr
   for a run over every member, delete in one batch the instances of members that left the group, the
   instances that do not match a targeted or global definition, and the duplicates that were not kept.
   Log one line per deleted instance. `request_check_definition_run` and
-  `validate_user_check_definition` both use it.
+  `validate_user_check_definition` both use it; only `request_check_definition_run` runs over every
+  member, so a proposed change never deletes a check instance.
 - [X] T040 Add a component in `checks/` (for example `checks/members.py`) that loads the member IDs of
   target groups by reading the group's `members` relationship only, and then loads only the members
   that run, with the attribute values that `definition.parameters` reads, in one request, so
   `UserCheckData.variables` is built with `member.extract(params=definition.parameters.value)` as
   today. `git/utils.py::fetch_check_definition_targets` may serve the second read when every member
   runs.
-- [X] T041 Change `git/models.py::UserCheckData`: `validator_id`, `validator_execution_id`,
-  `check_execution_id`, `proposed_change` and `branch_diff` become optional; add
-  `check_instance_id: str | None` and `run_reason: str`.
+- [X] T041 Change `git/models.py::UserCheckData`: remove `validator_id`, `validator_execution_id`,
+  `check_execution_id`, `proposed_change` and `branch_diff`; add
+  `validation: UserCheckValidation | None` (a model with `proposed_change_id` and `validator_id`, set
+  only in a proposed change), `check_instance_id: str | None` and `run_reason: MemberRunReason`.
+  `CheckRepositoryImportStatus` and `CheckRepositoryMergeConflicts` keep their required
+  `validator_id`, `validator_execution_id` and `check_execution_id`.
 - [X] T042 Add a `check_instance_id` parameter to `git/integrator.py::InfrahubRepository::execute_python_check`,
   which sets `check.check_instance` after it builds the check and before `run()` (research R10).
 - [X] T043 Change `git/tasks.py::run_user_check` as contracts/internal-interfaces.md, "`run_user_check`
   behavior after the change", lists: write the check instance with
   `client.get(..., branch=model.branch_name)` and `save()`, because the instance is `LOCAL`; keep
-  `CoreStandardCheck` on the default-branch client; with no validator, skip `StoredUserCheckQuery`;
+  `CoreStandardCheck` on the default-branch client; without `validation`, skip `StoredUserCheckQuery`;
   pass `add_tags(nodes=[...])` a list without `None` entries, because `add_tags` does not filter
   them; log `run_reason`; keep `WorkflowType.USER`.
 - [X] T044 Change the result lookup in `git/graphql_queries.py` to two queries in one request: by
@@ -788,7 +799,8 @@ members, and the task log states why.
   query and `QuerylessCheckDefinition` otherwise.
 - [X] T084 [US1] Move `_wait_for_check_run` and the task-and-drain wrapper `_run_artifact_checks` from
   `proposed_change/tasks.py` to `core/validators/checks_runner.py`, next to
-  `run_checks_and_update_validator`, with public names and their timeouts as named constants
+  `run_checks_and_update_validator`, with the public names `wait_for_check_run` and
+  `run_checks_until_drained` and their timeouts as named constants
   (`dev/guidelines/constants.md`). Update the artifact callers and move the tests in
   `backend/tests/unit/proposed_change/test_tasks.py` that import `_wait_for_check_run` (research R2).
 - [X] T085 [US1] Implement `proposed_change/tasks.py::request_proposed_change_user_checks` with the
@@ -798,7 +810,7 @@ members, and the task log states why.
   instances of every definition, with `subscriber_of_groups`; `DefinitionChangeSelector` for each
   definition with a query, plus the triggers `DEFINITION_MISSING_FINGERPRINT`,
   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`
-  when the branch diff adds members to the target group (owner decision 9), and `NO_QUERY` for a
+  when the branch adds members to the target group (owner decision 9), and `NO_QUERY` for a
   definition without a query (owner decision 3); list the `CoreUserValidator` nodes; submit
   `REQUEST_USER_CHECK_DEFINITION_CHECK` for each selected definition and a
   `RequestUserCheckValidatorDeletion` for each unselected definition that has a validator; log each
@@ -809,26 +821,33 @@ members, and the task log states why.
   `lock.registry.get(name=f"{proposed_change_id}:{check_definition_id}", namespace="user-check-validation")`,
   taking the `check-instance` lock (inside T039) after it, never the other way round:
   - a deletion request deletes the validator and its results, logs it, and returns;
-  - a definition without a query, or a branch that is not rebased, skips `DefinitionChangeSelector`
-    and `MemberSelector` and runs every member with reason `NO_QUERY` or `BRANCH_NOT_REBASED`; on a
-    branch that is not rebased it also skips the check instance reads and writes, deletes no result
-    and passes `check_instance_id=None`;
-  - a global check skips `MemberSelector` and runs its one instance with the definition-level reason;
+  - a branch that is not rebased, which the request marks with the selection reason
+    `BRANCH_NOT_REBASED`, skips `DefinitionChangeSelector` and `MemberSelector`, runs every member
+    with the member reason `BRANCH_NOT_REBASED`, skips the check instance reads and writes, deletes no
+    result and passes `check_instance_id=None`;
+  - a definition without a query or without a fingerprint skips `DefinitionChangeSelector` and
+    `MemberSelector` and runs every member with the member reason `EVERY_MEMBER` and the detail "the
+    check definition has no query" or "the check definition has no fingerprint"; a member without a
+    check instance or without a subscription gets `NO_CHECK_INSTANCE` or `NO_SUBSCRIPTION`;
+  - a global check skips `MemberSelector`; its one instance gets the member reason
+    `NO_CHECK_INSTANCE`, `EVERY_MEMBER`, `IMPACTED` or `NOT_IMPACTED`, and does not run with
+    `NOT_IMPACTED`;
   - otherwise it calls `DefinitionChangeSelector` for "every member", then `MemberSelector` with
-    `added_member_ids` set to the members whose membership of the target group the branch diff adds
-    (owner decision 9);
+    `added_member_ids` set to the members that the branch adds to the target group (owner decision
+    9);
   - when no member runs, it deletes the validator and its results and logs it;
   - it finds the validator with `client.filters(kind=CoreUserValidator, proposed_change__ids=...,
     check_definition__ids=...)` and passes it to `start_validator`;
+  - it creates the missing check instances of the members that run through T039;
   - before any member runs, it matches each result without `check_instance_id` to the member that
     runs with the same display label, when exactly one does, and sets its `check_instance_id`;
   - it then deletes, in one batch, every result of the validator that does not belong to a member
     that runs: results of unselected members, of members that left the target group, and results
     without `check_instance_id` that matched no member (owner decision 10), with one log line each;
-  - it creates the missing check instances through T039, loads the selected members through T040,
-    and runs them through `GIT_REPOSITORY_USER_CHECK_RUN` and `run_checks_and_update_validator`,
-    passing each `MemberDecision.reason` as `UserCheckData.run_reason`;
-  - it logs the counts by reason.
+  - it loads the selected members through T040 and runs them through `GIT_REPOSITORY_USER_CHECK_RUN`
+    and `run_checks_until_drained`, passing each `MemberDecision.reason` as
+    `UserCheckData.run_reason`;
+  - it logs the members that ran and did not run, counted by the detail of each decision.
 
   Keep the steps in components, as in T085.
 - [X] T087 [US1] Register `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`) and
@@ -850,7 +869,7 @@ members, and the task log states why.
   `check_type: REPOSITORY`, never both" to `dev/guidelines/checks-pipeline.md`, remove the rule
   (research R13).
 - [X] T091 [US1] Rewrite the assertions of
-  `backend/tests/integration/proposed_change/test_proposed_change_conflict.py::test_rerun_user_checks_updates_each_existing_check`
+  `backend/tests/integration/proposed_change/test_proposed_change_conflict.py::test_rerun_user_checks_runs_the_added_member_and_deletes_the_result_of_a_member_not_selected`
   for the new behavior: the branch adds a member to the group, so on the rerun that member runs again
   (owner decision 9), and the result of a member that is not selected is deleted (FR-006). Update the pinned
   counts in `backend/tests/integration_docker/test_telemetry_usage_counts.py`
@@ -896,8 +915,8 @@ after Phases 5 to 9.
   - in a proposed change, only the check definitions and members the branch affects run, and the
     task log states why;
   - a member without a stored result (check instance) on the branch always runs, so a check
-    definition runs in a proposed change until the default branch has a result for each of its
-    members (plan finding 4);
+    definition runs in a proposed change until a run on the branch has created a check instance for
+    each of its members (plan finding 4);
   - how to declare `watch` for a check in `.infrahub.yml`, and that a check definition without
     `watch` runs every member whenever the branch imports a commit;
   - that merges and imports on the default branch start check runs;
