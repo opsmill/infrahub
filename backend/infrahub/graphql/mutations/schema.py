@@ -452,7 +452,8 @@ async def apply_attribute_property_change(
         # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await build_branch_status_checker(db=db, cache=service.cache).check(branch=stored_branch)
-        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
+        if not force:
+            await staged_change_guard.refuse_schema_change(branch=stored_branch.name)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         attribute_schema = branch_schema.get(name=kind, duplicate=False).get_attribute_or_none(name=attribute)

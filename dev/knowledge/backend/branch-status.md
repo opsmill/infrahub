@@ -55,9 +55,12 @@ checker.check_needs_rebase_status(branch)   # raises BranchNeedsRebaseError if N
 await checker.check_merging_status(branch)  # raises MergeInProgressError if blocked by a merge
 await checker.check_applying_status(branch) # raises StagedApplyInProgressError if blocked by an apply
 await checker.check(branch)                 # runs all four checks
+await checker.check_stored_applying_status(branch_name)  # the apply check, from the stored status only
 ```
 
 Call `check()` when all statuses must be blocked (e.g., REST endpoints). Call individual methods when one status needs a carve-out (e.g., ProposedChangeCreate is allowed on NEED_REBASE but not MERGED).
+
+`check_stored_applying_status` reads the status of the branch from the database and raises the errors of `check_applying_status`, without reading the write block. The merge and the rebase call it under the global graph lock ([Write protection during the apply](#write-protection-during-the-apply-of-a-staged-schema-change)).
 
 `check_branch_creation(branch_name)` is the check of a branch creation, described under [Branch creation during a merge](#branch-creation-during-a-merge).
 
@@ -80,6 +83,8 @@ While a branch is `APPLYING` or `APPLY_FAILED`, every write on that branch is bl
 The gate is driven by `StagedApplyWriteBlocker`, which manages one cache key per branch, `schema_change:apply_protected:<branch>`, with value `APPLYING` or `APPLY_FAILED` (`StagedApplyProtectionState`). Several branches can apply at the same time, so there is no shared key as for a merge. The apply sets the key before it saves the status of the branch, and deletes it after it saves the status that ends the apply.
 
 `check_applying_status()` reads the key of the write target. An `APPLYING` key raises `StagedApplyInProgressError` (HTTP 423) with `SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR`, which tells the user to wait for the task "Apply the staged schema change". An `APPLY_FAILED` key raises `StagedApplyRecoveryRequiredError` (HTTP 423) with `SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR`, which names `infrahub recover apply <branch>`. Neither has a code of its own in the error catalogue. When the cache lookup raises, or the value cannot be parsed, it reads the status of the branch in the database instead. When the key is absent while the branch is `APPLYING` or `APPLY_FAILED`, for example after a cache flush, writes pass until the next detection scan sets the key again.
+
+The merge flow and the rebase flow check the key of the source or rebased branch and of the default branch before they wait for the global graph lock. Once they hold that lock, which includes the global schema lock that an apply holds while it runs, they check the stored status of both branches again with `check_stored_applying_status`, so an apply that ended `APPLY_FAILED` while they waited, or a status whose key a cache flush removed, refuses them before their first write. The merge then lifts its write protection, and neither flow saves a status over the one of the apply.
 
 ## Branch creation during a merge
 
@@ -121,7 +126,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | File | Mutation | Check |
 |------|----------|-------|
 | `graphql/mutations/branch.py` | `BranchMerge` | Rejects a `NEED_UPGRADE_REBASE`, `MERGED` or `MERGING` source; rejects new merges/rebases while any merge is in progress; rejects a source that is `APPLYING` or `APPLY_FAILED`; rejects a source that holds a staged schema change, with no override, which is not a branch status ([Applying a Staged Schema Change](schema-change-apply.md#requests-refused-while-a-schema-change-is-staged)) |
-| `graphql/mutations/branch.py` | `BranchRebase` | Rejects a branch that is `APPLYING` or `APPLY_FAILED`; the rebase flow checks the branch and the default branch again |
+| `graphql/mutations/branch.py` | `BranchRebase` | Rejects a branch that is `APPLYING` or `APPLY_FAILED`; the rebase flow checks the branch and the default branch again, and once more from their stored statuses under the global graph lock |
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged, and a branch that is `APPLYING` or `APPLY_FAILED` |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |

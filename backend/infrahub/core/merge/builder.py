@@ -6,6 +6,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub import lock
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core.changelog.builder import build_diff_changelog_collector
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
@@ -299,6 +300,7 @@ async def build_branch_merge_orchestrator(
             lock_registry=lock.registry,
         ),
         staged_change_guard=build_staged_schema_change_guard(db=db),
+        branch_status_checker=build_branch_status_checker(db=db, cache=cache),
         ipam_diff_parser=ipam_diff_parser,
         diff_repository=diff_repository,
         diff_serializer=diff_summary_serializer,

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 import pytest
 
@@ -51,28 +50,13 @@ def build_guard() -> StagedSchemaChangeGuard:
     return StagedSchemaChangeGuard(schema_changes=FixedStagedSchemaChangeReader(staged={BRANCH_NAME: STAGED}))
 
 
-async def test_refuses_a_branch_with_a_staged_change_without_force() -> None:
+async def test_refuses_a_schema_change_of_a_branch_with_a_staged_change() -> None:
     with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(REFUSAL)}$"):
-        await build_guard().refuse_unless_forced(branch=BRANCH_NAME, force=False)
+        await build_guard().refuse_schema_change(branch=BRANCH_NAME)
 
 
-@dataclass(frozen=True)
-class AcceptedCase:
-    name: str
-    branch: str
-    force: bool
-
-
-ACCEPTED_CASES: list[AcceptedCase] = [
-    AcceptedCase(name="staged_change_with_force", branch=BRANCH_NAME, force=True),
-    AcceptedCase(name="no_staged_change_without_force", branch=OTHER_BRANCH_NAME, force=False),
-    AcceptedCase(name="no_staged_change_with_force", branch=OTHER_BRANCH_NAME, force=True),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ACCEPTED_CASES])
-async def test_accepts_a_forced_request_and_a_branch_without_a_staged_change(case: AcceptedCase) -> None:
-    await build_guard().refuse_unless_forced(branch=case.branch, force=case.force)
+async def test_accepts_a_schema_change_of_a_branch_without_a_staged_change() -> None:
+    await build_guard().refuse_schema_change(branch=OTHER_BRANCH_NAME)
 
 
 async def test_refuses_the_merge_of_a_branch_with_a_staged_change() -> None:

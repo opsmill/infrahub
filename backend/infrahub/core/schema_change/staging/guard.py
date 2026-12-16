@@ -14,20 +14,18 @@ if TYPE_CHECKING:
 
 
 class StagedSchemaChangeGuard:
-    """Refuses a merge of a branch, or a change to its schema unless forced, while a schema change is staged on it."""
+    """Refuses a merge of a branch, or a change to its schema, while a schema change is staged on it."""
 
     def __init__(self, *, schema_changes: StagedSchemaChangeReader) -> None:
         self.schema_changes = schema_changes
 
-    async def refuse_unless_forced(self, *, branch: str, force: bool) -> None:
-        """Refuse the change to the schema of the branch when it holds a staged schema change and is not forced.
+    async def refuse_schema_change(self, *, branch: str) -> None:
+        """Refuse the change to the schema of the branch when it holds a staged schema change.
 
         Raises:
-            StagedSchemaChangeRefusedError: When the branch holds a staged schema change and `force` is false.
+            StagedSchemaChangeRefusedError: When the branch holds a staged schema change.
 
         """
-        if force:
-            return
         await self._refuse_if_staged(branch=branch, error=SCHEMA_CHANGE_STAGED_REFUSED_ERROR)
 
     async def refuse_merge(self, *, branch: str, proposed_change_id: str | None) -> None:

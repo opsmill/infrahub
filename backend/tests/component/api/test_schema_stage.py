@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from infrahub.api.schema import get_schema_candidate_builder, get_staging_event_service
 from infrahub.core.account import GlobalPermission
+from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionDecision
 from infrahub.core.initialization import create_branch
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
     from fast_depends import Provider
     from fastapi.testclient import TestClient
 
-    from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
 
@@ -374,6 +374,25 @@ async def test_stage_is_refused_and_stores_nothing(
     assert [error["message"] for error in response.json()["errors"]] == [case.message]
     assert await read_schema_change_records(db=db) == {}
     assert application.workflow.submit_calls == []
+    assert application.staged_events() == []
+
+
+async def test_stage_is_refused_with_422_when_the_stored_branch_no_longer_accepts_writes(
+    db: InfrahubDatabase, staging_branch: Branch, admin_headers: dict[str, str], application: StagingApplication
+) -> None:
+    """The cached branch is still open, as when the branch is merged while the staging waits for the schema lock."""
+    stored_branch = await Branch.get_by_name(db=db, name=BRANCH_NAME)
+    stored_branch.status = BranchStatus.MERGED
+    await stored_branch.save(db=db)
+    assert registry.branch[BRANCH_NAME].status == BranchStatus.OPEN
+
+    response = application.stage(branch_name=BRANCH_NAME, token=admin_headers["X-INFRAHUB-KEY"], nodes=[WIDGET])
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        f"Branch '{BRANCH_NAME}' has been merged and is read-only. No modifications are allowed."
+    ]
+    assert await read_schema_change_records(db=db) == {}
     assert application.staged_events() == []
 
 

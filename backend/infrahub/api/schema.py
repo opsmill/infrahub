@@ -507,7 +507,8 @@ async def load_schema(
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 
-        await staged_change_guard.refuse_unless_forced(branch=stored_branch.name, force=force)
+        if not force:
+            await staged_change_guard.refuse_schema_change(branch=stored_branch.name)
 
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database
@@ -600,14 +601,18 @@ async def stage_schema(
 
     log.info("schema_stage_request", branch=branch.name)
     files = read_submitted_schema_files(schemas=schemas, clears_reader=SchemaFieldClearsReader())
-    result = await stager.stage(
-        branch_name=branch.name,
-        schemas=files.schemas,
-        clears=files.clears,
-        account_id=account_session.account_id,
-        context=context,
-        request_id=get_log_data().get("request_id", ""),
-    )
+    try:
+        result = await stager.stage(
+            branch_name=branch.name,
+            schemas=files.schemas,
+            clears=files.clears,
+            account_id=account_session.account_id,
+            context=context,
+            request_id=get_log_data().get("request_id", ""),
+        )
+    # The status of the branch can change while the staging waits for the global schema lock.
+    except BranchStatusError as err:
+        raise ValidationError(input_value=str(err)) from err
     return SchemaStageResponse(
         schema_change_id=result.schema_change_id,
         task_id=result.task_id,
