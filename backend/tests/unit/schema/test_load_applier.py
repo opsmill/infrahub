@@ -34,7 +34,7 @@ from tests.unit.core.schema_change.helpers import (
     RecordingApplicationRecorder,
     SchemaApplicationCall,
 )
-from tests.unit.schema.helpers import REFRESH_SCHEMA_HASH, JournalingEventService, JournalingSchemaHashRefresher
+from tests.unit.schema.helpers import REFRESH_SCHEMA_HASH, JournalingEventService, RecordingSchemaHashRefresher
 
 BRANCH_NAME = "load-branch"
 BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
@@ -45,14 +45,6 @@ CHANGED_KIND = "TestCar"
 SCHEMA_CHANGE_ID = "18b6a0a2-5c7d-4d0f-9a35-1f2f1f0f7a11"
 MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
 CANCELLED_REQUEST_FAILURE_EVENT = "The schema load failed after its request was cancelled"
-
-
-class RecordingSchemaHashRefresher:
-    def __init__(self) -> None:
-        self.refreshed: list[list[str] | None] = []
-
-    async def refresh_schema_hash(self, branches: list[str] | None = None) -> None:
-        self.refreshed.append(branches)
 
 
 @dataclass
@@ -256,7 +248,7 @@ async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_even
     branch = Branch(name=BRANCH_NAME, uuid=BRANCH_UUID, schema_hash=SchemaBranchHash(main=UPDATED_HASH))
     branch_registry = Registry(branch={BRANCH_NAME: Branch(name=BRANCH_NAME)})
     journal: list[str] = []
-    refresher = JournalingSchemaHashRefresher(journal=journal)
+    refresher = RecordingSchemaHashRefresher(journal=journal)
     events = JournalingEventService(journal=journal)
     notifier = SchemaChangeAppliedNotifier(
         schema_update_notifier=SchemaUpdateNotifier(

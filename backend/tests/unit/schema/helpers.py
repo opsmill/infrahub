@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from tests.adapters.event import MemoryInfrahubEvent
@@ -10,12 +11,12 @@ if TYPE_CHECKING:
 REFRESH_SCHEMA_HASH = "refresh_schema_hash"
 
 
-class JournalingSchemaHashRefresher:
-    """Keeps the branches of each refresh of the schema hash, and writes each refresh in the journal."""
+@dataclass
+class RecordingSchemaHashRefresher:
+    """Keeps the branches of each refresh of the schema hash, and writes each refresh in a journal it can share."""
 
-    def __init__(self, *, journal: list[str]) -> None:
-        self.journal = journal
-        self.refreshed: list[list[str] | None] = []
+    journal: list[str] = field(default_factory=list)
+    refreshed: list[list[str] | None] = field(default_factory=list)
 
     async def refresh_schema_hash(self, branches: list[str] | None = None) -> None:
         self.journal.append(REFRESH_SCHEMA_HASH)
