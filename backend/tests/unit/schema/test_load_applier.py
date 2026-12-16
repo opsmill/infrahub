@@ -40,6 +40,7 @@ BRANCH_NAME = "load-branch"
 BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
 ACCOUNT_ID = "6f2b8c1e-3d4a-4b5c-9e7f-0a1b2c3d4e5f"
 REQUEST_ID = "request-1"
+EARLIER_HASH = "8f2b6d0c41a9e735"
 UPDATED_HASH = "c41d7e90a2b3f568"
 CHANGED_KIND = "TestCar"
 SCHEMA_CHANGE_ID = "18b6a0a2-5c7d-4d0f-9a35-1f2f1f0f7a11"
@@ -61,7 +62,7 @@ class LoadSetup:
 
 
 def _setup(error: Exception | None = None) -> LoadSetup:
-    branch = Branch(name=BRANCH_NAME, schema_hash=SchemaBranchHash(main=UPDATED_HASH))
+    branch = Branch(name=BRANCH_NAME, schema_hash=SchemaBranchHash(main=EARLIER_HASH))
     cached_branch = Branch(name=BRANCH_NAME)
     branch_registry = Registry(branch={BRANCH_NAME: cached_branch})
     calls: list[SchemaApplicationCall] = []

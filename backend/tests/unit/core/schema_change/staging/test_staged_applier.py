@@ -260,7 +260,7 @@ def build_branch() -> Branch:
         uuid=BRANCH_UUID,
         branched_from=BRANCHED_FROM,
         schema_changed_at=SCHEMA_CHANGED_AT,
-        schema_hash=SchemaBranchHash(main=UPDATED_HASH),
+        schema_hash=SchemaBranchHash(main=BRANCH_SCHEMA_HASH),
     )
 
 

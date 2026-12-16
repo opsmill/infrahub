@@ -16,7 +16,7 @@ from infrahub.core.constants import (
     SchemaOperationCause,
     SchemaPathType,
 )
-from infrahub.core.models import SchemaItemCause
+from infrahub.core.models import SchemaBranchHash, SchemaItemCause
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -1242,7 +1242,11 @@ class FailingCompleteApplicationRecorder(RecordingApplicationRecorder):
 
 
 class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
-    """A schema update executor that appends each call to `calls`, which it can share, and returns `updated_hash`."""
+    """A schema update executor that appends each call to `calls`, which it can share, and updates to `updated_hash`.
+
+    As the update does, it sets the schema hash of the branch to `updated_hash` before the final step, restores the
+    earlier hash when the final step fails, and returns `updated_hash`.
+    """
 
     def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str) -> None:
         self.calls = calls
@@ -1283,64 +1287,39 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
                 },
             )
         )
-        await self._run_final_step(final_step=final_step)
-        return self.updated_hash
-
-    async def _run_final_step(self, final_step: SchemaUpdateFinalStep | None) -> None:
+        await self._before_update()
+        origin_schema_hash = branch.schema_hash
+        branch.schema_hash = SchemaBranchHash(main=self.updated_hash)
         if final_step is None:
-            return
+            return self.updated_hash
         try:
             await final_step()
         except Exception:
+            branch.schema_hash = origin_schema_hash
             self.calls.append(SchemaApplicationCall(method=EXECUTOR_ROLLBACK, arguments={}))
             raise
+        return self.updated_hash
+
+    async def _before_update(self) -> None:
+        return
 
 
 class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
-    """A schema update executor that records each call, then raises `error` instead of running the final step."""
+    """A schema update executor that records each call, then raises `error` and leaves the branch unchanged."""
 
     def __init__(self, calls: list[SchemaApplicationCall], error: BaseException) -> None:
         super().__init__(calls=calls, updated_hash="")
         self.error = error
 
     @override
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None,
-        diff: SchemaDiff,
-        migrations: list[SchemaUpdateMigrationInfo],
-        limit: list[str],
-        user_id: str,
-        step_id: str | None,
-        final_step: SchemaUpdateFinalStep | None,
-    ) -> str:
-        await super().execute(
-            branch=branch,
-            origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            context=context,
-            diff=diff,
-            migrations=migrations,
-            limit=limit,
-            user_id=user_id,
-            step_id=step_id,
-            final_step=None,
-        )
+    async def _before_update(self) -> None:
         raise self.error
 
 
 class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
     """A schema update executor that records each call, sets `started` and waits for `released`.
 
-    It then raises `error` when one is given, and otherwise runs the final step and returns `updated_hash`.
+    It then raises `error` when one is given and leaves the branch unchanged, and otherwise updates as its parent does.
     """
 
     def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str, error: Exception | None = None) -> None:
@@ -1350,39 +1329,8 @@ class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         self.released = asyncio.Event()
 
     @override
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext | None,
-        diff: SchemaDiff,
-        migrations: list[SchemaUpdateMigrationInfo],
-        limit: list[str],
-        user_id: str,
-        step_id: str | None,
-        final_step: SchemaUpdateFinalStep | None,
-    ) -> str:
-        await super().execute(
-            branch=branch,
-            origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            context=context,
-            diff=diff,
-            migrations=migrations,
-            limit=limit,
-            user_id=user_id,
-            step_id=step_id,
-            final_step=None,
-        )
+    async def _before_update(self) -> None:
         self.started.set()
         await asyncio.wait_for(self.released.wait(), timeout=RELEASE_TIMEOUT_SECONDS)
         if self.error is not None:
             raise self.error
-        await self._run_final_step(final_step=final_step)
-        return self.updated_hash
