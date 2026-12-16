@@ -13,7 +13,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepStatus,
 )
 from infrahub.core.schema_change.queries.migration import CLOSE_MIGRATION_RECORDS_SUBQUERY, MIGRATION_CLOSING_PARAMS
-from infrahub.core.schema_change.queries.staged import delete_impact_subquery
+from infrahub.core.schema_change.queries.staged import DELETE_IMPACT_SUBQUERY
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -182,7 +182,7 @@ class SchemaChangeStagedApplyMarkAppliedQuery(Query):
         self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
         if parent_id is not None:
             self.add_to_query("MATCH (parent:%(schema_change_label)s {uuid: $parent_id})" % CYPHER_NAMES)
-        self.add_to_query(delete_impact_subquery(schema_change="schema_change"))
+        self.add_to_query(DELETE_IMPACT_SUBQUERY)
         self.add_to_query(
             """
         SET schema_change.status = $schema_change_status,
