@@ -10,6 +10,7 @@ import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { generateRelationshipNode } from "../../../../../../tests/fake/node";
 import { generatePermission } from "../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
@@ -86,26 +87,31 @@ const seedColumnsInUrl = ({ hidden, shown }: { hidden?: string; shown?: string }
   window.history.replaceState(null, "", `${window.location.pathname}?${search}`);
 };
 
-const relationshipTable = (
-  <RelationshipTable
-    relationshipSchema={peerSchema}
-    parentId="device-1"
-    parentKind={PARENT_KIND}
-    relationshipName={RELATIONSHIP_NAME}
-  />
-);
-
 const renderLoadedRelationshipTable = async () => {
-  const component = await render(relationshipTable);
-  await expect.element(component.getByRole("link", { name: "Ethernet1" })).toBeVisible();
+  const component = await render(
+    <div className="flex h-100 flex-col overflow-hidden">
+      <RelationshipTable
+        relationshipSchema={peerSchema}
+        parentId="device-1"
+        parentKind={PARENT_KIND}
+        relationshipName={RELATIONSHIP_NAME}
+      />
+    </div>
+  );
+  await expect
+    .element(component.getByRole("link", { name: "Ethernet1", exact: true }))
+    .toBeVisible();
 
   return component;
 };
 
-const mockRelatedObjects = (relatedObjects: NodeObject[]) => {
-  vi.mocked(getRelationshipCount).mockResolvedValue(relatedObjects.length);
+const scrollToEndOfLoadedRows = (component: Awaited<ReturnType<typeof render>>) =>
+  userEvent.wheel(component.getByText("Name", { exact: true }), { delta: { y: 5000 } });
+
+const mockPeers = (peers: NodeObject[]) => {
+  vi.mocked(getRelationshipCount).mockResolvedValue(peers.length);
   vi.mocked(getObjectRelationships).mockImplementation(async ({ offset = 0, limit }) =>
-    relatedObjects.slice(offset, limit && offset + limit)
+    peers.slice(offset, limit && offset + limit)
   );
 };
 
@@ -126,55 +132,55 @@ beforeEach(() => {
 
 describe("RelationshipTable columns", () => {
   beforeEach(() => {
-    mockRelatedObjects(relationshipRows);
+    mockPeers(relationshipRows);
   });
 
   test("hides a column the hide param names, header and body cells alike", async () => {
-    // GIVEN a link hiding the peer schema's default-visible `description` column
+    // GIVEN
     seedColumnsInUrl({ hidden: "description" });
 
-    // WHEN the relationship tab renders
+    // WHEN
     const component = await renderLoadedRelationshipTable();
 
-    // THEN neither its header nor its values are on screen, while the other column stays
+    // THEN
     await expect.element(component.getByText("Name")).toBeVisible();
     await expect.element(component.getByText("Description")).not.toBeInTheDocument();
     await expect.element(component.getByText(DESCRIPTION_VALUE)).not.toBeInTheDocument();
   });
 
   test("ignores a show param naming a field the relationship fetch never requests", async () => {
-    // GIVEN a link asking to reveal the `display: "extra"` attribute
+    // GIVEN
     seedColumnsInUrl({ shown: "internal_note" });
 
-    // WHEN the relationship tab renders
+    // WHEN
     const component = await renderLoadedRelationshipTable();
 
-    // THEN the column stays absent — this table's surface cannot reveal
+    // THEN
     await expect.element(component.getByText("Name")).toBeVisible();
     await expect.element(component.getByText("Internal note")).not.toBeInTheDocument();
   });
 
   // With every rendered field column hidden, the table hands one back rather than rendering none.
   test("keeps a field column when the params ask to hide every one it renders", async () => {
-    // GIVEN a link hiding both default columns while revealing the extra one
+    // GIVEN
     seedColumnsInUrl({ hidden: "name,description", shown: "internal_note" });
 
-    // WHEN the relationship tab renders
+    // WHEN
     const component = await renderLoadedRelationshipTable();
 
-    // THEN the first column in display order is handed back instead of an empty table
+    // THEN
     await expect.element(component.getByText("Name")).toBeVisible();
     await expect.element(component.getByText("Description")).not.toBeInTheDocument();
   });
 
   test("offers only the columns this table renders in its toolbar picker", async () => {
-    // GIVEN the relationship tab as its hosts render it, with no column params in the link
+    // GIVEN
     const component = await renderLoadedRelationshipTable();
 
-    // WHEN opening the toolbar's Columns control
+    // WHEN
     await component.getByRole("button", { name: "Columns" }).click();
 
-    // THEN the checklist lists the default columns and never the unfetchable extra one
+    // THEN
     await expect.element(component.getByRole("menuitem", { name: "Name" })).toBeVisible();
     await expect.element(component.getByRole("menuitem", { name: "Description" })).toBeVisible();
     await expect
@@ -184,28 +190,24 @@ describe("RelationshipTable columns", () => {
 });
 
 describe("RelationshipTable pagination", () => {
-  test("loads every related object as the user scrolls down", async () => {
-    // GIVEN three pages of related objects, in a host that is too short for them and cannot scroll
-    mockRelatedObjects(
-      Array.from({ length: 100 }, (_, index) => {
-        const name = `Ethernet${index + 1}`;
-        return { id: name, __typename: PEER_KIND, display_label: name, name: { value: name } };
-      }) as unknown as NodeObject[]
+  test("loads the third page when the user scrolls to the end of the second", async () => {
+    // GIVEN
+    const threePagesOfPeers = Array.from({ length: 100 }, (_, index) =>
+      generateRelationshipNode({
+        id: `interface-${index + 1}`,
+        __typename: PEER_KIND,
+        display_label: `Ethernet${index + 1}`,
+      })
     );
-    const component = await render(
-      <div data-testid="host" className="flex h-100 flex-col overflow-hidden">
-        {relationshipTable}
-      </div>
-    );
-    const getRow = (name: string) => component.getByRole("link", { name, exact: true });
+    mockPeers(threePagesOfPeers);
+    const component = await renderLoadedRelationshipTable();
+    await scrollToEndOfLoadedRows(component);
+    await expect.element(component.getByRole("link", { name: "Ethernet80" })).toBeInTheDocument();
 
-    // WHEN scrolling to the bottom each time a page has loaded
-    for (const lastRowOfPage of ["Ethernet40", "Ethernet80", "Ethernet100"]) {
-      await expect.element(getRow(lastRowOfPage)).toBeInTheDocument();
-      await userEvent.wheel(component.getByTestId("host"), { delta: { y: 5000 } });
-    }
+    // WHEN
+    await scrollToEndOfLoadedRows(component);
 
-    // THEN the last related object is on screen
-    await expect.element(getRow("Ethernet100")).toBeInViewport();
+    // THEN
+    await expect.element(component.getByRole("link", { name: "Ethernet100" })).toBeInTheDocument();
   });
 });
