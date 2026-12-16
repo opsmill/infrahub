@@ -15,6 +15,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeImpactType,
     SchemaChangeInvalidOperationReason,
     SchemaChangeLeftOutReason,
+    SchemaChangeMigrationCountUnknownReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -1351,6 +1352,23 @@ def test_migration_whose_stored_counts_are_an_empty_list_reads_no_count() -> Non
     record = SchemaChangeRecordSerializer().migration_from_properties(properties=WAITING_MIGRATION_PROPERTIES)
 
     assert record.kind_counts == ()
+
+
+def test_planned_migration_that_is_not_counted_stores_and_reads_its_reason() -> None:
+    serializer = SchemaChangeRecordSerializer()
+    record = replace(
+        PLANNED_MIGRATION,
+        kind_counts=(),
+        kind_counts_unknown_reason=SchemaChangeMigrationCountUnknownReason.ATTRIBUTE_RENAMED,
+    )
+
+    expected: dict[str, CypherValue] = {
+        **PLANNED_MIGRATION_PROPERTIES,
+        "kind_counts": "[]",
+        "kind_counts_unknown_reason": "attribute_renamed",
+    }
+    assert serializer.migration_to_properties(record=record) == expected
+    assert serializer.migration_from_properties(properties=expected) == record
 
 
 @dataclass(frozen=True)

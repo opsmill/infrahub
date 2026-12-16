@@ -4,7 +4,7 @@ import itertools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeMigrationStatus
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
         SchemaChangeImpactType,
         SchemaChangeInvalidOperationReason,
         SchemaChangeLeftOutReason,
-        SchemaChangeMigrationStatus,
+        SchemaChangeMigrationCountUnknownReason,
         SchemaChangeSource,
         SchemaChangeStatus,
         SchemaChangeStepDirection,
@@ -153,9 +153,32 @@ class SchemaChangeMigration:
     kind_counts: tuple[MigrationKindCount, ...] = ()
     """What the migration would change on each kind, ordered by kind; empty for a record that is not planned."""
 
+    kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    """Why a planned migration was not counted; `kind_counts` is then empty. Null for a record that is not planned."""
+
     def __post_init__(self) -> None:
+        """Refuse the counts by kind out of order, and the count fields that no write of the status produces.
+
+        Raises:
+            ValueError: When the counts are not ordered by kind with each kind once, when a record that is not planned
+                holds counts or a reason, or when a record holds both.
+
+        """
         if any(previous.kind >= entry.kind for previous, entry in itertools.pairwise(self.kind_counts)):
             raise ValueError("The counts by kind of a SchemaChangeMigration are not ordered by kind")
+        if self.status is not SchemaChangeMigrationStatus.PLANNED:
+            if self.kind_counts:
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds counts by kind; only a "
+                    "planned migration holds them"
+                )
+            if self.kind_counts_unknown_reason is not None:
+                raise ValueError(
+                    f"A SchemaChangeMigration with the status '{self.status.value}' holds a reason why it was not "
+                    "counted; only a planned migration holds one"
+                )
+        if self.kind_counts_unknown_reason is not None and self.kind_counts:
+            raise ValueError("A SchemaChangeMigration holds both counts by kind and a reason why it was not counted")
 
 
 @dataclass(frozen=True)

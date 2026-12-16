@@ -60,7 +60,7 @@ steps and records; no code writes an impact. Before any write, the merge validat
 branch's schema changes itself and stores nothing (`UnstoredBeforeMergeCheck` in
 `core/merge/before_merge_check.py`). The statements of this plan on the stored result describe the
 following pull request. A refused merge lists no failing node in this pull request: its text names
-each failed validation and its number of failing nodes, and ends with "Fix the nodes that fail
+each failed validation and its number of failing nodes, and ends with "Fix the objects that fail
 these validations, and merge again." Storing and reading the failing nodes of a refusal moves to
 the following pull request with the before-merge result (owner, 2026-12-08; T095a).
 

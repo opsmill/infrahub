@@ -4317,7 +4317,7 @@ export interface components {
             };
             /** Removed */
             removed?: {
-                [key: string]: components["schemas"]["HashableModelDiff"];
+                [key: string]: components["schemas"]["HashableModelDiff"] | null;
             };
         };
         /**

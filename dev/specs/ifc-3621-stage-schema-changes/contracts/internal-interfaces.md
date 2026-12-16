@@ -53,6 +53,8 @@ properties and processes the schema once.
   The checker processes with the processor of its applier: the calculation's checker uses
   `SchemaBranchProcessor`, the view's checker `SavedSchemaProcessor`.
 - A `node_add` is never reported as `ELEMENT_REMOVED`: it has no kind that receives it.
+- A `node_property` or `element_property` whose property path the target does not have is
+  `ELEMENT_REMOVED`, with or without a `previous_value`, and is not applied.
 - A `node_rename` is `VALUE_CHANGED` when its `previous_value` is not the name and the namespace of
   the kind that the operation names.
 - A rename that leaves two attributes or relationships of a kind with the same name is reported as
@@ -95,8 +97,9 @@ Builds an impact from planned steps. Reads no diff and no default branch data (s
 @dataclass(frozen=True)
 class PlannedMigration:
     migration: SchemaUpdateMigrationInfo              # holds the causes, which name stored positions
-    kind_counts: tuple[MigrationKindCount, ...]       # empty when the migration is not counted
+    kind_counts: tuple[MigrationKindCount, ...] | None  # None when the migration is not counted
     kind_counts_unknown_reason: SchemaChangeMigrationCountUnknownReason | None = None
+    # __post_init__ raises ValueError for counts with a reason, and for neither
 
 
 @dataclass(frozen=True)
@@ -148,9 +151,9 @@ class MigrationCountDependencyDetector:
 Pure. Returns, for each migration in order, why it is not counted, or `None`: the rules are in
 research R7, "Migrations that are not counted". `StepValidator` and `MigrationCounter` are the protocols of `core/schema_change/protocols.py`
 that `StepValidationRunner` and `MigrationImpactCounter` satisfy. So that the calculator can name
-the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise,
-and `ImpactMigrationCountError` when the count of its migrations raises; both are defined in
-`impact_builder.py` and hold the error as their cause. For each step, the validations run before
+the stage that failed, `build` raises `ImpactValidationError` when the validations of a step raise;
+it is defined in `impact_builder.py` and holds the error as its cause. An error of the count of the
+migrations of a step is raised as the count raised it. For each step, the validations run before
 the count.
 
 ### `StagedImpactCalculator` (`calculator.py`)
@@ -171,8 +174,7 @@ class StagedImpactOutcome:
 class StagedImpactCalculator:
     def __init__(
         self, *, impacts: StagedImpactStore, schema_changes: StagedSchemaChangeReader,
-        branch_reader: BranchStateReader, schema_reader: BranchSchemaStateReader,
-        operation_checker: StagedOperationFitChecker,
+        schema_reader: BranchSchemaStateReader, operation_checker: StagedOperationFitChecker,
         planner: SchemaChangeStepPlanner, impact_builder: SchemaChangeImpactBuilder,
         lock_registry: InfrahubLockRegistry, lock_ttl_seconds: int, default_branch_name: str,
     ) -> None: ...
@@ -181,24 +183,28 @@ class StagedImpactCalculator:
 
 `StagedImpactOutcome` holds whether the impact was stored, its invalid operations, its schema error,
 its validation outcomes, the planned step and the error of a failed calculation, so the apply can
-decide without reading the impact back.
+decide without reading the impact back. Its `__post_init__` raises `ValueError` for invalid
+operations with a schema error, for either of them with validations, a step or an error, and for an
+error with validations. `StagedOperationCheck` raises `ValueError` for problems with a schema
+error.
 
 - `task_id` is the ID of the task that runs the calculation: the flow passes the ID of its flow run,
   and an apply passes its own. `StagedImpactStore.set_impact_task_id(*, impact_id, task_id) -> bool`
   stores it on a `running` impact that is still linked to its staged schema change; when it returns
   false, the calculation stops and stores nothing.
-- The four collaborators that the calculator reads through are protocols of
+- The three collaborators that the calculator reads through are protocols of
   `core/schema_change/protocols.py`, so that a test can replace each one:
-  `BranchStateReader.get_branch(*, name) -> Branch` (`staging/branch_reader.py::StoredBranchReader`
-  reads the branch from the database), `BranchSchemaStateReader.read(*, branch)` (`BranchSchemaReader`),
+  `BranchSchemaStateReader.read(*, branch_name)` (`BranchSchemaReader`),
   `StagedOperationFitChecker.check(...)` (`StagedOperationChecker`) and
-  `SchemaChangeStepPlanner.plan_direction(...)` (`SchemaReplayPlanner`).
+  `SchemaChangeStepPlanner.plan_direction(...)` (`SchemaReplayPlanner`). The calculation takes
+  `branched_from` and the schema hash from the one read of the branch that `read` returns.
 - `default_branch_name` names the branch whose schema the operation check reads as the schema of
   the default branch.
 - A stage that raises becomes an `ImpactStageError` (`calculator.py`) that holds the fixed text of the
-  stage. The reads of the impact and of the staged change, and the task ID write, are part of the
-  read stage. When `fail_impact` itself raises, `calculate` raises that error. Reading the branch and its schema has a text of its own,
-  `SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`.
+  stage. The read of the staged change and the task ID write are part of the read stage. When
+  `fail_impact` itself raises, `calculate` raises that error. Taking the lock of the branch and
+  reading the branch and its schema each have a text of their own,
+  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR` and `SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`.
 - The staged schema change is planned with the version 0 (`STAGED_SCHEMA_CHANGE_PLANNING_VERSION`).
 
 ### `BranchSchemaReader` (`branch_schema_reader.py`)
@@ -210,6 +216,7 @@ and the staged schema view read the schema through it.
 ```python
 @dataclass(frozen=True)
 class BranchSchemaState:
+    branch: Branch                                     # the stored branch, read under the same lock
     schema: SchemaBranch
     schema_hash: str
 
@@ -223,7 +230,7 @@ class BranchSchemaReader:
         self, db: InfrahubDatabase, schema_manager: SchemaManager,
         lock_registry: InfrahubLockRegistry, registry_reloader: BranchRegistryReloader,
     ) -> None: ...
-    async def read(self, *, branch: Branch) -> BranchSchemaState: ...
+    async def read(self, *, branch_name: str) -> BranchSchemaState: ...
     async def read_copy(self, *, branch: Branch) -> BranchSchemaState: ...
 ```
 
@@ -233,14 +240,16 @@ copy, because a refresh of the registry changes the registry's schema in place. 
 view reads through it.
 
 `read` holds `lock_registry.local_schema_lock()`, which the recurring refresh of the registry also
-holds. It reads the stored branch by the name of `branch` (`Branch.get_by_name`), so a caller can
-pass the branch that its registry caches. It compares the stored `schema_hash.main` with the hash of
+holds. It reads the stored branch by its name (`Branch.get_by_name`) and returns it, so that the
+branch and its schema come from one read. It compares the stored `schema_hash.main` with the hash of
 the schema in the registry and, when they differ, calls `registry_reloader`, which is
 `tasks/registry.py::reload_branch_registry`: it loads the schema (`SchemaManager.load_schema`),
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load.
+hash read before the load. The schema returned is a copy (`SchemaBranch.duplicate`), made under the
+lock, because a later refresh of the registry changes the registry's schema in place while the
+calculation awaits its validations.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 

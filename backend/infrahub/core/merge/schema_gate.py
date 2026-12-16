@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the objects that fail these validations, and merge again."
 
 
 def build_refusal_text(
@@ -38,8 +38,8 @@ def build_refusal_text(
     """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
 
     Each line names its schema change, and lines with the same text are listed once. A validation is described by
-    what the schema change did, the total of failing nodes and the causes, and a last line tells the user to fix
-    the nodes. The text holds no value of a node and no error of a validation.
+    what the schema change did, the total of failing objects and the causes, and a last line tells the user to fix
+    the objects. The text holds no value of an object and no error of a validation.
 
     Args:
         steps: The planned steps in their order; a step is listed when it holds a refusal.
