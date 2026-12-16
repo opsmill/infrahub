@@ -149,10 +149,11 @@ def test_a_configuration_file_given_on_the_command_line_must_exist(
 
 
 @pytest.mark.usefixtures("task_manager_environment")
-def test_a_missing_configuration_file_leaves_the_retention_to_the_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("enterprise", "activity_days"), [(False, 7), (True, 30)], ids=["community", "enterprise"])
+def test_a_single_override_keeps_the_other_defaults_without_a_configuration_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enterprise: bool, activity_days: int
 ) -> None:
-    """Deployments that set every value in the environment, such as the test compose files, run the command without a file."""
+    monkeypatch.setattr("infrahub.prefect_server.retention_settings.is_enterprise", lambda: enterprise)
     monkeypatch.setenv("INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY", "45d")
     starter = RecordingServicesStarter()
 
@@ -162,7 +163,7 @@ def test_a_missing_configuration_file_leaves_the_retention_to_the_environment(
         ServicesStart(
             vacuum_types={"events", "flow_runs", "orphans"},
             task_history=timedelta(days=45),
-            activity_log=timedelta(days=7),
+            activity_log=timedelta(days=activity_days),
             own_events={timedelta(days=2)},
         )
     ]

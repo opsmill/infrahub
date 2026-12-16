@@ -124,7 +124,7 @@ If you choose **View more** from the global or object-level list, a separate det
 
 ## Retention
 
-By default, the task manager keeps activity log events for 7 days and deletes expired events and related records every hour. Deletion is permanent. To keep 30 days of activity in either edition, set `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=30d` on the [task manager and its background services](./tasks.mdx#set-the-retention). If your Enterprise deployment sets this value, [plan for about four times as many events](#plan-disk-space-for-a-longer-retention) as a 7-day retention at the same event rate.
+By default, the task manager keeps activity log events for 7 days in Community and 30 days in Enterprise. It permanently deletes expired events and related records every hour. To [change the retention](./tasks.mdx#set-the-retention), set `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG`. At the same event rate, [30 days requires about four times the storage](#plan-disk-space-for-a-longer-retention) of 7 days.
 
 To keep events beyond the retention, for example for an audit, copy them out of Infrahub before the task manager deletes them. In the Enterprise Edition, [log forwarding](./log-forwarding/overview.mdx) sends the events to a syslog receiver as they occur. Log forwarding is not available in the Community Edition: read the events with the [`InfrahubEvent` query](#querying-the-activity-log-over-the-api), for example one day at a time with `since` and `until`, and store them in another system.
 

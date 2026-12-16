@@ -307,15 +307,8 @@ The body above is kept as written.
 
 ### Activity log default: 7 days on Community, 30 days on Enterprise
 
-- **Decision**: OpsMill's Enterprise Docker Compose file and Enterprise Helm chart set `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` to 30 days, the way they set `INFRAHUB_WORKFLOW_DEFAULT_WORKER_TYPE`. The Infrahub code default stays 7 days. Both editions have the same settings and the same range, 1 to 365 days, with no edition gate, and nothing stops a Community operator from raising the value. This replaces every statement above that the edition decision is pending.
-- **Code** (T070): the description of `activity_log` in `backend/infrahub/prefect_server/retention_settings.py` now says `The Enterprise Docker Compose file and Helm chart set 30 days.`, and `docs/docs/reference/configuration.mdx` is regenerated.
-- **Consequences**:
-  - An Enterprise setup that does not use OpsMill's Compose file or Helm chart, such as its own manifests or a configuration in `infrahub.toml` only, keeps 7 days unless it sets `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG`.
-  - In Helm, a list set by the operator in `prefect-server.global.prefect.env` (Infrahub chart) or `infrahub.prefect-server.global.prefect.env` (Enterprise chart) replaces the chart's list as a whole, so it must set all three retention values.
-  - 30 days keeps about 4 times as many Infrahub events as 7 days; the activity log documentation gives the disk sizing.
-- **Open**:
-  - T071: the Enterprise Docker Compose file in opsmill/infrahub-private. Two changes are prepared, the 30-day default and the start of `task-manager-background-svc` with `infrahub tasks background-services`; both wait until the file's pointer to this repository includes [opsmill/infrahub#11289](https://github.com/opsmill/infrahub/pull/11289).
-  - T072: the Enterprise Helm chart, in opsmill/infrahub-helm#100.
+Infrahub selects the activity log default from the installed edition. The API and background services read the same [settings](contracts/configuration.md). Compose and Helm pass overrides through to both processes. Changing a single Helm value leaves the other defaults intact.
+
 - **Both decisions**: update the [Notion design doc](https://app.notion.com/p/opsmill/Task-history-and-Activity-log-retention-3dc228b830258012ba28dc3a23eece65) for them; whether it records them already is not known.
 
 ## Update: Activities windows hold a number of events (16 November 2026)

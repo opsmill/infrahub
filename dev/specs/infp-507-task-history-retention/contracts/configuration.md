@@ -12,14 +12,13 @@ prefect_own_events = "2d"
 | Key | Environment variable | Default |
 |---|---|---|
 | `task_history` | `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY` | `30d` |
-| `activity_log` | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` |
+| `activity_log` | `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG` | `7d` in Community, `30d` in Enterprise |
 | `prefect_own_events` | `INFRAHUB_TASK_MANAGER_RETENTION_PREFECT_OWN_EVENTS` | `2d` |
 
 - Values accept a number of days (`30d`) or an ISO 8601 duration (`P30D`); the configuration reference shows the day form.
 - Every value must be at least 1 day and at most 365 days, or the process refuses to start. A `prefect_own_events` longer than `activity_log` also stops the process, because when the task manager sets the event retention, Prefect deletes every event older than `activity_log`, so a longer `prefect_own_events` would have no effect, and lowering `activity_log` below 2 days needs a `prefect_own_events` no longer than it.
-- Community and Enterprise have the same settings and the same range, with no edition gate, so a Community operator can raise `activity_log` too (product decision of 3 Nov).
-- Both editions default to `7d`. The planned 30-day Enterprise default depends on the deployment setting `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=30d`. A configuration file can also set `activity_log`.
-- In Helm, a list set in the operator's own values for `prefect-server.global.prefect.env` (Infrahub chart) or `infrahub.prefect-server.global.prefect.env` (Enterprise chart) replaces the chart's list as a whole, so that list must set all three retention values. If the list omits `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG`, the configuration file or the 7-day code default applies.
+- Both editions accept the same settings and limits. Infrahub supplies defaults for omitted values in both the API and background services.
+- In Helm, set only the overrides in `prefect-server.global.prefect.env` (Community) or `infrahub.prefect-server.global.prefect.env` (Enterprise). Preserve any other entries because Helm replaces the entire list.
 - Invalid values stop the task manager and the background-services command with: `Invalid task manager retention: <key> <reason>`.
 - Of Infrahub's configuration, the standalone task manager reads only the `task_manager` section of `infrahub.toml`, the `INFRAHUB_TASK_MANAGER_*` variables and the two logging variables named below, so an invalid value in another section does not stop it. A configuration file it cannot read or parse still stops it. An invalid `INFRAHUB_LOG_LEVEL` (such as `verbose`) or `INFRAHUB_PRODUCTION` (such as `maybe`) also stops it, because the task manager reads these two variables to set up its logging. In distributed mode the task manager also loads the whole configuration, as it did before.
 - A Prefect retention setting that the task manager already has (`PREFECT_SERVER_SERVICES_DB_VACUUM_RETENTION_PERIOD`, `PREFECT_SERVER_EVENTS_RETENTION_PERIOD` or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, `PREFECT_SERVER_SERVICES_DB_VACUUM_EVENT_RETENTION_OVERRIDES`) takes precedence, whether it comes from an environment variable that is not empty or from Prefect's `.env` file, `prefect.toml`, the `[tool.prefect]` table of `pyproject.toml` or active profile. The task manager writes no variable for it, because an environment variable would replace the value from a file, and logs one warning for each:

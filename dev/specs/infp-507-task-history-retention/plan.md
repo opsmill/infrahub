@@ -10,7 +10,7 @@ Bound the task manager's storage and make the activity log retention configurabl
 
 - **Task history (part 1)**: turn on Prefect's built-in cleanup of old runs, driven by a new Infrahub retention setting; reimplement `infrahub tasks flush flow-runs` as a task-manager job that deletes with set-based SQL and, with `--rewrite`, rewrites each task history and activity log table whose live rows hold less than half of its disk space, whoever deleted the rows; the upgrade prints the task history size and the old runs, and as its last step runs the same cleanup when at least 100,000 runs are older than the retention, or prints why it skipped and the command, which operators then run after the upgrade.
 - **Activities page (part 2)**: filter on Prefect's indexed resource IDs instead of labels, read newest first in widening windows that hold a number of events, count only on request, plan each query for its values (both changes are carried in [opsmill/infrahub#11649](https://github.com/opsmill/infrahub/pull/11649); PR #10379 is still an open draft), and page by time on the frontend.
-- **Activity log (part 3)**: keep Infrahub events for the activity log retention and delete Prefect's own events after their own retention, through a list of Prefect event types guarded by a test. A 30-day activity log in Enterprise requires an explicit deployment override of the 7-day default.
+- **Activity log (part 3)**: keep Infrahub events for the activity log retention and delete Prefect's own events after their own retention, through a list of Prefect event types guarded by a test. The installed edition supplies the activity log default.
 - **Documentation (part 4)**: configuration reference, CLI reference, upgrade guides, sizing, knowledge docs.
 
 Research and code locations: [research.md](research.md).
@@ -172,7 +172,7 @@ tests/performance/test_task_history_retention.py, test_task_history_upgrade.py, 
 changelog/                             # fragments per part
 ```
 
-**Structure Decision**: The cleanup job uses a dedicated maintenance pool inside the task manager. Separate deployment changes are needed for the background services command, the Enterprise 30-day activity log override and the Helm pre-upgrade hook ([chart change](https://github.com/opsmill/infrahub-helm/pull/100)).
+**Structure Decision**: The cleanup job uses a dedicated maintenance pool inside the task manager. Separate deployment changes are needed for the background services command and the Helm pre-upgrade hook ([chart change](https://github.com/opsmill/infrahub-helm/pull/100)).
 
 ## Evidence: infrahub-private-tests
 
@@ -201,7 +201,7 @@ Keeping it separate keeps this repository's implementation context free of the p
 
 1. **Part 1, task history** (independent): settings section and translation, flow-run vacuum on, cleanup job and routes (advisory lock, Prefect's delete order of runs then children, rewrite modes `never` and `if_freed`, the latter for the command's rewrite option and per table over the six task history and two activity log tables, rewrite lock timeout with retries), `flush flow-runs` reimplementation without `--days-to-keep` and `--batch-size`, the task history size route, the upgrade's task history line and its cleanup step for a backlog of at least 100,000 old runs with `--no-task-history-cleanup`, background-services command, stale-runs documentation, cleanup equivalence and concurrency tests, Postgres run of the cleanup test in the integration-docker tier. The infrahub-helm PR (background-services command, the hook's `--no-task-history-cleanup`) ships in the same release.
 2. **Part 2, Activities page** (before part 3): the count-on-request and plan-per-query changes of PR #10379 carried in, because that pull request is still an open draft; ID filters and branch resolution; windows that hold a number of events; optional count; frontend paging by time (the page already omits `count`); filter equivalence test. Delivered in [opsmill/infrahub#11649](https://github.com/opsmill/infrahub/pull/11649).
-3. **Part 3, activity log retention**: Prefect event-type list and its guard test; activity log and own-event retentions applied; defaults. The 30-day Enterprise default requires separate changes to the Enterprise Docker Compose file (opsmill/infrahub-private) and the Enterprise Helm chart (opsmill/infrahub-helm#100).
+3. **Part 3, activity log retention**: Prefect event-type list and its guard test; activity log and own-event retentions applied; defaults.
 4. **Part 4, documentation**: ships with parts 1 and 3.
 
 Two pull requests deliver the parts. [opsmill/infrahub#11649](https://github.com/opsmill/infrahub/pull/11649) delivers part 2 and merges first. [opsmill/infrahub#11289](https://github.com/opsmill/infrahub/pull/11289) delivers parts 1, 3 and 4 and holds this spec directory; it is based on the branch of [opsmill/infrahub#11649](https://github.com/opsmill/infrahub/pull/11649), so that its diff shows only its own parts.

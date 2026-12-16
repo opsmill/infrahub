@@ -77,7 +77,8 @@ def test_variables_follow_the_retention() -> None:
 def test_default_overrides_keep_internal_events_for_two_days() -> None:
     environ: dict[str, str] = {}
 
-    apply_prefect_retention_env(environ=environ, settings=TaskManagerRetentionSettings(), already_set=frozenset())
+    settings = TaskManagerRetentionSettings(activity_log="7d")
+    apply_prefect_retention_env(environ=environ, settings=settings, already_set=frozenset())
 
     assert environ[EVENTS_RETENTION_PERIOD] == "P7D"
     overrides = json.loads(environ[EVENT_RETENTION_OVERRIDES])

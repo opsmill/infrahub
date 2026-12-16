@@ -17,6 +17,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from infrahub.edition import is_enterprise
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -55,11 +57,16 @@ def _parse_retention(value: Any) -> timedelta | None:
         return timedelta.max if _ISO_8601_DURATION.fullmatch(text) else None
 
 
+def _default_activity_log() -> timedelta:
+    return timedelta(days=30 if is_enterprise() else 7)
+
+
 class TaskManagerRetentionSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_TASK_MANAGER_RETENTION_")
 
+    # Factories leave these variables unset in generated Compose files so the running image supplies the defaults.
     task_history: timedelta = Field(
-        default="30d",
+        default_factory=lambda: timedelta(days=30),
         validate_default=True,
         description=(
             "How long finished task runs are kept, with their logs and artifacts, as a number of days (`30d`) "
@@ -70,18 +77,19 @@ class TaskManagerRetentionSettings(BaseSettings):
         ),
     )
     activity_log: timedelta = Field(
-        default="7d",
+        default_factory=_default_activity_log,
         validate_default=True,
         description=(
             "How long the events of the activity log are kept, as a number of days (`7d`) or an ISO 8601 "
             "duration (`P7D`), from 1 to 365 days, and at least `prefect_own_events`. "
+            "The default is 7 days in Community and 30 days in Enterprise. "
             "`PREFECT_SERVER_EVENTS_RETENTION_PERIOD`, or its legacy name `PREFECT_EVENTS_RETENTION_PERIOD`, takes "
             "precedence when set. When `PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED` is set to a value that does not "
             "turn on `events`, old events are not deleted."
         ),
     )
     prefect_own_events: timedelta = Field(
-        default="2d",
+        default_factory=lambda: timedelta(days=2),
         validate_default=True,
         description=(
             "How long known internal Prefect event types are kept, as a number of days (`2d`) or an ISO 8601 "

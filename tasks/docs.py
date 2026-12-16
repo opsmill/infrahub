@@ -2,6 +2,7 @@ import json
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -447,15 +448,17 @@ def _extract_nested_parameters(
 
 
 def _factory_default(field: "FieldInfo") -> str | None:
-    """Render a ``default_factory`` result when it is a plain collection.
+    """Render a ``default_factory`` result for collections and whole-day durations.
 
     The JSON schema carries no default for a factory-built field, so the reference showed ``None``
-    for lists whose shipped default is not empty. Only collections are rendered: a factory such as
-    ``generate_uuid`` yields a fresh value on every call and must not be documented as a default.
+    for lists whose shipped default is not empty. A factory such as ``generate_uuid`` yields a fresh value
+    on every call and must not be documented as a default.
     """
     if field.default_factory is None:
         return None
     value = field.get_default(call_default_factory=True)
+    if isinstance(value, timedelta) and not value.seconds and not value.microseconds:
+        return f"{value.days}d"
     if isinstance(value, (list, tuple, set, frozenset)):
         return ", ".join(str(item) for item in value) if value else "[]"
     return None

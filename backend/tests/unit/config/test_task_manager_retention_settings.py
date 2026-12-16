@@ -28,11 +28,13 @@ def retention_env_cleared(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-def test_shipped_defaults() -> None:
+@pytest.mark.parametrize(("enterprise", "activity_days"), [(False, 7), (True, 30)], ids=["community", "enterprise"])
+def test_shipped_defaults(monkeypatch: pytest.MonkeyPatch, enterprise: bool, activity_days: int) -> None:
+    monkeypatch.setattr("infrahub.prefect_server.retention_settings.is_enterprise", lambda: enterprise)
     settings = TaskManagerRetentionSettings()
 
     assert settings.task_history == timedelta(days=30)
-    assert settings.activity_log == timedelta(days=7)
+    assert settings.activity_log == timedelta(days=activity_days)
     assert settings.prefect_own_events == timedelta(days=2)
 
 
@@ -252,6 +254,7 @@ TASK_MANAGER_SECTION_TEST_CASES: list[TaskManagerSectionTestCase] = [
 def test_task_manager_section_reads_like_the_whole_configuration(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, test_case: TaskManagerSectionTestCase
 ) -> None:
+    monkeypatch.setattr("infrahub.prefect_server.retention_settings.is_enterprise", lambda: False)
     config_file = tmp_path / "infrahub.toml"
     if test_case.file_content is not None:
         config_file.write_text(test_case.file_content, encoding="utf-8")

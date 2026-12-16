@@ -74,9 +74,14 @@ prefix. `prefect_server/retention.py` turns it into Prefect variables:
   8601 readers.
 - The cleanup job takes its cutoff from Prefect's `server.services.db_vacuum.retention_period` inside
   the task manager. The configuration of the process that runs the CLI never sets the cutoff.
-- Both editions default to 7 days for `activity_log`. A 30-day deployment default requires an
-  explicit setting such as `INFRAHUB_TASK_MANAGER_RETENTION_ACTIVITY_LOG=30d`. See
-  [activity log sizing](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#plan-disk-space-for-a-longer-retention).
+- Keep the defaults in `TaskManagerRetentionSettings`. Both processes use the installed edition
+  to select the [activity log retention](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#retention)
+  (7 days in Community, 30 in Enterprise). Task history defaults to 30 days and internal events to
+  2 days in both editions. The settings factories let Compose pass through only explicit overrides.
+- In Helm, put overrides in the shared `global.prefect.env` list of the Prefect chart. Helm
+  replaces lists, so putting defaults there would make operators repeat them to change one value.
+  The Enterprise sizing presets start `infrahub tasks background-services` after the API health
+  check succeeds. A custom split deployment must also start the services through this command.
 
 ## Task history cleanup job
 
