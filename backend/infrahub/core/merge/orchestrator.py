@@ -300,8 +300,7 @@ class BranchMergeOrchestrator:
             await self.staged_change_guard.refuse_merge(
                 branch=self.source_branch.name, proposed_change_id=proposed_change_id
             )
-            # An apply holds the schema lock while it runs, so under the graph lock the stored status shows how an apply
-            # that ran while the merge waited ended.
+            # An apply holds the schema lock until it ends, so this read sees an apply that ended while the merge waited.
             await self.branch_status_checker.check_stored_applying_status(branch_name=self.source_branch.name)
             await self.branch_status_checker.check_stored_applying_status(branch_name=self.destination_branch.name)
             # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
