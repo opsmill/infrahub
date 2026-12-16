@@ -33,16 +33,16 @@ change", without the branch, and its `branch_name` parameter names the branch.
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
 
-- One calculation runs on a branch at a time. It holds the lock of the branch in the namespace
+- One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of
-  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock
-  `LOCK_RENEWALS_PER_TTL` times per time to live while it runs (`lock.py::RedisLock`, through
-  `registry.get(..., renew=True)`), so a calculation that runs longer keeps the lock. The registry
-  raises `ValueError` when a lock that exists in the process is asked for with another time to
-  live or renewal. The time to live only releases the lock of a worker that stopped. An impact
-  that is `running` for longer than that time can still be running. An impact stays `running`
-  whenever its calculation ends before it stores a result or a failure. A recalculation replaces
-  it and waits for the lock.
+  `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, and renews the lock `LOCK_RENEWALS_PER_TTL` times
+  per time to live while it runs (`lock.py::RedisLock`, through `registry.get(..., renew=True)`), so
+  a calculation that runs longer keeps the lock. The registry raises `ValueError` when a lock that
+  exists in the process is asked for with another time to live or renewal. The time to live releases
+  the lock of a worker that stopped, or of a calculation whose renewals failed for a whole time to
+  live. An impact that is `running` for longer than that time can still be running. An impact stays
+  `running` whenever its calculation ends before it stores a result or a failure. A recalculation
+  replaces it and waits for the lock.
 - A renewal that fails is logged and tried again at the next interval. When the key no longer
   holds the token of the calculation, because the lock expired, the renewal stops and the
   calculation runs on without the lock; a recalculation that took the lock in the meantime
