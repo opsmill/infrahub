@@ -10,6 +10,7 @@ from infrahub.core.node import Node  # noqa: TC001
 from infrahub.core.protocols import CoreReadOnlyRepository, CoreRepository  # noqa: TC001
 from infrahub.git.writeback.models import PendingMerge  # noqa: TC001
 from infrahub.message_bus.types import ProposedChangeBranchDiff  # noqa: TC001
+from infrahub.workflows.utils import render_tags
 
 
 class PushRejectionReason(StrEnum):
@@ -116,6 +117,11 @@ class RequestArtifactGenerate(BaseModel):
         default=False,
         description="Store the file again when the content is unchanged but the stored copy is missing or refused",
     )
+
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch_name], nodes=[self.target_id], namespace=False))
 
 
 class GitRepositoryAdd(BaseModel):
@@ -319,6 +325,11 @@ class UserCheckData(BaseModel):
     name: str = Field(..., description="The name of the check")
     branch_diff: ProposedChangeBranchDiff = Field(..., description="The calculated diff between the two branches")
     timeout: int = Field(..., description="The timeout for the check")
+
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch_name], nodes=[self.proposed_change], namespace=False))
 
 
 class TriggerRepositoryUserChecks(BaseModel):

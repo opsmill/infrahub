@@ -927,6 +927,7 @@ async def validate_artifacts_generation(model: RequestArtifactDefinitionCheck, c
                     context=context,
                     parameters={"model": check_model},
                     expected_return=ValidatorConclusion,
+                    tags=check_model.flow_run_tags,
                 )
             )
 
@@ -944,7 +945,7 @@ async def validate_artifacts_generation(model: RequestArtifactDefinitionCheck, c
     flow_run_name="Execute Generator {model.generator_definition.definition_name} for {model.target_name}",
 )
 async def run_generator_as_check(model: RunGeneratorAsCheckModel, context: InfrahubContext) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change], db_change=True)
+    await add_tags(others=model.flow_run_tags, db_change=True)
 
     client = get_client()
     client.request_context = context.to_request_context()
@@ -1213,6 +1214,7 @@ async def request_generator_definition_check(model: RequestGeneratorDefinitionCh
             parameters={"model": check_generator_run_model},
             expected_return=ValidatorConclusion,
             context=context,
+            tags=check_generator_run_model.flow_run_tags,
         )
         for check_generator_run_model in check_generator_run_models
         if check_generator_run_model.generator_definition.execute_in_proposed_change

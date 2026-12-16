@@ -1118,7 +1118,7 @@ async def generate_artifact_definition(
 
 @flow(name="artifact-generate", flow_run_name="Generate artifact {model.artifact_name}")
 async def generate_artifact(model: RequestArtifactGenerate) -> None:
-    await add_tags(branches=[model.branch_name], nodes=[model.target_id])
+    await add_tags(others=model.flow_run_tags)
     log = get_run_logger()
     client = get_client()
     client.request_context = model.context.to_request_context()
@@ -1241,6 +1241,7 @@ async def generate_request_artifact_definition(
             workflow=REQUEST_ARTIFACT_GENERATE,
             context=context,
             parameters={"model": request_artifact_generate_model},
+            tags=request_artifact_generate_model.flow_run_tags,
         )
 
     async for _, _ in batch.execute():
@@ -1944,6 +1945,7 @@ async def trigger_repository_user_checks_definitions(model: UserCheckDefinitionD
             context=context,
             parameters={"model": model},
             expected_return=ValidatorConclusion,
+            tags=model.flow_run_tags,
         )
         for model in check_models
     ]
@@ -2266,7 +2268,7 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
 
 @flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
+    await add_tags(others=model.flow_run_tags)
 
     log = get_run_logger()
     client = get_client()

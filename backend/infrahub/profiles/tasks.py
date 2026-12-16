@@ -10,7 +10,7 @@ from infrahub.trigger.models import TriggerSetupReport, TriggerType
 from infrahub.trigger.setup import setup_triggers_specific
 from infrahub.workers.dependencies import get_client, get_component, get_database, get_workflow
 from infrahub.workflows.catalogue import PROFILE_REFRESH
-from infrahub.workflows.utils import add_tags, wait_for_schema_to_converge
+from infrahub.workflows.utils import add_tags, render_tags, wait_for_schema_to_converge
 
 from .gather import gather_trigger_profile_refresh
 
@@ -30,12 +30,17 @@ mutation RefreshProfiles(
 """
 
 
+def _profile_refresh_tags(branch_name: str, node_id: str) -> list[str]:
+    """Tags of a profile refresh run, set when the run is created so the flow sends no tag update of its own."""
+    return sorted(render_tags(branches=[branch_name], nodes=[node_id], namespace=False))
+
+
 @flow(name="object-profiles-refresh", flow_run_name="Refresh profiles for {node_id}")
 async def object_profiles_refresh(branch_name: str, node_id: str) -> None:
     log = get_run_logger()
     client = get_client()
 
-    await add_tags(branches=[branch_name], nodes=[node_id], db_change=True)
+    await add_tags(others=_profile_refresh_tags(branch_name=branch_name, node_id=node_id), db_change=True)
     await client.execute_graphql(query=REFRESH_PROFILES_MUTATION, variables={"id": node_id}, branch_name=branch_name)
     log.info(f"Profiles refreshed for {node_id}")
 
@@ -49,7 +54,9 @@ async def objects_profiles_refresh_multiple(branch_name: str, node_ids: list[str
     for node_id in node_ids:
         log.info(f"Requesting profile refresh for {node_id}")
         await get_workflow().submit_workflow(
-            workflow=PROFILE_REFRESH, parameters={"branch_name": branch_name, "node_id": node_id}
+            workflow=PROFILE_REFRESH,
+            parameters={"branch_name": branch_name, "node_id": node_id},
+            tags=_profile_refresh_tags(branch_name=branch_name, node_id=node_id),
         )
 
 
@@ -112,5 +119,8 @@ async def profile_refresh_process(
     for node_id in related_nodes.peer_ids:
         log.info(f"Requesting profile refresh for {node_id}")
         await get_workflow().submit_workflow(
-            workflow=PROFILE_REFRESH, context=context, parameters={"branch_name": branch_name, "node_id": node_id}
+            workflow=PROFILE_REFRESH,
+            context=context,
+            parameters={"branch_name": branch_name, "node_id": node_id},
+            tags=_profile_refresh_tags(branch_name=branch_name, node_id=node_id),
         )
