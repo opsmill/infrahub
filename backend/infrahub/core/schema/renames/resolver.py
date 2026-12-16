@@ -12,7 +12,7 @@ from infrahub.core.schema.schema_element import SchemaElementType
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from infrahub.core.schema import AttributeSchema, RelationshipSchema, SchemaRoot
+    from infrahub.core.schema import AttributeSchema, MainSchemaTypes, RelationshipSchema, SchemaRoot
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.schema_element import StoredSchemaElement
 
@@ -159,6 +159,14 @@ class SchemaRenameResolver:
                         message=f"Renamed from '{match.previous_name}' through 'migrate'",
                     )
                 )
+            elif inherited := self._inherited_previous_names(
+                branch_schema=branch_schema, element=element, stored_kind=stored_kind, previous_names=previous_names
+            ):
+                errors.extend(
+                    f"{element.key}: '{name}' is inherited from '{generic_kind}', and 'migrate' cannot move a field "
+                    "from a generic to a node, remove the entry"
+                    for name, generic_kind in inherited
+                )
             elif not current_exists:
                 not_found.append(warning_kind)
 
@@ -198,6 +206,36 @@ class SchemaRenameResolver:
         stored = branch_schema.get(name=stored_kind, duplicate=False)
         return element.key.field_name in {*stored.local_attribute_names, *stored.local_relationship_names}
 
+    @staticmethod
+    def _inherited_previous_names(
+        branch_schema: SchemaBranch, element: _Element, stored_kind: str, previous_names: list[str]
+    ) -> list[tuple[str, str]]:
+        """Return each previous name that the stored node inherits, with the generic it is inherited from."""
+        if element.key.field_name is None or not branch_schema.has(name=stored_kind):
+            return []
+        stored = branch_schema.get(name=stored_kind, duplicate=False)
+        if not isinstance(stored, NodeSchema):
+            return []
+        inherited: list[tuple[str, str]] = []
+        for name in previous_names:
+            if name not in _field_names(model=stored, element_type=element.key.element_type, inherited=True):
+                continue
+            generic_kind = next(
+                (
+                    kind
+                    for kind in stored.inherit_from
+                    if branch_schema.has(name=kind)
+                    and name
+                    in _field_names(
+                        model=branch_schema.get(name=kind, duplicate=False), element_type=element.key.element_type
+                    )
+                ),
+                None,
+            )
+            if generic_kind is not None:
+                inherited.append((name, generic_kind))
+        return inherited
+
 
 def _collect_elements(schemas: list[SchemaRoot]) -> dict[_ElementKey, _Element]:
     elements: dict[_ElementKey, _Element] = {}
@@ -227,6 +265,12 @@ def _definitions(schema: SchemaRoot) -> Iterator[tuple[_ElementKey, _ElementKey 
                 owner,
                 relationship,
             )
+
+
+def _field_names(model: MainSchemaTypes, element_type: SchemaElementType, inherited: bool | None = None) -> set[str]:
+    """Return the attribute or relationship names of the model, only the inherited ones or the local ones if asked."""
+    fields = model.attributes if element_type == SchemaElementType.ATTRIBUTE else model.relationships
+    return {definition.name for definition in fields if inherited is None or definition.inherited == inherited}
 
 
 def _previous_key(element: _Element, kind: str, name: str) -> _ElementKey:

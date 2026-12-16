@@ -241,10 +241,13 @@ function raises `SchemaNotValidError` (HTTP 422) when it returns errors. It refu
   node's `inherit_from` generics defines; the message names the generic, where the entries are
   set. A `null` or `[]` there is accepted (changed on 2026-12-15, see spec FR-008). A generic's fields are the fields its files list, plus the
   fields the branch schema in memory holds for it, minus the fields its files mark `state: absent`,
-  because a load keeps a stored field that the files leave out;
-- `migrate` set to a list or `[]` on an element with `state: absent`, read from the `SchemaRoot`.
-  A `migrate: null` there is accepted: the payload walk skips an absent element, and a `null`
-  removes nothing from an element that the load removes;
+  because a load keeps a stored field that the files leave out. The stored generic is looked up
+  under its kind and under each previous kind that its entries in the files give. A field that the
+  stored node, looked up the same way, defines itself under the new name or a previous name is an
+  override of the generic's field and is accepted (changed on 2026-12-16, see spec FR-008);
+- a `migrate` list with entries on an element with `state: absent`, read from the `SchemaRoot`.
+  A `null` or `[]` there is accepted, because it renames nothing (changed on 2026-12-16, see spec
+  FR-008);
 - two files that give different `migrate` lists for the same element, where `null` and `[]` count
   as the same empty list and an absent key does not count, so the stored list never depends on
   the order of the files. Two lists with the same entries in a different order are the same list,

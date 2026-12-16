@@ -218,7 +218,11 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   receive file names.
 - **FR-007**: System MUST fail the load with an error that names the elements involved when:
   - a previous name and the new name both exist (scenario 4);
-  - more than one previous name of one element exists (edge case 7).
+  - more than one previous name of one element exists (edge case 7);
+  - an entry of a node attribute or relationship names a field that the node inherits from a
+    generic, because `migrate` does not move a field from a generic to a node. Decided on
+    2026-12-16 from the review of pull request #12032; before, the load created the field and
+    returned the `migrate_not_found` warning.
 - **FR-008**: System MUST fail the load before any lookup on the instance, in both `check` and
   `load`, when:
   - a kind or name is reused while another element still lists it in `migrate`. For attributes and
@@ -234,8 +238,13 @@ export into an instance that has `InfraDevice`, and check that no new node is cr
   - `migrate` with entries is set at node level on an inherited attribute or relationship. The
     error names the generic, where the entries are set. A `null` or `[]` there is accepted and
     changes nothing, because a schema read back from the API carries it on every inherited field.
-    Decided on 2026-12-15, replacing the refusal of any value;
-  - `migrate` is set on an element with `state: absent`;
+    Decided on 2026-12-15, replacing the refusal of any value. A field that the stored node
+    defines itself, under the new name or a previous name, overrides the generic's field and is
+    accepted, and the generics and nodes of the files are looked up under their previous kinds
+    too. Decided on 2026-12-16 from the review of pull request #12032;
+  - a `migrate` list with entries is set on an element with `state: absent`. A `null` or `[]` is
+    accepted. Decided on 2026-12-16 from the review of pull request #12032, replacing the refusal
+    of `[]`;
   - an entry lists a previous name that the load marks `state: absent`, so the load would rename
     and remove the same element. For attributes and relationships, this applies within the same
     node or generic only. Decided on 2026-12-15 after a review;

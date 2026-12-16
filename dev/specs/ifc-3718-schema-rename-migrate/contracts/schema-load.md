@@ -89,8 +89,8 @@ file joined with `, ` as the existing endpoint does:
 | Entry equal to the element's own new name | `<element>: 'migrate' lists the element's own name '<name>', remove the entry` |
 | Two elements list the same previous name | `<element>: '<previous>' is also listed in 'migrate' of '<other element>', remove it from one of the lists` |
 | A name reused while listed in `migrate` | `<element>: '<name>' is listed in 'migrate' of '<other element>', remove it from 'migrate' before reusing the name` |
-| A `migrate` list with entries on an inherited attribute or relationship at node level (`null` and `[]` are accepted) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
-| `migrate` on an element with `state: absent` | `<element>: 'migrate' cannot be set on an element marked absent, remove 'migrate'` |
+| A `migrate` list with entries on an inherited attribute or relationship at node level (`null` and `[]` are accepted, and so is a list on a field that the stored node defines itself under the new name or a previous name) | `<element>: '<field>' is inherited from '<generic>', set 'migrate' on the generic` |
+| A `migrate` list with entries on an element with `state: absent` (`null` and `[]` are accepted) | `<element>: 'migrate' cannot be set on an element marked absent, remove 'migrate'` |
 | A previous name that the load marks `state: absent` | `<element>: '<name>' is listed in 'migrate' of '<other element>' and has 'state: absent', remove one of them` |
 | Two files give different lists | `<element>: the files give different 'migrate' lists, give the same list in every file` |
 | Entry names a restricted namespace | `<element>: 'migrate' cannot name the restricted namespace '<namespace>', remove the entry` |
@@ -102,6 +102,7 @@ Raised after the lookup on the branch schema (FR-007):
 |------|-----------------|
 | A previous name and the new name both exist | `<element>: both '<previous>' and '<new>' exist, remove one of them or the 'migrate' entry` |
 | Two previous names exist | `<element>: 'migrate' matches both '<previous 1>' and '<previous 2>', keep only the entry of the element to rename` |
+| An entry of a node field names a field that the stored node inherits | `<element>: '<previous>' is inherited from '<generic>', and 'migrate' cannot move a field from a generic to a node, remove the entry` |
 
 `<element>` is the kind, or `<kind>.<field>` for an attribute or relationship.
 

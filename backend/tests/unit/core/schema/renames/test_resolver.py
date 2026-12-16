@@ -502,3 +502,40 @@ def test_attribute_is_looked_up_under_the_kind_in_the_file_when_the_owner_id_nam
             message=NOT_FOUND_MESSAGE,
         )
     ]
+
+
+@pytest.mark.parametrize(
+    ("field", "expected"),
+    [
+        pytest.param(
+            {"attributes": [{"name": "hostname", "kind": "Text", "migrate": [{"name": "name"}]}]},
+            "DcimDevice.hostname: 'name' is inherited from 'InfraEndpoint', and 'migrate' cannot move a field "
+            "from a generic to a node, remove the entry",
+            id="attribute",
+        ),
+        pytest.param(
+            {"relationships": [{"name": "site", "peer": "InfraSite", "migrate": [{"name": "location"}]}]},
+            "DcimDevice.site: 'location' is inherited from 'InfraEndpoint', and 'migrate' cannot move a field "
+            "from a generic to a node, remove the entry",
+            id="relationship",
+        ),
+    ],
+)
+def test_field_entry_naming_a_field_the_stored_node_inherits_is_an_error(field: dict[str, Any], expected: str) -> None:
+    stored_device = NodeSchema(
+        id="stored-dcim-device",
+        name="Device",
+        namespace="Dcim",
+        inherit_from=["InfraEndpoint"],
+        attributes=[AttributeSchema(name="name", kind="Text", inherited=True)],
+        relationships=[RelationshipSchema(name="location", peer="InfraSite", inherited=True)],
+    )
+    branch_schema = _branch_schema(nodes=[stored_device], generics=[_stored_infra_endpoint()])
+
+    resolution = _resolve(
+        branch_schema,
+        _file(nodes=[{"name": "Device", "namespace": "Dcim", "inherit_from": ["InfraEndpoint"], **field}]),
+    )
+
+    assert resolution.errors == [expected]
+    assert resolution.warnings == []

@@ -612,6 +612,109 @@ class TestSchemaMigrateGenericRename(TestSchemaLifecycleBase):
         await verify_graph(db=db)
 
 
+QUERY_TESTING_DEVICE_TITLES = """
+query {
+  TestingDevice(order: {disable: true}) {
+    edges { node { id title { value } } }
+  }
+}
+"""
+
+
+def _overridden_label_schema(attribute: str, migrate: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """A generic attribute that the node overrides with its own definition of the same name."""
+    generic_attribute: dict[str, Any] = {"name": attribute, "kind": "Text", "optional": True}
+    node_attribute: dict[str, Any] = {
+        "name": attribute,
+        "kind": "Text",
+        "optional": True,
+        "description": "Set on the device",
+    }
+    if migrate is not None:
+        generic_attribute["migrate"] = migrate
+        node_attribute["migrate"] = migrate
+    return {
+        "version": "1.0",
+        "generics": [{"name": "DeviceRole", "namespace": "Testing", "attributes": [generic_attribute]}],
+        "nodes": [
+            {
+                "name": "Device",
+                "namespace": "Testing",
+                "inherit_from": [DEVICE_ROLE_KIND],
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}, node_attribute],
+            }
+        ],
+    }
+
+
+class TestSchemaMigrateOverriddenField(TestSchemaLifecycleBase):
+    @pytest.fixture(scope="class")
+    async def devices(self, client: InfrahubClient) -> list[str]:
+        await _load(client=client, schemas=[_overridden_label_schema(attribute="label")])
+        device = registry.schema.get_node_schema(name=TESTING_DEVICE_KIND, duplicate=False)
+        assert not device.get_attribute(name="label").inherited
+        ids = []
+        for name, label in (("device-01", "edge"), ("device-02", "core")):
+            created = await client.create(kind=TESTING_DEVICE_KIND, name=name, label=label)
+            await created.save()
+            ids.append(created.id)
+        return ids
+
+    async def test_step_01_rename_the_generic_field_and_the_override_together(
+        self, client: InfrahubClient, devices: list[str]
+    ) -> None:
+        body = await _load(
+            client=client, schemas=[_overridden_label_schema(attribute="title", migrate=[{"name": "label"}])]
+        )
+
+        assert sorted(body["warnings"], key=lambda warning: warning["kinds"][0]["kind"]) == [
+            _renamed_warning(kind=TESTING_DEVICE_KIND, field="title", previous="label"),
+            _renamed_warning(kind=DEVICE_ROLE_KIND, field="title", previous="label"),
+        ]
+        device = registry.schema.get_node_schema(name=TESTING_DEVICE_KIND, duplicate=False)
+        assert "label" not in device.attribute_names
+        assert not device.get_attribute(name="title").inherited
+
+    async def test_step_02_the_override_keeps_its_data(self, client: InfrahubClient, devices: list[str]) -> None:
+        response = await client.execute_graphql(query=QUERY_TESTING_DEVICE_TITLES)
+
+        assert sorted(
+            (edge["node"]["id"], edge["node"]["title"]["value"]) for edge in response["TestingDevice"]["edges"]
+        ) == sorted(zip(devices, ["edge", "core"], strict=True))
+
+    @pytest.mark.parametrize("endpoint", ["check", "load"])
+    async def test_step_03_an_entry_naming_an_inherited_field_is_refused(
+        self, client: InfrahubClient, devices: list[str], endpoint: str
+    ) -> None:
+        schema = _overridden_label_schema(attribute="title")
+        schema["generics"][0]["attributes"].append({"name": "role", "kind": "Text", "optional": True})
+        await _load(client=client, schemas=[schema])
+        hash_before = _hash(branch=registry.default_branch)
+        schema["nodes"][0]["attributes"].append(
+            {"name": "function", "kind": "Text", "optional": True, "migrate": [{"name": "role"}]}
+        )
+
+        response = await _post_schemas(
+            client=client, endpoint=endpoint, schemas=[schema], branch=registry.default_branch
+        )
+
+        assert response.status_code == 422
+        assert response.json() == {
+            "data": None,
+            "errors": [
+                {
+                    "message": f"{TESTING_DEVICE_KIND}.function: 'role' is inherited from '{DEVICE_ROLE_KIND}', "
+                    "and 'migrate' cannot move a field from a generic to a node, remove the entry",
+                    "extensions": {"code": 422},
+                }
+            ],
+        }
+        assert _hash(branch=registry.default_branch) == hash_before
+
+    async def test_final_validate(self, db: InfrahubDatabase) -> None:
+        await verify_graph(db=db)
+
+
 ORDER_MIGRATE_FIRST_BRANCH = "migrate-file-first"
 ORDER_MIGRATE_LAST_BRANCH = "migrate-file-last"
 

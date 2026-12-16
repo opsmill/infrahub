@@ -214,8 +214,10 @@ class SchemaRenameFileChecker:
     ) -> list[str]:
         file_fields: dict[str, set[str]] = {}
         absent_fields: dict[str, set[str]] = {}
+        file_generics: dict[str, list[GenericSchema]] = {}
         for schema in schemas:
             for generic in schema.generics:
+                file_generics.setdefault(generic.kind, []).append(generic)
                 for _, definition in _fields(generic):
                     fields = absent_fields if definition.state == HashableModelState.ABSENT else file_fields
                     fields.setdefault(generic.kind, set()).add(definition.name)
@@ -223,18 +225,24 @@ class SchemaRenameFileChecker:
         def fields_of(generic_kind: str) -> set[str]:
             # A load keeps a stored field that the generic's files leave out, unless they mark it absent.
             names = set(file_fields.get(generic_kind, set()))
-            if branch_schema.has(name=generic_kind):
-                generic = branch_schema.get(name=generic_kind, duplicate=False)
-                if isinstance(generic, GenericSchema):
-                    names.update(_field_names(generic))
+            kinds = [kind for generic in file_generics.get(generic_kind, []) for kind in _kinds(generic)]
+            stored = _stored_model(branch_schema=branch_schema, kinds=kinds or [generic_kind])
+            if isinstance(stored, GenericSchema):
+                names.update(_field_names(stored))
             return names - absent_fields.get(generic_kind, set())
 
         errors: dict[_ElementName, str] = {}
         for schema, state in zip(schemas, states, strict=True):
             for node in schema.nodes:
+                stored_node = _stored_model(branch_schema=branch_schema, kinds=_kinds(node))
                 for path_type, definition in _fields(node):
                     path = _field_path(path_type=path_type, kind=node.kind, field_name=definition.name)
-                    if not state.stated_list(path=path, definition=definition):
+                    stated_list = state.stated_list(path=path, definition=definition)
+                    if not stated_list:
+                        continue
+                    # A field that the stored node defines itself overrides the generic's field, so it is renamed.
+                    stored_names = {definition.name, *(entry.name for entry in stated_list)}
+                    if stored_node is not None and stored_names & _local_names(model=stored_node, path_type=path_type):
                         continue
                     generic_kind = next(
                         (kind for kind in node.inherit_from if definition.name in fields_of(kind)), None
@@ -248,12 +256,12 @@ class SchemaRenameFileChecker:
         return list(errors.values())
 
     def _absent_element_errors(self, elements: Iterable[_Element]) -> list[str]:
-        # A null removes nothing from an element that the load removes, so only a list is refused.
+        # A null or an empty list renames nothing, so only a list with entries is refused.
         return [
             f"{element.name}: 'migrate' cannot be set on an element marked absent, remove 'migrate'"
             for element in elements
             if any(
-                definition.state == HashableModelState.ABSENT and definition.migrate is not None
+                definition.state == HashableModelState.ABSENT and definition.migrate
                 for definition in element.definitions
             )
         ]
@@ -302,6 +310,30 @@ def _definitions(schema: SchemaRoot) -> Iterator[tuple[_ElementName, SchemaPath,
                 _field_path(path_type=path_type, kind=node.kind, field_name=definition.name),
                 definition,
             )
+
+
+def _kinds(model: NodeSchema | GenericSchema) -> list[str]:
+    """Return the kind of the definition, then each previous kind that its entries give."""
+    return [
+        model.kind,
+        *(f"{entry.namespace or model.namespace}{entry.name or model.name}" for entry in model.migrate or []),
+    ]
+
+
+def _stored_model(branch_schema: SchemaBranch, kinds: list[str]) -> NodeSchema | GenericSchema | None:
+    """Return the first node or generic stored on the branch under one of the kinds."""
+    for kind in kinds:
+        if branch_schema.has(name=kind):
+            stored = branch_schema.get(name=kind, duplicate=False)
+            if isinstance(stored, NodeSchema | GenericSchema):
+                return stored
+    return None
+
+
+def _local_names(model: NodeSchema | GenericSchema, path_type: SchemaPathType) -> set[str]:
+    if path_type == SchemaPathType.ATTRIBUTE:
+        return set(model.local_attribute_names)
+    return set(model.local_relationship_names)
 
 
 def _models(schema: SchemaRoot) -> list[NodeSchema | GenericSchema]:

@@ -233,11 +233,15 @@ the stored `id` of each renamed element before `SubmittedSchemaIdResolver` runs,
 operations and the save see a rename by `id`:
 
 1. `core/schema/renames/file_checker.py::SchemaRenameFileChecker` refuses the blocks that no
-   lookup can make valid, such as `id` and `migrate` on one element, two elements that list the
-   same previous name, a previous name that the load also marks `state: absent`, `migrate` on a
-   node's inherited field (a list with entries only) or on an extension field, and two files that give different lists. It reads each file with that file's `SchemaFieldClears`,
-   because the parsed file drops a `null`, and it reads the branch schema only for the fields of
-   the inherited generics: a load keeps a stored generic field that the files leave out, unless
+   lookup can make valid, such as `id` and a `migrate` list with entries on one element, two
+   elements that list the same previous name, a previous name that the load also marks
+   `state: absent`, a list with entries on a node's inherited field or on an extension field, and
+   two files that give different lists. A node field that the stored node (found under its kind
+   or a previous kind) defines itself, under the new name or a previous name, overrides the
+   generic's field and is not refused. It reads each file with that file's `SchemaFieldClears`,
+   because the parsed file drops a `null`, and it reads the branch schema only for the nodes of
+   the files and the fields of the inherited generics, each looked up under its kind or a previous
+   kind from its entries: a load keeps a stored generic field that the files leave out, unless
    they mark it `state: absent`. It runs first because the ID resolver removes an `id` copied
    from another instance, which would hide the `id` and `migrate` refusal.
 2. `core/schema/renames/resolver.py::SchemaRenameResolver` looks up each previous name in
@@ -245,7 +249,9 @@ operations and the save see a rename by `id`:
    has before the load, so owners are resolved before their fields. It reads only the entries in
    the files, never the stored ones. On one match it sets the `id` on every file definition of the
    element, returns it in `resolved_ids` and adds one `renamed` warning for the element. A
-   previous name and the new name both on the branch, or two previous names, refuse the load.
+   previous name and the new name both on the branch, or two previous names, refuse the load. So
+   does an entry of a node field that names a field the stored node inherits, because `migrate`
+   does not move a field from a generic to a node.
    Elements whose entries match nothing and whose new name is not on the branch share one
    `migrate_not_found` warning.
 3. `SubmittedSchemaIdResolver` checks the resolved copies as below. The IDs the resolver set are
@@ -285,7 +291,8 @@ relationship, the resolver checks, in this order:
 The branch's IDs come from the in-memory registry (`SchemaBranch.get_schema_element_ids`); the
 "ever held" lookup is one `SchemaElementIdsQuery` for all the remaining IDs, through the
 `SchemaElementIdLookup` protocol. A refusal is a 422 raised before anything is written.
-Warnings join the response's `warnings`, typed `deprecation`. The SDK types `SchemaWarning.type`
+The warnings of this check join the response's `warnings`, typed `deprecation`; the rename
+resolver adds `renamed` and `migrate_not_found`. The SDK types `SchemaWarning.type`
 as `SchemaWarningType | str` and parses a type it does not know as its string, but an SDK without
 that typing fails to read the response of a load that Infrahub has already applied, so a new
 warning type needs `infrahubctl` and the SDK upgraded together with Infrahub. The fields of a skipped node or generic are skipped with it, unless a field repeats

@@ -249,6 +249,29 @@ The `reviewing-pull-requests` review found no correctness bugs and eight Nits. T
 - The `migrate` field descriptions name the element that lists the entries. The SDK files
   generated from them are in SDK commit bfe241ca, and `python_sdk` points at it.
 
+## Review comments on pull requests #12032 and #1622
+
+Aaron McCarty and cubic reviewed both pull requests on 2026-12-16. The user decided to fix every
+finding except one:
+
+- An attribute or relationship that the stored node defines itself, overriding a generic's field,
+  can now be renamed with `migrate` together with the generic's field. Before, the file checker
+  refused it as inherited (Aaron McCarty). `TestSchemaMigrateOverriddenField` checks that the
+  node keeps its data.
+- The file checker looks up a generic renamed in the same load under its previous kind, so it
+  reads the generic's stored fields (Aaron McCarty).
+- An entry of a node field that names a field the stored node inherits now refuses the load.
+  Before, the load created the field and returned `migrate_not_found` (Aaron McCarty).
+- `migrate: []` on an element with `state: absent` is accepted, like `null` (Aaron McCarty).
+- `docs/docs/schema/migration.mdx` lists the relationship rename on a generic as a known
+  limitation and says that two branches with different `migrate` lists conflict (Aaron McCarty).
+- `dev/knowledge/backend/schema-definitions.md` describes the `id` refusal and the warning types
+  correctly (cubic).
+- `infrahubctl` escapes a warning type it does not know, and the SDK models check the format of
+  previous names (cubic, in the SDK).
+- Not fixed: cubic reported that `migrate: null` on an extension field with `state: absent` is
+  accepted. A `null` there renames nothing, and an empty `migrate` gets no handling of its own.
+
 ## Decisions made without the user
 
 - The review fix to the inherited-field check changed one sentence in research.md Decision 7 and

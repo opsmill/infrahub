@@ -7,7 +7,7 @@ import pytest
 
 from infrahub.api.schema import SchemaLoadAPI
 from infrahub.core.constants import RESTRICTED_NAMESPACES
-from infrahub.core.schema import AttributeSchema, GenericSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.cleared_fields import SchemaFieldClearsReader
 from infrahub.core.schema.renames.file_checker import SchemaRenameFileChecker
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -394,8 +394,8 @@ def test_migrate_with_entries_on_an_inherited_field_at_node_level_is_refused(tes
             expected=["DcimDevice: 'migrate' cannot be set on an element marked absent, remove 'migrate'"],
         ),
         EmptyEntryCase(
-            name="attribute_with_an_empty_list",
-            file=_file(nodes=[_node(attributes=[_attribute(state="absent", migrate=[])])]),
+            name="attribute_with_a_list",
+            file=_file(nodes=[_node(attributes=[_attribute(state="absent", migrate=[{"name": "name"}])])]),
             expected=["DcimDevice.hostname: 'migrate' cannot be set on an element marked absent, remove 'migrate'"],
         ),
         EmptyEntryCase(
@@ -415,9 +415,13 @@ def test_migrate_on_an_element_marked_absent_is_refused(test_case: EmptyEntryCas
     [
         pytest.param(_file(nodes=[_node(state="absent", migrate=None)]), id="node"),
         pytest.param(_file(nodes=[_node(attributes=[_attribute(state="absent", migrate=None)])]), id="attribute"),
+        pytest.param(_file(nodes=[_node(state="absent", migrate=[])]), id="node_with_an_empty_list"),
+        pytest.param(
+            _file(nodes=[_node(attributes=[_attribute(state="absent", migrate=[])])]), id="attribute_with_an_empty_list"
+        ),
     ],
 )
-def test_null_migrate_on_an_element_marked_absent_is_accepted(file: dict[str, Any]) -> None:
+def test_null_or_empty_migrate_on_an_element_marked_absent_is_accepted(file: dict[str, Any]) -> None:
     assert _check(file) == []
 
 
@@ -577,6 +581,66 @@ def test_inherited_field_check_reads_the_stored_generic_when_the_files_define_it
     )
 
     assert errors == test_case.expected
+
+
+def test_inherited_field_check_reads_the_stored_generic_under_its_previous_kind() -> None:
+    node = _node(inherit_from=["DcimEndpoint"], attributes=[_attribute(name="hostname", migrate=[{"name": "name"}])])
+    generic = _generic(namespace="Dcim", migrate=[{"namespace": "Infra"}], attributes=[], relationships=[])
+
+    errors = _check(_file(nodes=[node], generics=[generic]), branch_schema=_branch_schema_with_endpoint_generic())
+
+    assert errors == ["DcimDevice.hostname: 'hostname' is inherited from 'DcimEndpoint', set 'migrate' on the generic"]
+
+
+def _branch_schema_with_device_label(inherited: bool) -> SchemaBranch:
+    schema_branch = SchemaBranch(cache={}, name="main")
+    schema_branch.load_schema(
+        schema=SchemaRoot(
+            generics=[
+                GenericSchema(
+                    id="stored-endpoint",
+                    name="Endpoint",
+                    namespace="Infra",
+                    attributes=[AttributeSchema(name="label", kind="Text")],
+                )
+            ],
+            nodes=[
+                NodeSchema(
+                    id="stored-device",
+                    name="Device",
+                    namespace="Dcim",
+                    inherit_from=["InfraEndpoint"],
+                    attributes=[AttributeSchema(name="label", kind="Text", inherited=inherited)],
+                )
+            ],
+        )
+    )
+    return schema_branch
+
+
+def _label_renamed_on_the_generic_and_the_node() -> dict[str, Any]:
+    return _file(
+        nodes=[
+            _node(inherit_from=["InfraEndpoint"], attributes=[_attribute(name="title", migrate=[{"name": "label"}])])
+        ],
+        generics=[_generic(attributes=[_attribute(name="title", migrate=[{"name": "label"}])])],
+    )
+
+
+def test_migrate_on_a_field_that_the_stored_node_overrides_is_accepted() -> None:
+    errors = _check(
+        _label_renamed_on_the_generic_and_the_node(), branch_schema=_branch_schema_with_device_label(inherited=False)
+    )
+
+    assert errors == []
+
+
+def test_migrate_on_a_field_that_the_stored_node_inherits_is_refused() -> None:
+    errors = _check(
+        _label_renamed_on_the_generic_and_the_node(), branch_schema=_branch_schema_with_device_label(inherited=True)
+    )
+
+    assert errors == ["DcimDevice.title: 'title' is inherited from 'InfraEndpoint', set 'migrate' on the generic"]
 
 
 def test_field_name_listed_on_one_node_and_used_on_another_node_is_accepted() -> None:

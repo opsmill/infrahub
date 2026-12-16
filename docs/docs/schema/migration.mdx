@@ -187,9 +187,9 @@ An element can list several previous names, for example when your instances were
 The load refuses a `migrate` block in these cases, before it changes anything:
 
 - The element also has an `id`. Remove the `id`. An empty list or `null` next to an `id` is accepted, so you can load a schema that you read from the API.
-- An attribute or a relationship that a node inherits from a generic has a list of entries on the node. Set `migrate` on the generic instead. An empty list or `null` on the node is accepted and changes nothing.
+- An attribute or a relationship that a node inherits from a generic has a list of entries on the node. Set `migrate` on the generic instead. An empty list or `null` on the node is accepted and changes nothing. A list on a node attribute or relationship that overrides the generic's field with the node's own definition is accepted when the branch has the node with its own definition, under the previous name or the new name.
 - An attribute or a relationship is defined under `extensions`. Set `migrate` on the definition of the node or generic.
-- The element has `state: absent` and a list of entries, including an empty list.
+- The element has `state: absent` and a list of entries. An empty list or `null` is accepted.
 - An entry of a node or a generic has neither `name` nor `namespace`.
 - An entry has a key other than `name` or `namespace`, such as `nmae` instead of `name`, or an entry of an attribute or a relationship has a `namespace`.
 - An entry has an empty `name` or `namespace`, or one that a node, a namespace, an attribute or a relationship cannot have, such as `device` as the previous name of a node or `Host Name` as the previous name of an attribute.
@@ -197,6 +197,8 @@ The load refuses a `migrate` block in these cases, before it changes anything:
 - Another element of the load uses a name that an entry lists as a previous name.
 - An element that an entry lists as a previous name has `state: absent` in the load, so the load would rename and remove the same element.
 - Two files of the load give the element different lists. A `null` and an empty list count as the same list.
+
+The load is also refused, after Infrahub has looked up the previous names on the branch, when an entry of a node attribute or relationship names a field that the node inherits from a generic. A `migrate` entry cannot move a field from a generic to a node.
 
 For a previous name that another element lists, uses or marks `state: absent`, a node or a generic is compared with the other nodes and generics of the load, and an attribute or a relationship only with the attributes and relationships of the same node or generic. Two nodes can each list `name` as the previous name of one of their attributes.
 
@@ -245,7 +247,7 @@ Load a rename on its own, and change a constraint of the same element, such as `
 
 ### Keep the entries until every instance has the rename
 
-Infrahub stores the `migrate` entries with the element, returns them when you read the schema, and writes them in a [schema export](./export). A load that gives a list replaces the stored list.
+Infrahub stores the `migrate` entries with the element, returns them when you read the schema, and writes them in a [schema export](./export). A load that gives a list replaces the stored list. When two branches change the `migrate` list of the same element differently, the diff reports a conflict, and Infrahub refuses the merge until you resolve it, as for the other fields of the schema.
 
 Keep the entries in the file until every instance that loads it has the rename. A load on an instance that already has the new name renames nothing. In the release of your schema after the last instance has the rename, set `migrate` to an empty list and load the file, which removes the stored entries:
 
@@ -319,6 +321,7 @@ Most changes to an existing schema are supported but there are a few properties 
 - When updating the identifier on a relationship, the existing relationships won't be impacted or updated even if it was the last relationship using a given identifier. [ISSUE-2472](https://github.com/opsmill/infrahub/issues/2472)
 - Updating Nodes when Generics are updated [ISSUE-5793](https://github.com/opsmill/infrahub/issues/5793)
 - When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub does not rename the attribute in the stored Profiles of the nodes that inherit the generic.
+- When you rename a relationship of a generic, with `migrate` or with an `id`, in a load that does not also define the nodes that inherit the generic, the load fails with an error that the identifier of the relationships must be unique.
 
 ## Related concepts
 
