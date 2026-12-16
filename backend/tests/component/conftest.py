@@ -2038,9 +2038,7 @@ async def boat_schema(
 
 
 @pytest.fixture
-async def person_schema(
-    db: InfrahubDatabase, default_branch: Branch, generic_vehicule_schema: GenericSchema
-) -> NodeSchema:
+async def person_schema(db: InfrahubDatabase, default_branch: Branch, generic_vehicule_schema: GenericSchema) -> None:
     SCHEMA: dict[str, Any] = {
         "name": "Person",
         "namespace": "Test",

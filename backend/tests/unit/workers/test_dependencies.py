@@ -5,8 +5,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub import config
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseStatusReader, license_allows_start
@@ -74,6 +76,14 @@ def test_client_sends_the_priority_of_the_run_that_built_it(
         client = build_client()
 
     assert client.headers.get("X-Priority") == case.expected_header
+
+
+@pytest.mark.parametrize("internal_address", [pytest.param(None, id="unset"), pytest.param("", id="empty")])
+def test_client_requires_the_internal_address(internal_address: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config.SETTINGS.main, "internal_address", internal_address)
+
+    with pytest.raises(InitializationError):
+        build_client()
 
 
 @pytest.fixture

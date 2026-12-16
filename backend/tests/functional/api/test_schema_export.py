@@ -208,6 +208,10 @@ DISPLAY_LABELS_WARNING = "display_labels are deprecated, use display_label inste
 DEFAULT_FILTER_WARNING = "default_filter is deprecated"
 MAX_LENGTH_WARNING = "Use of 'max_length' on attributes is deprecated, use parameters instead"
 MIN_LENGTH_WARNING = "Use of 'min_length' on attributes is deprecated, use parameters instead"
+MIGRATE_NOT_FOUND_WARNING = (
+    "No previous name in 'migrate' was found, so the elements are created. This is expected on a new environment; "
+    "on an environment that has the previous names, check the entries for a typo"
+)
 LIST_ATTRIBUTE_KIND = "List"
 EXPORT_BRANCH_NAME = "schema-export"
 LOCATION_NAMESPACE = "Location"
@@ -303,17 +307,32 @@ def _without_infrahub_version(document: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in document.items() if key != INFRAHUB_VERSION_FIELD}
 
 
+def _warning_order(key: WarningKey) -> tuple[str, str, str]:
+    message, kind, field = key
+    return message, kind, field or ""
+
+
 def _warning_keys(warnings: list[SchemaWarning]) -> list[WarningKey]:
-    return sorted((warning.message, kind.kind, kind.field) for warning in warnings for kind in warning.kinds)
+    return sorted(
+        ((warning.message, kind.kind, kind.field) for warning in warnings for kind in warning.kinds), key=_warning_order
+    )
 
 
 def _expected_load_warnings(document: dict[str, Any]) -> list[WarningKey]:
-    """Return the deprecation warnings a load of the document gives.
+    """Return the warnings a load of the document on an instance without its kinds gives.
 
     The parameters of a List attribute have no length settings, so a List attribute keeps them at the top level.
+    No previous name in `migrate` exists on such an instance.
     """
     expected: list[WarningKey] = []
     for element in document["nodes"] + document["generics"]:
+        if "migrate" in element:
+            expected.append((MIGRATE_NOT_FOUND_WARNING, _kind(element), None))
+        expected.extend(
+            (MIGRATE_NOT_FOUND_WARNING, _kind(element), field["name"])
+            for field in element.get("attributes", []) + element.get("relationships", [])
+            if "migrate" in field
+        )
         if "display_labels" in element:
             expected.append((DISPLAY_LABELS_WARNING, _kind(element), None))
         if "default_filter" in element:
@@ -325,7 +344,7 @@ def _expected_load_warnings(document: dict[str, Any]) -> list[WarningKey]:
                 expected.append((MAX_LENGTH_WARNING, _kind(element), attribute["name"]))
             if "min_length" in attribute:
                 expected.append((MIN_LENGTH_WARNING, _kind(element), attribute["name"]))
-    return sorted(expected)
+    return sorted(expected, key=_warning_order)
 
 
 def _default_valued_fields(model: type[BaseModel], data: dict[str, Any]) -> set[str]:
@@ -498,7 +517,9 @@ class SchemaExportRoundTripTests(TestInfrahubApp):
         assert declared_kinds <= set(source)
         assert comparable_elements(target, round_trip.mode) == comparable_elements(source, round_trip.mode)
 
-    def test_load_of_the_export_gives_only_deprecation_warnings(self, round_trip: SchemaExportRoundTrip) -> None:
+    def test_load_of_the_export_gives_only_deprecation_and_migrate_not_found_warnings(
+        self, round_trip: SchemaExportRoundTrip
+    ) -> None:
         assert _warning_keys(round_trip.target_warnings) == _expected_load_warnings(round_trip.export)
 
     def test_export_is_the_same_when_repeated_and_after_a_load(self, round_trip: SchemaExportRoundTrip) -> None:

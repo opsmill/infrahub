@@ -68,7 +68,7 @@ class IPPrefixPoolGetResource(Mutation):
         if member_type and member_type not in allowed_member_types:
             raise QueryValidationError(f"Invalid member_type value, allowed values are {allowed_member_types}")
 
-        obj: CoreIPPrefixPool = await registry.manager.find_object(  # type: ignore[assignment]
+        obj: CoreIPPrefixPool = await registry.manager.find_object(
             db=graphql_context.db,
             kind=InfrahubKind.IPPREFIXPOOL,
             id=data.get("id"),
@@ -120,7 +120,7 @@ class IPAddressPoolGetResource(Mutation):
     ) -> Self:
         graphql_context: GraphqlContext = info.context
 
-        obj: CoreIPAddressPool = await registry.manager.find_object(  # type: ignore[assignment]
+        obj: CoreIPAddressPool = await registry.manager.find_object(
             db=graphql_context.db,
             kind=InfrahubKind.IPADDRESSPOOL,
             id=data.get("id"),

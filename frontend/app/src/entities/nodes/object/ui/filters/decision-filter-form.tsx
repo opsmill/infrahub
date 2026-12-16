@@ -89,7 +89,7 @@ export function DecisionFilterForm({
               value={field.value ?? null}
               onChange={(key) => field.onChange(key)}
             >
-              <SelectTrigger className="min-w-40 rounded-xl" />
+              <SelectTrigger className="min-w-40" />
 
               <SelectList items={options}>
                 {(item) => <SelectItem id={item.value}>{item.label}</SelectItem>}

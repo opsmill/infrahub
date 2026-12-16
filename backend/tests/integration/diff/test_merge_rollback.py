@@ -231,7 +231,6 @@ class TestBranchMergeRollback(TestInfrahubApp):
             with pytest.raises(GraphQLError) as exc:
                 await client.execute_graphql(query=BRANCH_MERGE, variables={"branch": branch1.name})
 
-            assert exc
             assert f"Failed to merge branch '{branch1.name}'" in exc.value.message
 
         # check that the changes on the branch have all been rolled back

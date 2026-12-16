@@ -13,7 +13,7 @@ from infrahub.git.writeback.models import DeliveryAttemptResult, DeliveryFailure
 from infrahub.log import get_run_logger
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncGenerator, Generator
     from datetime import datetime, timedelta
 
     from infrahub.git.writeback.models import PendingMerge, ReleaseLease, WritebackIntent
@@ -73,7 +73,7 @@ class _Attempt:
 
 
 @contextmanager
-def _step(stage: DeliveryStage) -> Iterator[None]:
+def _step(stage: DeliveryStage) -> Generator[None]:
     try:
         yield
     except (_AttemptStoppedError, RetryableDeliveryError):
@@ -603,7 +603,7 @@ async def release_under_lease(
 @asynccontextmanager
 async def _renewed_on_timer(
     *, repository: RepositoryRef, lease: ReleaseLease, lease_renewal: LeaseRenewalPort, renew_seconds: float
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """Renew the lease every `renew_seconds` while the block runs, because one step can outlast the lease.
 
     The timer stops when the block ends, after the renewal that runs then, if one runs.

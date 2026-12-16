@@ -193,7 +193,7 @@ class ConstraintManagerBase:
 
         # Process the nodes first
         for schema_item in schema["nodes"].values():
-            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation  # type: ignore[assignment]
+            properties_class: type[BaseModel] = schema_item.model_fields["properties"].annotation
             default_label = str(schema_item.model_fields["default_label"].default)
             for field_name, field in properties_class.model_fields.items():
                 clean_field_name = field.alias or field_name

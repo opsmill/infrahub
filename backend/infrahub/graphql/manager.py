@@ -230,7 +230,7 @@ class GraphQLSchemaManager:
     def get_gql_query(self) -> type[InfrahubBaseQuery]:
         QueryMixin = self.generate_query_mixin()
 
-        class Query(InfrahubBaseQuery, QueryMixin):  # type: ignore[valid-type,misc]  # ty: ignore[unsupported-base]
+        class Query(InfrahubBaseQuery, QueryMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Query
@@ -238,7 +238,7 @@ class GraphQLSchemaManager:
     def get_gql_mutation(self) -> type[InfrahubBaseMutation]:
         MutationMixin = self.generate_mutation_mixin()
 
-        class Mutation(InfrahubBaseMutation, MutationMixin):  # type: ignore[valid-type,misc]  # ty: ignore[unsupported-base]
+        class Mutation(InfrahubBaseMutation, MutationMixin):  # ty: ignore[unsupported-base]
             pass
 
         return Mutation
@@ -528,7 +528,7 @@ class GraphQLSchemaManager:
                 isinstance(node_schema, GenericSchema) and node_schema.hierarchical
             ):
                 if isinstance(node_schema, NodeSchema):
-                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)  # type: ignore[arg-type]
+                    schema = self.schema.get(name=node_schema.hierarchy, duplicate=False)
                     hierarchy_name = node_schema.hierarchy
                 else:
                     schema = node_schema

@@ -1,12 +1,11 @@
 import { LockIcon } from "lucide-react";
 
+import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
+
 import { ObjectAttributeValue } from "@/entities/nodes/getObjectItemDisplayValue";
 import type { NodeAttributeWithMetadata } from "@/entities/nodes/object/domain/model/node";
 import { EditMetadataButton } from "@/entities/nodes/object/ui/metadata/edit-metadata-button";
-import {
-  FieldMetadataPopover,
-  METADATA_HOVER_AREA,
-} from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
 import type { Permission } from "@/entities/permission/domain/model/permission";
@@ -32,7 +31,7 @@ export function ObjectAttributeRow({
 
   return (
     <ObjectDataRow
-      className={METADATA_HOVER_AREA}
+      className={HOVER_REVEAL_AREA}
       fieldSchema={attributeSchema}
       objectKind={objectKind}
       value={

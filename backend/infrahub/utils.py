@@ -9,7 +9,7 @@ from types import NoneType, UnionType
 from typing import TYPE_CHECKING, Any, TypeVar, Union, get_args, get_origin
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from infrahub.log import InfrahubLogger
 
@@ -27,7 +27,7 @@ def unwrap_optional(annotation: object) -> object:
 
 
 @contextmanager
-def log_exception_guard(log: InfrahubLogger, message: str) -> Iterator[None]:
+def log_exception_guard(log: InfrahubLogger, message: str) -> Generator[None]:
     """Run the block, logging any exception it raises and absorbing it instead of propagating.
 
     Use where a failure in the block must not abort the caller and logging the error is the only
@@ -66,9 +66,9 @@ def format_label(slug: str) -> str:
 
 
 class MetaEnum(EnumMeta):
-    def __contains__(cls, item: Any) -> bool:
+    def __contains__(cls, value: Any) -> bool:
         try:
-            cls(item)
+            cls(value)
         except ValueError:
             return False
         return True
