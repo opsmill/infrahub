@@ -125,9 +125,9 @@ Run Docker-backed suites one at a time when they share a database.
    `VALUE_CHANGED` and "S/N".
 3. Run `SchemaChangeStagedApply`. Expected: the mutation returns a task, and the task fails. The
    schema change stays `STAGED`, and its `steps` list an `APPLY` application `REFUSED` with the
-   error "Operation 1 of the staged schema change no longer fits the schema of the branch:
-   value_changed.", then "Stage the schema change again.". This text counts the operations from 1,
-   while `position` counts them from 0.
+   error "The operation at position 0 of the staged schema change no longer fits the schema of the
+   branch: the property that it changes no longer has the previous value stored in the operation.",
+   then "Stage the schema change again.".
 4. Call `GET /api/schema?branch=add-serial&staged=true`. Expected: `422` with the reasons.
 5. Discard, stage a change that adds the attribute `asset_tag` to `DcimDevice`, load a schema with
    `force=true` that adds `asset_tag` too, and recalculate. Expected: one entry `ELEMENT_EXISTS`

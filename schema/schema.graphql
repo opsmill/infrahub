@@ -9946,7 +9946,7 @@ type InfrahubSchemaChangeNode {
   source: SchemaChangeSource!
   status: SchemaChangeStatus!
   """
-  The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
+  The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
   """
   steps(
     """Number of steps to return. Default 10, maximum 50, minimum 1."""
@@ -27849,7 +27849,7 @@ type Query {
   """
   InfrahubResourcePoolUtilization(pool_id: String!): PoolUtilization!
   """
-  Retrieve the schema changes of the branch of the request, the most recently created first.
+  Retrieve the schema changes of the branch of the request, the most recently applied first; a schema change that is not applied is placed at the time it was created.
   """
   InfrahubSchemaChange(
     """

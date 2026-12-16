@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR
-from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.enums import SchemaChangeInvalidOperationReason, SchemaChangeValidationResult
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -29,7 +29,7 @@ def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: Staged
     """
     invalid_lines = [
         f"The operation at position {problem.position} of the staged schema change no longer fits the schema of the "
-        f"branch ({problem.reason.value})."
+        f"branch: {_describe_invalid_operation_reason(reason=problem.reason)}."
         for problem in outcome.invalid_operations
     ]
     if outcome.schema_error is not None:
@@ -47,6 +47,21 @@ def build_apply_refusal_text(*, staged: StagedSchemaChangeState, outcome: Staged
     if validation_lines:
         return "\n".join(dict.fromkeys([*validation_lines, APPLY_REFUSED_BY_VALIDATIONS_ADVICE]))
     return None
+
+
+def _describe_invalid_operation_reason(*, reason: SchemaChangeInvalidOperationReason) -> str:
+    match reason:
+        case SchemaChangeInvalidOperationReason.ELEMENT_REMOVED:
+            return "the kind, attribute or relationship that it changes is no longer in the schema"
+        case SchemaChangeInvalidOperationReason.VALUE_CHANGED:
+            return "the property that it changes no longer has the previous value stored in the operation"
+        case SchemaChangeInvalidOperationReason.ELEMENT_EXISTS:
+            return (
+                "the kind, attribute or relationship that it adds, or the name that it renames a kind to, is already "
+                "in the schema"
+            )
+        case _ as unreachable:
+            assert_never(unreachable)
 
 
 @dataclass(frozen=True)

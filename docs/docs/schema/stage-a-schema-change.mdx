@@ -8,7 +8,7 @@ A staged schema change is a set of changes to the schema of a branch that Infrah
 
 Stage a schema file when you need these numbers before you change a branch, for example to count the devices that have no serial before you make the `serial` attribute mandatory. For each validation, the impact lists at most 1,000 of the failing objects. Staging changes neither the schema nor the data of the branch, and a branch holds one staged schema change at a time. When the impact is what you expect, apply the staged schema change to update the schema of the branch, or discard it.
 
-While a schema change is staged on a branch, Infrahub refuses a merge of the branch until you apply or discard the staged schema change, and refuses any other change to the schema of the branch unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
+While a schema change is staged on a branch, Infrahub refuses a merge of the branch until you apply or discard the staged schema change, and refuses a schema load and a dropdown or enum change on the branch unless the request forces it. See [Actions refused while a schema change is staged](#actions-refused-while-a-schema-change-is-staged).
 
 ## Prerequisites
 
@@ -115,6 +115,7 @@ query {
     edges {
       node {
         id
+        expected_version
         operations {
           edges { node { position operation_type kind element_name property_name value previous_value } }
         }
@@ -164,6 +165,8 @@ query {
 ```
 
 The query needs an authenticated account. Infrahub refuses it for an anonymous user, even when anonymous read access is on.
+
+`expected_version` is the version that an apply would assign to the staged schema change, at the time Infrahub returns the field.
 
 To read one schema change by its ID, such as the `schema_change_id` that the staging returned, replace `status: [STAGED]` with `ids: ["18a9c2f4-6d0b-7e31-9a52-c51ae276e246"]`. The query returns only the schema changes of the branch with one of these IDs. With both `ids` and `status`, a schema change must match both.
 
@@ -365,6 +368,8 @@ Infrahub refuses the apply when the impact that it calculates holds an operation
 | Failed | Fails with the error | Stays `STAGED`, with the impact that the apply calculated | Has not changed: Infrahub rolled back its schema and its data |
 | Failed, and the rollback did not complete | Fails with an error that says that the rollback did not complete | Stays `STAGED`, with the impact that the apply calculated | Has the status `APPLY_FAILED`, and accepts no change until an administrator [recovers the apply](#recover-an-apply-that-did-not-end) |
 | Refused before the apply starts, in the cases that [Apply the staged schema change](#apply-the-staged-schema-change) lists | Fails with the reason for the refusal | Stays `STAGED` with the impact that it had before the apply, or was deleted by the new staging or the discard | Has not changed |
+
+When the apply succeeds, Infrahub sends the event `infrahub.schema_change.applied` on the branch, with the ID of the schema change, and the event `infrahub.schema.updated` as its child. See [Schema events](../reference/infrahub-events/schema.mdx).
 
 Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses before the apply starts: read that error in the task list. Query the steps to read the reason:
 

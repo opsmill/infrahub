@@ -884,8 +884,8 @@ class InfrahubSchemaChangeNode(ObjectType):
         InfrahubSchemaChangeSteps,
         required=True,
         description=(
-            "The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the "
-            "`at` of their applications. Each step names its application in `application`."
+            "The steps of the schema change, one for each load, merge, rebase or apply that holds it, in the order of "
+            "the `at` of their applications. Each step names its application in `application`."
         ),
         limit=Int(
             description=(

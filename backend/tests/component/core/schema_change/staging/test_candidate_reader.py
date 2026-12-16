@@ -60,7 +60,7 @@ class TestStagingReaderRefusesABlockedBranch:
         return blocker
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in BLOCKED_BRANCH_CASES])
-    async def test_read_is_refused(
+    async def test_read_of_the_branch_is_refused(
         self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker, case: BlockedBranchCase
     ) -> None:
         reader = StoredBranchStagingCandidateReader(
