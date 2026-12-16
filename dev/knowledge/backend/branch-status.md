@@ -125,7 +125,7 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 | `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged, and a branch that is `APPLYING` or `APPLY_FAILED` |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
-| `graphql/mutations/schema_change.py` | `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard` | Reject a branch whose staged schema change has an apply that runs or that stopped, as the application records and the apply lock tell ([Applying a Staged Schema Change](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)). The first two also call `BranchStatusChecker.check`, which refuses an `APPLYING` or `APPLY_FAILED` branch |
+| `graphql/mutations/schema_change.py` | `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, `SchemaChangeStagedDiscard` | Reject a branch whose staged schema change has an apply that runs or that stopped, as the application records and the apply lock tell ([Applying a Staged Schema Change](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)). The GraphQL middleware refuses all three on an `APPLYING` or `APPLY_FAILED` branch, the discard included |
 
 ### 3. REST API Endpoints
 
