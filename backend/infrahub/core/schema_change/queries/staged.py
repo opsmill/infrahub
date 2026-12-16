@@ -19,15 +19,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.record_serializer import RecordProperties
 
 
-def delete_impact_subquery(schema_change: str) -> str:
-    """Return the subquery that deletes the impact of the schema change bound to this variable, with its steps and their records.
-
-    The impact is written before its steps are matched, because a statement that changes the impact holds its lock
-    until it commits and only a match after that wait reads the steps it created.
+DELETE_IMPACT_SUBQUERY = (
     """
-    return """
-        CALL (%(schema_change)s) {
-            MATCH (%(schema_change)s)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
+        CALL (schema_change) {
+            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
             SET impact._write_lock = true
             REMOVE impact._write_lock
             WITH impact
@@ -41,7 +36,14 @@ def delete_impact_subquery(schema_change: str) -> str:
             }
             DETACH DELETE impact
         }
-        """ % {**CYPHER_NAMES, "schema_change": schema_change}
+        """
+    % CYPHER_NAMES
+)
+"""Deletes the impact of the schema change bound to `schema_change`, with its steps and their records.
+
+The impact is written before its steps are matched, because a statement that changes the impact holds its lock until it
+commits and only a match after that wait reads the steps it created.
+"""
 
 
 @dataclass(frozen=True)
@@ -104,10 +106,10 @@ class SchemaChangeStageQuery(Query):
         WITH replaced_changes, nbr_running_applies
         WHERE nbr_running_applies = 0
         CALL (replaced_changes) {
-            UNWIND replaced_changes AS replaced
+            UNWIND replaced_changes AS schema_change
             %(delete_impact)s
-            CALL (replaced) {
-                MATCH (replaced)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+            CALL (schema_change) {
+                MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
                     <-[:%(application_has_step)s]-(replaced_apply:%(application_label)s)
                 WHERE replaced_apply.application_type = $apply_type
                 WITH DISTINCT replaced_apply
@@ -121,11 +123,11 @@ class SchemaChangeStageQuery(Query):
                 }
                 DETACH DELETE replaced_apply
             }
-            CALL (replaced) {
-                MATCH (replaced)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
+            CALL (schema_change) {
+                MATCH (schema_change)-[:%(has_operation)s]->(replaced_operation:%(operation_label)s)
                 DETACH DELETE replaced_operation
             }
-            DETACH DELETE replaced
+            DETACH DELETE schema_change
         }
         CREATE (schema_change:%(schema_change_label)s $schema_change)
         CREATE (impact:%(impact_label)s $impact)
@@ -138,7 +140,7 @@ class SchemaChangeStageQuery(Query):
             CREATE (schema_change)-[:%(has_operation)s]->(stored_operation)
         }
         RETURN schema_change.uuid AS schema_change_id, impact.uuid AS impact_id
-        """ % {**CYPHER_NAMES, "delete_impact": delete_impact_subquery(schema_change="replaced")}
+        """ % {**CYPHER_NAMES, "delete_impact": DELETE_IMPACT_SUBQUERY}
         self.add_to_query(query)
         self.return_labels = ["schema_change_id", "impact_id"]
 
@@ -272,7 +274,7 @@ class SchemaChangeStagedDiscardQuery(Query):
         }
         DETACH DELETE schema_change
         RETURN locked_id AS discarded_id
-        """ % {**CYPHER_NAMES, "delete_impact": delete_impact_subquery(schema_change="schema_change")}
+        """ % {**CYPHER_NAMES, "delete_impact": DELETE_IMPACT_SUBQUERY}
         self.add_to_query(query)
         self.return_labels = ["discarded_id"]
 

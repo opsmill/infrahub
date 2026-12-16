@@ -18,6 +18,7 @@ from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
 from tests.unit.core.schema_change.staging.helpers import (
     HELD_CALL_WAIT_SECONDS,
+    RECALCULATION_REPLACEMENT,
     HeldImpactReplacingStore,
     ImpactFailure,
     ImpactStoreErrors,
@@ -175,9 +176,9 @@ async def test_recalculation_cancelled_while_the_impact_is_replaced_still_submit
         await request
 
     assert [
-        (replacement.branch, replacement.schema_change_id, replacement.user_id, replacement.allows_running_apply)
+        (replacement.branch, replacement.schema_change_id, replacement.user_id, replacement.purpose)
         for replacement in store.replacements
-    ] == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, False)]
+    ] == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, RECALCULATION_REPLACEMENT)]
     assert [call["parameters"] for call in workflow.submit_calls] == [
         {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
     ]
@@ -197,9 +198,9 @@ async def test_recalculation_replaces_the_impact_and_returns_the_task_of_its_cal
     assert task is not None
     assert [str(task.id)] == workflow.task_ids
     assert [
-        (replacement.branch, replacement.schema_change_id, replacement.user_id, replacement.allows_running_apply)
+        (replacement.branch, replacement.schema_change_id, replacement.user_id, replacement.purpose)
         for replacement in store.replacements
-    ] == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, False)]
+    ] == [(BRANCH_NAME, SCHEMA_CHANGE_ID, USER_ID, RECALCULATION_REPLACEMENT)]
     assert [call["parameters"] for call in workflow.submit_calls] == [
         {"branch_name": BRANCH_NAME, "impact_id": submission.impact.uuid}
     ]

@@ -301,12 +301,13 @@ when the positions it reads are not 0 to the number of operations minus 1, in or
 
 `impact_repository.py::SchemaChangeImpactRepository` (`StagedImpactStore` is its protocol):
 
-- `replace_staged_impact` (`SchemaChangeImpactReplaceQuery`): deletes the `staged` impact of the
-  branch with its step and records, and creates a `running` one linked to the staged schema change.
-  When the schema change given is not stored, is of another branch, or is not `staged`, it returns
-  `None` and writes nothing. Unless `allows_running_apply` is set, it also writes nothing when a
-  `running` `apply` application holds a step of the schema change: a recalculation sets it to false,
-  and an apply, which replaces the impact of the schema change it applies, sets it to true.
+- `replace_staged_impact_for_recalculation` and `replace_staged_impact_for_apply`
+  (`SchemaChangeImpactReplaceQuery`): delete the `staged` impact of the branch with its step and
+  records, and create a `running` one linked to the staged schema change. When the schema change
+  given is not stored, is of another branch, or is not `staged`, they return `None` and write
+  nothing. `replace_staged_impact_for_recalculation` also writes nothing when a `running` `apply`
+  application holds a step of the schema change. An apply replaces the impact of the schema change
+  it applies through `replace_staged_impact_for_apply`, which writes while that application runs.
 - `complete_impact` (`SchemaChangeImpactCompleteQuery`): sets the impact to `done` with
   `calculated_at`, `branched_from`, and `schema_hash`. Given a built impact, it stores one step
   (direction `direct`, position 0, no `at`, the status given, linked to the impact and to the staged
@@ -339,20 +340,20 @@ and still linked to a schema change, and return whether they wrote. Otherwise th
 calculation that ends after its staged schema change or its impact was replaced, or after another
 statement closed the impact, does not change the records.
 
-The statements of `stage_schema_change`, `discard_staged_schema_change`, `replace_staged_impact`,
-`complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a property on the
-impact, which takes the write lock of the vertex, and read the status or the steps of the impact
-only after that. Two statements on one impact therefore run one after the other, and the second
-reads what the first committed: a completion that waits behind a failure finds the impact `failed`
-and writes nothing, and a replacement that waits behind a completion deletes the step the completion
-created.
+The statements of `stage_schema_change`, `discard_staged_schema_change`, the two impact
+replacements, `complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a
+property on the impact, which takes the write lock of the vertex, and read the status or the steps
+of the impact only after that. Two statements on one impact therefore run one after the other, and
+the second reads what the first committed: a completion that waits behind a failure finds the impact
+`failed` and writes nothing, and a replacement that waits behind a completion deletes the step the
+completion created.
 
 A statement that writes to a staged schema change and to its impact (`stage_schema_change`,
-`discard_staged_schema_change`, `replace_staged_impact`, `complete_impact`) takes the write lock of
-the schema change first, then that of the impact, so two of them cannot each wait for the lock that
-the other holds. A staging and a discard match the schema change again by its ID after its lock,
-because a status read before the wait is not read again: a statement that waited behind one that
-set the schema change to `applied` then deletes nothing.
+`discard_staged_schema_change`, the two impact replacements, `complete_impact`) takes the write lock
+of the schema change first, then that of the impact, so two of them cannot each wait for the lock
+that the other holds. A staging and a discard match the schema change again by its ID after its
+lock, because a status read before the wait is not read again: a statement that waited behind one
+that set the schema change to `applied` then deletes nothing.
 
 `SchemaChangeImpact.__post_init__` raises `ValueError` for the field combinations that no write
 produces, with one rule for each status and one for every impact:

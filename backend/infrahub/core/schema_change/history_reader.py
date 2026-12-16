@@ -56,7 +56,7 @@ class SchemaChangeListQueryResult:
 class SchemaChangeListQuery(Query):
     """Return one page of the schema changes of a branch, the most recently applied first, among the IDs and the statuses given.
 
-    A schema change that is not applied takes the place of the time it was created.
+    A schema change that is not applied is ordered by the time it was created.
     """
 
     name = "schema-change-list"

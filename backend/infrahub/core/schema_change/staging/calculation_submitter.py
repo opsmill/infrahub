@@ -79,12 +79,11 @@ class StagedImpactCalculationSubmitter:
     async def _recalculate(
         self, branch_name: str, schema_change_id: str, user_id: str, context: InfrahubContext
     ) -> WorkflowInfo | None:
-        impact_id = await self.impacts.replace_staged_impact(
+        impact_id = await self.impacts.replace_staged_impact_for_recalculation(
             branch=branch_name,
             schema_change_id=schema_change_id,
             at=Timestamp(),
             user_id=user_id,
-            allows_running_apply=False,
         )
         if impact_id is None:
             return None

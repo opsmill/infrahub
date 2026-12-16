@@ -212,14 +212,25 @@ class StagingCandidateReader(Protocol):
 class StagedImpactStore(Protocol):
     """Writes and reads the impact of the schema change that is staged on a branch."""
 
-    async def replace_staged_impact(
-        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str, allows_running_apply: bool
+    async def replace_staged_impact_for_recalculation(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
     ) -> str | None:
         """Delete the staged impact of the branch and create a running one linked to the staged schema change.
 
         Returns:
             The ID of the new impact; none when the branch does not hold that staged schema change, or when an apply
-            of it is running and `allows_running_apply` is not set.
+            of it is running.
+
+        """
+        ...
+
+    async def replace_staged_impact_for_apply(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        """Delete the staged impact of the branch and create a running one, also while an apply of the change runs.
+
+        Returns:
+            The ID of the new impact; none when the branch does not hold that staged schema change.
 
         """
         ...
