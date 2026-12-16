@@ -3,12 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn
 
-from infrahub.core.schema_change.staging.apply_state import (
-    StagedApplyState,
-    describe_running_apply,
-    describe_unfinished_apply,
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR
+from infrahub.core.schema_change.staging.apply_state import StagedApplyState, describe_unfinished_apply
+from infrahub.exceptions import (
+    StagedSchemaChangeApplyUnfinishedError,
+    StagedSchemaChangeNotFoundError,
+    StagedSchemaChangeReplacedError,
 )
-from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -84,13 +85,32 @@ class StagedApplyGate:
             raise StagedSchemaChangeApplyUnfinishedError(input_value=gated.refusal)
         return gated.staged
 
+    async def read_reviewed(self, *, branch_name: str, schema_change_id: str) -> StagedSchemaChangeState:
+        """Return the schema change staged on a branch, once no apply of it runs or stopped and it is the one the user reviewed.
+
+        Raises:
+            StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
+                its worker.
+            StagedSchemaChangeNotFoundError: When the branch holds no staged schema change.
+            StagedSchemaChangeReplacedError: When the branch stages another schema change than `schema_change_id`.
+
+        """
+        staged = await self.refuse_unfinished_apply(branch_name=branch_name)
+        if staged is None:
+            raise StagedSchemaChangeNotFoundError(branch_name=branch_name)
+        if staged.schema_change.uuid != schema_change_id:
+            raise StagedSchemaChangeReplacedError(branch_name=branch_name, schema_change_id=schema_change_id)
+        return staged
+
     async def refuse_apply_found_running(self, *, branch_name: str) -> NoReturn:
         """Refuse a request whose write found a running application of an apply of the staged schema change.
 
         Raises:
-            StagedSchemaChangeApplyUnfinishedError: Always; with the refusal of an apply that stopped when the state
-                of the apply now reads so, and otherwise with the refusal of an apply that runs, which the write found.
+            StagedSchemaChangeApplyUnfinishedError: Always; with the refusal of the state of the apply when an apply
+                still runs or stopped, and otherwise with a refusal that says that the apply ended and to retry.
 
         """
         await self.refuse_unfinished_apply(branch_name=branch_name)
-        raise StagedSchemaChangeApplyUnfinishedError(input_value=describe_running_apply(branch_name=branch_name))
+        raise StagedSchemaChangeApplyUnfinishedError(
+            input_value=SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR.format(branch=branch_name)
+        )
