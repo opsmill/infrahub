@@ -11,10 +11,15 @@ from infrahub_sdk.protocols import CoreCheckDefinition, CoreGraphQLQuery, CoreSt
 from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
+from infrahub.core.node import Node
 from infrahub.core.registry import registry
+from infrahub.events.repository_action import CommitUpdatedEvent
 from infrahub.git.import_errors import RepositoryImportError
+from infrahub.workers.dependencies import build_event_service
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
+from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.dependency_override import override_dependency
 from tests.helpers.workflow_override import override_workflow
 from tests.integration.git.fingerprint_base import FingerprintImportTestBase
 
@@ -24,12 +29,18 @@ if TYPE_CHECKING:
     from fast_depends.dependencies import Provider
     from infrahub_sdk import InfrahubClient
 
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
+    from infrahub.events.models import EventContext
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
     from tests.helpers.file_repo import FileRepo
 
 GLOBAL_CHECK = "car_description_check"
 TARGETED_CHECK = "owner_age_check"
+ADDED_CHECK = "added_check"
+TAKEN_CHECK = "taken_check"
 FLOW_RUN_LOGGER = "prefect.flow_runs"
 FINGERPRINT_ATTRIBUTES = ("fingerprint", "dependencies", "dependencies_complete")
 
@@ -119,6 +130,24 @@ STORED_EDIT_CASES = [
         expected_reasons="first fingerprint",
     ),
 ]
+
+
+class CheckRunRefusingWorkflow(WorkflowRecorder):
+    """Records each submission, and raises on the submission of a check definition run before recording it."""
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        if workflow == REQUEST_CHECK_DEFINITION_RUN:
+            raise RuntimeError("workflow server unreachable")
+        return await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
 
 
 def _started_runs(recorder: WorkflowRecorder) -> list[RequestCheckDefinitionRun]:
@@ -325,6 +354,43 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
             f"Started a run of every member of the check definition '{TARGETED_CHECK}': fingerprint changed",
         ]
 
+    async def test_failure_to_start_the_runs_leaves_the_import_complete(
+        self,
+        repository_id: str,
+        client: InfrahubClient,
+        file_repo: FileRepo,
+        dependency_provider: Provider,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Every object of the import is already saved, so the import still completes and announces its commit."""
+        workflow = CheckRunRefusingWorkflow()
+        events = MemoryInfrahubEvent()
+        check_file = Path(file_repo.path) / "checks/car_overview.py"
+
+        with (
+            override_workflow(workflow, dependency_provider=dependency_provider),
+            override_dependency(build_event_service, lambda: events, dependency_provider=dependency_provider),
+        ):
+            new_commit = await self._commit_edit_and_reimport(
+                client=client,
+                repository_id=repository_id,
+                file_repo=file_repo,
+                edits={"checks/car_overview.py": check_file.read_text(encoding="utf-8") + "\n# not submitted\n"},
+            )
+
+        assert [event.commit for event in events.events if isinstance(event, CommitUpdatedEvent)] == [new_commit]
+        assert _started_runs(workflow) == []
+        assert [
+            (record.getMessage(), record.exc_info[0] if record.exc_info else None)
+            for record in caplog.records
+            if record.getMessage().startswith("Failed to start the runs")
+        ] == [
+            (
+                "Failed to start the runs of the check definitions changed by the import of branch 'main'",
+                RuntimeError,
+            )
+        ]
+
     async def test_failure_after_the_check_definitions_still_runs_the_changed_ones(
         self,
         repository_id: str,
@@ -368,4 +434,57 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
         assert sorted(_started_run_log_lines(caplog)) == [
             f"Started a run of every member of the check definition '{GLOBAL_CHECK}': fingerprint changed",
             f"Started a run of every member of the check definition '{TARGETED_CHECK}': fingerprint changed",
+        ]
+
+    async def test_failure_partway_through_the_check_definitions_still_runs_the_saved_ones(
+        self,
+        db: InfrahubDatabase,
+        repository_id: str,
+        client: InfrahubClient,
+        file_repo: FileRepo,
+        workflow_recorder: WorkflowRecorder,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """A check definition saved before the failure already has its fingerprint, so its run would otherwise never start."""
+        other_repository = await Node.init(schema=InfrahubKind.REPOSITORY, db=db)
+        await other_repository.new(db=db, name="other-checks", location="https://git.example.com/other-checks.git")
+        await other_repository.save(db=db)
+        query = await client.get(kind=CoreGraphQLQuery, name__value="cartags")
+        taken = await Node.init(schema=InfrahubKind.CHECKDEFINITION, db=db)
+        await taken.new(
+            db=db,
+            name=TAKEN_CHECK,
+            repository=other_repository,
+            query=query.id,
+            file_path="checks/other.py",
+            class_name="Check",
+        )
+        await taken.save(db=db)
+        config_file = Path(file_repo.path) / ".infrahub.yml"
+        new_definitions = "".join(
+            f'  - name: "{name}"\n    file_path: "checks/car_overview.py"\n    class_name: "CarDescription"\n'
+            for name in (ADDED_CHECK, TAKEN_CHECK)
+        )
+        config = config_file.read_text(encoding="utf-8").replace(
+            "check_definitions:\n", f"check_definitions:\n{new_definitions}", 1
+        )
+
+        with pytest.raises(
+            RepositoryImportError,
+            match=rf"^Check definition '{TAKEN_CHECK}' \(checks/car_overview\.py\): Violates uniqueness constraint 'name'$",
+        ):
+            await self._commit_edit_and_reimport(
+                client=client, repository_id=repository_id, file_repo=file_repo, edits={".infrahub.yml": config}
+            )
+
+        added = await client.get(kind=CoreCheckDefinition, name__value=ADDED_CHECK)
+        assert _started_runs(workflow_recorder) == [
+            _import_run(
+                check_definition_id=added.id,
+                repository_id=repository_id,
+                commit=file_repo.repo.head.commit.hexsha,
+            )
+        ]
+        assert _started_run_log_lines(caplog) == [
+            f"Started a run of every member of the check definition '{ADDED_CHECK}': created"
         ]

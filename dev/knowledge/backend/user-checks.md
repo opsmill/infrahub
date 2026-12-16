@@ -175,10 +175,12 @@ The callers:
   Each run carries the imported commit (`RequestCheckDefinitionRun.commit`), because a sync records
   the new commit on the repository only after the import returns, and a run that read the commit
   from the repository could run the previous one.
-  When a later step of the import fails, such as the artifact definitions, the runs of the
-  definitions already changed are still submitted before the import error is raised. Their new
-  fingerprints are already saved, so an import of the same or a later commit would not run them
-  again. A failure to submit them is logged and does not replace the import error.
+  When the import fails after it saved a changed definition, in the check definition step or in a
+  later step such as the artifact definitions, the runs of the definitions already saved are still
+  submitted before the import error is raised. Their new fingerprints are already saved, so an
+  import of the same or a later commit would not run them again.
+  A failure to submit the runs is logged and changes nothing else: it does not replace the import
+  error of a failed import, and a successful import still completes and sends its commit event.
 - **Merge into the default branch.** `CheckSelector` selects the definitions and members, as described
   in [Selective Post-Merge Regeneration](selective-merge-regeneration.md). A fallback to a full
   regeneration submits `trigger-check-definition-run`, and the barrier holds the runs of a

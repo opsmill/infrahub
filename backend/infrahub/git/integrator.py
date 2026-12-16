@@ -5,7 +5,7 @@ import importlib
 import logging
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -263,8 +263,8 @@ class ImportedCheckDefinition:
 class CheckDefinitionImportResult:
     """The check definitions an import created or changed, and those the repository no longer declares."""
 
-    changed: list[ImportedCheckDefinition]
-    stale: dict[str, CoreCheckDefinition]
+    changed: list[ImportedCheckDefinition] = field(default_factory=list)
+    stale: dict[str, CoreCheckDefinition] = field(default_factory=dict)
 
 
 @dataclass
@@ -658,7 +658,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 import completed; the branch is not set to `ERROR_IMPORT` then.
 
         """
-        check_import: CheckDefinitionImportResult | None = None
+        check_import = CheckDefinitionImportResult()
         try:
             async with self._import_failure_boundary(branch_name=plan.infrahub_branch_name) as progress:
                 progress.step = ImportSummaryStep.SCHEMA
@@ -703,10 +703,11 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 # Checks, generators and artifact definitions are imported after objects because their
                 # targets reference groups that are defined as objects in the repository.
                 progress.step = ImportSummaryStep.CHECK_DEFINITIONS
-                check_import = await self._apply_python_check_definitions(
+                await self._apply_python_check_definitions(
                     branch_name=plan.infrahub_branch_name,
                     definitions=plan.check_definitions,
                     fingerprint_composer=fingerprint_composer,
+                    result=check_import,
                 )
                 progress.step = ImportSummaryStep.GENERATOR_DEFINITIONS
                 stale_generators = await self._apply_generator_definitions(
@@ -743,17 +744,16 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                     await self._delete_stale_nodes(branch_name=plan.infrahub_branch_name, nodes=stale_nodes)
         except (RepositoryConnectionError, RepositoryCredentialsError, RepositoryImportError):
             # The new fingerprints are already saved, so importing the same commit again would not run these definitions.
-            if check_import is not None:
-                await self._run_imported_check_definitions_after_failure(
-                    infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
-                )
+            await self._start_imported_check_definition_runs(
+                infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
+            )
             raise
 
         # Outside the boundary: once every object is imported, a later failure must not mark the branch as failed.
         await self._update_sync_status(branch_name=plan.infrahub_branch_name, status=sync_status)
 
         # A re-cloned copy can still change check definitions in the graph, and a skipped first fingerprint never recurs.
-        await self.run_imported_check_definitions(
+        await self._start_imported_check_definition_runs(
             infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
         )
 
@@ -814,21 +814,22 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 f"Started a run of every member of the check definition {definition.name!r}: {definition.reasons_label}"
             )
 
-    async def _run_imported_check_definitions_after_failure(
+    async def _start_imported_check_definition_runs(
         self, infrahub_branch_name: str, commit: str, check_import: CheckDefinitionImportResult
     ) -> None:
-        """Start the runs of the check definitions a failed import changed, logging a failure to start them.
+        """Start the runs of the check definitions an import changed, logging a failure to start them.
 
-        Raises nothing but cancellation, so the import failure in flight stays the one reported.
+        Raises nothing but cancellation: an import failure in flight stays the one reported, and an import that
+        saved every object does not fail.
         """
         try:
             await self.run_imported_check_definitions(
                 infrahub_branch_name=infrahub_branch_name, commit=commit, check_import=check_import
             )
         except Exception:  # noqa: BLE001
-            # The workflow client and the event loop can raise many types, and none may replace the import failure.
+            # The workflow client and the event loop can raise many types, and none may change the import outcome.
             get_run_logger().exception(
-                f"Failed to start the runs of the check definitions changed by the failed import of branch "
+                f"Failed to start the runs of the check definitions changed by the import of branch "
                 f"'{infrahub_branch_name}'"
             )
 
@@ -1541,10 +1542,12 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         definitions = await self._build_python_check_definitions(
             branch_name=branch_name, commit=commit, config_file=config_file
         )
-        check_import = await self._apply_python_check_definitions(
+        check_import = CheckDefinitionImportResult()
+        await self._apply_python_check_definitions(
             branch_name=branch_name,
             definitions=definitions,
             fingerprint_composer=self._build_fingerprint_composer(commit=commit),
+            result=check_import,
         )
         await self._delete_stale_nodes(branch_name=branch_name, nodes=check_import.stale)
 
@@ -1604,10 +1607,12 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         branch_name: str,
         definitions: list[CheckDefinitionWithClosure],
         fingerprint_composer: FingerprintComposer,
-    ) -> CheckDefinitionImportResult:
+        result: CheckDefinitionImportResult,
+    ) -> None:
         """Reconcile the desired check definitions against the graph by creating and updating.
 
-        Returns the check definitions created or changed, with the reasons, and those the repository no longer
+        Records in `result` each check definition as soon as it is created or changed, with the reasons, so a
+        caller that catches a failure still has those already saved, and then those the repository no longer
         declares, left for the caller to delete.
 
         Mutates graph nodes whose names are globally unique, so it must run serialized against any
@@ -1659,7 +1664,6 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             list1=list(check_definition_in_graph.keys()), list2=list(local_check_definitions.keys())
         )
 
-        changed: list[ImportedCheckDefinition] = []
         for check_name in only_local:
             log.info(f"New CheckDefinition {check_name!r} found, creating")
             local_check = local_check_definitions[check_name].information
@@ -1667,7 +1671,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 created = await self.create_python_check_definition(
                     branch_name=branch_name, check=local_check, fingerprint_state=fingerprint_states.get(check_name)
                 )
-            changed.append(
+            result.changed.append(
                 ImportedCheckDefinition(
                     definition_id=str(created.id),
                     name=check_name,
@@ -1691,7 +1695,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                     existing_check=existing_check,
                     fingerprint_state=fingerprint_states.get(check_name),
                 )
-            changed.append(
+            result.changed.append(
                 ImportedCheckDefinition(
                     definition_id=str(existing_check.id),
                     name=check_name,
@@ -1700,10 +1704,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
             )
 
-        return CheckDefinitionImportResult(
-            changed=changed,
-            stale={check_name: check_definition_in_graph[check_name] for check_name in only_graph},
-        )
+        result.stale.update({check_name: check_definition_in_graph[check_name] for check_name in only_graph})
 
     async def _resolve_check_targets(self, branch_name: str, check: CheckDefinitionInformation) -> str | None:
         """Resolve the target group name of a check definition to its node id, or None for a global check.
