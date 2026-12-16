@@ -281,7 +281,7 @@ The impact is then `DONE` with no step, and `invalid_operations` has one entry f
 
 | `reason` | Situation | `current_value` |
 | --- | --- | --- |
-| `ELEMENT_REMOVED` | The kind, attribute, or relationship that the operation changes is no longer in the schema of the branch | `null` |
+| `ELEMENT_REMOVED` | The kind, attribute, or relationship that the operation changes is no longer in the schema of the branch, or the property that the operation sets is no longer there, for example a parameter of the previous kind of an attribute whose kind the branch changed | `null` |
 | `VALUE_CHANGED` | The property that the operation changes, or the name of the kind that it renames, has another value on the branch than at staging | The value on the branch |
 | `ELEMENT_EXISTS` | The kind, attribute, or relationship that the operation adds, or the new name of a kind, is already in the schema of the branch | The definition of the element on the branch |
 

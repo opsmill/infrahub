@@ -29232,7 +29232,7 @@ enum SchemaChangeInvalidOperationReason {
   """
   ELEMENT_EXISTS
   """
-  The branch's current schema no longer has the kind, attribute or relationship that the operation changes.
+  The branch's current schema no longer has the kind, attribute or relationship that the operation changes, or the property that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed.
   """
   ELEMENT_REMOVED
   """

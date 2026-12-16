@@ -40774,7 +40774,7 @@ export type SchemaChangeImpactType = typeof SchemaChangeImpactType[keyof typeof 
 export const SchemaChangeInvalidOperationReason = {
   /** The branch's current schema already has the kind, attribute or relationship that the operation adds, or the name that it renames a kind to. */
   ELEMENT_EXISTS: 'ELEMENT_EXISTS',
-  /** The branch's current schema no longer has the kind, attribute or relationship that the operation changes. */
+  /** The branch's current schema no longer has the kind, attribute or relationship that the operation changes, or the property that the operation sets, for example a parameter of the previous kind of an attribute whose kind the branch changed. */
   ELEMENT_REMOVED: 'ELEMENT_REMOVED',
   /** The current value of the property differs from the previous value stored in the operation. */
   VALUE_CHANGED: 'VALUE_CHANGED'
