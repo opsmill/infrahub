@@ -167,6 +167,12 @@ class TestWorker(TestWorkerInfrahubAsync):
         assert flow_after.state.type == StateType.COMPLETED
         assert calls == []
 
+    async def test_polling_client_uses_the_prefect_client_defaults(self, prefect_worker: InfrahubWorkerAsync) -> None:
+        http_client = prefect_worker.client._client
+
+        assert http_client.headers["accept-encoding"] == "identity"
+        assert http_client.enable_csrf_support is False
+
     async def _run_git_command(self, *args: str) -> str | None:
         proc = await asyncio.create_subprocess_exec(
             "git",
