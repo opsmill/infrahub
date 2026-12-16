@@ -24,6 +24,14 @@ def describe_running_apply(*, branch_name: str) -> str:
     return f"An apply of the schema change staged on branch '{branch_name}' is running."
 
 
+def describe_stopped_apply(*, branch_name: str) -> str:
+    """Return the refusal of a request on a branch whose apply stopped, or failed without a complete rollback."""
+    return (
+        f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
+        f"Run 'infrahub recover apply {branch_name}' to roll it back."
+    )
+
+
 def describe_stopped_apply_without_lock(*, branch_name: str) -> str:
     """Return the refusal of a request on a branch whose apply stopped while no worker holds its lock."""
     return (
@@ -40,10 +48,7 @@ def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> s
         case StagedApplyState.RUNNING:
             return describe_running_apply(branch_name=branch_name)
         case StagedApplyState.STOPPED:
-            return (
-                f"An apply of the schema change staged on branch '{branch_name}' stopped before it ended. "
-                f"Run 'infrahub recover apply {branch_name}' to roll it back."
-            )
+            return describe_stopped_apply(branch_name=branch_name)
         case StagedApplyState.STOPPED_WITHOUT_LOCK:
             return describe_stopped_apply_without_lock(branch_name=branch_name)
         case StagedApplyState.LEFT_RUNNING:

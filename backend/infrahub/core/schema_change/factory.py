@@ -50,6 +50,7 @@ from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNa
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
+from infrahub.core.schema_change.staging.apply_admission import StagedApplyAdmission
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
@@ -381,14 +382,18 @@ def build_staged_schema_change_applier(
     worker_liveness: WorkerLiveness,
 ) -> StagedSchemaChangeApplier:
     return StagedSchemaChangeApplier(
-        gate=build_staged_apply_gate(db=db, cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness),
+        admission=StagedApplyAdmission(
+            gate=build_staged_apply_gate(
+                db=db, cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness
+            ),
+            branch_reader=build_stored_branch_reader(db=db),
+            status_checker=status_checker,
+            schema_reader=build_branch_schema_reader(
+                db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
+            ),
+        ),
         locks=StagedApplyLocks(
             lock_registry=lock_registry, impact_lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS
-        ),
-        branch_reader=build_stored_branch_reader(db=db),
-        status_checker=status_checker,
-        schema_reader=build_branch_schema_reader(
-            db=db, schema_manager=schema_manager, lock_registry=lock_registry, registry_reloader=registry_reloader
         ),
         planner=StagedApplyPlanner(
             impacts=build_schema_change_impact_repository(db=db),

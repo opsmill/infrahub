@@ -46,6 +46,7 @@ from infrahub.core.schema_change.staging.applier import (
     StagedSchemaChangeApplier,
     UnappliedStagedChange,
 )
+from infrahub.core.schema_change.staging.apply_admission import StagedApplyAdmission
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
@@ -420,14 +421,16 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         sequence=[staged] if setup.staged_under_lock is None else [staged, setup.staged_under_lock]
     )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
-        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
-        branch_reader=FixedBranchReader(branches=[branch], journal=journal),
-        status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
-        schema_reader=FixedBranchSchemaReader(
-            states={BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH)},
-            journal=journal,
+        admission=StagedApplyAdmission(
+            gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
+            branch_reader=FixedBranchReader(branches=[branch], journal=journal),
+            status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
+            schema_reader=FixedBranchSchemaReader(
+                states={BRANCH_NAME: BranchSchemaState(branch=branch, schema=schema, schema_hash=BRANCH_SCHEMA_HASH)},
+                journal=journal,
+            ),
         ),
+        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         planner=StagedApplyPlanner(impacts=impacts, calculator=calculator),
         store=store,
         version_resolver=build_version_resolver(journal=journal),
@@ -1237,18 +1240,20 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
     )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
-        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
-        branch_reader=FixedBranchReader(branches=[branch], journal=[]),
-        status_checker=FixedBranchWriteChecker(journal=[]),
-        schema_reader=FixedBranchSchemaReader(
-            states={
-                BRANCH_NAME: BranchSchemaState(
-                    branch=branch, schema=equivalence_base_schema, schema_hash=BRANCH_SCHEMA_HASH
-                )
-            },
-            journal=[],
+        admission=StagedApplyAdmission(
+            gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
+            branch_reader=FixedBranchReader(branches=[branch], journal=[]),
+            status_checker=FixedBranchWriteChecker(journal=[]),
+            schema_reader=FixedBranchSchemaReader(
+                states={
+                    BRANCH_NAME: BranchSchemaState(
+                        branch=branch, schema=equivalence_base_schema, schema_hash=BRANCH_SCHEMA_HASH
+                    )
+                },
+                journal=[],
+            ),
         ),
+        locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         planner=StagedApplyPlanner(impacts=apply_impacts, calculator=apply_calculator),
         store=RecordingStagedApplyStore(started=STARTED, journal=[]),
         version_resolver=build_version_resolver(journal=[]),

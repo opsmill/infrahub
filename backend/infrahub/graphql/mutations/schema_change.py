@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from graphene import Boolean, Field, Mutation, ObjectType, String
 
 from infrahub import lock
-from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core.constants import GlobalPermissions
 from infrahub.core.schema_change.factory import (
     build_staged_apply_gate,
@@ -120,7 +119,6 @@ class SchemaChangeStagedApply(Mutation):
 
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
-        await build_branch_status_checker(db=graphql_context.db, cache=service.cache).check(branch=branch)
 
         reviewed = await _build_staged_apply_gate(graphql_context=graphql_context).check_reviewed(
             branch_name=branch.name, schema_change_id=schema_change_id

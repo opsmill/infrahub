@@ -6,19 +6,16 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
-from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR,
 )
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.apply_admission import RefusedApply
 from infrahub.core.schema_change.staging.apply_planner import RefusedStagedUpdate, UncalculatedStagedUpdate
-from infrahub.core.schema_change.staging.apply_state import describe_stopped_apply_without_lock
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
-    BranchStatusError,
     SchemaChangeRecordNotFoundError,
     SchemaUpdateRollbackError,
     StagedSchemaChangeNotFoundError,
@@ -30,18 +27,16 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.branch.enums import BranchStatus
     from infrahub.core.schema.update_coordinator import WorkflowMigrations
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
     from infrahub.core.schema_change.protocols import (
-        BranchRegistrySchemaReader,
-        BranchStateReader,
-        BranchWriteChecker,
         StagedApplyAnnouncer,
         StagedApplyBranchStatusWriter,
         StagedApplyStore,
     )
-    from infrahub.core.schema_change.repository import StartedApply
-    from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.staging.apply_admission import StagedApplyAdmission
     from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
     from infrahub.core.schema_change.staging.apply_planner import PlannedStagedUpdate, StagedApplyPlanner
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersion, SchemaChangeVersionResolver
@@ -100,11 +95,8 @@ class StagedSchemaChangeApplier:
     def __init__(
         self,
         *,
-        gate: StagedApplyGate,
+        admission: StagedApplyAdmission,
         locks: StagedApplyLocks,
-        branch_reader: BranchStateReader,
-        status_checker: BranchWriteChecker,
-        schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner,
         store: StagedApplyStore,
         version_resolver: SchemaChangeVersionResolver,
@@ -113,11 +105,8 @@ class StagedSchemaChangeApplier:
         branch_status: StagedApplyBranchStatusWriter,
         clock: Callable[[], Timestamp],
     ) -> None:
-        self.gate = gate
+        self.admission = admission
         self.locks = locks
-        self.branch_reader = branch_reader
-        self.status_checker = status_checker
-        self.schema_reader = schema_reader
         self.planner = planner
         self.store = store
         self.version_resolver = version_resolver
@@ -154,9 +143,9 @@ class StagedSchemaChangeApplier:
             Exception: What the calculation or the update raised, after the apply is recorded as failed.
 
         """
-        staged = await self._read_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
-        if isinstance(staged, UnappliedStagedChange):
-            return staged
+        refused = await self.admission.check_before_locks(branch_name=branch_name, schema_change_id=schema_change_id)
+        if refused is not None:
+            return _refused(error=refused.text)
 
         async with self.locks.hold(branch_name=branch_name):
             return await self._apply(
@@ -167,39 +156,20 @@ class StagedSchemaChangeApplier:
                 task_id=task_id,
             )
 
-    async def _read_reviewed(
-        self, branch_name: str, schema_change_id: str
-    ) -> StagedSchemaChangeState | UnappliedStagedChange:
-        """Return the schema change staged on the branch, or the refusal of a missing or replaced one or of an apply that did not end."""
-        reviewed = await self.gate.check_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
-        if isinstance(reviewed, StagedSchemaChangeState):
-            return reviewed
-        return _refused(error=reviewed.message)
-
     async def _apply(
         self, branch_name: str, schema_change_id: str, user_id: str, migrations_run: WorkflowMigrations, task_id: str
     ) -> StagedApplyResult:
-        branch = await self.branch_reader.get_branch(name=branch_name)
-        # This apply holds the apply lock of the branch, so a branch still applying was left by a worker that stopped.
-        if branch.status == BranchStatus.APPLYING:
-            return _refused(error=describe_stopped_apply_without_lock(branch_name=branch_name))
-        try:
-            await self.status_checker.check(branch)
-        except BranchStatusError as exc:
-            return _refused(error=error_text(exc))
-        # The registry of this worker must hold the stored schema of the branch before the update replaces it.
-        await self.schema_reader.refresh_registry(branch_name=branch.name)
+        admitted = await self.admission.admit(branch_name=branch_name, schema_change_id=schema_change_id)
+        if isinstance(admitted, RefusedApply):
+            return _refused(error=admitted.text)
 
-        staged = await self._read_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
-        if isinstance(staged, UnappliedStagedChange):
-            return staged
-
+        branch = admitted.branch
         applying = _ApplyingBranch(branch=branch, status_before=branch.status)
         try:
             await self.branch_status.mark_applying(branch=branch)
             result = await self._apply_on_applying_branch(
                 applying=applying,
-                staged=staged,
+                staged=admitted.staged,
                 user_id=user_id,
                 migrations_run=migrations_run,
                 task_id=task_id,
