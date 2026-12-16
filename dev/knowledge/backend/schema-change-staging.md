@@ -155,7 +155,9 @@ running the validations, counting the migrations, or storing the impact (the
 `core/schema_change/constants.py`, apart from the one of a calculation that did not start). The
 impact never stores the text of the exception, which can hold details of the database. When
 `fail_impact` itself raises, `calculate` raises that error and the impact stays `running`. A
-cancellation is not caught, and also leaves the impact `running`.
+cancellation, while the calculation waits for the lock or while it runs, sets a `running` impact to
+`failed` with `SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR` before the cancellation is raised; a
+cancellation of the caller does not stop that write.
 
 ## Invalid operations and the schema error
 

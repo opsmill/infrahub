@@ -13,16 +13,17 @@ Changes](schema-change-staging.md). The code is in `backend/infrahub/core/schema
 
 The mutation `SchemaChangeStagedApply` takes `schema_change_id`, the ID of the staged schema change
 that the user reviewed, submits the flow `schema-change-staged-apply` with the branch and that ID,
-and returns its task. It needs `manage_schema`, runs `BranchStatusChecker.check`, and is in no
-allowlist of [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), so it is
-refused on a merged branch, on a branch that needs a rebase, while a merge runs, and while the
-branch is `APPLYING` or `APPLY_FAILED`. It raises
-`StagedSchemaChangeNotFoundError` when the branch holds no staged schema change, and
+and returns its task. It needs `manage_schema`, and is in no allowlist of [the GraphQL
+middleware](branch-status.md#1-graphql-middleware-catch-all), so the middleware refuses it on a
+merged branch, on a branch that needs a rebase, while a merge runs, and while the branch is
+`APPLYING` or `APPLY_FAILED`; the mutation runs no branch check of its own. It then raises the
+refusal that `staging/apply_gate.py::StagedApplyGate.check_reviewed` returns, in this order:
+`StagedSchemaChangeNotFoundError` when the branch holds no staged schema change,
+`StagedSchemaChangeApplyUnfinishedError` while an apply runs and after an apply stopped ([the states
+that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)), and
 `StagedSchemaChangeReplacedError` (409) when the branch stages another schema change than the one of
 the ID, because a new staging replaces the staged schema change and the apply would otherwise apply
-a change that its user did not review. It is refused while an apply runs and after an apply stopped
-([the states that refuse it](#refusals-while-an-apply-runs-or-after-it-stopped)). The mutation
-writes no record: the flow creates the application of the apply, and checks the ID again, because a
+a change that its user did not review. The mutation writes no record: the flow creates the application of the apply, and checks the ID again, because a
 staging can replace the schema change between the mutation and the flow. The submission tags the
 run with the branch (`WorkflowTag.BRANCH`), as the submission of a calculation does, and the run is
 named "Apply the staged schema change", without the branch.
@@ -35,19 +36,21 @@ task with that error.
 
 ## The steps of an apply
 
-- Under the locks, the apply first refuses a branch that is still `APPLYING`: it holds the apply
-  lock of the branch, so that status was left by an apply whose worker stopped, and the text names
-  `infrahub recover apply <branch> --force`.
-- Before it waits for the locks, and again under them, the apply refuses a branch with no staged
-  schema change, a staged schema change other than the one of the request
-  (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. Under the
-  locks it also refuses a branch that `BranchStatusChecker.check` refuses. These refusals write no
-  record, so the task fails with their text and the staged schema change gets no step. The text of
-  a replaced schema change gives the advice of the 409 of the mutation: read the staged schema
-  change of the branch again and review it before applying it. The read before the locks keeps a
-  second apply from waiting behind the lock of a worker that stopped. Under the apply lock no other
-  apply runs, so a `running` application found there is one that an earlier apply left, and it is
-  refused with the text of `LEFT_RUNNING`.
+- Before it waits for the locks, the apply runs
+  `staging/apply_admission.py::StagedApplyAdmission.check_before_locks`, which returns the refusal
+  of `StagedApplyGate.check_reviewed`, the check that the mutation runs, with the same texts in the
+  same order. This read keeps a second apply from waiting behind the lock of a worker that stopped.
+- Under the locks, `StagedApplyAdmission.admit` reads the branch from the database and refuses it
+  when it is still `APPLYING`: the apply holds the apply lock of the branch, so that status was left
+  by an apply whose worker stopped, and the text names `infrahub recover apply <branch> --force`. It
+  refuses a branch that is `APPLY_FAILED` with the text that names `infrahub recover apply <branch>`.
+  It then refuses a branch that `BranchStatusChecker.check` refuses, refreshes the registry of the
+  worker with the stored schema of the branch, and runs `StagedApplyGate.check_reviewed` again.
+  Under the apply lock no other apply runs, so a `running` application found there is one that an
+  earlier apply left, and it is refused with the text of `LEFT_RUNNING`.
+- These refusals write no record, so the task fails with their text and the staged schema change
+  gets no step. The text of a replaced schema change is the one of the 409 of the mutation: read the
+  staged schema change of the branch again and review it before you apply or discard it.
 - After these checks, the apply sets the branch to `APPLYING` with its write block ([The branch
   status and the write block of an apply](#the-branch-status-and-the-write-block-of-an-apply)).
 - The application of the apply is created `running` before the impact is calculated, with the
@@ -83,7 +86,8 @@ task with that error.
   application to `failed`. Once the update starts, a cancellation does not stop it or the events
   after it, as for [a load](schema-change-recording.md#how-a-load-records-its-schema-change). A
   cancellation during the calculation sets the application to `failed`, because an application left
-  `running` reads as an apply whose worker stopped. A worker that stops leaves the application
+  `running` reads as an apply whose worker stopped, and the calculator sets the impact to `failed`
+  with `SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR`. A worker that stops leaves the application
   `running` and the branch `APPLYING`.
 - When the apply ends, applied, refused, or failed with a rollback that completed, it gives the
   branch back its status from before the apply and lifts the write block. An applied apply does so
@@ -104,7 +108,8 @@ task with that error.
   a schema load from changing the schema of the branch between the calculation and the update.
 - The branch status `APPLYING` shows that an apply runs or that its worker stopped. The apply lock
   has no time to live, because the worker named in its token is what tells the two apart, for the
-  detection, the recovery and the refusals (`staging/apply_state.py::ApplyLockHolder`). The lock
+  detection, the recovery and the refusals, which all read the lock through
+  `staging/apply_lock_reader.py::StagedApplyLockReader`. The lock
   cleanup task (`locks/tasks.py::clean_up_deadlocks`) still deletes the lock when the worker named
   in it is not active and the worker asked for the lock more than 15 minutes ago.
   The apply asks for the impact lock with the time to live and the renewal of a calculation
@@ -116,36 +121,41 @@ task with that error.
 
 ## Refusals while an apply runs or after it stopped
 
-Staging, `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, and
-`SchemaChangeStagedDiscard` call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
-It reads the staged schema change of the branch and the state of its apply, and raises
-`StagedSchemaChangeApplyUnfinishedError` (422) with the text of
-`staging/apply_state.py::describe_unfinished_apply`. The state is read even when no application is
-`running`, because a worker that stopped before it started an application, or after it ended one,
-leaves the apply lock held:
+Staging, `SchemaChangeStagedImpactCalculate` and `SchemaChangeStagedDiscard` call
+`staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`; `SchemaChangeStagedApply` and the
+apply task call `StagedApplyGate.check_reviewed`. Both read the staged schema change of the branch
+and the state of its apply, and refuse with `StagedSchemaChangeApplyUnfinishedError` (422) and the
+text of `staging/apply_state.py::describe_unfinished_apply`. The gate reads the status of the branch
+from the database, and the apply lock through `StagedApplyLockReader`; it never waits for the apply
+lock. The lock reader finds a lock left by a stopped worker when the worker named in its token is
+not active and asked for the lock more than the grace period ago; a token that holds no readable
+time is held. The state is read even when no application is `running`, because a worker that
+stopped before it started an application, or after it ended one, leaves the apply lock held:
 
 | State | When | The text names |
 | --- | --- | --- |
 | `NONE` | No application is `running`, the branch is not `APPLY_FAILED`, and no worker holds the apply lock | Nothing; the request goes on |
-| `RUNNING` | The application of an apply is `running`, and it started less than the grace period ago or an active worker holds the apply lock; or no application is `running` and the apply lock is held by an active worker or was asked for less than the grace period ago | No command |
-| `STOPPED` | The write block of the branch is `APPLY_FAILED`; or the application is `running`, the grace period has passed, and a worker that is not active holds the apply lock | `infrahub recover apply <branch>` |
-| `STOPPED_WITHOUT_LOCK` | The application is `running`, the grace period has passed, and the apply lock is absent or its token names no worker | `infrahub recover apply <branch> --force` |
-| `LOCK_LEFT` | No application is `running`, and a worker that is not active holds the apply lock, asked for more than the grace period ago | The wait for the lock cleanup task, or `infrahub recover apply <branch>` |
-| `LEFT_RUNNING` | The apply holds the apply lock and finds a `running` application; it reads neither the lock nor the workers | `infrahub recover apply <branch> --force` |
+| `RUNNING` | The application of an apply is `running` and started less than the grace period ago; or the apply lock is held, and not left by a stopped worker | The wait for the task "Apply the staged schema change" of the branch |
+| `STOPPED` | The branch is `APPLY_FAILED` in the database; or the application is `running`, it started more than the grace period ago, and a stopped worker left the apply lock | `infrahub recover apply <branch>` |
+| `STOPPED_WITHOUT_LOCK` | The application is `running`, it started more than the grace period ago, and the apply lock is absent or its token names no worker | `infrahub recover apply <branch> --force` |
+| `LOCK_LEFT` | No application is `running`, and a stopped worker left the apply lock | The wait for the lock cleanup task, or `infrahub recover apply <branch>` |
+| `LEFT_RUNNING` | The task that reads holds the apply lock (`InfrahubLock.is_held_by_current_task`) and finds a `running` application; it reads neither the lock nor the workers | `infrahub recover apply <branch> --force` |
 
 The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
 merge](branch-status.md#failed-merge-detection). These mutations are also refused by [the write
 block](#the-branch-status-and-the-write-block-of-an-apply) while the branch is `APPLYING` or
 `APPLY_FAILED`, except the discard, which reads only this state.
 
-The write of a staging, a recalculation or a discard writes nothing when it finds a `running`
-application, so the request reads the staged schema change again before it answers. When no apply
-runs or stopped by then, the apply that the write found has ended, and
-`StagedApplyGate.refuse_apply_found_running` raises
+The write of a recalculation or a discard writes nothing when it finds a `running` application, so
+the request reads the staged schema change and the state of its apply once more, and chooses its
+answer from that read. When no apply runs or stopped by then and the same schema change is staged,
+the apply that the write found has ended, and the request raises
 `SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR`, which tells the user to retry. A
 recalculation whose read finds another staged schema change raises
 `StagedSchemaChangeReplacedDuringRecalculationError` (409), which tells the user to recalculate
-again (`staging/recalculator.py::StagedImpactRecalculator`).
+again (`staging/recalculator.py::StagedImpactRecalculator`). The write of a staging runs under the
+global schema lock, after the gate refused a running application under that lock, so its own
+condition on a `running` application is a backstop: it refuses with the text of `RUNNING`.
 
 ## The branch status and the write block of an apply
 
@@ -173,8 +183,9 @@ The apply follows [the failure pattern of a merge](merge-failure-recovery.md):
 single-flighted with `CANCEL_NEW`) and once when the API server starts, after the detection of a
 failed merge, as a best effort that does not stop the start.
 
-- For each branch that is `APPLYING`, it reads the apply lock of the branch. When a worker that is
-  not active holds it, and the grace period after the worker asked for the lock has passed, it sets
+- For each branch that is `APPLYING`, it reads the apply lock of the branch through
+  `StagedApplyLockReader`, which lists the active workers once for every branch. When a worker that
+  is not active holds it, and the grace period after the worker asked for the lock has passed, it sets
   the branch to `APPLY_FAILED` and logs `schema_change.staged_apply.failure.detected`. The grace
   period counts from the time in the lock token, because no renewal changes it.
 - A branch whose apply lock is absent is not flagged, because a cache flush during a running apply
