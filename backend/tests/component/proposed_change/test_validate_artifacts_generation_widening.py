@@ -294,9 +294,12 @@ class TestValidateArtifactsGenerationWidening(ArtifactRegenTestBase):
         ]
         assert warnings == case.expected_warnings
         assert {
-            call["parameters"]["model"].target_id
+            call["parameters"]["model"].target_id: call["tags"]
             for call in workflow_recorder.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)
-        } == {dataset["device_ids"][name] for name in case.expected_devices}
+        } == {
+            device_id: ["infrahub.app/branch/feature/artifact-widening", f"infrahub.app/node/{device_id}"]
+            for device_id in (dataset["device_ids"][name] for name in case.expected_devices)
+        }
 
     @staticmethod
     def _submitted_check(workflow_recorder: WorkflowRecorder, definition_name: str) -> RequestArtifactDefinitionCheck:

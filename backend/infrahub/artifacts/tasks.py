@@ -12,7 +12,7 @@ from infrahub.workflows.utils import add_tags
 
 @flow(name="git-repository-check-artifact-create", flow_run_name="Check artifact creation")
 async def create(model: CheckArtifactCreate) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.target_id])
+    await add_tags(others=model.flow_run_tags)
 
     client = get_client()
     client.request_context = model.context.to_request_context()

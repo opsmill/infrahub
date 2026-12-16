@@ -127,7 +127,11 @@ async def execute_query(
             params=params,
         )
         await service.workflow.submit_workflow(
-            workflow=GRAPHQL_QUERY_GROUP_UPDATE, context=context, parameters={"model": model}
+            workflow=GRAPHQL_QUERY_GROUP_UPDATE,
+            context=context,
+            parameters={"model": model},
+            # Created with the tags the flow adds, so the flow sends no tag update of its own.
+            tags=model.flow_run_tags,
         )
 
     return response_payload

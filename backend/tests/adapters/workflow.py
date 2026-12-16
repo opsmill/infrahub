@@ -52,7 +52,7 @@ class WorkflowRecorder(InfrahubWorkflow):
         tags: list[str] | None = None,
         priority: WorkflowPriority | None = None,
     ) -> Any:
-        self.calls.append({"kind": "execute", "workflow": workflow, "parameters": parameters or {}})
+        self.calls.append({"kind": "execute", "workflow": workflow, "parameters": parameters or {}, "tags": tags or []})
         if workflow.name in self.execute_results:
             return self.execute_results[workflow.name]
         if expected_return is ValidatorConclusion:
