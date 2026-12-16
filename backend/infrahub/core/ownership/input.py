@@ -299,7 +299,7 @@ class OwnerInputParser:
         return holder, self._given_owners(value=value.get(OWNERS_KEY), path=f"{path}.{OWNERS_KEY}")
 
     def _given_sources(self, holder: HolderKey, value: Any, path: str) -> tuple[HolderKey, GivenOwners | None]:
-        # Null is kept for the sources that a field will inherit from its node, so it gives nothing yet.
+        # Null is refused, so that it stays free for an inherit state of the sources, if one comes later.
         if value is None:
             raise ValidationError({path: "Sources must be a list"})
         return holder.sources(), self._given_owners(value=value, path=path, rule=NODE_SOURCE_RULE)
