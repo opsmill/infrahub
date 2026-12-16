@@ -66,7 +66,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
             ValidationError: If any relationship data contains from_pool.
 
         """
-        schema: ProfileSchema = cls._meta.active_schema  # type: ignore[assignment]
+        schema: ProfileSchema = cls._meta.active_schema
         for rel_schema in schema.relationships:
             rel_name = rel_schema.name
             if rel_name not in data:
@@ -99,7 +99,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
     ) -> None:
         if not node_ids:
             # A copy, so that the templates do not join the peers held by the manager.
-            related_nodes = list(await obj.related_nodes.get_relationships(db=db))  # type: ignore[attr-defined]
+            related_nodes = list(await obj.related_nodes.get_relationships(db=db))
             if hasattr(obj, "related_templates"):
                 related_nodes.extend(await obj.related_templates.get_relationships(db=db))
             node_ids = [rel.peer_id for rel in related_nodes]
@@ -198,7 +198,7 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         workflow_service = graphql_context.active_service.workflow
         related_node_ids = await cls._get_profile_related_node_ids(db=db, obj=obj)
 
-        profile_schema: ProfileSchema = obj.get_schema()  # type: ignore[assignment]
+        profile_schema: ProfileSchema = obj.get_schema()
         component_registry = get_component_registry()
         constraint = await component_registry.get_component(RelationshipProfileRemovalConstraint, db=db, branch=branch)
         await constraint.validate_profile_deletion(profile=obj, profile_schema=profile_schema)

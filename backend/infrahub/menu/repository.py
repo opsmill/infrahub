@@ -102,7 +102,7 @@ class MenuRepository:
         for attr_name, value in attrs_to_update.items():
             attr = getattr(node, attr_name)
             attr.value = value
-        await node.parent.update(data=parent, db=self.db)  # type: ignore[arg-type]
+        await node.parent.update(data=parent, db=self.db)
         await node.save(db=self.db)
 
     async def create_menu_item(self, new_menu_item: MenuItemDict, parent: CoreMenuItem | None) -> CoreMenuItem:

@@ -632,7 +632,7 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             if InfrahubKind.IPADDRESSPOOL in pool_labels or InfrahubKind.IPPREFIXPOOL in pool_labels:
                 data_from_pool["peer_kind"] = self.schema.peer
 
-            assigned_peer: Node = await pool.get_resource(  # type: ignore[attr-defined]
+            assigned_peer: Node = await pool.get_resource(
                 db=db, branch=self.branch, at=at, user_id=user_id, **data_from_pool
             )
             self.set_peer(value=assigned_peer)
@@ -1667,13 +1667,13 @@ class RelationshipManager[RelationshipManagerPeerType]:
 
     async def _validate_hierarchy(self) -> None:
         schema = self.node.get_schema()
-        if schema.is_profile_schema or schema.is_template_schema or not schema.hierarchy:  # type: ignore[union-attr]
+        if schema.is_profile_schema or schema.is_template_schema or not schema.hierarchy:
             return
 
-        if self.name == "parent" and not schema.parent:  # type: ignore[union-attr]
+        if self.name == "parent" and not schema.parent:
             raise ValidationError({self.name: f"Not supported to assign a value to parent for {schema.kind}"})
 
-        if self.name == "children" and not schema.children:  # type: ignore[union-attr]
+        if self.name == "children" and not schema.children:
             raise ValidationError({self.name: f"Not supported to assign some children for {schema.kind}"})
 
     async def update_relationships(

@@ -33,7 +33,7 @@ from infrahub.git.writeback.models import (
 from infrahub.git.writeback.queries import RepositoryWriteLockQuery
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from infrahub.core.branch import Branch
@@ -310,7 +310,7 @@ class WritebackIntentStore:
         return result
 
     @asynccontextmanager
-    async def _state_lock(self, *, repository_id: str) -> AsyncIterator[None]:
+    async def _state_lock(self, *, repository_id: str) -> AsyncGenerator[None]:
         lock = self.lock_registry.get(name=repository_id, namespace=STATE_LOCK_NAMESPACE, ttl=STATE_LOCK_TTL_SECONDS)
         bound = asyncio.timeout(self.acquire_seconds)
         try:

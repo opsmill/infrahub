@@ -533,7 +533,7 @@ async def create_accounts_group(
     log.info(f"Created account group: {name}")
 
     for account in accounts:
-        await group.members.add(db=db, data=account)  # type: ignore[arg-type]
+        await group.members.add(db=db, data=account)
         await group.members.save(db=db)
         log.info(f"Assigned account group: {name} to {account.name.value}")
 

@@ -244,7 +244,7 @@ def test_diff_simple_object() -> None:
 
     diff_12 = obj1.diff(obj2)
     # Testing cross-type diff which works at runtime but violates type hint
-    diff_13 = obj1.diff(obj3)  # type: ignore[arg-type]
+    diff_13 = obj1.diff(obj3)
 
     assert obj1.diff(obj11).has_diff is False
     assert diff_12.has_diff is True
