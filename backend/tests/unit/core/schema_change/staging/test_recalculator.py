@@ -14,7 +14,6 @@ from infrahub.core.schema_change.impact_repository import build_running_staged_i
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.recalculator import StagedImpactRecalculator
 from infrahub.core.timestamp import Timestamp
@@ -25,8 +24,8 @@ from infrahub.exceptions import (
 )
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.unit.core.schema_change.staging.helpers import (
-    FixedApplyStateReader,
     RecordingImpactStore,
+    RunningApplicationStateReader,
     SequencedStagedSchemaChangeReader,
     SteppingClock,
 )
@@ -99,7 +98,7 @@ def build_recalculation(*, reads: list[StagedSchemaChangeState | None], replaces
         recalculator=StagedImpactRecalculator(
             gate=StagedApplyGate(
                 schema_changes=SequencedStagedSchemaChangeReader(sequence=reads),
-                apply_state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING),
+                apply_state_reader=RunningApplicationStateReader(),
                 clock=SteppingClock(start=NOW, step_seconds=0),
             ),
             submitter=StagedImpactCalculationSubmitter(workflow=workflow, impacts=store),

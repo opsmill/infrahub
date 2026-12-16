@@ -391,7 +391,9 @@ class TestSchemaUpdateAndRollback:
             db=db,
             schema_manager=registry.schema,
             rollbacker=FailingGraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.DIRECT, record_store=build_schema_change_repository(db=db)
+            ),
         )
         with pytest.raises(SchemaUpdateRollbackError) as raised:
             await coordinator.execute(

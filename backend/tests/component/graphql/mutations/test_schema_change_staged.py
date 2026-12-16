@@ -21,6 +21,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.core.timestamp import Timestamp
@@ -91,10 +92,6 @@ EDIT_DEFAULT_BRANCH = GlobalPermission(
 NOT_STARTED_ERROR = "The calculation could not be started."
 NOT_STAGED_SCHEMA_CHANGE_ID = "0b6f2c1e-4d3a-4e5f-9a8b-7c6d5e4f3a2b"
 """The schema change that a request names on a branch that stages none."""
-APPLY_STOPPED_ERROR = (
-    "An apply of the schema change staged on branch '{branch}' stopped before it ended. "
-    "Run 'infrahub recover apply {branch}' to roll it back."
-)
 
 
 class Requester(StrEnum):
@@ -302,7 +299,9 @@ MERGED_BRANCH = RefusalCase(
     expected_error="Branch '{branch}' has been merged and is read-only. No modifications are allowed.",
 )
 AFTER_AN_APPLY_STOPPED = RefusalCase(
-    name="after-an-apply-stopped", apply_progress=ApplyProgress.STOPPED, expected_error=APPLY_STOPPED_ERROR
+    name="after-an-apply-stopped",
+    apply_progress=ApplyProgress.STOPPED,
+    expected_error=SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR,
 )
 """The state of an apply that refuses a request; the unit tests of the gate cover every state."""
 REPLACED = RefusalCase(
@@ -387,7 +386,11 @@ async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, pr
     branch_name = f"{prefix}-{case.branch_name}"
     if case.apply_progress == ApplyProgress.STOPPED:
         seeded = await seed_stopped_apply(
-            db=environment.db, cache=environment.cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID
+            db=environment.db,
+            cache=environment.cache,
+            branch_name=branch_name,
+            lock_holder=STOPPED_WORKER_ID,
+            branch_status=BranchStatus.APPLY_FAILED,
         )
         return PreparedRefusal(branch_name=branch_name, schema_change_id=seeded.schema_change_id)
     staged = await environment.create_branch(name=branch_name, staged=case.staged)

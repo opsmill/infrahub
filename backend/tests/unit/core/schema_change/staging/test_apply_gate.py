@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,8 +21,12 @@ from tests.unit.core.schema_change.staging.helpers import (
     ApplyStateReadCall,
     FixedApplyStateReader,
     FixedStagedSchemaChangeReader,
+    RunningApplicationStateReader,
     SteppingClock,
 )
+
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.protocols import ApplyStateReader
 
 BRANCH_NAME = "device-serials"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
@@ -77,7 +82,7 @@ STAGED = build_staged(running_apply_started_at=None)
 STAGED_WITH_A_RUNNING_APPLY = build_staged(running_apply_started_at=APPLY_STARTED_AT)
 
 
-def build_gate(*, staged: StagedSchemaChangeState | None, state_reader: FixedApplyStateReader) -> StagedApplyGate:
+def build_gate(*, staged: StagedSchemaChangeState | None, state_reader: ApplyStateReader) -> StagedApplyGate:
     return StagedApplyGate(
         schema_changes=FixedStagedSchemaChangeReader(staged={} if staged is None else {BRANCH_NAME: staged}),
         apply_state_reader=state_reader,
@@ -205,7 +210,7 @@ async def test_refuse_apply_found_running_raises_the_state_that_the_read_finds_o
 
 
 async def test_read_reviewed_returns_the_staged_change_that_the_user_reviewed() -> None:
-    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING))
+    gate = build_gate(staged=STAGED, state_reader=RunningApplicationStateReader())
 
     assert await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID) == STAGED
 
@@ -248,7 +253,7 @@ READ_REVIEWED_REFUSAL_CASES: list[ReadReviewedRefusalCase] = [
 async def test_read_reviewed_refuses_an_unfinished_apply_a_missing_change_and_another_change(
     case: ReadReviewedRefusalCase,
 ) -> None:
-    gate = build_gate(staged=case.staged, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING))
+    gate = build_gate(staged=case.staged, state_reader=RunningApplicationStateReader())
 
     with pytest.raises(case.error, match=f"^{re.escape(case.expected_message)}$"):
         await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=case.schema_change_id)

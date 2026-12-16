@@ -28,6 +28,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
@@ -52,7 +53,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
-    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
@@ -385,6 +385,15 @@ class FixedApplyStateReader(ApplyStateReader):
     ) -> StagedApplyState:
         self.calls.append(ApplyStateReadCall(branch=branch, running_apply_started_at=running_apply_started_at, now=now))
         return self.state
+
+
+class RunningApplicationStateReader(ApplyStateReader):
+    """Returns `RUNNING` while an application of the apply runs and `NONE` otherwise, as when no worker holds the lock."""
+
+    async def read(
+        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+    ) -> StagedApplyState:
+        return StagedApplyState.NONE if running_apply_started_at is None else StagedApplyState.RUNNING
 
 
 class SteppingClock:
