@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
-import type { NodeSchema } from "@/entities/schema/domain/model/schema";
+import { getObjectRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-object-relationships";
+import { getRelationshipCount } from "@/entities/nodes/relationships/domain/use-cases/get-relationship-count";
+import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
+import { generatePermission } from "../../../../../../tests/fake/permission";
 import {
   generateAttributeSchema,
   generateNodeSchema,
@@ -14,19 +18,9 @@ import {
 } from "../../../../../../tests/fake/schema";
 import { RelationshipTable } from "./relationship-table";
 
-vi.mock("@/entities/nodes/relationships/ui/queries/get-object-relationships.query", () => ({
-  useObjectRelationships: vi.fn(),
-}));
-vi.mock("@/entities/nodes/relationships/ui/queries/get-relationship-count.query", () => ({
-  useGetRelationshipCount: vi.fn(),
-}));
-vi.mock("@/entities/permission/ui/queries/get-object-permissions.query", () => ({
-  useGetObjectPermissions: vi.fn(),
-}));
-
-import { useObjectRelationships } from "@/entities/nodes/relationships/ui/queries/get-object-relationships.query";
-import { useGetRelationshipCount } from "@/entities/nodes/relationships/ui/queries/get-relationship-count.query";
-import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
+vi.mock("@/entities/nodes/relationships/domain/use-cases/get-object-relationships");
+vi.mock("@/entities/nodes/relationships/domain/use-cases/get-relationship-count");
+vi.mock("@/entities/permission/domain/use-cases/get-object-permissions");
 
 const PARENT_KIND = "TestingDevice";
 const PEER_KIND = "TestingInterface";
@@ -92,47 +86,47 @@ const seedColumnsInUrl = ({ hidden, shown }: { hidden?: string; shown?: string }
   window.history.replaceState(null, "", `${window.location.pathname}?${search}`);
 };
 
-const renderRelationshipTable = () =>
-  render(
-    <RelationshipTable
-      relationshipSchema={peerSchema}
-      parentId="device-1"
-      parentKind={PARENT_KIND}
-      relationshipName={RELATIONSHIP_NAME}
-    />
+const relationshipTable = (
+  <RelationshipTable
+    relationshipSchema={peerSchema}
+    parentId="device-1"
+    parentKind={PARENT_KIND}
+    relationshipName={RELATIONSHIP_NAME}
+  />
+);
+
+const renderLoadedRelationshipTable = async () => {
+  const component = await render(relationshipTable);
+  await expect.element(component.getByRole("link", { name: "Ethernet1" })).toBeVisible();
+
+  return component;
+};
+
+const mockRelatedObjects = (relatedObjects: NodeObject[]) => {
+  vi.mocked(getRelationshipCount).mockResolvedValue(relatedObjects.length);
+  vi.mocked(getObjectRelationships).mockImplementation(async ({ offset = 0, limit }) =>
+    relatedObjects.slice(offset, limit && offset + limit)
   );
+};
+
+const nodeSchemasBeforeSuite = store.get(nodeSchemasAtom);
+
+beforeAll(() => {
+  store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
+});
+
+afterAll(() => {
+  store.set(nodeSchemasAtom, nodeSchemasBeforeSuite);
+});
+
+beforeEach(() => {
+  window.history.replaceState(null, "", window.location.pathname);
+  vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission());
+});
 
 describe("RelationshipTable columns", () => {
-  let nodeSchemasBeforeSuite: NodeSchema[];
-
-  beforeAll(() => {
-    nodeSchemasBeforeSuite = store.get(nodeSchemasAtom);
-    store.set(nodeSchemasAtom, [parentSchema, peerSchema]);
-  });
-
-  afterAll(() => {
-    store.set(nodeSchemasAtom, nodeSchemasBeforeSuite);
-  });
-
   beforeEach(() => {
-    window.history.replaceState(null, "", window.location.pathname);
-
-    vi.mocked(useObjectRelationships).mockReturnValue({
-      data: { pages: [relationshipRows], pageParams: [] },
-      fetchNextPage: vi.fn(),
-      error: null,
-      hasNextPage: false,
-      isPending: false,
-      isFetchingNextPage: false,
-    } as unknown as ReturnType<typeof useObjectRelationships>);
-
-    vi.mocked(useGetRelationshipCount).mockReturnValue({
-      data: relationshipRows.length,
-    } as unknown as ReturnType<typeof useGetRelationshipCount>);
-
-    vi.mocked(useGetObjectPermissions).mockReturnValue({
-      data: undefined,
-    } as unknown as ReturnType<typeof useGetObjectPermissions>);
+    mockRelatedObjects(relationshipRows);
   });
 
   test("hides a column the hide param names, header and body cells alike", async () => {
@@ -140,7 +134,7 @@ describe("RelationshipTable columns", () => {
     seedColumnsInUrl({ hidden: "description" });
 
     // WHEN the relationship tab renders
-    const component = await renderRelationshipTable();
+    const component = await renderLoadedRelationshipTable();
 
     // THEN neither its header nor its values are on screen, while the other column stays
     await expect.element(component.getByText("Name")).toBeVisible();
@@ -153,7 +147,7 @@ describe("RelationshipTable columns", () => {
     seedColumnsInUrl({ shown: "internal_note" });
 
     // WHEN the relationship tab renders
-    const component = await renderRelationshipTable();
+    const component = await renderLoadedRelationshipTable();
 
     // THEN the column stays absent — this table's surface cannot reveal
     await expect.element(component.getByText("Name")).toBeVisible();
@@ -166,7 +160,7 @@ describe("RelationshipTable columns", () => {
     seedColumnsInUrl({ hidden: "name,description", shown: "internal_note" });
 
     // WHEN the relationship tab renders
-    const component = await renderRelationshipTable();
+    const component = await renderLoadedRelationshipTable();
 
     // THEN the first column in display order is handed back instead of an empty table
     await expect.element(component.getByText("Name")).toBeVisible();
@@ -175,7 +169,7 @@ describe("RelationshipTable columns", () => {
 
   test("offers only the columns this table renders in its toolbar picker", async () => {
     // GIVEN the relationship tab as its hosts render it, with no column params in the link
-    const component = await renderRelationshipTable();
+    const component = await renderLoadedRelationshipTable();
 
     // WHEN opening the toolbar's Columns control
     await component.getByRole("button", { name: "Columns" }).click();
@@ -186,5 +180,32 @@ describe("RelationshipTable columns", () => {
     await expect
       .element(component.getByRole("menuitem", { name: "Internal note" }))
       .not.toBeInTheDocument();
+  });
+});
+
+describe("RelationshipTable pagination", () => {
+  test("loads every related object as the user scrolls down", async () => {
+    // GIVEN three pages of related objects, in a host that is too short for them and cannot scroll
+    mockRelatedObjects(
+      Array.from({ length: 100 }, (_, index) => {
+        const name = `Ethernet${index + 1}`;
+        return { id: name, __typename: PEER_KIND, display_label: name, name: { value: name } };
+      }) as unknown as NodeObject[]
+    );
+    const component = await render(
+      <div data-testid="host" className="flex h-100 flex-col overflow-hidden">
+        {relationshipTable}
+      </div>
+    );
+    const getRow = (name: string) => component.getByRole("link", { name, exact: true });
+
+    // WHEN scrolling to the bottom each time a page has loaded
+    for (const lastRowOfPage of ["Ethernet40", "Ethernet80", "Ethernet100"]) {
+      await expect.element(getRow(lastRowOfPage)).toBeInTheDocument();
+      await userEvent.wheel(component.getByTestId("host"), { delta: { y: 5000 } });
+    }
+
+    // THEN the last related object is on screen
+    await expect.element(getRow("Ethernet100")).toBeInViewport();
   });
 });
