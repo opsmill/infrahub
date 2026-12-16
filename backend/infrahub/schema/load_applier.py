@@ -9,6 +9,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
+from infrahub.log import get_logger
 from infrahub.worker import WORKER_IDENTITY
 
 if TYPE_CHECKING:
@@ -21,6 +22,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.protocols import SchemaUpdateAnnouncer
     from infrahub.services.adapters.event import InfrahubEventService
+
+log = get_logger()
 
 
 class SchemaLoadRunner(Protocol):
@@ -87,7 +90,8 @@ class SchemaUpdateNotifier:
 class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
     """Refreshes this worker's cached branch and schema hash after the apply of a staged schema change, and sends the events.
 
-    The applied event is sent first, and the schema update event as its child.
+    The applied event is sent first, and the schema update event as its child. An applied event that cannot be sent is
+    logged, and the schema update event is still sent.
     """
 
     def __init__(self, *, schema_update_notifier: SchemaUpdateNotifier, event_service: InfrahubEventService) -> None:
@@ -107,7 +111,11 @@ class SchemaChangeAppliedNotifier(StagedApplyAnnouncer):
         )
         # The meta of the child marks the applied event as a parent, so it is built before that event is sent.
         schema_update_meta = EventMeta.from_parent(parent=applied_event)
-        await self.event_service.send(event=applied_event)
+        try:
+            await self.event_service.send(event=applied_event)
+        # The change is applied, so the event adapter's error must not fail the apply or stop the schema update event.
+        except Exception:
+            log.exception("schema_change_applied_event_not_sent", branch=branch.name, schema_change_id=schema_change_id)
         await self.schema_update_notifier.send_schema_updated(branch=branch, diff=diff, meta=schema_update_meta)
 
 

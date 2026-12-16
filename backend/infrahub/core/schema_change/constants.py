@@ -82,6 +82,12 @@ SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR = (
 )
 """The refusal of a merge of a proposed change whose source branch holds a staged schema change."""
 
+SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' was running when this request ran, and has ended since. "
+    "Retry the request."
+)
+"""The refusal of a request whose write found a running apply of the staged schema change that no longer runs."""
+
 SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
 SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (

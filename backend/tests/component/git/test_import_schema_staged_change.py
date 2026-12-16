@@ -6,16 +6,13 @@ import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.core.schema_change.factory import (
-    build_schema_change_impact_repository,
-    build_schema_change_repository,
-)
+from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.core.schema_change.staging.impact_builder import ImpactCalculationFacts
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import build_built_impact
 from tests.helpers.repository_sync import connect_repository_with_branch, run_sync_flow
-from tests.helpers.schema_change import build_seeded_operations
+from tests.helpers.schema_change import build_seeded_operations, read_staged_id, stage_seeded_change
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -29,7 +26,6 @@ TRUNK = "main"
 WIDGET_KIND = "TestingWidget"
 VERIFIED_KINDS = [WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
 NBR_OPERATIONS = 3
-STAGING_ACCOUNT_ID = "4f2c6a1e-3b7d-4c8e-9a1f-5d6e7f8a9b0c"
 WIDGET_SCHEMA = (
     'version: "1.0"\n'
     "nodes:\n"
@@ -69,17 +65,14 @@ class TestImportSchemaOnBranchWithStagedSchemaChange(TestInfrahubApp):
         remote, node = await connect_repository_with_branch(
             db=db, directory=tmp_path / name, name=name, trunk=TRUNK, branch_name=branch_name
         )
-        schema_change_repository = build_schema_change_repository(db=db)
-        operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
-        staged = await schema_change_repository.stage_schema_change(
-            branch=branch_name, operations=operations, at=Timestamp(), user_id=STAGING_ACCOUNT_ID
-        )
-        assert staged is not None
+        staged = await stage_seeded_change(db=db, branch_name=branch_name, nbr_operations=NBR_OPERATIONS)
         branch = await Branch.get_by_name(db=db, name=branch_name)
         assert await build_schema_change_impact_repository(db=db).complete_impact(
             impact_id=staged.impact_id,
             built=build_built_impact(
-                schema_change_id=staged.schema_change_id, operations=operations, failing_node_ids=[]
+                schema_change_id=staged.schema_change_id,
+                operations=build_seeded_operations(nbr_operations=NBR_OPERATIONS),
+                failing_node_ids=[],
             ),
             facts=ImpactCalculationFacts(
                 calculated_at=Timestamp(),
@@ -100,7 +93,5 @@ class TestImportSchemaOnBranchWithStagedSchemaChange(TestInfrahubApp):
         await verify_graph(db=db, kinds=VERIFIED_KINDS)
         widget = await client.schema.get(kind=WIDGET_KIND, branch=branch_name, refresh=True)
         assert widget.get_attribute(name="name").kind == "Text"
-        still_staged = await schema_change_repository.get_staged_schema_change(branch=branch_name)
-        assert still_staged is not None
-        assert str(still_staged.schema_change.uuid) == staged.schema_change_id
+        assert await read_staged_id(db=db, branch_name=branch_name) == staged.schema_change_id
         assert await read_out_of_date(client=client, branch_name=branch_name) == [(staged.schema_change_id, True)]

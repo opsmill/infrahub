@@ -85,6 +85,10 @@ NO_OPERATION_ERROR = (
 )
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 APPLY_RUNNING_ERROR = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_ENDED_ERROR = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
+    "since. Retry the request."
+)
 INVALID_FILES_ERROR = "The attribute manufacturer of TestingDevice has an invalid label"
 CANDIDATE_WARNING = SchemaWarning(type=SchemaWarningType.KEPT_VALUE, message="The label of manufacturer is kept")
 NO_FIELD_CLEARS = SchemaFieldClears()
@@ -150,6 +154,7 @@ class RefusedStagingCase:
     """Whether the stage statement stores the schema change, or finds a running apply and stores nothing."""
 
     expected_stagings: int
+    expected_error: str
 
 
 @dataclass
@@ -295,6 +300,7 @@ REFUSED_STAGING_CASES: list[RefusedStagingCase] = [
         candidate_error=None,
         stores=True,
         expected_stagings=0,
+        expected_error=APPLY_RUNNING_ERROR,
     ),
     RefusedStagingCase(
         name="apply_started_while_the_request_waited_for_the_global_schema_lock",
@@ -302,6 +308,7 @@ REFUSED_STAGING_CASES: list[RefusedStagingCase] = [
         candidate_error=None,
         stores=True,
         expected_stagings=0,
+        expected_error=APPLY_RUNNING_ERROR,
     ),
     RefusedStagingCase(
         name="apply_started_while_the_request_waited_for_the_global_schema_lock_with_invalid_files",
@@ -309,13 +316,15 @@ REFUSED_STAGING_CASES: list[RefusedStagingCase] = [
         candidate_error=SchemaNotValidError(message=INVALID_FILES_ERROR),
         stores=True,
         expected_stagings=0,
+        expected_error=APPLY_RUNNING_ERROR,
     ),
     RefusedStagingCase(
-        name="stage_statement_found_a_running_apply",
+        name="stage_statement_found_a_running_apply_that_ended_before_the_next_read",
         apply_found_from_check=None,
         candidate_error=None,
         stores=False,
         expected_stagings=1,
+        expected_error=APPLY_ENDED_ERROR,
     ),
 ]
 
@@ -327,7 +336,7 @@ async def test_stage_while_an_apply_runs_is_refused_and_stores_sends_and_submits
     candidate = build_candidate(schema=equivalence_base_schema, schema_root=relabel_manufacturer())
     staging = build_staging(candidate=candidate, refusal=case)
 
-    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING_ERROR)}$"):
+    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(case.expected_error)}$"):
         await staging.run(schemas=[relabel_manufacturer()])
 
     assert len(staging.writer.calls) == case.expected_stagings

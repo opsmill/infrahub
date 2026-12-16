@@ -29,6 +29,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_version_resolver,
     build_schema_replay_planner,
     build_schema_replay_step_runner,
+    build_staged_schema_change_guard,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
@@ -297,6 +298,7 @@ async def build_branch_merge_orchestrator(
             repository_import_guard=build_repository_import_guard(db=db),
             lock_registry=lock.registry,
         ),
+        staged_change_guard=build_staged_schema_change_guard(db=db),
         ipam_diff_parser=ipam_diff_parser,
         diff_repository=diff_repository,
         diff_serializer=diff_summary_serializer,

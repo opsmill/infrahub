@@ -21,9 +21,8 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
-from infrahub.core.schema_change.factory import build_schema_change_impact_repository, build_schema_change_repository
+from infrahub.core.schema_change.factory import build_schema_change_impact_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.exceptions import PermissionDeniedError
@@ -31,7 +30,6 @@ from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.middleware import branch_status_middleware
-from infrahub.lock import get_lock_cache_key
 from infrahub.services import InfrahubServices
 from infrahub.services.component import InfrahubComponent
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_APPLY, SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
@@ -40,10 +38,11 @@ from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import complete_staged_impact, pinned_apply_grace_period
+from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, seed_stopped_apply
 from tests.helpers.db_validation import count_branch_edges_since
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
-from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records
+from tests.helpers.schema_change import build_seeded_operations, read_schema_change_records, stage_seeded_change
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -90,8 +89,6 @@ EDIT_DEFAULT_BRANCH = GlobalPermission(
     action=GlobalPermissions.EDIT_DEFAULT_BRANCH.value, decision=PermissionDecision.ALLOW_ALL.value
 )
 NOT_STARTED_ERROR = "The calculation could not be started."
-STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
-STOPPED_WORKER_ID = "task-worker-stopped"
 NOT_STAGED_SCHEMA_CHANGE_ID = "0b6f2c1e-4d3a-4e5f-9a8b-7c6d5e4f3a2b"
 """The schema change that a request names on a branch that stages none."""
 APPLY_STOPPED_ERROR = (
@@ -147,32 +144,7 @@ class StagingEnvironment:
         return await self.stage(branch_name=name)
 
     async def stage(self, branch_name: str) -> StagedSchemaChange:
-        staged = await build_schema_change_repository(db=self.db).stage_schema_change(
-            branch=branch_name,
-            operations=build_seeded_operations(nbr_operations=2),
-            at=Timestamp(),
-            user_id=STAGING_ACCOUNT_ID,
-        )
-        assert staged is not None, f"The staging on the branch {branch_name} wrote nothing"
-        return staged
-
-    async def start_apply(self, staged: StagedSchemaChange, branch_name: str, progress: ApplyProgress) -> None:
-        """Leave the running records of an apply of the staged schema change, and its lock, as the progress describes."""
-        if progress == ApplyProgress.NOT_STARTED:
-            return
-        started_at = Timestamp().subtract(hours=1)
-        started = await build_schema_change_repository(db=self.db).start_staged_apply(
-            schema_change_id=staged.schema_change_id,
-            branch=branch_name,
-            at=started_at,
-            branch_schema_changed_at=None,
-            user_id=STAGING_ACCOUNT_ID,
-        )
-        assert started is not None
-        await self.cache.set(
-            key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
-            value=f"{started_at.to_string()}::{STOPPED_WORKER_ID}",
-        )
+        return await stage_seeded_change(db=self.db, branch_name=branch_name)
 
     async def set_branch_state(self, branch_name: str, state: BranchState) -> None:
         match state:
@@ -405,17 +377,22 @@ async def prepare_refusal(environment: StagingEnvironment, case: RefusalCase, pr
         raise ValueError(f"The case {case.name} on the default branch sets a state that only another branch takes")
     if not case.staged and (case.apply_progress != ApplyProgress.NOT_STARTED or case.replaced):
         raise ValueError(f"The case {case.name} sets an apply or a replacement of a schema change it does not stage")
+    if case.apply_progress == ApplyProgress.STOPPED and (case.replaced or case.branch_state != BranchState.OPEN):
+        raise ValueError(f"The case {case.name} sets a state that a branch with a stopped apply does not take")
     if case.on_default_branch:
         on_default_branch = await environment.stage(branch_name=environment.default_branch.name)
         return PreparedRefusal(
             branch_name=environment.default_branch.name, schema_change_id=on_default_branch.schema_change_id
         )
     branch_name = f"{prefix}-{case.branch_name}"
+    if case.apply_progress == ApplyProgress.STOPPED:
+        seeded = await seed_stopped_apply(
+            db=environment.db, cache=environment.cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID
+        )
+        return PreparedRefusal(branch_name=branch_name, schema_change_id=seeded.schema_change_id)
     staged = await environment.create_branch(name=branch_name, staged=case.staged)
-    if staged is not None:
-        if case.replaced:
-            await environment.stage(branch_name=branch_name)
-        await environment.start_apply(staged=staged, branch_name=branch_name, progress=case.apply_progress)
+    if staged is not None and case.replaced:
+        await environment.stage(branch_name=branch_name)
     await environment.set_branch_state(branch_name=branch_name, state=case.branch_state)
     return PreparedRefusal(
         branch_name=branch_name,

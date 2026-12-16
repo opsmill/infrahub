@@ -369,7 +369,7 @@ Infrahub refuses the apply when the impact that it calculates holds an operation
 | Failed, and the rollback did not complete | Fails with an error that says that the rollback did not complete | Stays `STAGED`, with the impact that the apply calculated | Has the status `APPLY_FAILED`, and accepts no change until an administrator [recovers the apply](#recover-an-apply-that-did-not-end) |
 | Refused before the apply starts, in the cases that [Apply the staged schema change](#apply-the-staged-schema-change) lists | Fails with the reason for the refusal | Stays `STAGED` with the impact that it had before the apply, or was deleted by the new staging or the discard | Has not changed |
 
-When the apply succeeds, Infrahub sends the event `infrahub.schema_change.applied` on the branch, with the ID of the schema change, and the event `infrahub.schema.updated` as its child. See [Schema events](../reference/infrahub-events/schema.mdx).
+When the apply succeeds, Infrahub sends the event `infrahub.schema_change.applied` on the branch, with the ID of the schema change, its version and the schema hash of the branch, and the event `infrahub.schema.updated` as its child. Only webhooks receive the version and the schema hash: the events query of the GraphQL API does not return them. See [Schema events](../reference/infrahub-events/schema.mdx).
 
 Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses before the apply starts: read that error in the task list. Query the steps to read the reason:
 

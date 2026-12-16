@@ -25,7 +25,7 @@ from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.events.schema_change_action import SchemaChangeAppliedEvent
 from infrahub.exceptions import MigrationError
 from infrahub.schema.load_applier import SchemaChangeAppliedNotifier, SchemaLoadApplier, SchemaUpdateNotifier
-from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.event import FailingInfrahubEvent, MemoryInfrahubEvent
 from tests.helpers.log import find_logged_events
 from tests.unit.core.schema_change.helpers import (
     RECORDER_COMPLETE,
@@ -299,3 +299,37 @@ async def test_applied_notifier_refreshes_the_worker_then_sends_the_applied_even
     assert [(ancestor.id, ancestor.name) for ancestor in updated.meta.ancestors] == [
         (applied.get_id(), "infrahub.schema_change.applied")
     ]
+
+
+async def test_applied_notifier_whose_applied_event_cannot_be_sent_logs_it_and_still_sends_the_schema_update(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    branch = Branch(name=BRANCH_NAME, uuid=BRANCH_UUID, schema_hash=SchemaBranchHash(main=UPDATED_HASH))
+    branch_registry = Registry(branch={BRANCH_NAME: Branch(name=BRANCH_NAME)})
+    refresher = RecordingSchemaHashRefresher()
+    events = FailingInfrahubEvent(failing_kind=SchemaChangeAppliedEvent)
+    notifier = SchemaChangeAppliedNotifier(
+        schema_update_notifier=SchemaUpdateNotifier(
+            branch_registry=branch_registry, schema_hash_refresher=refresher, event_service=events
+        ),
+        event_service=events,
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infrahub"):
+        await notifier.announce_applied(
+            branch=branch,
+            schema_change_id=SCHEMA_CHANGE_ID,
+            version=4,
+            diff=SchemaDiff(changed={CHANGED_KIND: HashableModelDiff(added={"color": None})}),
+            context=_context(),
+        )
+
+    assert refresher.refreshed == [[BRANCH_NAME]]
+    (updated,) = events.events
+    assert isinstance(updated, SchemaUpdatedEvent)
+    assert (updated.branch_name, updated.schema_hash) == (BRANCH_NAME, UPDATED_HASH)
+    failures = find_logged_events(
+        caplog, event="schema_change_applied_event_not_sent", branch=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID
+    )
+    assert len(failures) == 1
+    assert failures[0]["exc_info"]

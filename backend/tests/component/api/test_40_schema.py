@@ -26,18 +26,16 @@ from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR
-from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.staging.apply_write_blocker import (
     StagedApplyProtectionState,
     StagedApplyWriteBlocker,
 )
-from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.conftest import BusRPCMock, TestHelper
-from tests.helpers.schema_change import build_seeded_operations, refusal_blocks_with_sorted_messages
+from tests.helpers.schema_change import read_staged_id, refusal_blocks_with_sorted_messages, stage_seeded_change
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -1180,18 +1178,6 @@ async def test_schema_load_cancelled_while_it_holds_the_schema_lock_releases_the
 
 
 _STAGED_BRANCH = "staged-feature"
-_STAGING_ACCOUNT_ID = "9d1f4f0e-0f8c-4a0f-8a3c-2b1f6f0e7d55"
-
-
-async def _stage_a_schema_change(db: InfrahubDatabase) -> str:
-    staged = await build_schema_change_repository(db=db).stage_schema_change(
-        branch=_STAGED_BRANCH,
-        operations=build_seeded_operations(nbr_operations=2),
-        at=Timestamp(),
-        user_id=_STAGING_ACCOUNT_ID,
-    )
-    assert staged is not None
-    return staged.schema_change_id
 
 
 class _StagingWhileTheLoadWaits:
@@ -1202,12 +1188,7 @@ class _StagingWhileTheLoadWaits:
 
     async def __call__(self, service: InfrahubServices) -> None:
         async with service.database.start_session() as db:
-            self.staged_ids.append(await _stage_a_schema_change(db=db))
-
-
-async def _read_staged_id(db: InfrahubDatabase) -> str | None:
-    staged = await build_schema_change_repository(db=db).get_staged_schema_change(branch=_STAGED_BRANCH)
-    return None if staged is None else str(staged.schema_change.uuid)
+            self.staged_ids.append((await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id)
 
 
 async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits_for_the_schema_lock(
@@ -1235,7 +1216,7 @@ async def test_schema_load_refused_when_a_schema_change_is_staged_while_it_waits
     ]
     assert not (await registry.schema.load_schema_from_db(db=db, branch=branch)).has(name="TestingWidget")
     assert len(staging.staged_ids) == 1
-    assert await _read_staged_id(db=db) == staging.staged_ids[0]
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staging.staged_ids[0]
 
 
 async def test_schema_load_that_changes_nothing_is_accepted_while_a_schema_change_is_staged(
@@ -1247,7 +1228,7 @@ async def test_schema_load_that_changes_nothing_is_accepted_while_a_schema_chang
 ) -> None:
     branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
     registry.branch[branch.name] = branch
-    staged_id = await _stage_a_schema_change(db=db)
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
     schema_hash = registry.schema.get_schema_branch(name=_STAGED_BRANCH).get_hash()
 
     with client:
@@ -1257,7 +1238,7 @@ async def test_schema_load_that_changes_nothing_is_accepted_while_a_schema_chang
 
     assert response.status_code == 200
     assert (response.json()["hash"], response.json()["previous_hash"]) == (schema_hash, schema_hash)
-    assert await _read_staged_id(db=db) == staged_id
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id
 
 
 async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_staged(
@@ -1271,7 +1252,7 @@ async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_stag
 ) -> None:
     branch = await create_branch(branch_name=_STAGED_BRANCH, db=db)
     registry.branch[branch.name] = branch
-    staged_id = await _stage_a_schema_change(db=db)
+    staged_id = (await stage_seeded_change(db=db, branch_name=_STAGED_BRANCH)).schema_change_id
 
     with client:
         response = client.post(
@@ -1283,4 +1264,4 @@ async def test_schema_load_with_force_loads_the_schema_and_the_change_stays_stag
     assert response.status_code == 200
     stored_branch = await Branch.get_by_name(db=db, name=_STAGED_BRANCH)
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_branch)).has(name="TestingWidget")
-    assert await _read_staged_id(db=db) == staged_id
+    assert await read_staged_id(db=db, branch_name=_STAGED_BRANCH) == staged_id

@@ -11,7 +11,11 @@ from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import GatedStagedSchemaChange, StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError
+from infrahub.exceptions import (
+    StagedSchemaChangeApplyUnfinishedError,
+    StagedSchemaChangeNotFoundError,
+    StagedSchemaChangeReplacedError,
+)
 from tests.unit.core.schema_change.staging.helpers import (
     ApplyStateReadCall,
     FixedApplyStateReader,
@@ -26,6 +30,16 @@ STAGED_AT = "2026-03-02T09:00:00.000000Z"
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_ENDED = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
+    "since. Retry the request."
+)
+NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
+NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
+REPLACED = (
+    f"The schema change '{NEW_SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
+    "Read the staged schema change of the branch again, and review it before you apply or discard it."
+)
 APPLY_STOPPED = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended. "
     f"Run 'infrahub recover apply {BRANCH_NAME}' to roll it back."
@@ -166,10 +180,10 @@ class FoundRunningCase:
 
 FOUND_RUNNING_CASES: list[FoundRunningCase] = [
     FoundRunningCase(
-        name="apply_that_the_read_does_not_find",
+        name="apply_that_ended_before_the_read",
         staged=STAGED,
         state=StagedApplyState.NONE,
-        expected_message=APPLY_RUNNING,
+        expected_message=APPLY_ENDED,
     ),
     FoundRunningCase(
         name="apply_that_the_read_finds_stopped",
@@ -181,10 +195,60 @@ FOUND_RUNNING_CASES: list[FoundRunningCase] = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FOUND_RUNNING_CASES])
-async def test_refuse_apply_found_running_raises_the_state_that_the_read_finds_or_a_running_apply(
+async def test_refuse_apply_found_running_raises_the_state_that_the_read_finds_or_an_apply_that_ended(
     case: FoundRunningCase,
 ) -> None:
     gate = build_gate(staged=case.staged, state_reader=FixedApplyStateReader(state=case.state))
 
     with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(case.expected_message)}$"):
         await gate.refuse_apply_found_running(branch_name=BRANCH_NAME)
+
+
+async def test_read_reviewed_returns_the_staged_change_that_the_user_reviewed() -> None:
+    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING))
+
+    assert await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID) == STAGED
+
+
+@dataclass(frozen=True)
+class ReadReviewedRefusalCase:
+    name: str
+    staged: StagedSchemaChangeState | None
+    schema_change_id: str
+    error: type[Exception]
+    expected_message: str
+
+
+READ_REVIEWED_REFUSAL_CASES: list[ReadReviewedRefusalCase] = [
+    ReadReviewedRefusalCase(
+        name="running_apply",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        schema_change_id=SCHEMA_CHANGE_ID,
+        error=StagedSchemaChangeApplyUnfinishedError,
+        expected_message=APPLY_RUNNING,
+    ),
+    ReadReviewedRefusalCase(
+        name="no_staged_change",
+        staged=None,
+        schema_change_id=SCHEMA_CHANGE_ID,
+        error=StagedSchemaChangeNotFoundError,
+        expected_message=NO_STAGED_CHANGE,
+    ),
+    ReadReviewedRefusalCase(
+        name="another_staged_change",
+        staged=STAGED,
+        schema_change_id=NEW_SCHEMA_CHANGE_ID,
+        error=StagedSchemaChangeReplacedError,
+        expected_message=REPLACED,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in READ_REVIEWED_REFUSAL_CASES])
+async def test_read_reviewed_refuses_an_unfinished_apply_a_missing_change_and_another_change(
+    case: ReadReviewedRefusalCase,
+) -> None:
+    gate = build_gate(staged=case.staged, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING))
+
+    with pytest.raises(case.error, match=f"^{re.escape(case.expected_message)}$"):
+        await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=case.schema_change_id)

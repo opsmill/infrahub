@@ -8,12 +8,11 @@ from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core.constants import GlobalPermissions
 from infrahub.core.schema_change.factory import (
     build_staged_apply_gate,
-    build_staged_impact_calculation_submitter,
+    build_staged_impact_recalculator,
     build_staged_schema_change_discarder,
 )
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
-from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data, get_logger
@@ -72,26 +71,18 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         graphql_context: GraphqlContext = info.context
         branch = graphql_context.branch
         service = graphql_context.active_service
-        db = graphql_context.db
 
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
-        gate = _build_staged_apply_gate(graphql_context=graphql_context)
-        staged = await gate.refuse_unfinished_apply(branch_name=branch.name)
-        if staged is None:
-            raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
-        submitter = build_staged_impact_calculation_submitter(db=db, workflow=service.workflow)
-        task = await submitter.recalculate(
+        recalculator = build_staged_impact_recalculator(
+            db=graphql_context.db, workflow=service.workflow, cache=service.cache, worker_liveness=service.component
+        )
+        task = await recalculator.recalculate(
             branch_name=branch.name,
-            schema_change_id=str(staged.schema_change.uuid),
             user_id=graphql_context.active_account_session.account_id,
             context=graphql_context.get_context(),
         )
-        if task is None:
-            # The replacement also writes nothing when an apply started after the first read.
-            await gate.refuse_unfinished_apply(branch_name=branch.name)
-            raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
         return SchemaChangeStagedTaskResult(ok=True, task={"id": task.id})
 
 
@@ -123,13 +114,9 @@ class SchemaChangeStagedApply(Mutation):
         await apply_external_context(graphql_context=graphql_context, context_input=context)
         await build_branch_status_checker(db=graphql_context.db, cache=service.cache).check(branch=branch)
 
-        staged = await _build_staged_apply_gate(graphql_context=graphql_context).refuse_unfinished_apply(
-            branch_name=branch.name
+        await _build_staged_apply_gate(graphql_context=graphql_context).read_reviewed(
+            branch_name=branch.name, schema_change_id=schema_change_id
         )
-        if staged is None:
-            raise StagedSchemaChangeNotFoundError(branch_name=branch.name)
-        if staged.schema_change.uuid != schema_change_id:
-            raise StagedSchemaChangeReplacedError(branch_name=branch.name, schema_change_id=schema_change_id)
 
         workflow = await service.workflow.submit_workflow(
             workflow=SCHEMA_CHANGE_STAGED_APPLY,

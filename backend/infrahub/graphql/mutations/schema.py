@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
+FORCE_DESCRIPTION = "Change the schema even when a schema change is staged on the branch."
+
 
 def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
     graphql_context.active_permissions.raise_for_permission(
@@ -181,7 +183,7 @@ class SchemaDropdownAdd(Mutation):
     class Arguments:
         data = SchemaDropdownAddInput(required=True)
         context = ContextInput(required=False)
-        force = Boolean(required=False)
+        force = Boolean(required=False, description=FORCE_DESCRIPTION)
 
     ok = Boolean()
     object = Field(DropdownFields)
@@ -241,7 +243,7 @@ class SchemaDropdownRemove(Mutation):
     class Arguments:
         data = SchemaDropdownRemoveInput(required=True)
         context = ContextInput(required=False)
-        force = Boolean(required=False)
+        force = Boolean(required=False, description=FORCE_DESCRIPTION)
 
     ok = Boolean()
 
@@ -292,7 +294,7 @@ class SchemaEnumAdd(Mutation):
     class Arguments:
         data = SchemaEnumInput(required=True)
         context = ContextInput(required=False)
-        force = Boolean(required=False)
+        force = Boolean(required=False, description=FORCE_DESCRIPTION)
 
     ok = Boolean()
 
@@ -335,7 +337,7 @@ class SchemaEnumRemove(Mutation):
     class Arguments:
         data = SchemaEnumInput(required=True)
         context = ContextInput(required=False)
-        force = Boolean(required=False)
+        force = Boolean(required=False, description=FORCE_DESCRIPTION)
 
     ok = Boolean()
 

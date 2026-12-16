@@ -11242,10 +11242,30 @@ type Mutation {
   Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation.
   """
   SchemaChangeStagedImpactCalculate(context: ContextInput): SchemaChangeStagedTaskResult
-  SchemaDropdownAdd(context: ContextInput, data: SchemaDropdownAddInput!, force: Boolean): SchemaDropdownAdd
-  SchemaDropdownRemove(context: ContextInput, data: SchemaDropdownRemoveInput!, force: Boolean): SchemaDropdownRemove
-  SchemaEnumAdd(context: ContextInput, data: SchemaEnumInput!, force: Boolean): SchemaEnumAdd
-  SchemaEnumRemove(context: ContextInput, data: SchemaEnumInput!, force: Boolean): SchemaEnumRemove
+  SchemaDropdownAdd(
+    context: ContextInput
+    data: SchemaDropdownAddInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownAdd
+  SchemaDropdownRemove(
+    context: ContextInput
+    data: SchemaDropdownRemoveInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaDropdownRemove
+  SchemaEnumAdd(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumAdd
+  SchemaEnumRemove(
+    context: ContextInput
+    data: SchemaEnumInput!
+    """Change the schema even when a schema change is staged on the branch."""
+    force: Boolean
+  ): SchemaEnumRemove
 }
 
 """IPv4 or IPv6 address"""

@@ -138,6 +138,15 @@ merge](branch-status.md#failed-merge-detection). These mutations are also refuse
 block](#the-branch-status-and-the-write-block-of-an-apply) while the branch is `APPLYING` or
 `APPLY_FAILED`, except the discard, which reads only this state.
 
+The write of a staging, a recalculation or a discard writes nothing when it finds a `running`
+application, so the request reads the staged schema change again before it answers. When no apply
+runs or stopped by then, the apply that the write found has ended, and
+`StagedApplyGate.refuse_apply_found_running` raises
+`SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR`, which tells the user to retry. A
+recalculation whose read finds another staged schema change raises
+`StagedSchemaChangeReplacedDuringRecalculationError` (409), which tells the user to recalculate
+again (`staging/recalculator.py::StagedImpactRecalculator`).
+
 ## The branch status and the write block of an apply
 
 The apply follows [the failure pattern of a merge](merge-failure-recovery.md):
@@ -253,11 +262,16 @@ not be allowed to view the staged change. A forced request leaves the change sta
   `refuse_proposed_change_merge` before the proposed change is set to `merging`
   (`SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR`, which ends "before you merge the
   proposed change."), so a refusal leaves the proposed change `open`.
-- The merge flow `core/branch/tasks.py::merge_branch` calls `refuse_branch_merge` again under the
-  global merge lock, before it sets `MERGING` or the write protection, because a staging can be
-  accepted after the mutation checked and before the flow starts. Its refusal leaves the branch
-  `OPEN`, and the proposed change merge flow sets the proposed change back to `open` and fails with
-  the same text.
+- The merge flow `core/branch/tasks.py::merge_branch` calls `refuse_merge` again under the global
+  merge lock, before it sets the write protection, because a staging can be accepted after the
+  mutation checked and before the flow starts. The text is the proposed change one when the flow has
+  a `proposed_change_id`.
+- `BranchMergeOrchestrator` calls `refuse_merge` a third time once it holds the global graph lock,
+  which includes the global schema lock. A staging holds that lock from its check of the write
+  protection to its write, so a staging that checked before the protection was set has written by
+  then. This refusal writes nothing and lifts the write protection. Each refusal of the flow leaves
+  the branch `OPEN`, and the proposed change merge flow sets the proposed change back to `open` and
+  fails with the refusal text.
 - A Git repository sync loads the schema files of a branch with `force`
   (`git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`), so a staged change does
   not stop the import of a repository; when the files change the schema of the branch, the impact

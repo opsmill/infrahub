@@ -34,6 +34,10 @@ STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
 GRACE_PERIOD_SECONDS = 60
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
+APPLY_ENDED = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
+    "since. Retry the request."
+)
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
 REPLACED = (
     f"The schema change '{SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
@@ -118,7 +122,7 @@ DELETED_NOTHING_CASES: list[DeletedNothingCase] = [
         name="an_apply_that_ended_refused_or_failed_before_the_second_read",
         second_read=build_staged(running_apply_started_at=None),
         error=StagedSchemaChangeApplyUnfinishedError,
-        message=APPLY_RUNNING,
+        message=APPLY_ENDED,
     ),
     DeletedNothingCase(
         name="a_staged_change_that_is_gone",

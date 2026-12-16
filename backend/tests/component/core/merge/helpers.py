@@ -527,6 +527,7 @@ def orchestrator_with(
         post_merge_dispatcher=orchestrator.post_merge_dispatcher,
         merge_write_blocker=orchestrator.merge_write_blocker,
         merge_start_gate=orchestrator.merge_start_gate,
+        staged_change_guard=orchestrator.staged_change_guard,
         ipam_diff_parser=ipam_diff_parser or orchestrator.ipam_diff_parser,
         diff_repository=orchestrator.diff_repository,
         diff_serializer=orchestrator.diff_serializer,
