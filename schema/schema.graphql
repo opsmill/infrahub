@@ -9698,7 +9698,7 @@ type InfrahubRepositoryBranchStatusType {
 }
 
 """
-One load, merge or rebase that applied one or more schema changes to a branch.
+One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch.
 """
 type InfrahubSchemaChangeApplication {
   """
@@ -29184,15 +29184,17 @@ type ScheduledWorkflows {
 }
 
 """
-Status of one load, merge or rebase that applied schema changes to a branch.
+Status of one load, merge, rebase or apply of a staged schema change that applied schema changes to a branch.
 """
 enum SchemaChangeApplicationStatus {
   APPLIED
   """
-  A load that failed, or a merge that stopped and is not rolled back yet.
+  A load that failed, a merge that stopped and is not rolled back yet, or an apply that failed or was cancelled and whose writes, if any, were rolled back.
   """
   FAILED
-  """A merge that was refused before any write to the default branch."""
+  """
+  A merge that was refused before any write to the default branch, or an apply that was refused because of the impact that it calculated.
+  """
   REFUSED
   """A merge that failed and whose writes were rolled back."""
   ROLLED_BACK
