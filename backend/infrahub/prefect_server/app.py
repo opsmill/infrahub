@@ -31,7 +31,6 @@ from .retention import (
     turned_off_cleanup_warnings,
     unlisted_prefect_event_types_warning,
 )
-from .retention_settings import load_task_manager_settings, print_configuration_errors
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -68,9 +67,10 @@ def apply_infrahub_settings_to_prefect(config_file: Path | None = None) -> None:
         config_file: The configuration file to read, or None for the file `INFRAHUB_CONFIG` names, `infrahub.toml` by default.
 
     """
-    # Sets up the log handler and level that the retention lines need, and is imported here because the stock
-    # Prefect container of some test suites has no infrahub package.
+    # The stock Prefect container mounts only the routes. Logging and edition detection need the Infrahub package.
     import infrahub.log  # noqa: F401, PLC0415
+
+    from .retention_settings import load_task_manager_settings, print_configuration_errors  # noqa: PLC0415
 
     if config_file is None:
         config_file = Path(os.environ.get("INFRAHUB_CONFIG", "infrahub.toml")).resolve()
