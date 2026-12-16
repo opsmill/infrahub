@@ -398,7 +398,13 @@ describe("SchemaMigrationsPage", () => {
     // The merge validated the data of the default branch, whatever branch the page shows.
     const href = component.getByRole("link", { name: "Paris" }).element().getAttribute("href");
     expect(new URL(href ?? "", window.location.origin).searchParams.get("branch")).toBeNull();
-    await expect.element(component.getByText("1 object you cannot view")).toBeVisible();
+    await expect
+      .element(
+        component.getByText(
+          "1 object not listed: you can't view their kind, they no longer exist, or their kind was removed from the schema"
+        )
+      )
+      .toBeVisible();
   });
 
   test("opens the newest schema change of a branch after a switch to it from a selected one", async () => {
@@ -701,6 +707,13 @@ describe("SchemaMigrationsPage", () => {
 
     // THEN
     await expect.poll(() => document.activeElement?.id).toBe("schema-change-step-step-merge");
+    await expect
+      .element(
+        component.getByText(
+          "2 objects not listed: you can't view their kind, they no longer exist, or their kind was removed from the schema"
+        )
+      )
+      .toBeVisible();
   });
 
   test("opens the parent revision of the same branch from its link, and offers no other button to it", async () => {

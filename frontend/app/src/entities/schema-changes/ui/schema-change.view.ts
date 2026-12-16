@@ -4,6 +4,7 @@ import {
   SchemaChangeStatus,
   SchemaChangeStepDirection,
 } from "@/shared/api/graphql/generated/types";
+import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeApplication } from "@/entities/schema-changes/domain/model/schema-change";
 import type { OperationEffect } from "@/entities/schema-changes/domain/model/schema-operation-effect";
@@ -108,6 +109,11 @@ const MIGRATION_LABEL: Record<string, string> = {
   "attribute.unique.update": "Change unique",
   "attribute.read_only.update": "Change read-only",
 };
+
+/** Why a validation lists fewer failing objects than it counts, for the objects that the API leaves out. */
+export function getHiddenFailingObjectsText(hiddenCount: number): string {
+  return `${pluralize(hiddenCount, "object")} not listed: you can't view their kind, they no longer exist, or their kind was removed from the schema`;
+}
 
 export function getMigrationLabel(migrationName: string): string {
   return MIGRATION_LABEL[migrationName] ?? migrationName;

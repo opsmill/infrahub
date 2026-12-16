@@ -48,6 +48,7 @@ import { useGetSchemaChanges } from "@/entities/schema-changes/ui/queries/get-sc
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
   formatEnumValue,
+  getHiddenFailingObjectsText,
   getMigrationLabel,
   getStatusLook,
   STATUS_TONE_TEXT,
@@ -93,7 +94,7 @@ function FinalValidation({ validation }: { validation: SchemaChangeValidation })
         <span className="text-foreground-muted text-xs">
           {validation.cause_positions.length === 0 && "No cause recorded."}
           {validation.failing_nodes.hidden_count > 0 &&
-            ` ${pluralize(validation.failing_nodes.hidden_count, "object")} you cannot view.`}
+            ` ${getHiddenFailingObjectsText(validation.failing_nodes.hidden_count)}.`}
         </span>
       )}
       {nodes.length > 0 && (

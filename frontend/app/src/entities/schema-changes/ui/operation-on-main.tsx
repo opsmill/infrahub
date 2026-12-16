@@ -19,6 +19,7 @@ import {
 } from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import {
   formatEnumValue,
+  getHiddenFailingObjectsText,
   getMigrationLabel,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
@@ -86,9 +87,7 @@ function FailingObjectsOnMain({
         </p>
       )}
       {hiddenCount > 0 && (
-        <p className="text-foreground-muted text-xs">
-          {pluralize(hiddenCount, "object")} you cannot view
-        </p>
+        <p className="text-foreground-muted text-xs">{getHiddenFailingObjectsText(hiddenCount)}</p>
       )}
     </div>
   );

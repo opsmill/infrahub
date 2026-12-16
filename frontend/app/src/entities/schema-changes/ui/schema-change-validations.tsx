@@ -11,7 +11,10 @@ import type {
   SchemaChangeValidation,
 } from "@/entities/schema-changes/domain/model/schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
-import { getMigrationLabel } from "@/entities/schema-changes/ui/schema-change.view";
+import {
+  getHiddenFailingObjectsText,
+  getMigrationLabel,
+} from "@/entities/schema-changes/ui/schema-change.view";
 import { SchemaChangeStatusText } from "@/entities/schema-changes/ui/schema-change-status-text";
 
 export function FailingNodeLink({
@@ -60,7 +63,7 @@ function FailingNodeList({
       )}
       {failingNodes.hidden_count > 0 && (
         <p className="px-3 text-foreground-muted text-xs">
-          {pluralize(failingNodes.hidden_count, "object")} you cannot view
+          {getHiddenFailingObjectsText(failingNodes.hidden_count)}
         </p>
       )}
     </div>
