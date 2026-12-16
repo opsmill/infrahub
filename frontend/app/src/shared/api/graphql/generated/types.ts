@@ -462,6 +462,8 @@ export const BranchRelativePermissionDecision = {
 export type BranchRelativePermissionDecision = typeof BranchRelativePermissionDecision[keyof typeof BranchRelativePermissionDecision];
 /** An enumeration. */
 export const BranchStatus = {
+  APPLYING: 'APPLYING',
+  APPLY_FAILED: 'APPLY_FAILED',
   DELETING: 'DELETING',
   MERGED: 'MERGED',
   MERGE_FAILED: 'MERGE_FAILED',
