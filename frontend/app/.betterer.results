@@ -219,7 +219,7 @@ exports[`fix ts error`] = {
     "src/shared/components/inputs/dropdown.tsx:1186419969": [
       [203, 24, 14, "tsc: \'formData.value\' is possibly \'undefined\'.", "945600486"]
     ],
-    "src/shared/components/inputs/enum.tsx:3472692335": [
+    "src/shared/components/inputs/enum.tsx:3506448491": [
       [128, 33, 13, "tsc: \'formData.enum\' is possibly \'undefined\'.", "1980161662"]
     ],
     "src/shared/components/inputs/list.test.tsx:186972491": [
