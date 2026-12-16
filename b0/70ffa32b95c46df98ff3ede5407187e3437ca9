@@ -1,0 +1,19 @@
+docs/docs/reference/message-bus-events.mdx
+  s_d272a22cbe6c18::t_e00e735a6ffb9f 186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b070ffa32b95c46df98ff3ede5407187e3437ca9",
+  "prompts": {},
+  "sessions": {
+    "s_d272a22cbe6c18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d47fdb3-65d9-4cea-a134-1cbd3d048c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
