@@ -16,7 +16,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.candidate_reader import StoredBranchStagingCandidateReader
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import BranchAlreadyMergedError, BranchStatusError, MergeInProgressError
 from tests.adapters.cache import MemoryCache
 from tests.component.core.schema_change.helpers import RegistrySchemaReader
 
@@ -31,6 +31,7 @@ MERGING_BRANCH = "merging-while-waiting"
 class BlockedBranchCase:
     name: str
     branch_name: str
+    error: type[BranchStatusError]
     message: str
 
 
@@ -38,11 +39,13 @@ BLOCKED_BRANCH_CASES: list[BlockedBranchCase] = [
     BlockedBranchCase(
         name="merged-branch",
         branch_name=MERGED_BRANCH,
+        error=BranchAlreadyMergedError,
         message=f"Branch '{MERGED_BRANCH}' has been merged and is read-only. No modifications are allowed.",
     ),
     BlockedBranchCase(
         name="branch-of-a-running-merge",
         branch_name=MERGING_BRANCH,
+        error=MergeInProgressError,
         message=f"Branch '{MERGING_BRANCH}' is being merged and is read-only. No modifications are allowed.",
     ),
 ]
@@ -75,5 +78,5 @@ class TestStagingReaderRefusesABlockedBranch:
             default_branch_name=registry.default_branch,
         )
 
-        with pytest.raises(ValidationError, match=rf"^{re.escape(case.message)}$"):
+        with pytest.raises(case.error, match=rf"^{re.escape(case.message)}$"):
             await reader.read_branch(branch_name=case.branch_name)

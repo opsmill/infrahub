@@ -99,7 +99,7 @@ class SchemaChangeStager:
                 its worker; nothing is staged.
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
                 no operation; nothing is staged.
-            ValidationError: When the branch does not accept writes once the global schema lock is held.
+            BranchStatusError: When the branch does not accept writes once the global schema lock is held.
             SchemaNotValidError: When the files are not a valid update of the schema of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.

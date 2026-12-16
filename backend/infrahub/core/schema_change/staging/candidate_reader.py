@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.staging.stager import StagingCandidate
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
-from infrahub.exceptions import BranchStatusError, ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -41,14 +40,11 @@ class StoredBranchStagingCandidateReader:
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
-            ValidationError: When the branch does not accept writes.
+            BranchStatusError: When the branch does not accept writes.
 
         """
         branch = await Branch.get_by_name(db=self.db, name=branch_name)
-        try:
-            await self.branch_status_checker.check(branch=branch)
-        except BranchStatusError as err:
-            raise ValidationError(input_value=str(err)) from err
+        await self.branch_status_checker.check(branch=branch)
         return branch
 
     async def build_candidate(

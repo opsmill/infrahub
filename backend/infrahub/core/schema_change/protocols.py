@@ -188,7 +188,7 @@ class StagingCandidateReader(Protocol):
         """Read the branch as stored, once it accepts writes.
 
         Raises:
-            ValidationError: When the branch does not accept writes.
+            BranchStatusError: When the branch does not accept writes.
 
         """
         ...

@@ -598,14 +598,18 @@ async def stage_schema(
 
     log.info("schema_stage_request", branch=branch.name)
     files = read_submitted_schema_files(schemas=schemas, clears_reader=SchemaFieldClearsReader())
-    result = await stager.stage(
-        branch_name=branch.name,
-        schemas=files.schemas,
-        clears=files.clears,
-        account_id=account_session.account_id,
-        context=context,
-        request_id=get_log_data().get("request_id", ""),
-    )
+    try:
+        result = await stager.stage(
+            branch_name=branch.name,
+            schemas=files.schemas,
+            clears=files.clears,
+            account_id=account_session.account_id,
+            context=context,
+            request_id=get_log_data().get("request_id", ""),
+        )
+    # The status of the branch can change while the staging waits for the global schema lock.
+    except BranchStatusError as err:
+        raise ValidationError(input_value=str(err)) from err
     return SchemaStageResponse(
         schema_change_id=result.schema_change_id,
         task_id=result.task_id,

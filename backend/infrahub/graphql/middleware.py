@@ -4,9 +4,7 @@ from typing import Any
 
 from graphql import DocumentNode, GraphQLResolveInfo, OperationDefinitionNode, OperationType
 
-from infrahub.branch.status_checker import BranchStatusChecker
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
-from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
+from infrahub.branch.status_checker import build_branch_status_checker
 
 ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
     "BranchRebase",
@@ -51,12 +49,7 @@ async def _gate_top_level_mutation(next: Any, root: Any, info: GraphQLResolveInf
     # mutation rather than once per resolved field.
     # Use .field_name to get the field being resolved in case the mutation includes top-level fields
     mutation_name = info.field_name
-    merge_write_blocker = MergeWriteBlocker(cache=info.context.active_service.cache)
-    branch_status_checker = BranchStatusChecker(
-        db=info.context.db,
-        merge_write_blocker=merge_write_blocker,
-        apply_write_blocker=StagedApplyWriteBlocker(cache=merge_write_blocker.cache),
-    )
+    branch_status_checker = build_branch_status_checker(db=info.context.db, cache=info.context.active_service.cache)
     if mutation_name not in ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH:
         branch_status_checker.check_needs_rebase_status(branch=info.context.branch)
     if mutation_name not in ALLOWED_MUTATIONS_ON_MERGED_BRANCH:
