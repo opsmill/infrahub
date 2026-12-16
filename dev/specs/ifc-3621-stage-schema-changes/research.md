@@ -1096,14 +1096,15 @@ applies, as for every validation record.
   GraphQL references are regenerated. The CLI reference in `docs/docs/reference/infrahub-cli/` is
   regenerated for `infrahub recover apply` (`uv run invoke docs.generate`), and the guide says when
   an operator runs it.
-- `dev/knowledge/backend/schema-change-staging.md` describes the apply lock, the detection of a
-  stopped apply and its recovery (R19), and links to `merge-failure-recovery.md` for the shared
-  components.
+- `dev/knowledge/backend/schema-change-apply.md` describes the apply lock, the branch statuses and
+  the write block of an apply, the detection of a stopped apply and its recovery (R19), and links to
+  `merge-failure-recovery.md` for the shared components. `branch-status.md` lists the statuses
+  `APPLYING` and `APPLY_FAILED`.
 - A changelog fragment of type `added`, and one for the refusal of a merge of a branch with a
   staged change and `force` on the schema load.
 - The note required by spec FR-020 in `dev/specs/ifc-3623-replay-migrations-on-merge/tasks.md`.
 
-## R19. Recovering an apply whose worker stopped
+## R19. Recovering an apply that failed without a complete rollback, or whose worker stopped
 
 **What a stopped apply leaves**: the coordinator rolls back only on an `Exception` raised in its own
 process (`core/schema/update_coordinator.py:163-225`). When the worker of an apply stops, nothing
@@ -1118,21 +1119,52 @@ rolls back. Depending on when it stops:
 
 In every case the apply application stays `running`, so without a recovery the staged change could
 never be staged again, recalculated, applied or discarded. The global schema lock also stays held,
-because it has no time to live (`lock.py:61-66`), as it does after a load whose process stops.
+because it has no time to live (`lock.py:61-66`), until the lock cleanup task deletes it about 15
+minutes after the worker asked for it. The same writes stay on the branch when the update fails and
+the rollback of the coordinator raises.
 
-**Decision** (owner, 2026-12-12):
+**Decision** (owner, 2026-12-12; the statuses and the write block, owner, 2026-12-16): the apply
+follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-recovery.md`).
 
 - **The apply lock.** The apply takes `lock.registry.get(name=<branch>,
   namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)` after the calculation lock of the branch and
-  before `global_schema_lock()`, and holds it until the apply ends (R9). Its token names the worker (`lock.py::get_worker_id_from_lock_token`).
-- **Detection, on each request.** `StagedApplyStateReader` combines the `running` apply application
-  of the staged change (R2) with the holder of the apply lock and the active workers
-  (`WorkerLiveness.list_active_worker_ids`):
-  - no `running` apply application: no apply;
-  - held by an active worker, or started less than the grace period ago: an apply runs. The grace
-    period is the one of the merge detection (`config.SETTINGS.main.merge_failure_grace_period_seconds`,
-    `core/merge/failure_identifier.py:62-83`), which absorbs a late worker heartbeat; no new
-    setting;
+  before `global_schema_lock()`, and holds it until the apply ends (R9). Its token names the worker
+  and the time the worker asked for the lock (`lock.py::get_worker_id_from_lock_token`,
+  `get_requested_at_from_lock_token`).
+- **The branch statuses.** Two new `BranchStatus` values. The apply sets the branch to `APPLYING`
+  once it holds its locks and has read the staged change, and gives the branch back its status
+  from before the apply when the apply is applied, refused, or fails with a rollback that completed.
+  The branch takes `APPLY_FAILED`:
+  - when the rollback of the coordinator raises: the coordinator raises `SchemaUpdateRollbackError`,
+    and the applier sets the status before it releases its locks, leaves the application `running`
+    and does not close the migration records, as a merge whose rollback did not finish sets
+    `MERGE_FAILED`;
+  - when the worker stops, set by the detection below.
+- **The write block.** While the branch is `APPLYING` or `APPLY_FAILED`, a cache key per branch
+  (`schema_change:apply_protected:<branch>`, `staging/apply_write_blocker.py`), like
+  `merge:protected`, makes `BranchStatusChecker.check_applying_status` refuse every write on the
+  branch, data changes included, and every schema load, Git sync and merge of the branch, forced or
+  not. The load route and the dropdown and enum mutations refuse before the global schema lock,
+  with the recovery command in the text of `APPLY_FAILED`. When the cache lookup fails, the checker
+  reads the branch status in the database.
+- **Detection, in the background.** `staging/apply_failure_identifier.py::StagedApplyFailureIdentifier`
+  runs every minute from the workflow `staged-apply-watcher` and once when the API server starts, as
+  the merge detection does. A branch still `APPLYING` whose apply lock names a worker that is not
+  active, once the grace period after the worker asked for the lock has passed, is set to
+  `APPLY_FAILED`. The grace period is the one of the merge detection
+  (`config.SETTINGS.main.merge_failure_grace_period_seconds`); no new setting. The scan also
+  reconciles the write-block keys against the branch statuses. An absent lock is not flagged.
+- **Refusals, on each request.** `StagedApplyStateReader` combines the `running` apply application
+  of the staged change (R2), the write block of the branch, the holder of the apply lock and the
+  active workers (`WorkerLiveness.list_active_worker_ids`):
+  - the write block is `APPLY_FAILED`: a stopped apply (`STOPPED`);
+  - no `running` apply application and no apply lock: no apply;
+  - no `running` apply application and the apply lock held by a worker that is not active, past the
+    grace period: a lock left by a stopped worker (`LOCK_LEFT`), whose text names the wait for the
+    lock cleanup and `infrahub recover apply <branch>`; held by an active worker, or asked for less
+    than the grace period ago: an apply runs;
+  - a `running` application, held by an active worker, or started less than the grace period ago:
+    an apply runs;
   - otherwise: a stopped apply. The reader tells a lock held by a worker that is not active
     (`STOPPED`) from a lock that is absent or whose token cannot be read (`STOPPED_WITHOUT_LOCK`).
     The applier, which holds the apply lock, reads neither: a `running` application it finds is one
@@ -1141,50 +1173,53 @@ because it has no time to live (`lock.py:61-66`), as it does after a load whose 
   Stage, recalculate, apply and discard are refused for a stopped apply with a message that names
   `infrahub recover apply <branch>`, and `--force` when the lock is absent
   (`staging/apply_state.py::describe_unfinished_apply`, raised by
-  `staging/apply_gate.py::StagedApplyGate`). The refusals of R11
-  do not change: the change is still staged, so a merge of the branch is refused, and a schema load
-  and the dropdown and enum mutations are accepted with `force`.
+  `staging/apply_gate.py::StagedApplyGate`). The refusals of R11 do not change otherwise: the change
+  is still staged, so a merge of the branch is refused.
 - **The command.** A second subcommand of the existing `recover` group, `infrahub recover apply
   [branch]`, in `cli/recover.py` next to `infrahub recover merge`, with the same options: `--yes`
-  skips the confirmation, and `--force` recovers an apply whose lock is absent and skips the check
-  of running migrations. It builds `StagedApplyRecoverer`
-  (`core/schema_change/staging/apply_recoverer.py`), which, for each stopped apply it finds:
-  1. refuses, unless `--force`, while a migration record of the apply's step is `waiting` or
-     `running`, because the migration workflow can still write;
-  2. rolls back the writes at the step's timestamp on the apply's branch with `GraphRollbacker`
-     and `RollbackScope.AT_TIMESTAMP`, as the coordinator does;
-  3. restores the branch's schema hash and `schema_changed_at` with `DestinationSchemaRealigner`
+  skips the confirmation, and `--force` recovers a branch still `APPLYING` whose apply lock is
+  absent. `--force` never skips the refusal of an apply with a migration record `waiting` or
+  `running`, because the migration workflow can still write. It builds `StagedApplyRecoverer`
+  (`core/schema_change/staging/apply_recoverer.py`), which finds:
+  - each branch in `APPLY_FAILED`, without `--force`;
+  - each branch still `APPLYING` whose apply lock names a worker that is not active, past the grace
+    period; with the lock absent, only with `--force`, which covers the case where the lock cleanup
+    task deleted the lock before the detection read it;
+  - each other branch whose apply lock names a worker that is not active, past the grace period:
+    the recovery only clears its locks.
+
+  For each blocked branch it:
+  1. sets a branch still `APPLYING` to `APPLY_FAILED`, so a run that stops part way leaves a branch
+     that the next run recovers without `--force`;
+  2. when the branch has a `running` application, rolls back the writes at the step's timestamp on
+     the branch with `GraphRollbacker` and `RollbackScope.AT_TIMESTAMP`, as the coordinator does;
+     restores the branch's schema hash and `schema_changed_at` with `DestinationSchemaRealigner`
      (`core/merge/schema_realigner.py`), from the `schema_changed_at` the apply application stored
-     before the apply;
-  4. clears the impact lock and the apply lock of the branch and the global schema lock with
+     before the apply; then sets the application and its step to `failed` with
+     `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR` and closes the migration records as
+     `SchemaChangeMarkFailedQuery` does. The schema change stays `staged`, so the schema owner can
+     apply it again. When the statement sets nothing, because the apply had already ended, the
+     report is `failed` with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`;
+  3. clears the impact lock and the apply lock of the branch and the global schema lock with
      `locks/cleaner.py::StaleLockCleaner`, which deletes a lock only when its holder is not an
-     active worker. The impact lock has a time to live, but until it ends it would make a
-     recalculation of the branch wait after the recovery. With `--force`, it also deletes the apply
-     lock and the global schema lock when their token names no worker
-     (`StaleLockCleaner.clear_if_token_unreadable`), because those locks have no time to live and
-     acquiring a lock always writes a token that names its worker (owner, 2026-12-14);
-  5. sets the application and its step to `failed` with `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`
-     and closes the migration records as `SchemaChangeMarkFailedQuery` does. The schema change
-     stays `staged`, so the schema owner can apply it again. This step is last because the
-     `running` application is what a second run finds: a run that stops before it finds the apply
-     again (with `--force` when it stopped after the locks were cleared). When the statement sets
-     nothing, because the apply had already ended, the report is `failed` with
-     `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`. The error of a failed step names
-     the step, and the error of a failure of this last step says to run the recovery again with
-     `--force` (owner, 2026-12-14).
+     active worker. With `--force`, it also deletes the apply lock and the global schema lock when
+     their token names no worker (`StaleLockCleaner.clear_if_token_unreadable`), because those
+     locks have no time to live (owner, 2026-12-14);
+  4. sets the branch to `OPEN` and lifts the write block.
 
-  The command prints only the recoverable applies of the preview, asks for confirmation, and passes
-  their application IDs to `StagedApplyRecoverer.recover`, which skips any other stopped apply, as
-  `recover merge` pins its recovery to the previewed branch. It does not call `recover` when the
-  preview holds no recoverable apply. It prints each final report once: the refusals of the preview
-  and the reports of the recovery (owner, 2026-12-14).
+  A failed step names the step and its error, and leaves the branch `APPLY_FAILED`, so the next run
+  finds it again without `--force`. The command prints only the recoverable branches of the preview,
+  asks for confirmation, and passes their names to `StagedApplyRecoverer.recover`, which skips any
+  other branch, as `recover merge` pins its recovery to the previewed branch. It does not call
+  `recover` when the preview holds no recoverable branch. It prints each final report once: the
+  refusals of the preview and the reports of the recovery (owner, 2026-12-14).
 
-  Each step is safe to run again, so a second run after a partial one completes it, and a run with
-  nothing to recover reports so. Workers read the restored schema hash through their recurring
-  branch refresh (`tasks/recurring.py`), as after `infrahub recover merge`.
+  Workers read the restored schema hash through their recurring branch refresh
+  (`tasks/recurring.py`), as after `infrahub recover merge`.
 
 **What is shared with `infrahub recover merge`**: `GraphRollbacker`, `DestinationSchemaRealigner`
-and `StaleLockCleaner`, which are components already. The merge's branch status, its write
+and `StaleLockCleaner`, which are components already, and the pattern of a branch status, a write
+block in the cache, a detection task and a recovery that lifts the block. The merge's write
 protection of main, its proposed change and its range of timestamps have no counterpart in an apply,
 so `MergeFailureRecoverer` is not changed.
 
@@ -1195,8 +1230,12 @@ so `MergeFailureRecoverer` is not changed.
   it.
 - One `infrahub recover` command that finds either a merge or an apply. Two subcommands keep each
   preview, confirmation and `--force` about one case.
-- A recurring job that closes stopped applies, as `tasks/merge_watcher.py` does for merges. The
-  rollback deletes data, so an operator starts it.
+- A recurring job that rolls back stopped applies. The rollback deletes data, so an operator starts
+  it; the recurring job only flags the branch and keeps it blocked.
+- Detection on each request only, from the `running` application and the apply lock (the first
+  design). The lock cleanup task deletes the apply lock, so the recovery needed `--force`, and
+  nothing blocked a forced schema load or a Git sync from writing on top of the apply that was not
+  recovered.
 - Branch deletion as the only recovery. Main cannot be deleted.
 
 ## R20. Events of staging, a discard and an apply

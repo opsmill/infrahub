@@ -293,7 +293,7 @@ class StagedSchemaChangeApplier:
         status_checker: BranchWriteChecker, schema_reader: BranchRegistrySchemaReader,
         planner: StagedApplyPlanner, recorder: StagedApplyRecorder,
         update_executor: SchemaUpdateExecutor, announcer: StagedApplyAnnouncer,
-        clock: Callable[[], Timestamp],
+        branch_status: StagedApplyBranchStatusWriter, clock: Callable[[], Timestamp],
     ) -> None: ...
     async def apply(
         self, *, branch_name: str, schema_change_id: str, user_id: str,
@@ -318,7 +318,11 @@ class StagedSchemaChangeApplier:
   branch with no staged change, a staged change other than `schema_change_id`
   (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. It reads
   the staged change before it waits for the locks and again under them. Under the apply lock, a
-  `running` application is one that an earlier apply left (`LEFT_RUNNING`).
+  `running` application is one that an earlier apply left (`LEFT_RUNNING`), and a branch still
+  `APPLYING` is one that an earlier apply left.
+- After these checks it calls `branch_status.mark_applying`. When it ends, applied, refused, or
+  failed with a rollback that completed, it calls `branch_status.reopen` with the status of the
+  branch before the apply; an applied apply does so before `announce_applied`.
 - It returns `REFUSED` after `recorder.refuse` for an invalid change, a step that the planner
   refuses and a validation that did not pass, and `FAILED` after `recorder.fail` for a calculation
   that failed without raising.
@@ -328,6 +332,9 @@ class StagedSchemaChangeApplier:
   `recorder.resolve_version` gives the version that `recorder.complete` writes; the update, its
   migrations and `applied_at` use the second timestamp.
 - A calculation or an update that raises is recorded as failed, and the exception is raised again.
+  When the update raises `SchemaUpdateRollbackError`, because the rollback of the coordinator did
+  not complete, it records nothing, calls `branch_status.mark_apply_failed` before it releases its
+  locks, and raises the error.
   A cancellation while the application is written, or during the calculation, is recorded as failed
   with `SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR`.
 - The flow raises `StagedSchemaChangeNotAppliedError` (`exceptions.py`) for an
@@ -400,17 +407,29 @@ Tells an apply that runs from an apply that stopped (research R19).
 class StagedApplyState(Enum):
     NONE = "none"
     RUNNING = "running"
-    STOPPED = "stopped"                            # the lock is held by a worker that is not active
+    STOPPED = "stopped"                            # apply failed, or the lock is held by a worker that is not active
     STOPPED_WITHOUT_LOCK = "stopped_without_lock"  # no worker holds the lock: absent, or its token cannot be read
+    LOCK_LEFT = "lock_left"                        # no running application, and a stopped worker holds the lock
     LEFT_RUNNING = "left_running"                  # found running by the holder of the apply lock
 
 
 def describe_unfinished_apply(*, branch_name: str, state: StagedApplyState) -> str | None: ...
 
 
+@dataclass(frozen=True)
+class ApplyLockHolder:
+    worker_id: str
+    requested_at: Timestamp | None
+    def has_stopped(self, *, active_worker_ids: Collection[str], now: Timestamp, grace_period_seconds: int) -> bool: ...
+
+
+async def read_apply_lock_holder(*, cache: InfrahubCache, branch: str) -> ApplyLockHolder | None: ...
+
+
 class StagedApplyStateReader:
     def __init__(
-        self, *, cache: InfrahubCache, worker_liveness: WorkerLiveness, grace_period_seconds: int,
+        self, *, cache: InfrahubCache, write_blocker: StagedApplyWriteBlocker,
+        worker_liveness: WorkerLiveness, grace_period_seconds: int,
     ) -> None: ...
     async def read(self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp) -> StagedApplyState: ...
 ```
@@ -420,8 +439,72 @@ class StagedApplyStateReader:
 discard, the staging and the recoverer read the state through it.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
-text of `STOPPED` names `infrahub recover apply <branch>`, and the text of `STOPPED_WITHOUT_LOCK`
-names `infrahub recover apply <branch> --force`.
+text of `STOPPED` names `infrahub recover apply <branch>`, the text of `STOPPED_WITHOUT_LOCK`
+names `infrahub recover apply <branch> --force`, and the text of `LOCK_LEFT` names the wait for the
+lock cleanup task and `infrahub recover apply <branch>`. The reader reads `STOPPED` when the write
+block of the branch is `APPLY_FAILED`. With no running application, it reads the apply lock:
+`LOCK_LEFT` when its holder has stopped, `RUNNING` when another holder holds it, `NONE` when it is
+absent. `ApplyLockHolder.has_stopped` measures the grace period from the time the worker asked for
+the lock.
+
+### `StagedApplyWriteBlocker` (`apply_write_blocker.py`)
+
+```python
+STAGED_APPLY_PROTECTED_CACHE_KEY_PREFIX = "schema_change:apply_protected:"
+
+
+class StagedApplyProtectionState(Enum):
+    APPLYING = "APPLYING"
+    APPLY_FAILED = "APPLY_FAILED"
+
+
+class StagedApplyWriteBlocker:
+    def __init__(self, cache: InfrahubCache) -> None: ...
+    async def set(self, *, branch: str, state: StagedApplyProtectionState) -> None: ...
+    async def get(self, *, branch: str) -> StagedApplyProtectionState | None: ...
+    async def delete(self, *, branch: str) -> None: ...
+    async def list_protected_branches(self) -> list[str]: ...
+```
+
+One key per branch. `get` raises `MalformedStagedApplyProtectionError` for a value it cannot parse.
+`BranchStatusChecker.check_applying_status` reads it, and falls back to the branch status in the
+database when the cache raises; `BranchStatusChecker.check` calls it.
+
+### `StoredStagedApplyBranchStatusWriter` (`apply_branch_status.py`)
+
+Implements the protocol `StagedApplyBranchStatusWriter` (`protocols.py`):
+
+```python
+class StagedApplyBranchStatusWriter(Protocol):
+    async def mark_applying(self, *, branch: Branch) -> None: ...
+    async def mark_apply_failed(self, *, branch: Branch) -> None: ...
+    async def reopen(self, *, branch: Branch, status: BranchStatus) -> None: ...
+```
+
+`mark_applying` and `mark_apply_failed` set the write block, then save the status of the branch;
+`reopen` saves the status, then deletes the write block. The factory is
+`build_staged_apply_branch_status_writer(db, cache)`. `StagedSchemaChangeApplier` takes it as
+`branch_status`.
+
+### `StagedApplyFailureIdentifier` (`apply_failure_identifier.py`)
+
+```python
+class StagedApplyFailureIdentifier:
+    def __init__(
+        self, *, db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness,
+        write_blocker: StagedApplyWriteBlocker, branch_status: StagedApplyBranchStatusWriter,
+        grace_period_seconds: int,
+    ) -> None: ...
+    async def scan(self) -> list[str]: ...
+
+
+async def scan_for_stopped_staged_applies(db: InfrahubDatabase, service: InfrahubServices) -> list[str]: ...
+```
+
+`scan` sets each `APPLYING` branch whose apply lock holder has stopped to `APPLY_FAILED`, returns
+their names, then reconciles the write blocks with the branch statuses. The flow
+`tasks/staged_apply_watcher.py::detect_stopped_staged_applies` (workflow `STAGED_APPLY_WATCHER`,
+every minute) and the start of the API server call `scan_for_stopped_staged_applies`.
 
 ### `StagedApplyGate` (`apply_gate.py`)
 
@@ -455,34 +538,39 @@ The one entry point of `infrahub recover apply` (research R19).
 ```python
 class StagedApplyRecoverer:
     def __init__(
-        self, *, repository: SchemaChangeRepository, state_reader: ApplyStateReader,
-        branch_reader: BranchStateReader, rollbacker: GraphRollbacker,
+        self, *, db: InfrahubDatabase, repository: SchemaChangeRepository,
+        branch_reader: BranchStateReader, branch_status: StagedApplyBranchStatusWriter,
+        cache: InfrahubCache, worker_liveness: WorkerLiveness, rollbacker: GraphRollbacker,
         schema_realigner: DestinationSchemaRealigner, lock_cleaner: StaleLockCleaner,
-        clock: Callable[[], Timestamp],
+        grace_period_seconds: int, clock: Callable[[], Timestamp],
     ) -> None: ...
     async def preview(self, *, branch_name: str | None, force: bool) -> list[StagedApplyRecoveryReport]: ...
     async def recover(
-        self, *, branch_name: str | None, application_ids: frozenset[str], force: bool
+        self, *, branch_name: str | None, branch_names: frozenset[str], force: bool
     ) -> list[StagedApplyRecoveryReport]: ...
 ```
 
-Each `StagedApplyRecoveryReport` names the branch, the schema change, the application, the step's
-`at`, the outcome (`StagedApplyRecoveryOutcome`: `recoverable` in a preview, `recovered`,
+Each `StagedApplyRecoveryReport` names the branch, the action (`StagedApplyRecoveryAction`:
+`rollback`, `reopen`, `lock_clearing`), the schema change, the application and the step's `at` of a
+`rollback`, the outcome (`StagedApplyRecoveryOutcome`: `recoverable` in a preview, `recovered`,
 `refused`, `failed`) and the error of a recovery that was refused or failed; a report with another
-combination of outcome and error raises `ValueError`. An empty list means nothing to recover.
-`recover` recovers only the applies of `application_ids`, which the preview listed as recoverable. The stopped applies are those that `StagedApplyStateReader` reads as `STOPPED`,
-or `STOPPED_WITHOUT_LOCK` with `force`; without `force`, an apply whose lock is absent and an
-apply whose migration is `waiting` or `running` are `refused`. For each other one, the recovery
-rolls back at the step's `at`, realigns the branch, clears the impact lock and the apply lock of
-the branch and the global schema lock with `StaleLockCleaner.clear_if_holder_dead` (and, with
-`force`, the apply lock and the global schema lock with `clear_if_token_unreadable` when their token
-names no worker), then calls `mark_stopped_apply_failed` last, so a run that stops before it finds
-the apply again. A failed step gives `failed` with an error that names the step
-(`StagedApplyRecoveryStep`); a failure of the last step says to run again with `--force`, and a
-`mark_stopped_apply_failed` that returns false gives `failed` with
-`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`. The factory
-is `build_staged_apply_recoverer(db, schema_manager, cache, worker_liveness)`. Each step is safe to
-run again.
+combination of outcome and error, or of action and application, raises `ValueError`. An empty list
+means nothing to recover. `recover` recovers only the branches of `branch_names`, which the preview
+listed as recoverable.
+
+The branches to recover are those in `APPLY_FAILED`; those still `APPLYING` whose apply lock
+holder has stopped, or, with `force`, whose apply lock is absent; and the other branches whose apply
+lock holder has stopped, whose locks only are cleared. A branch whose running application has a
+migration `waiting` or `running` is `refused`, with or without `force`. For each blocked branch,
+the recovery sets a branch still `APPLYING` to `APPLY_FAILED`; with a running application, it rolls
+back at the step's `at`, realigns the branch and calls `mark_stopped_apply_failed`; it clears the
+impact lock and the apply lock of the branch and the global schema lock with
+`StaleLockCleaner.clear_if_holder_dead` (and, with `force`, the apply lock and the global schema
+lock with `clear_if_token_unreadable` when their token names no worker); then it sets the branch to
+`OPEN` and deletes the write block. A failed step gives `failed` with an error that names the step
+(`StagedApplyRecoveryStep`) and leaves the branch `APPLY_FAILED`, and a `mark_stopped_apply_failed`
+that returns false gives `failed` with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`.
+The factory is `build_staged_apply_recoverer(db, schema_manager, cache, worker_liveness)`.
 
 ### `StagedSchemaChangeRecorder` (`recorder.py`)
 

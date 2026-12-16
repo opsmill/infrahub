@@ -39,9 +39,11 @@ or discard it:
 - While a change is staged, a merge of the branch is refused until the change is applied or
   discarded, and a schema load and the dropdown and enum mutations are refused without `force`. A
   Git repository sync passes `force`.
-- An apply holds a lock of its branch that names its worker. When that worker stops, the next
-  stage, recalculation, apply or discard is refused, and an operator runs
-  `infrahub recover apply`, which rolls the apply back and leaves the change staged.
+- An apply holds a lock of its branch that names its worker, and sets the branch to `APPLYING`,
+  which blocks every change on the branch until the apply ends. When the rollback of a failed
+  update does not complete, or a detection task finds that the worker stopped, the branch takes
+  `APPLY_FAILED` and stays blocked until an operator runs `infrahub recover apply`, which rolls the
+  apply back, leaves the change staged and reopens the branch.
 - `staged=true` on three schema GET endpoints returns the schema the staged change would produce,
   built in memory and cached in each worker.
 
@@ -239,7 +241,8 @@ next release is cut (owner, 2026-12-12), so no release holds part of the feature
    mutation; the guard on the three merge paths and in the merge flow; the guard and `force` on the
    schema load and the
    dropdown and enum mutations; the Git sync with `force` and the submodule pointer; the apply
-   lock, the detection of a stopped apply and `infrahub recover apply`; the applied event with
+   lock, the branch statuses `APPLYING` and `APPLY_FAILED` with their write block, the detection
+   of a stopped apply and `infrahub recover apply`; the applied event with
    `SchemaUpdatedEvent` as its child. (FR-012 to FR-017, FR-021, FR-022)
 4. **The staged schema view (User Story 3).** The provider, the cache, `staged=true` on the three
    GET endpoints, the broadcast that clears the cache, and the SC-003 benchmark. (FR-018, SC-003)
@@ -265,7 +268,7 @@ correctness and for adherence to the testing, component design and Cypher guidel
 | A calculation stores an impact for a replaced change | Every replacement deletes the impact first, and the completion write matches the impact and its staged change; a functional test replaces the change during a calculation (FR-010) |
 | A worker's registry holds an older schema of the branch, after a lost broadcast | The calculation, the apply and the staged schema view read the schema through `BranchSchemaReader`, which compares the registry hash with the stored hash and refreshes the branch first; the impact stores the hash of the schema it used (research R5) |
 | The SDK pull request is late | Only the merge of pull request 3 waits for it; the Git sync change is built and tested against the commit of the SDK branch |
-| The worker of an apply stops partway, leaving the new schema with partly migrated data and the apply `running` | The apply lock names the worker; requests refuse a stopped apply and name `infrahub recover apply`, which rolls back the writes at the apply's timestamp (research R19); tested by hand on a local stack |
+| The worker of an apply stops partway, or the rollback of a failed update does not complete, leaving the new schema with partly migrated data and the apply `running` | The branch takes `APPLYING` during the apply and `APPLY_FAILED` when the rollback fails or a detection task finds that the worker named by the apply lock stopped; a write block refuses every change on the branch until `infrahub recover apply`, which rolls back the writes at the apply's timestamp and reopens the branch (research R19); tested by hand on a local stack and by component tests |
 
 ## Complexity Tracking
 

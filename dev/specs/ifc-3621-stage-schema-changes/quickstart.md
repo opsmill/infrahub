@@ -221,26 +221,28 @@ stack of the prerequisites, with one task worker so the apply and its migrations
    devices that still have the attribute.
 3. Run `SchemaChangeStagedApply`. While the migration task runs, stop the worker:
    `docker compose -p <project> kill task-worker`.
-4. Start the worker again. Expected: stage, `SchemaChangeStagedImpactCalculate`,
-   `SchemaChangeStagedApply` and `SchemaChangeStagedDiscard` on `add-serial` are refused. Until
-   `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) have passed since the apply
-   started, the refusal reads "An apply of the schema change staged on branch 'add-serial' is
-   running." and names no command. Wait for the end of the grace period: the refusal then names
-   `infrahub recover apply add-serial`. A schema load on another branch waits, because the stopped
-   apply still holds the global schema lock. While the apply is stopped,
-   `GET /api/schema/summary?branch=add-serial` on the API server can return the hash of step 2,
-   because the API server did not receive the schema update event of the apply; the hash stored on
-   the branch is then the hash after the update.
+4. Start the worker again. Expected: the branch `add-serial` has the status `APPLYING`, and every
+   change on it is refused, a data change and a schema load with `force=true` included, with
+   "An apply of the schema change staged on branch 'add-serial' is running, so the branch accepts
+   no change. Wait until the task 'Apply the staged schema change' of the branch ends, then
+   retry." Once `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS` (180 seconds by default) have passed
+   since the worker asked for the lock of the apply, and within a minute after that, the branch
+   has the status `APPLY_FAILED`, and the refusal reads "An apply of the schema change staged on
+   branch 'add-serial' did not end, so the branch accepts no change. An administrator must run
+   'infrahub recover apply add-serial' to roll the apply back." A schema load on another branch
+   waits, because the stopped apply still holds the global schema lock. While the apply is
+   stopped, `GET /api/schema/summary?branch=add-serial` on the API server can return the hash of
+   step 2, because the API server did not receive the schema update event of the apply; the hash
+   stored on the branch is then the hash after the update.
 5. Run `uv run infrahub recover apply add-serial` in the server container.
    - When the worker was stopped during a migration, expected: the run refuses the recovery, prints
-     "The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is
-     recorded as waiting or running. Wait in the task list until every task 'Apply schema
-     migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery
-     again with --force.",
-     asks for no confirmation, and exits with status 1. In the task list, the task
-     `Apply schema migrations` of `add-serial` stays `RUNNING` until the task manager sets it to
-     `CRASHED`, a few minutes after the worker stopped. Then run
-     `uv run infrahub recover apply add-serial --force`.
+     "The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as
+     waiting or running. Wait in the task list until every task 'Apply schema migrations' of the
+     branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again.",
+     asks for no confirmation, and exits with status 1, with or without `--force`. In the task
+     list, the task `Apply schema migrations` of `add-serial` stays `RUNNING` until the task
+     manager sets it to `CRASHED`, a few minutes after the worker stopped. Then run
+     `uv run infrahub recover apply add-serial` again.
    - Expected from the run that recovers: a preview of the apply to roll back, a confirmation
      prompt, then one line that reports the recovery.
 6. Expected after the recovery:
@@ -248,9 +250,10 @@ stack of the prerequisites, with one task worker so the apply and its migrations
      and the attribute values of step 2;
    - the schema change `STAGED`, and in its `steps` an `APPLY` application `FAILED` with the error
      "The worker that ran the apply stopped before the apply ended.";
-   - stage, recalculate, apply and discard accepted again, and a schema load on another branch
-     accepted.
+   - the branch `add-serial` with the status `OPEN`;
+   - data changes, stage, recalculate, apply and discard accepted again, and a schema load on
+     another branch accepted.
 7. Run `uv run infrahub recover apply add-serial` again. Expected: nothing to recover, and no change.
 8. Repeat steps 3 to 6, stopping the worker after the migrations end but before the apply returns
    (for example with a breakpoint in the final step). Expected: the same result, except that the
-   first run of step 5 recovers the apply without `--force`.
+   first run of step 5 recovers the apply.

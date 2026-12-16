@@ -113,10 +113,11 @@ nodes, apply again, and read the branch's schema history.
    runs a dropdown or enum mutation on `add-serial` without `force`, **Then** it is refused; with
    `force` it is accepted and the change stays staged.
 5. **Given** an apply on `add-serial` whose worker stops during the migrations, **When** a user
-   stages, recalculates, applies or discards on `add-serial`, **Then** it is refused with a message
-   that names `infrahub recover apply`. **When** an operator runs
-   `infrahub recover apply add-serial`, **Then** the branch's schema and data are back to their
-   state before the apply, the apply is recorded as failed, and the schema change stays staged.
+   writes on `add-serial`, loads a schema on it with or without `force`, or stages, recalculates,
+   applies or discards on it, **Then** it is refused with a message that names
+   `infrahub recover apply`. **When** an operator runs `infrahub recover apply add-serial`,
+   **Then** the branch's schema and data are back to their state before the apply, the apply is
+   recorded as failed, the schema change stays staged, and the branch accepts changes again.
 
 ---
 
@@ -164,8 +165,9 @@ the schema without it, and compare.
 - The worker of an apply stops partway: nothing rolls the apply back in the process, as for a load
   that stops today (`backend/infrahub/core/schema/update_coordinator.py:163-225` rolls back only on
   an exception). The branch can hold the new schema with partly migrated data, and the schema
-  change is still `staged`. Stage, recalculate, apply and discard are refused until an operator
-  runs `infrahub recover apply` (FR-021).
+  change is still `staged`. The branch takes the status `APPLY_FAILED`, and every change on it is
+  refused until an operator runs `infrahub recover apply` (FR-021). The same happens when the
+  update fails and its rollback does not complete.
 
 ## Requirements *(mandatory)*
 
@@ -444,32 +446,47 @@ Each requirement is followed by how it is verified.
   `dev/specs/ifc-3623-replay-migrations-on-merge/tasks.md` stating which parts this feature
   provides. *Verify:* read the file.
 
-#### Recovering an apply whose worker stopped
+#### Recovering an apply that failed without a complete rollback, or whose worker stopped
 
-- **FR-021**: An apply MUST hold a lock of its branch for its whole run, whose holder names the
-  worker, as the merge lock does (`dev/knowledge/backend/merge-failure-recovery.md`). An apply
-  application that is `running`, that started longer ago than the grace period of a merge failure
-  (`merge_failure_grace_period_seconds`), and whose lock is not held by an active worker is a
-  stopped apply (`backend/infrahub/core/schema_change/staging/apply_state.py`). Within the grace
-  period the apply counts as running, because a worker that just started may not have reported its
-  first heartbeat yet. While a stopped apply is on a branch, stage, recalculate, apply and discard MUST be
-  refused with a message that names `infrahub recover apply <branch>`. A new subcommand
-  `infrahub recover apply`, next to `infrahub recover merge`, MUST:
-  - find the stopped apply of the branch it is given, or of every branch when none is given;
+- **FR-021**: An apply MUST follow the failure pattern of a merge
+  (`dev/knowledge/backend/merge-failure-recovery.md`):
+  - It MUST hold a lock of its branch for its whole run, whose holder names the worker, as the
+    merge lock does.
+  - The branch MUST take the status `APPLYING` when the apply starts, and take back its status from
+    before the apply when the apply is applied, refused, or fails with a rollback that completed.
+  - The branch MUST take the status `APPLY_FAILED` when the rollback of a failed update does not
+    complete, set before the apply releases its locks, and when the worker of the apply stops, set
+    by a detection task that runs every minute and once when the API server starts. The worker
+    counts as stopped when the branch is still `APPLYING`, the grace period of a merge failure
+    (`merge_failure_grace_period_seconds`) has passed since the worker asked for the lock, and the
+    lock names a worker that is not active. Within the grace period the apply counts as running,
+    because a worker that just started may not have reported its first heartbeat yet.
+  - While the branch is `APPLYING` or `APPLY_FAILED`, every write on the branch MUST be refused,
+    data changes included, and every schema load, Git sync and merge of the branch, forced or not.
+    The refusal of `APPLY_FAILED` MUST name `infrahub recover apply <branch>`.
+  - Stage, recalculate, apply and discard MUST also be refused while a lock of a stopped apply is
+    held with no running application, with a message that names the wait and
+    `infrahub recover apply <branch>`.
+
+  A new subcommand `infrahub recover apply`, next to `infrahub recover merge`, MUST:
+  - find the branches in `APPLY_FAILED`, and the branches still `APPLYING` whose lock names a worker
+    that is not active, for the branch it is given, or for every branch when none is given;
+  - recover a branch still `APPLYING` whose lock is absent only with `--force`;
   - show what it will do and ask for confirmation, unless `--yes` is passed;
-  - refuse while a migration record of the apply is `waiting` or `running`, because a migration
-    workflow of the apply can still run on another worker; `--force` skips this check, and also
-    recovers an apply whose lock is absent;
-  - roll back the writes made at the timestamp of the apply's update on its branch, and restore the branch's
-    schema hash and `schema_changed_at`;
+  - refuse, with or without `--force`, while a migration record of the apply is `waiting` or
+    `running`, because a migration workflow of the apply can still run on another worker;
+  - roll back the writes made at the timestamp of the apply's update on its branch, and restore the
+    branch's schema hash and `schema_changed_at`;
   - record the apply application and its step as `failed` with the text "The worker that ran the
     apply stopped before the apply ended.", and leave the schema change `staged`;
   - release the impact lock and the apply lock of the branch and the global schema lock when their
-    holder is not an active worker.
+    holder is not an active worker, also for a branch with no running application;
+  - return the branch to `OPEN` and lift the write block.
 
   Running it again with nothing to recover reports so and changes nothing. *Verify:* a manual test
-  on a local stack (quickstart, section 8); a component test of the recovery with a `running`
-  apply application and no lock holder.
+  on a local stack (quickstart, section 8); component tests of the recovery of a branch in
+  `APPLY_FAILED`, of a branch still `APPLYING`, and of the locks of a stopped worker; component
+  tests of the detection and of the write block.
 
 #### Events
 

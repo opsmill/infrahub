@@ -32,7 +32,12 @@ Rules:
 - A `running` apply application whose lock no worker holds, or is held by a worker that is no
   longer active, after the grace period, is a stopped apply. One that the holder of the apply lock
   finds is one that an earlier apply left. It stays `running` until `infrahub recover apply`
-  sets it to `failed` (research R19).
+  sets it to `failed` (research R19). An apply whose update failed and whose rollback did not
+  complete also leaves its application `running`, with the branch `APPLY_FAILED`.
+- The branch of an apply has the status `APPLYING` while the apply runs, and `APPLY_FAILED` when the
+  rollback of a failed update did not complete or the worker of the apply stopped. Both statuses
+  block every change on the branch, with a cache key `schema_change:apply_protected:<branch>`, until
+  the apply ends or `infrahub recover apply` returns the branch to `OPEN` (research R19).
 - A branch holds at most one impact of type `staged`. It is linked to the branch's staged change.
 - The impact of a staged change has zero steps while `running`, `failed`, or when an operation is
   invalid; otherwise one step with the direction `direct`, linked to the staged change.
@@ -193,7 +198,7 @@ result `error`, and the calculation goes on.
 `application_type` gains `apply`: one apply of a staged change. `branch` is the branch the change
 is staged on. Statuses: `running`, `applied`, `refused` (an invalid operation or a validation that
 did not pass), `failed` (the update raised and was rolled back, or `infrahub recover apply` rolled
-back a stopped apply). `error` holds the refusal text or the error.
+back a stopped apply, or an apply whose rollback did not complete). `error` holds the refusal text or the error.
 
 | Field | Type | Notes |
 | --- | --- | --- |
