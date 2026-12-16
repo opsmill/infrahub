@@ -1,0 +1,39 @@
+backend/infrahub/cli/upgrade.py
+  s_1df8eb94da3d51::t_0d57932da621fc 25-26,33,58,145,152,161,173,243,247-250,289,293-300
+  s_6c95c7b98dcf6d::t_4a422522f11086 301-302
+backend/infrahub/license/reporting.py
+  s_1df8eb94da3d51::t_3b4ac2f0dbc2e9 5-28
+  s_1df8eb94da3d51::t_4a4c9bdc43cd79 1-2
+  s_6c95c7b98dcf6d::t_240a7440b487e8 3-4,29-36
+backend/tests/unit/license/test_reporting.py
+  s_1df8eb94da3d51::t_bf388b95b6a758 17-55,66
+  s_1df8eb94da3d51::t_2ccbf32a8382a8 65
+  s_1df8eb94da3d51::t_8cd503bf45b9fa 1-16
+  s_6c95c7b98dcf6d::t_b7af0adc10871c 56-64,67-68
+backend/tests/component/cli/test_upgrade_check_license.py
+  s_6c95c7b98dcf6d::t_19785818586c41 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95224f121240b2c7caad1618164e5e569d21e535",
+  "prompts": {},
+  "sessions": {
+    "s_1df8eb94da3d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6a82980-5a58-459a-a19c-297b9025dff8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Saltaferis Dimitrios <d.saltaferis@gmail.com>"
+    },
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
