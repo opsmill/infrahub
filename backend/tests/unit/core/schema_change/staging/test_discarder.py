@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
-from infrahub.core.schema_change.models import SchemaChange
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
 from infrahub.core.timestamp import Timestamp
@@ -18,17 +16,19 @@ from infrahub.exceptions import (
     StagedSchemaChangeReplacedError,
 )
 from tests.unit.core.schema_change.staging.helpers import (
+    BRANCH_NAME,
+    SCHEMA_CHANGE_ID,
     FixedBranchReader,
     RecordingDiscardStore,
     SequencedStagedSchemaChangeReader,
     build_running_application_lock_reader,
+    build_staged,
 )
 
-BRANCH_NAME = "device-serials"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+
 NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
 APPLY_RUNNING = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running. "
@@ -43,27 +43,6 @@ REPLACED = (
     f"The schema change '{SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
     "Read the staged schema change of the branch again, and review it before you apply or discard it."
 )
-
-
-def build_staged(
-    running_apply_started_at: Timestamp | None, schema_change_id: str = SCHEMA_CHANGE_ID
-) -> StagedSchemaChangeState:
-    return StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=schema_change_id,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Add the serial of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=(),
-        running_apply_started_at=running_apply_started_at,
-    )
 
 
 def build_discarder(

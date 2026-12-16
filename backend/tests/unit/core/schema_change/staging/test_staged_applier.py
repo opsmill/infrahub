@@ -27,14 +27,13 @@ from infrahub.core.schema_change.constants import (
 from infrahub.core.schema_change.enums import (
     SchemaChangeInvalidOperationReason,
     SchemaChangeSource,
-    SchemaChangeStatus,
     SchemaChangeStepDirection,
     SchemaChangeValidationResult,
     SchemaOperationSection,
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner, build_staged_operation_checker
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
-from infrahub.core.schema_change.models import SchemaChange, StagedOperationProblem
+from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -83,6 +82,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     APPLY_RESOLVE_VERSION,
     APPLY_START,
     APPLY_START_UPDATE,
+    BRANCH_NAME,
     CALCULATE_IMPACT,
     CHECK_BRANCH_STATUS,
     MARK_APPLY_FAILED,
@@ -91,6 +91,9 @@ from tests.unit.core.schema_change.staging.helpers import (
     READ_SCHEMA,
     REOPEN_BRANCH,
     REPLACE_IMPACT,
+    SCHEMA_CHANGE_ID,
+    STAGED_AT,
+    USER_ID,
     AppliedAnnouncement,
     ApplyCompleteCall,
     ApplyEndCall,
@@ -118,6 +121,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingStepValidator,
     SequencedStagedSchemaChangeReader,
     SteppingClock,
+    build_staged,
 )
 
 if TYPE_CHECKING:
@@ -128,18 +132,14 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
-BRANCH_NAME = "device-serials"
 DEFAULT_BRANCH_NAME = "main"
 BRANCH_UUID = UUID("3b1f0c52-9d2e-4c61-8a47-5e0d9b7c1a20")
 BRANCHED_FROM = "2026-03-01T08:00:00.000000Z"
 SCHEMA_CHANGED_AT = "2026-03-01T12:00:00.000000Z"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
 STARTED_AT = Timestamp("2026-03-03T10:00:00.000000Z")
 UPDATE_AT = Timestamp("2026-03-03T10:01:00.000000Z")
 CLOCK_STEP_SECONDS = 60
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 REPLACING_SCHEMA_CHANGE_ID = "18a2cd60-6666-4a6b-9c3d-2e4f6a8b0c1d"
 PARENT_ID = "18a2cd60-0000-4a6b-9c3d-2e4f6a8b0c1d"
 APPLICATION_ID = "7d4e2a91-4444-4c1b-b5d6-9a8f7e6d5c4b"
@@ -230,29 +230,6 @@ PART_NUMBER_PASSED = replace(
     failing_node_ids=(),
     failing_node_details=(),
 )
-
-
-def build_staged(
-    operations: Sequence[SchemaOperation],
-    running_apply_started_at: Timestamp | None = None,
-    schema_change_id: str = SCHEMA_CHANGE_ID,
-) -> StagedSchemaChangeState:
-    return StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=schema_change_id,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Add the serial of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=tuple(operations),
-        running_apply_started_at=running_apply_started_at,
-    )
 
 
 def plan_step(schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> PlannedStep:

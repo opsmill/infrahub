@@ -1,35 +1,35 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
-from infrahub.core.schema_change.models import SchemaChange
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_admission import AdmittedApply, RefusedApply, StagedApplyAdmission
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.exceptions import BranchNeedsRebaseError
 from tests.unit.core.schema_change.staging.helpers import (
+    BRANCH_NAME,
     CHECK_BRANCH_STATUS,
     READ_BRANCH,
     READ_SCHEMA,
+    SCHEMA_CHANGE_ID,
     FixedApplyLockReader,
     FixedBranchReader,
     FixedBranchSchemaReader,
     FixedBranchWriteChecker,
     SequencedStagedSchemaChangeReader,
+    build_staged,
 )
 
-BRANCH_NAME = "device-serials"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+
 REPLACING_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
 REBASE_ERROR = f"Branch '{BRANCH_NAME}' must be rebased before you change it."
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
 REPLACED = (
@@ -44,25 +44,6 @@ APPLY_STOPPED_WITHOUT_LOCK = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
     f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
-
-
-def build_staged(schema_change_id: str = SCHEMA_CHANGE_ID) -> StagedSchemaChangeState:
-    return StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=schema_change_id,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Add the serial of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=(),
-        running_apply_started_at=None,
-    )
 
 
 STAGED = build_staged()

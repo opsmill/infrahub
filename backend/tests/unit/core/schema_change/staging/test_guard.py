@@ -4,17 +4,15 @@ import re
 
 import pytest
 
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
-from infrahub.core.schema_change.models import SchemaChange
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.guard import StagedSchemaChangeGuard
 from infrahub.exceptions import StagedSchemaChangeRefusedError
-from tests.unit.core.schema_change.staging.helpers import FixedStagedSchemaChangeReader
+from tests.unit.core.schema_change.staging.helpers import (
+    BRANCH_NAME,
+    FixedStagedSchemaChangeReader,
+    build_staged,
+)
 
-BRANCH_NAME = "device-serials"
 OTHER_BRANCH_NAME = "site-codes"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 REFUSAL = (
     "A schema change is staged on branch 'device-serials'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
@@ -28,22 +26,7 @@ PROPOSED_CHANGE_MERGE_REFUSAL = (
     "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 
-STAGED = StagedSchemaChangeState(
-    schema_change=SchemaChange(
-        uuid="18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d",
-        branch=BRANCH_NAME,
-        status=SchemaChangeStatus.STAGED,
-        source=SchemaChangeSource.USER,
-        summary="Add the serial of a device",
-        format_version=1,
-        created_at=STAGED_AT,
-        created_by=USER_ID,
-        updated_at=STAGED_AT,
-        updated_by=USER_ID,
-    ),
-    operations=(),
-    running_apply_started_at=None,
-)
+STAGED = build_staged()
 
 
 def build_guard() -> StagedSchemaChangeGuard:

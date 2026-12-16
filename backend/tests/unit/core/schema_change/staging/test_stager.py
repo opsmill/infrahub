@@ -13,10 +13,8 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.schema import SchemaRoot, SchemaWarning, SchemaWarningType
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
-from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
@@ -37,12 +35,16 @@ from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import base_node_definition, build_base_schema_root
 from tests.unit.core.schema_change.staging.helpers import (
+    BRANCH_NAME,
     HELD_CALL_WAIT_SECONDS,
     READ_CANDIDATE,
     READ_STAGING_BRANCH,
+    SCHEMA_CHANGE_ID,
     SEND_EVENT,
+    STAGED_AT,
     STORE_STAGED_CHANGE,
     SUBMIT_CALCULATION,
+    USER_ID,
     CandidateReadCall,
     CheckpointingEventService,
     CheckpointingStagedSchemaChangeWriter,
@@ -59,6 +61,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingStagedSchemaChangeWriter,
     SequencedStagedSchemaChangeReader,
     build_running_application_lock_reader,
+    build_staged,
 )
 
 if TYPE_CHECKING:
@@ -66,13 +69,9 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.models import SchemaChangeImpact
 
-BRANCH_NAME = "device-serials"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 REQUEST_ID = "7c1e5a90-4b2d-4f38-a6e1-0d9b3c5f7a24"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 IMPACT_ID = "18a2cd60-3333-4a6b-9c3d-2e4f6a8b0c1d"
 STAGED = StagedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, impact_id=IMPACT_ID)
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOT_STARTED_ERROR = "The calculation could not be started."
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
@@ -117,22 +116,7 @@ def build_gate_without_apply() -> StagedApplyGate:
 
 def build_gate_with_apply_from_check(check: int | None) -> StagedApplyGate:
     """Build a gate that finds a running apply from its check of this number on, counted from one, or at no check."""
-    staged_with_a_running_apply = StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=SCHEMA_CHANGE_ID,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Relabel the manufacturer of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=(),
-        running_apply_started_at=APPLY_STARTED_AT,
-    )
+    staged_with_a_running_apply = build_staged(running_apply_started_at=APPLY_STARTED_AT)
     sequence: list[StagedSchemaChangeState | None] = [None]
     if check is not None:
         sequence = [*[None] * (check - 1), staged_with_a_running_apply]

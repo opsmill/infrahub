@@ -5,7 +5,8 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
+from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeSource, SchemaChangeStatus
+from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyLockReader,
     BranchRegistrySchemaReader,
@@ -28,6 +29,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock, StagedApplyLockStatus
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
@@ -56,7 +58,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeVersion,
         StagedSchemaChange,
-        StagedSchemaChangeState,
         StartedApply,
     )
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
@@ -73,6 +74,36 @@ if TYPE_CHECKING:
 
 HELD_CALL_WAIT_SECONDS = 30
 """How long a test waits for a held double to receive its call before the test fails."""
+
+BRANCH_NAME = "device-serials"
+SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
+STAGED_AT = "2026-03-02T09:00:00.000000Z"
+USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+
+
+def build_staged(
+    *,
+    operations: Sequence[SchemaOperation] = (),
+    running_apply_started_at: Timestamp | None = None,
+    schema_change_id: str = SCHEMA_CHANGE_ID,
+) -> StagedSchemaChangeState:
+    """Return the schema change staged on `BRANCH_NAME` by `USER_ID` at `STAGED_AT`, with these operations."""
+    return StagedSchemaChangeState(
+        schema_change=SchemaChange(
+            uuid=schema_change_id,
+            branch=BRANCH_NAME,
+            status=SchemaChangeStatus.STAGED,
+            source=SchemaChangeSource.USER,
+            summary="Add the serial of a device",
+            format_version=1,
+            created_at=STAGED_AT,
+            created_by=USER_ID,
+            updated_at=STAGED_AT,
+            updated_by=USER_ID,
+        ),
+        operations=tuple(operations),
+        running_apply_started_at=running_apply_started_at,
+    )
 
 
 @dataclass(frozen=True)

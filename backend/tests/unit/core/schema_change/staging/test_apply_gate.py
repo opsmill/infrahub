@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
-from infrahub.core.schema_change.models import SchemaChange
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import GatedStagedSchemaChange, StagedApplyGate
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock, StagedApplyLockStatus
 from infrahub.core.timestamp import Timestamp
@@ -20,16 +18,18 @@ from infrahub.exceptions import (
 )
 from tests.unit.core.schema_change.staging.helpers import (
     ABSENT_APPLY_LOCK,
+    BRANCH_NAME,
+    SCHEMA_CHANGE_ID,
     FixedApplyLockReader,
     FixedBranchReader,
     FixedStagedSchemaChangeReader,
     build_running_application_lock_reader,
+    build_staged,
 )
 
-BRANCH_NAME = "device-serials"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 STOPPED_WORKER_ID = "task-worker-2"
 APPLY_RUNNING = (
@@ -58,25 +58,6 @@ APPLY_LOCK_LEFT = (
     f"A worker that stopped still holds the lock of the apply of the schema change staged on branch '{BRANCH_NAME}'. "
     f"Wait until the lock cleanup task deletes the lock, or run 'infrahub recover apply {BRANCH_NAME}' to clear it now."
 )
-
-
-def build_staged(running_apply_started_at: Timestamp | None) -> StagedSchemaChangeState:
-    return StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=SCHEMA_CHANGE_ID,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Add the serial of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=(),
-        running_apply_started_at=running_apply_started_at,
-    )
 
 
 STAGED = build_staged(running_apply_started_at=None)
