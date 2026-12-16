@@ -12,6 +12,7 @@ import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../../tests/components/render";
+import { visibleOpacity } from "../../../../../../../tests/components/utils";
 import {
   generateNodeSchema,
   generateRelationshipSchema,
@@ -191,7 +192,7 @@ describe("ObjectRelationshipRow", () => {
       // THEN
       await expect.element(component.getByTestId("metadata-tooltip")).toBeVisible();
       const metadataIcon = metadataButton.element().querySelector("iconify-icon");
-      await expect.poll(() => metadataIcon && getComputedStyle(metadataIcon).opacity).toBe("1");
+      await expect.poll(() => visibleOpacity(metadataIcon)).toBe(1);
     });
   });
 
@@ -291,13 +292,13 @@ describe("ObjectRelationshipRow", () => {
       const icons = component.container.querySelectorAll(
         '[data-testid="view-metadata-button"] iconify-icon'
       );
-      const opacities = () => Array.from(icons, (icon) => getComputedStyle(icon).opacity);
+      const opacities = () => Array.from(icons, visibleOpacity);
 
       // WHEN
       await userEvent.hover(item, { position: { x: item.clientWidth - 5, y: 5 } });
 
       // THEN
-      await expect.poll(opacities).toEqual(["1", "0"]);
+      await expect.poll(opacities).toEqual([1, 0]);
     });
   });
 });

@@ -68,6 +68,13 @@ SCHEMA_APPLY_MIGRATION = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE = WorkflowDefinition(
+    name="schema-change-staged-impact-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.staging.tasks",
+    function="calculate_staged_impact",
+)
+
 SCHEMA_VALIDATE_MIGRATION = WorkflowDefinition(
     name="schema_validate_migrations",
     type=WorkflowType.CORE,
@@ -816,6 +823,7 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
+    SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
     SCHEMA_UPDATED,
     SCHEMA_VALIDATE_MIGRATION,
     TRANSFORM_JINJA2_RENDER,

@@ -20,6 +20,7 @@ from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
+from infrahub.core.graph import GRAPH_VERSION
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
@@ -51,7 +52,6 @@ if TYPE_CHECKING:
 
 WIDGET_KIND = "TestingWidget"
 OLDER_GRAPH_VERSION = 84
-GRAPH_VERSION_OF_THE_RECORDS = 85
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
@@ -234,7 +234,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
         assert (rebased_branch.status, rebased_branch.graph_version) == (
             BranchStatus.OPEN,
-            GRAPH_VERSION_OF_THE_RECORDS,
+            GRAPH_VERSION,
         )
 
     async def test_upgrade_reports_a_branch_whose_schema_changes_cannot_be_built_as_failed_and_rebases_the_next_branch(
@@ -284,7 +284,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         ] * len(SWAP_OF_TWO_ATTRIBUTE_NAMES)
         assert (rebased_branch.status, rebased_branch.graph_version) == (
             BranchStatus.OPEN,
-            GRAPH_VERSION_OF_THE_RECORDS,
+            GRAPH_VERSION,
         )
         [stored] = await _applied_schema_changes(db=db, branch=rebased)
         assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 2)

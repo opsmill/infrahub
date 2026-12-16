@@ -583,10 +583,25 @@ jobs:
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         env:
           NEEDS: ${{ toJSON(needs) }}
+          # These jobs pull images from Docker Hub without signing in, so a pull refused by Docker Hub must not skip
+          # the huge-runner jobs; each still reports its own check.
+          NON_BLOCKING_JOBS: '["backend-tests-grafana-mcp", "backend-testcontainers-unit"]'
         run: |
-          echo "Skipping the huge-runner jobs, these checks did not pass:"
-          jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "  \(.key): \(.value.result)"' <<< "$NEEDS"
-          exit 1
+          blocking=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job) | not) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          ignored=$(jq -r --argjson ignored "$NON_BLOCKING_JOBS" 'to_entries[]
+            | select(.value.result != "success" and .value.result != "skipped")
+            | select(.key as $job | any($ignored[]; . == $job)) | "  \(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$ignored" ]; then
+            echo "These checks did not pass, but they do not stop the huge-runner jobs:"
+            echo "$ignored"
+          fi
+          if [ -n "$blocking" ]; then
+            echo "Skipping the huge-runner jobs, these checks did not pass:"
+            echo "$blocking"
+            exit 1
+          fi
       - name: Debounce push events
         if: github.event_name == 'push'
         run: sleep "$PUSH_DEBOUNCE_SECONDS"

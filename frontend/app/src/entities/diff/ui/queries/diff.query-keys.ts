@@ -26,15 +26,17 @@ export const updateDiffMutationKeys = {
   all: ["update-diff"] as const,
 };
 
-export const getCheckQueryKeys = {
-  all: ["checks"] as const,
-  details: (checkId: string) => [...getCheckQueryKeys.all, checkId] as const,
-};
-
 export const proposedChangeValidatorsKeys = {
   all: ["proposed-change-validators"] as const,
   allWithinProposedChange: (proposedChangeId: string) =>
     [...proposedChangeValidatorsKeys.all, proposedChangeId] as const,
+};
+
+/** Outside the validators keys, so refreshing the validators keeps the runs requested from the page. */
+export const requestedRunsKeys = {
+  all: ["proposed-change-requested-runs"] as const,
+  ofProposedChange: (proposedChangeId: string) =>
+    [...requestedRunsKeys.all, proposedChangeId] as const,
 };
 
 export const artifactsDiffKeys = {
@@ -103,6 +105,8 @@ type ValidatorDetailsKeyParams = {
   validatorId: string;
   checksOffset?: number;
   checksLimit?: number;
+  checkIds?: string[];
+  revision: string;
 };
 
 export const validatorDetailsKeys = {

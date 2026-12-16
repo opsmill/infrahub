@@ -8,3 +8,12 @@ export async function initPointerTracking(locator: {
 }) {
   await locator.click({ position: { x: 0, y: 0 } });
 }
+
+/** The opacity the user sees, which an ancestor of the element can lower. */
+export function visibleOpacity(element: Element | null) {
+  let opacity = element ? 1 : 0;
+  for (let node = element; node; node = node.parentElement) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+  return opacity;
+}

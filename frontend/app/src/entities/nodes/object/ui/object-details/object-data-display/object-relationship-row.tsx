@@ -1,6 +1,7 @@
 import { LockIcon } from "lucide-react";
 
 import { Row } from "@/shared/components/container";
+import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 import { Link } from "@/shared/components/ui/link";
 
 import type {
@@ -10,10 +11,7 @@ import type {
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { EditMetadataButton } from "@/entities/nodes/object/ui/metadata/edit-metadata-button";
-import {
-  FieldMetadataPopover,
-  METADATA_HOVER_AREA,
-} from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
+import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
@@ -80,7 +78,7 @@ function RelationshipOneRow({
 
   return (
     <ObjectDataRow
-      className={METADATA_HOVER_AREA}
+      className={HOVER_REVEAL_AREA}
       fieldSchema={relationshipSchema}
       objectKind={objectKind}
       value={
@@ -159,7 +157,7 @@ function RelationshipManyRow({
               if (!relatedNode) return null;
 
               return (
-                <Row key={relatedNode.id} className={METADATA_HOVER_AREA}>
+                <Row key={relatedNode.id} className={HOVER_REVEAL_AREA}>
                   <Link to={getObjectDetailsUrl(relatedNode.__typename, relatedNode.id)}>
                     {getNodeLabel(relatedNode)}
                   </Link>

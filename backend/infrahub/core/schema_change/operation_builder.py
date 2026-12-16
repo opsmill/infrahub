@@ -341,7 +341,11 @@ class SchemaOperationBuilder:
             ):
                 continue
             for path in self._property_paths(property_name=property_name, property_diff=property_diff):
-                if not any(self._states_property(holder=item, path=path) for item in stated_kind.definitions):
+                if not any(
+                    self._states_property(holder=item, path=path) for item in stated_kind.definitions
+                ) and not self._is_cleared(
+                    cleared=cleared, path_type=SchemaPathType.NODE, kind=kind, element_name=None, path=path
+                ):
                     continue
                 changed_values = self._changed_values(
                     path=path, new_holder=unprocessed_node, previous_holder=branch_node
@@ -516,7 +520,11 @@ class SchemaOperationBuilder:
                     if not any(
                         self._states_property(holder=item, path=path) for item in file_elements
                     ) and not self._is_cleared(
-                        cleared=cleared, kind=kind, section=section, element_name=element_name, path=path
+                        cleared=cleared,
+                        path_type=SECTION_PATH_TYPES[section],
+                        kind=kind,
+                        element_name=element_name,
+                        path=path,
                     ):
                         continue
                     changed_values = self._changed_values(path=path, new_holder=element, previous_holder=element_before)
@@ -540,18 +548,13 @@ class SchemaOperationBuilder:
     def _is_cleared(
         self,
         cleared: frozenset[SchemaPath],
+        path_type: SchemaPathType,
         kind: str,
-        section: SchemaOperationSection,
-        element_name: str,
+        element_name: str | None,
         path: str,
     ) -> bool:
         # The cleared paths name the kind and the element as the file does, and carry no schema ID.
-        return (
-            SchemaPath(
-                path_type=SECTION_PATH_TYPES[section], schema_kind=kind, field_name=element_name, property_name=path
-            )
-            in cleared
-        )
+        return SchemaPath(path_type=path_type, schema_kind=kind, field_name=element_name, property_name=path) in cleared
 
     def _stated_element(
         self,

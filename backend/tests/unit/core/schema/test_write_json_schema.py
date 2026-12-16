@@ -140,6 +140,30 @@ WRITE_JSON_SCHEMA_CASES: list[WriteJsonSchemaCase] = [
         payload=_attribute(computed_attribute={"kind": "Handwritten"}),
         expected_error="'User' was expected",
     ),
+    WriteJsonSchemaCase(
+        name="migrate-on-node-accepted",
+        payload=_node(migrate=[{"name": "Device", "namespace": "Legacy"}, {"namespace": "Old"}]),
+    ),
+    WriteJsonSchemaCase(
+        name="migrate-on-generic-accepted",
+        payload={
+            "version": "1.0",
+            "generics": [{"name": "Interface", "namespace": "Infra", "migrate": [{"name": "Port"}]}],
+        },
+    ),
+    WriteJsonSchemaCase(name="migrate-on-attribute-accepted", payload=_attribute(migrate=[{"name": "label"}])),
+    WriteJsonSchemaCase(
+        name="migrate-on-relationship-accepted",
+        payload=_node(relationships=[{"name": "site", "peer": "InfraSite", "migrate": [{"name": "location"}]}]),
+    ),
+    WriteJsonSchemaCase(
+        name="migrate-on-node-extension-rejected",
+        payload={
+            "version": "1.0",
+            "extensions": {"nodes": [{"kind": "InfraDevice", "migrate": [{"name": "Device"}]}]},
+        },
+        expected_error="Additional properties are not allowed ('migrate' was unexpected)",
+    ),
 ]
 
 
