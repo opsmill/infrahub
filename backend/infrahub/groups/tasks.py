@@ -13,7 +13,7 @@ async def update_graphql_query_group(model: RequestGraphQLQueryGroupUpdate) -> N
     """Create or Update a GraphQLQueryGroup."""
     client = get_client()
 
-    await add_tags(branches=[model.branch], nodes=model.related_nodes, namespace=False)
+    await add_tags(others=model.flow_run_tags, namespace=False)
 
     params_hash = dict_hash(model.params)
     group_name = f"{model.query_name}__{params_hash}"

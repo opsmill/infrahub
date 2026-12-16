@@ -26,18 +26,7 @@ def render_tags(
     namespace: bool = True,
     db_change: bool = False,
 ) -> set[str]:
-    """Render the Prefect flow run tags for branches, related nodes and flags.
-
-    Args:
-        branches: Branch names to tag. Each becomes a WorkflowTag.BRANCH tag.
-            Global branch is excluded.
-        nodes: Node IDs to tag. Each becomes a WorkflowTag.RELATED_NODE tag.
-        others: Arbitrary string tags to add as-is.
-        namespace: Whether to add the TAG_NAMESPACE tag (default True).
-        db_change: Whether to add a WorkflowTag.DATABASE_CHANGE tag, indicating
-            the flow run modifies the database.
-
-    """
+    """Render the flow run tags for branches, related nodes and custom labels; the global branch gets no tag."""
     tags = {
         WorkflowTag.BRANCH.render(identifier=branch_name)
         for branch_name in branches or []
@@ -52,13 +41,6 @@ def render_tags(
     return tags
 
 
-def merge_tags(current: list[str], tags: set[str]) -> list[str] | None:
-    """Return the full tag list to set on a flow run, or None when it already carries every tag."""
-    if tags.issubset(current):
-        return None
-    return sorted(tags.union(current))
-
-
 async def add_tags(
     branches: list[str] | None = None,
     nodes: list[str] | None = None,
@@ -71,7 +53,7 @@ async def add_tags(
     Tags are applied via the Prefect API and appear in the Prefect UI, enabling operators
     to filter flow runs by branch, related node, or custom labels. The update goes through
     the running flow's Prefect client, so it opens no connection of its own, and is skipped
-    when the flow run already carries every tag.
+    when the run started with every tag already.
 
     Args:
         branches: Branch names to tag. Each becomes a WorkflowTag.BRANCH tag.
@@ -83,14 +65,12 @@ async def add_tags(
             the flow run modifies the database.
 
     """
-    tags = merge_tags(
-        current=flow_run.tags,
-        tags=render_tags(branches=branches, nodes=nodes, others=others, namespace=namespace, db_change=db_change),
-    )
-    if tags is None:
+    current_tags: list[str] = flow_run.tags
+    tags = render_tags(branches=branches, nodes=nodes, others=others, namespace=namespace, db_change=db_change)
+    if tags.issubset(current_tags):
         return
     async with AsyncClientContext.get_or_create() as client_ctx:
-        await client_ctx.client.update_flow_run(flow_run_id=flow_run.id, tags=tags)
+        await client_ctx.client.update_flow_run(flow_run_id=flow_run.id, tags=sorted(tags.union(current_tags)))
 
 
 async def add_branch_tag(branch_name: str) -> None:

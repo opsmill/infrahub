@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import call, patch
 
 import pytest
 
@@ -13,8 +12,13 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.timestamp import Timestamp
 from infrahub.groups.models import RequestGraphQLQueryGroupUpdate
 from infrahub.workflows.catalogue import GRAPHQL_QUERY_GROUP_UPDATE
+from tests.adapters.workflow import ContextRecordingWorkflow
+from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from fast_depends import Provider
     from fastapi.testclient import TestClient
 
     from infrahub.core.branch import Branch
@@ -30,6 +34,12 @@ async def base_authentication(
     pass
 
 
+@pytest.fixture
+def workflow(dependency_provider: Provider) -> Generator[ContextRecordingWorkflow, None, None]:
+    with override_workflow(ContextRecordingWorkflow(), dependency_provider=dependency_provider) as recorder:
+        yield recorder
+
+
 async def test_query_endpoint_group_no_params(
     db: InfrahubDatabase,
     client: TestClient,
@@ -37,14 +47,10 @@ async def test_query_endpoint_group_no_params(
     create_test_admin: Node,
     default_branch: Branch,
     car_person_data: dict[str, Node],
+    workflow: ContextRecordingWorkflow,
 ) -> None:
     # Must execute in a with block to execute the startup/shutdown events
-    with (
-        client,
-        patch(
-            "infrahub.services.adapters.workflow.local.WorkflowLocalExecution.submit_workflow"
-        ) as mock_submit_workflow,
-    ):
+    with client:
         response = client.get(
             "/api/query/query01?update_group=true&subscribers=AAAAAA&subscribers=BBBBBB", headers=admin_headers
         )
@@ -82,15 +88,15 @@ async def test_query_endpoint_group_no_params(
             params={},
         )
 
-        expected_calls = [
-            call(
-                workflow=GRAPHQL_QUERY_GROUP_UPDATE,
-                parameters={"model": model},
-                context=context,
-                tags=["infrahub.app/branch/main"],
-            ),
+        assert workflow.submit_calls == [
+            {
+                "kind": "submit",
+                "workflow": GRAPHQL_QUERY_GROUP_UPDATE,
+                "parameters": {"model": model},
+                "tags": ["infrahub.app/branch/main"],
+            }
         ]
-        mock_submit_workflow.assert_has_calls(expected_calls)
+        assert workflow.contexts == [context]
 
 
 async def test_query_endpoint_group_params(
@@ -100,14 +106,10 @@ async def test_query_endpoint_group_params(
     default_branch: Branch,
     create_test_admin: Node,
     car_person_data: dict[str, Node],
+    workflow: ContextRecordingWorkflow,
 ) -> None:
     # Must execute in a with block to execute the startup/shutdown events
-    with (
-        client,
-        patch(
-            "infrahub.services.adapters.workflow.local.WorkflowLocalExecution.submit_workflow"
-        ) as mock_submit_workflow,
-    ):
+    with client:
         response = client.get("/api/query/query02?update_group=true&person=John", headers=admin_headers)
 
         assert "errors" not in response.json()
@@ -136,15 +138,15 @@ async def test_query_endpoint_group_params(
                 authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
             ),
         )
-        expected_calls = [
-            call(
-                workflow=GRAPHQL_QUERY_GROUP_UPDATE,
-                parameters={"model": model},
-                context=context,
-                tags=["infrahub.app/branch/main"],
-            ),
+        assert workflow.submit_calls == [
+            {
+                "kind": "submit",
+                "workflow": GRAPHQL_QUERY_GROUP_UPDATE,
+                "parameters": {"model": model},
+                "tags": ["infrahub.app/branch/main"],
+            }
         ]
-        mock_submit_workflow.assert_has_calls(expected_calls)
+        assert workflow.contexts == [context]
 
 
 async def test_query_endpoint_get_default_branch(

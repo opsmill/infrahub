@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from infrahub.workflows.utils import render_tags
+
 
 class RequestGraphQLQueryGroupUpdate(BaseModel):
     """Sent to create or update a GraphQLQueryGroup associated with a given GraphQLQuery."""
@@ -14,8 +16,7 @@ class RequestGraphQLQueryGroupUpdate(BaseModel):
     params: dict[str, Any] = Field(..., description="Params sent with the query")
 
     @property
-    def related_nodes(self) -> list[str]:
-        """Nodes the update is associated with: the subscriber, when there is exactly one."""
-        if len(self.subscribers) == 1:
-            return [self.subscribers[0]]
-        return []
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the update's flow run: its branch, and its subscriber when there is exactly one."""
+        nodes = self.subscribers if len(self.subscribers) == 1 else []
+        return sorted(render_tags(branches=[self.branch], nodes=nodes, namespace=False))
