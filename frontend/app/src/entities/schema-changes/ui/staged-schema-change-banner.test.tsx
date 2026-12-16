@@ -35,7 +35,7 @@ function mockStaged(stepStatus: "PASSES" | "WOULD_FAIL" | null) {
                       invalid_operations: [],
                       steps: { edges: [{ node: { status: stepStatus } }] },
                     },
-                    steps: { edges: [] },
+                    steps: { count: 0, edges: [] },
                   },
                 },
               ],

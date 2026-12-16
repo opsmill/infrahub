@@ -11,6 +11,7 @@ const BEFORE_MERGE_RESULT = graphql(
   `
   query GetSchemaChangeBeforeMergeResult(
     $stepsLimit: Int
+    $stepsOffset: Int
     $migrationsLimit: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
@@ -22,7 +23,7 @@ const BEFORE_MERGE_RESULT = graphql(
       out_of_date
       error
       refusals
-      steps(limit: $stepsLimit) {
+      steps(limit: $stepsLimit, offset: $stepsOffset) {
         count
         edges {
           node {
@@ -77,6 +78,7 @@ export type BeforeMergeResultResponse = ResultOf<typeof BEFORE_MERGE_RESULT>;
 
 export interface GetBeforeMergeResultFromApiParams extends BranchContextParams {
   stepsLimit: number;
+  stepsOffset: number;
   migrationsLimit: number;
   validationsLimit: number;
   failingNodesLimit: number;

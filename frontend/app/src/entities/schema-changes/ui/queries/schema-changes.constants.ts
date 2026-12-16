@@ -7,6 +7,9 @@ export const SCHEMA_CHANGE_OPERATION_STATUSES_LIMIT = 50;
 
 export const SCHEMA_CHANGE_STEPS_LIMIT = 10;
 
+// The largest page of steps the API serves, so the applies of a staged schema change load in the fewest requests.
+export const STAGED_SCHEMA_CHANGE_STEPS_PAGE_SIZE = 50;
+
 export const SCHEMA_CHANGE_VALIDATIONS_LIMIT = 50;
 
 export const SCHEMA_CHANGE_FAILING_NODES_LIMIT = 10;
@@ -26,8 +29,8 @@ export const STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS = 3000;
 // The task that a request starts takes a moment to record its work, so the page reads the staged schema change again until it does, for at most this long.
 export const STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS = 60_000;
 
-// The largest page of steps the API serves, so the check of a merge covers as many revisions of the branch as it can.
-export const BEFORE_MERGE_STEPS_LIMIT = 50;
+// The largest page of steps the API serves, so the check of a merge loads in the fewest requests.
+export const BEFORE_MERGE_STEPS_PAGE_SIZE = 50;
 
 // How often the check of a merge is read again while it runs, because no event reports the end.
 export const BEFORE_MERGE_RESULT_POLL_INTERVAL_MS = 3000;

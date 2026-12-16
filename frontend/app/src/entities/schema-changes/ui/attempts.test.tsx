@@ -95,7 +95,7 @@ function mockBranch({
                 node: {
                   id: STAGED.id,
                   impact: null,
-                  steps: { edges: [] },
+                  steps: { count: 0, edges: [] },
                 },
               },
             ]

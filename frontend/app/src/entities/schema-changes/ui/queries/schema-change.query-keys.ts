@@ -30,6 +30,13 @@ export interface BeforeMergeKeyParams {
   branchName: string;
 }
 
+export interface BeforeMergeNextStepsKeyParams extends BeforeMergeKeyParams {
+  resultId: string | undefined;
+  status: string | undefined;
+  calculatedAt: string | undefined;
+  offsets: number[];
+}
+
 export interface BeforeMergeFailingNodesKeyParams extends BeforeMergeKeyParams {
   stepPosition: number;
   validationPosition: number;
@@ -51,6 +58,8 @@ export const schemaChangesQueryKeys = {
     [...schemaChangesQueryKeys.all, "staged", params] as const,
   beforeMerge: (params: BeforeMergeKeyParams) =>
     [...schemaChangesQueryKeys.all, "before-merge", params] as const,
+  beforeMergeNextSteps: ({ branchName, ...result }: BeforeMergeNextStepsKeyParams) =>
+    [...schemaChangesQueryKeys.beforeMerge({ branchName }), "next-steps", result] as const,
   mergeApplication: (params: BeforeMergeKeyParams) =>
     [...schemaChangesQueryKeys.all, "merge-application", params] as const,
   beforeMergeFailingNodes: ({ branchName, ...page }: BeforeMergeFailingNodesKeyParams) =>

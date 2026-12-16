@@ -1,0 +1,85 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type React from "react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { renderHook } from "vitest-browser-react";
+
+import { getBeforeMergeResultFromApi } from "@/entities/schema-changes/api/get-before-merge-result-from-api";
+import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
+
+import {
+  generateBeforeMergeResultApiResult,
+  generateBeforeMergeResultWire,
+  generateBeforeMergeStepWire,
+} from "../../../../../tests/fake/before-merge-result";
+
+vi.mock("@/entities/schema-changes/api/get-before-merge-result-from-api");
+
+const STEP_COUNT = 120;
+const PAGE_SIZE = 50;
+
+const STEPS = Array.from({ length: STEP_COUNT }, (_, position) =>
+  generateBeforeMergeStepWire({ id: `step-${position}`, position })
+);
+
+function wrapper({ children }: { children: React.ReactNode }) {
+  return (
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      {children}
+    </QueryClientProvider>
+  );
+}
+
+function mockResult({ resultIdAfterFirstPage = "before-merge-1" } = {}) {
+  vi.mocked(getBeforeMergeResultFromApi).mockImplementation(async ({ stepsOffset, stepsLimit }) => {
+    const wire = generateBeforeMergeResultWire(
+      { id: stepsOffset === 0 ? "before-merge-1" : resultIdAfterFirstPage },
+      STEPS.slice(stepsOffset, stepsOffset + stepsLimit)
+    );
+    return generateBeforeMergeResultApiResult({
+      ...wire,
+      steps: { ...wire.steps, count: STEP_COUNT },
+    });
+  });
+}
+
+describe("useGetBeforeMergeResult", () => {
+  afterEach(() => {
+    vi.resetAllMocks();
+  });
+
+  test("adds the steps of every other page to the result", async () => {
+    // GIVEN
+    mockResult();
+
+    // WHEN
+    const { result } = await renderHook(
+      () => useGetBeforeMergeResult({ branchName: "add-serial" }, { enabled: true }),
+      { wrapper }
+    );
+
+    // THEN
+    await expect.poll(() => result.current.data?.steps.items.length).toBe(STEP_COUNT);
+    expect(result.current.data?.steps.items.map(({ id }) => id)).toEqual(STEPS.map(({ id }) => id));
+    expect(
+      vi.mocked(getBeforeMergeResultFromApi).mock.calls.map(([{ stepsOffset }]) => stepsOffset)
+    ).toEqual([0, PAGE_SIZE, 2 * PAGE_SIZE]);
+  });
+
+  test("keeps the first page when a later page belongs to a result that replaced it", async () => {
+    // GIVEN
+    mockResult({ resultIdAfterFirstPage: "before-merge-2" });
+
+    // WHEN
+    const { result } = await renderHook(
+      () => useGetBeforeMergeResult({ branchName: "add-serial" }, { enabled: true }),
+      { wrapper }
+    );
+
+    // THEN
+    await expect.poll(() => getBeforeMergeResultFromApi).toHaveBeenCalledTimes(3);
+    expect(result.current.data?.steps).toMatchObject({ count: STEP_COUNT });
+    expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+  });
+});
