@@ -55,6 +55,7 @@ from tests.component.core.schema_change.helpers import (
     STAGING_USER_ID,
     StepSeed,
     ValidationRecordSeed,
+    build_built_impact,
     build_direct_planned_step,
     seed_application_with_steps,
     store_applied_schema_change,
@@ -2962,6 +2963,7 @@ FAILED_IMPACT_BRANCH = "branch-with-a-failed-impact"
 INVALID_OPERATIONS_BRANCH = "branch-with-invalid-operations"
 SCHEMA_ERROR_BRANCH = "branch-with-a-schema-error"
 RENAMED_KIND_BRANCH = "branch-with-a-staged-kind-rename"
+REBASED_BRANCH = "rebased-branch-with-a-staged-change"
 RENAMED_TAG_KIND = "TestingLabel"
 HIGHEST_APPLIED_VERSION = 7
 IMPACT_TASK_ID = "5f0c1f6e-3a52-4f0b-9d0a-7f1c2b3a4d5e"
@@ -3096,6 +3098,14 @@ OUT_OF_DATE_QUERY = """
 query {
   InfrahubSchemaChange(status: [STAGED]) {
     edges { node { impact { out_of_date } } }
+  }
+}
+"""
+
+STAGED_OUT_OF_DATE_QUERY = """
+query {
+  InfrahubSchemaChange(status: [STAGED]) {
+    edges { node { id status impact { out_of_date } } }
   }
 }
 """
@@ -3967,3 +3977,46 @@ class TestStagedSchemaChangeQuery:
         assert seeded.branches[FAILED_IMPACT_BRANCH].branched_from != stored_branch.branched_from
         assert before_the_rebase == {"expected_version": 1}
         assert after_the_rebase == {"expected_version": default_branch_version + 1}
+
+    async def test_rebase_keeps_the_staged_schema_change_of_the_branch_and_sets_its_impact_out_of_date(
+        self, db: InfrahubDatabase, seeded_staged_changes: SeededStagedChanges
+    ) -> None:
+        branch = await create_branch(branch_name=REBASED_BRANCH, db=db)
+        operations = build_seeded_operations(nbr_operations=NBR_OPERATIONS)
+        staged = await build_schema_change_repository(db=db).stage_schema_change(
+            branch=REBASED_BRANCH, operations=operations, at=Timestamp(), user_id=STAGING_USER_ID
+        )
+        assert await build_schema_change_impact_repository(db=db).complete_impact(
+            impact_id=staged.impact_id,
+            built=build_built_impact(
+                schema_change_id=staged.schema_change_id, operations=operations, failing_node_ids=[]
+            ),
+            facts=ImpactCalculationFacts(
+                calculated_at=Timestamp(),
+                branched_from=Timestamp(branch.get_branched_from()),
+                schema_hash=branch.active_schema_hash.main,
+            ),
+            invalid_operations=(),
+            schema_error=None,
+        )
+        session = seeded_staged_changes.sessions[ADMIN]
+        before = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
+
+        await branch.rebase(db=db)
+        after = await _run_graphql(db=db, branch=branch, account_session=session, query=STAGED_OUT_OF_DATE_QUERY)
+
+        assert (before.errors, after.errors) == (None, None)
+        assert before.data == {
+            "InfrahubSchemaChange": {
+                "edges": [
+                    {"node": {"id": staged.schema_change_id, "status": "STAGED", "impact": {"out_of_date": False}}}
+                ]
+            }
+        }
+        assert after.data == {
+            "InfrahubSchemaChange": {
+                "edges": [
+                    {"node": {"id": staged.schema_change_id, "status": "STAGED", "impact": {"out_of_date": True}}}
+                ]
+            }
+        }
