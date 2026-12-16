@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
 from infrahub.core.schema_change.protocols import BranchSchemaStateReader
 
 if TYPE_CHECKING:
@@ -17,6 +18,15 @@ class BranchRegistryReloader(Protocol):
     """Loads the stored schema of a branch into the registry of this worker, with the branch and its GraphQL schema."""
 
     async def __call__(self, db: InfrahubDatabase, branch: Branch) -> None: ...
+
+
+class BranchSchemaUnsettledError(Exception):
+    """The schema of a branch changed again after each reload of a read."""
+
+    def __init__(self, branch_name: str, attempts: int) -> None:
+        super().__init__(f"The schema of the branch {branch_name} changed after each of {attempts} reloads")
+        self.branch_name = branch_name
+        self.attempts = attempts
 
 
 @dataclass(frozen=True)
@@ -54,14 +64,31 @@ class BranchSchemaReader(BranchSchemaStateReader):
         schema lock of this worker, so that no reader pairs the new schema with the older hash. The schema returned is
         a copy, because a later reload changes the schema of the registry in place.
 
+        The lock of this worker does not stop another worker from loading a schema during a reload, so the branch is
+        read again after each reload, and its schema hash must be the hash of the schema the registry then holds.
+
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
+            BranchSchemaUnsettledError: When the schema of the branch changed again after each reload.
 
         """
         async with self.lock_registry.local_schema_lock():
+            stored_branch, schema = await self._reload_if_older(branch_name=branch_name)
+            return BranchSchemaState(branch=stored_branch, schema=schema.duplicate(), schema_hash=schema.get_hash())
+
+    async def _reload_if_older(self, branch_name: str) -> tuple[Branch, SchemaBranch]:
+        """Return the stored branch and the schema of the registry, once the registry holds the schema the branch names.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+            BranchSchemaUnsettledError: When the schema of the branch changed again after each reload.
+
+        """
+        for reloads in range(SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS + 1):
             stored_branch = await Branch.get_by_name(db=self.db, name=branch_name)
             schema = self.schema_manager.get_schema_branch(name=branch_name)
-            if schema.get_hash() != stored_branch.active_schema_hash.main:
+            if schema.get_hash() == stored_branch.active_schema_hash.main:
+                return stored_branch, schema
+            if reloads < SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS:
                 await self.registry_reloader(db=self.db, branch=stored_branch)
-                schema = self.schema_manager.get_schema_branch(name=branch_name)
-            return BranchSchemaState(branch=stored_branch, schema=schema.duplicate(), schema_hash=schema.get_hash())
+        raise BranchSchemaUnsettledError(branch_name=branch_name, attempts=SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS)

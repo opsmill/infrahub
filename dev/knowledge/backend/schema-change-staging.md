@@ -63,7 +63,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
   the schema of the registry in place while the calculation awaits its validations. It also returns
   the branch it read under that lock, and the calculation takes `branched_from` from it, so that
-  `branched_from` and the hash of the schema come from one read. A calculation on a branch other
+  `branched_from` and the hash of the schema come from one read. The local lock does not stop another
+  worker from loading a schema during a reload, so the reader reads the branch again after each
+  reload, and returns only a branch whose stored hash is the hash of the schema in the registry. It
+  raises `BranchSchemaUnsettledError` after `SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS` reloads that
+  each end with another stored hash. A calculation on a branch other
   than the default branch reads, and copies, the schema of both branches. The impact stores the
   hash of the schema it used.
 - Nothing is planned for operations that no longer fit
