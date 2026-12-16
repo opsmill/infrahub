@@ -178,7 +178,7 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
     async def _import_on_branch(self, client: InfrahubClient, repository_id: str, branch_name: str) -> None:
         repo = await self._initialized_repo(client=client, repository_id=repository_id)
         commit = repo.get_commit_value(branch_name="main")
-        await repo.import_objects_from_files(infrahub_branch_name=branch_name, commit=commit)  # type: ignore[call-overload]
+        await repo.import_objects_from_files(infrahub_branch_name=branch_name, commit=commit)
 
     async def test_import_stores_fingerprint_and_dependencies(self, repository_id: str, client: InfrahubClient) -> None:
         check_definitions = {

@@ -371,9 +371,9 @@ ATTRIBUTE_PYTHON_TYPES: dict[str, type] = {
     "Number": float,  # Numbers can be floats for general use
     "NumberPool": float,  # Numbers can be floats for general use
     "Bandwidth": float,  # Bandwidth in some units, represented as a float
-    "IPHost": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPHost": IPvAnyAddress,
     "IPNetwork": str,
-    "IPAddress": IPvAnyAddress,  # type: ignore[dict-item]
+    "IPAddress": IPvAnyAddress,
     "Boolean": bool,
     "Checkbox": bool,  # Checkboxes represent boolean values
     "List": list[typing.Any],  # Lists can contain any type of items

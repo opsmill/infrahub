@@ -64,7 +64,7 @@ async def test_query_NodeCreateAllQuery(
     query = await NodeCreateAllQuery.init(db=db, node=car, user_id="abcd")
     await query.execute(db=db)
 
-    assert query.get_self_ids()
+    assert all(query.get_self_ids())
 
 
 async def test_query_NodeCreateAllQuery_of_a_node_without_a_number_pool_plans_no_pool_step(

@@ -14,11 +14,30 @@ with `SchemaCandidateBuilder`, which `factory.py::build_schema_candidate_builder
 candidate schema is the schema that `SchemaChangeApplier` builds from the operations, except when a
 schema file changes nothing (see step 3 below).
 
-A schema load and a schema check call `api/schema.py::build_candidate_from_submitted_schemas`.
-It first passes the files through `SubmittedSchemaIdResolver`, which keeps only the IDs that the
-branch holds for the same element, removes or skips the others with a warning, or refuses the load
-(see *IDs in a submitted schema* in `schema-definitions.md`). It then calls `from_schema_root`
-through `api/schema.py::build_candidate_from_schemas`:
+A schema load and a schema check call `api/schema.py::build_candidate_from_submitted_schemas`
+with the files, what they state together (`clears`) and what each file states (`file_clears`). It
+resolves the renames and IDs of the files in this order, and any refusal is a `SchemaNotValidError`
+(HTTP 422) raised before an operation is built:
+
+- `SchemaRenameFileChecker` first checks the `migrate` blocks of the files on their own. It runs before
+  the ID resolver, which would remove an `id` copied from another instance and hide the refusal of
+  an element that sets both `id` and a `migrate` list with entries.
+- `SchemaRenameResolver` then looks up the previous names on the branch, and returns copies of the files
+  with the `id` of each renamed element set, the IDs it set (`resolved_ids`) and the `renamed` and
+  `migrate_not_found` warnings.
+- `SubmittedSchemaIdResolver` runs on those copies. It keeps only the IDs that the branch holds for
+  the same element, removes or skips the others with a warning, or refuses the load.
+- The resolved IDs join the IDs that the payload walk read from the files, in
+  `SchemaFieldClears.stored_ids`. The walk reads the raw payload, which has no `id` for an element
+  renamed by `migrate`, and the clearer finds the stored element of each path through
+  `stored_ids`. Without the resolved IDs, the clearer would look a renamed element up by its new
+  name and find nothing, so it would not keep the stored `optional` of the attribute and would
+  return no `kept_value` warning for it.
+
+Both resolvers are described in *Renames by previous name in a submitted schema* and *IDs in a
+submitted schema* in `schema-definitions.md`. `SubmittedSchemaCandidate` returns the warnings of the
+ID resolver and of the rename resolver, which both endpoints add to the response in that order. The
+function then calls `from_schema_root` through `api/schema.py::build_candidate_from_schemas`:
 
 1. When the file gives a kind of the branch schema an ID that the branch schema does not hold, it
    raises `SchemaNotFoundError` before any operation is built. Laying that file over the branch
@@ -32,11 +51,18 @@ through `api/schema.py::build_candidate_from_schemas`:
    kinds before changed kinds) both find a kind without an ID by its name. Depending on the order
    of the two kinds in the file, the new kind is merged into the renamed kind and lost, or it
    overwrites the stored row of the renamed kind.
-3. `SchemaOperationBuilder` lays the merged file over a copy of the branch schema, processes it,
-   diffs it against the branch schema, and keeps each path of that diff that the file states as an
-   operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
+3. The candidate builder lays the merged file over a copy of the branch schema with
+   `LaidOverSchema.lay_over`, which the difference builder of a rebase also uses, and runs
+   `SchemaFieldClearer` on it, which clears each allow-listed field that the file sets to `null`
+   and each `migrate` list that it sets to `null` or `[]`, except `parameters` on a `NumberPool` attribute, which it ignores with an `ignored_value` warning,
+   and sets `optional` from the file or, for an existing attribute, from the stored value; the
+   candidate builder keeps its warnings for `SchemaCandidate.warnings` (see
+   [schema-load.md](schema-load.md)). `SchemaOperationBuilder` then reads the stated kinds from the
+   copy, so the copy must not have been processed yet, processes it, diffs it against the branch
+   schema, and keeps each path of that diff that the file states as an operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
-   a field that no file states stays unset and gives no operation.
+   a field that no file states stays unset and gives no operation. The operation builder counts
+   each path that the clearer cleared as stated, so it gives an operation.
    That processed copy is the direct-load schema. When its diff is empty, the file gives no operation,
    and `from_schema_root` returns the direct-load schema as the candidate without steps 4 to 6:
    applying no operation would rebuild the branch schema, which the direct-load schema equals. A
@@ -59,7 +85,7 @@ through `api/schema.py::build_candidate_from_schemas`:
    (`used_by`), because the data migration of the generic's attribute changes the nodes of those
    kinds. The data migrations of attribute renames, adds and removals find attributes by name, and
    those of kind renames find nodes by the label of the kind. The phases run removals, then renames,
-   then additions (see [The order of the migrations](schema-changes.md#the-order-of-the-migrations)), but all the
+   then additions (see [The order of the migrations](schema-change-recording.md#the-order-of-the-migrations)), but all the
    renames of a load run in one phase, so a chain or a swap of names in one load can reach the wrong
    attribute or node. The refusal also covers a name that a removal or a rename frees and an
    addition takes, although the phase order would apply such a load correctly. The message tells
@@ -114,7 +140,7 @@ schema that processing refuses), or a kind differs, the builder raises
 `SchemaOperationsRebuildError` (HTTP 422), whose message says that the error is in Infrahub, not in
 the file, and names the kinds. It is not a 5XX, because the SDK retries those and the same file always
 gives the same result. For a `ValueError` it names every kind that the operations name. The
-operation builder already processed the same file without an error, so such a `ValueError` comes
+same file laid over the branch schema was already processed without an error, so such a `ValueError` comes
 from the operations, and it does not reach the API as `SchemaNotValidError` (HTTP 422). The load saves nothing, and the check returns the same error. A load
 that changes the schema therefore processes it twice. A file that gives a new kind, or a new attribute or
 relationship of an existing kind, an ID loads as if it gave none.

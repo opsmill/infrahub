@@ -109,9 +109,9 @@ own, which the task imports once.
 
 Import a singleton from the module that defines it, not from a package `__init__.py` that re-exports
 it under the same name as its submodule. `from infrahub.core import registry` names two things — the
-`infrahub.core.registry` module and the object it re-exports — and mypy binds whichever it resolves
-first. That order shifts when an import cycle elsewhere changes, so the errors (`Name "registry"
-already defined`, `Module has no attribute "schema"`) appear in files the change never touched
+`infrahub.core.registry` module and the object it re-exports — and a type checker binds whichever it resolves
+first. That order shifts when an import cycle elsewhere changes, so the type errors appear in files
+the change never touched
 (see [Package `__init__.py` files](../../knowledge/backend/package-init-files.md)):
 
 ```python
@@ -405,11 +405,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.13+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
-
-### Version-specific features
-
-The backend targets modern Python, but code shared with `python_testcontainers` must run on 3.10: there, avoid `datetime.UTC` (use `datetime.now(timezone.utc)`), and import `Self` from `typing_extensions`.
+See [Supported Python Versions](supported-python-versions.md) for the versions that each package supports, and for code that `python_testcontainers` uses.
 
 ## Function Call Style
 

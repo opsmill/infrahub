@@ -267,7 +267,7 @@ def display_container_status(  # noqa: PLR0915
                 database=database,
                 namespace=namespace,
             )
-            if status_result and status_result.stdout:
+            if status_result and status_result.stdout:  # ty: ignore[redundant-condition]
                 console.print(Panel("[bold]Container Status:[/bold]", style="magenta"))
                 console.print(status_result.stdout.strip())
 

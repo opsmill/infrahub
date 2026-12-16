@@ -5,8 +5,9 @@ from uuid import UUID
 from prefect import State
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas.actions import ArtifactCreate
-from prefect.client.schemas.filters import ArtifactFilter, FlowFilter, FlowRunFilter, LogFilter
+from prefect.client.schemas.filters import ArtifactFilter, DeploymentFilter, FlowFilter, FlowRunFilter, LogFilter
 from prefect.client.schemas.objects import Artifact, Flow, FlowRun, Log, StateType
+from prefect.client.schemas.responses import DeploymentResponse
 from prefect.client.schemas.sorting import FlowRunSort
 from prefect.events.filters import EventFilter, EventNameFilter, EventOccurredFilter, EventResourceFilter
 from prefect.types import DateTime
@@ -45,6 +46,10 @@ class FlowRunDataReading(Protocol):
 
 class FlowRunArtifactWriting(Protocol):
     async def create_artifact(self, key: str, artifact_type: str, data: Any, flow_run_id: UUID) -> None: ...
+
+
+class DeploymentReading(Protocol):
+    async def read_deployments(self, deployment_filter: DeploymentFilter) -> list[DeploymentResponse]: ...
 
 
 class FlowRunCounting(Protocol):
@@ -133,6 +138,9 @@ class PrefectClientAdapter:
         if flow_filter is None:
             return await self.client.read_flows()
         return await self.client.read_flows(flow_filter=flow_filter)
+
+    async def read_deployments(self, deployment_filter: DeploymentFilter) -> list[DeploymentResponse]:
+        return await self.client.read_deployments(deployment_filter=deployment_filter)
 
     async def count_flow_runs(self, body: dict[str, Any]) -> int:
         response = await self.client._client.post("/flow_runs/count", json=body)

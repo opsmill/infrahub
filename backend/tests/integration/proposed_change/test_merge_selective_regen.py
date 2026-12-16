@@ -208,8 +208,8 @@ class _MergeSelectiveRegenBase(TestInfrahubApp):
         commit = repo.get_commit_value(branch_name="main")
         config_file = await call_in_flow(lambda: repo.get_repository_config(branch_name="main", commit=commit))
         assert config_file
-        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
-        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)  # type: ignore[call-overload]
+        await repo.import_all_graphql_query(branch_name="main", commit=commit, config_file=config_file)
+        await repo.import_jinja2_transforms(branch_name="main", commit=commit, config_file=config_file)
 
         transform = await client.get(kind=CoreTransformJinja2, name__value="render-jinja")
         # A trustworthy, complete dependency closure keeps the transform's artifact definition on the

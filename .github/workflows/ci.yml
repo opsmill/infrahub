@@ -10,7 +10,7 @@ on:
       - release-*
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stable') && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 env:
@@ -340,9 +340,6 @@ jobs:
     needs:
       - files-changed
       - prepare-environment
-    # mypy is single-threaded, so extra cores do not help it; only a faster core
-    # does. The arm64 runners have a higher per-core throughput than the x64
-    # ones and are free for public repositories.
     runs-on: "ubuntu-24.04-arm"
     timeout-minutes: 15
     steps:
@@ -364,8 +361,6 @@ jobs:
         run: "uv sync --all-groups"
       - name: "Linting: ty check"
         run: "uv run ty check ."
-      - name: "Linting: mypy"
-        run: "uv run invoke backend.mypy"
       # Collection only, so it belongs with the cheap checks rather than on the
       # huge-runner shard it used to delay.
       - name: "Validate component test shards"
@@ -433,7 +428,6 @@ jobs:
     strategy:
       matrix:
         python-version:
-          - "3.10"
           - "3.11"
           - "3.12"
           - "3.13"

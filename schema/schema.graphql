@@ -28207,6 +28207,10 @@ type Query {
   Retrieve the schema changes of the branch of the request, the most recently created first.
   """
   InfrahubSchemaChange(
+    """
+    Return only the schema changes with one of these IDs. An ID of a schema change of another branch returns nothing. An empty list returns no schema change.
+    """
+    ids: [String!]
     """Number of schema changes to return. Default 10, maximum 50, minimum 1."""
     limit: Int
     """Number of schema changes to skip. Minimum 0."""
@@ -28233,11 +28237,35 @@ type Query {
   ): NodeEdges!
   """Retrieve the status of all infrahub workers."""
   InfrahubStatus: Status!
-  InfrahubTask(branch: String, ids: [String], limit: Int, log_limit: Int, log_offset: Int, offset: Int, q: String, related_node__ids: [String], state: [StateType], workflow: [String]): Tasks!
+  InfrahubTask(
+    branch: String
+    """
+    Return only the runs expected to start at or after this time. The value must include a timezone.
+    """
+    expected_start_after: DateTime
+    """
+    Return only the runs expected to start at or before this time. The value must include a timezone.
+    """
+    expected_start_before: DateTime
+    ids: [String]
+    limit: Int
+    log_limit: Int
+    log_offset: Int
+    offset: Int
+    q: String
+    related_node__ids: [String]
+    state: [StateType]
+    workflow: [String]
+    workflow_type: [WorkflowType]
+  ): Tasks!
   """
   Return the list of all pending or running tasks that can modify the data, for a given branch
   """
   InfrahubTaskBranchStatus(branch: String): Tasks!
+  """
+  Return one summary for each scheduled workflow, covering the last 24 hours.
+  """
+  InfrahubTaskScheduledWorkflows: ScheduledWorkflows!
   InfrahubUserPreferences: RawPreferencesType!
   IpamNamespace(
     any__is_protected: Boolean
@@ -29460,6 +29488,36 @@ input ResolveDiffConflictInput {
   selected_branch: ConflictSelection
 }
 
+type ScheduledWorkflow {
+  """Cancelled runs expected to start in the window"""
+  cancelled_count: Int!
+  """Failed or crashed runs expected to start in the window"""
+  failed_count: Int!
+  latest_run: ScheduledWorkflowRun
+  name: String!
+  paused: Boolean!
+  """Cron expressions of the active schedules"""
+  schedules: [String!]!
+  """End of the period the counts cover"""
+  window_end: DateTime!
+  """Start of the period the counts cover"""
+  window_start: DateTime!
+  workflow_type: WorkflowType!
+}
+
+type ScheduledWorkflowRun {
+  expected_start_time: DateTime
+  id: String!
+  start_time: DateTime
+  """Null when the task manager returns the run without a state"""
+  state: StateType
+}
+
+type ScheduledWorkflows {
+  count: Int!
+  edges: [ScheduledWorkflow!]!
+}
+
 """
 Status of one load, merge or rebase that applied schema changes to a branch.
 """
@@ -29478,6 +29536,8 @@ enum SchemaChangeApplicationStatus {
 
 """What produced an application."""
 enum SchemaChangeApplicationType {
+  """An apply of a staged schema change."""
+  APPLY
   """A schema load, a dropdown or enum mutation, or the core schema update."""
   LOAD
   MERGE
@@ -29797,6 +29857,7 @@ type TaskNode implements TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
 }
 
 """
@@ -29824,6 +29885,7 @@ interface TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
 }
 
 type TaskNodes {
@@ -29917,6 +29979,14 @@ type WebhookDeliveryTask implements TaskNodeInterface {
   title: String!
   updated_at: String!
   workflow: String
+  workflow_type: WorkflowType
+}
+
+"""An enumeration."""
+enum WorkflowType {
+  CORE
+  INTERNAL
+  USER
 }
 
 """Expands a field to include Node defaults"""

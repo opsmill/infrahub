@@ -12,6 +12,7 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
+from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
@@ -53,7 +54,8 @@ if TYPE_CHECKING:
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        clearer=SchemaFieldClearer(),
+        operation_builder=SchemaOperationBuilder(),
         applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),
@@ -123,6 +125,10 @@ def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeReposito
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
 
 
+def build_schema_change_impact_repository(db: InfrahubDatabase) -> SchemaChangeImpactRepository:
+    return SchemaChangeImpactRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
 def build_merge_application_repository(db: InfrahubDatabase) -> MergeApplicationRepository:
     return MergeApplicationRepository(db=db, serializer=SchemaChangeRecordSerializer())
 
@@ -143,9 +149,7 @@ def build_rebase_schema_change_updater(
         schema_reader=schema_reader,
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
-        difference_builder=SchemaDifferenceOperationBuilder(
-            operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer())
-        ),
+        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )
 

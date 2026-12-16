@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from prometheus_client import Gauge, Histogram
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from datetime import datetime
 
 METRIC_PREFIX = "infrahub_task"
@@ -44,7 +44,7 @@ def observe_start_delay(
 
 
 @contextmanager
-def track_flow_run(flow: str, queue: str | None) -> Iterator[None]:
+def track_flow_run(flow: str, queue: str | None) -> Generator[None]:
     """Count the flow run as in progress for the duration of the block, including when it raises."""
     gauge = FLOW_RUNS_IN_PROGRESS.labels(flow=flow, queue=_queue_label(queue))
     gauge.inc()

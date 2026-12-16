@@ -9,14 +9,14 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.registry import registry
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
 
 @asynccontextmanager
-async def schema_without_check_instances(db: InfrahubDatabase, branch: Branch) -> AsyncIterator[None]:
+async def schema_without_check_instances(db: InfrahubDatabase, branch: Branch) -> AsyncGenerator[None]:
     """Give the branch the core schema as it was before the check instance kind was added, and restore it on exit."""
     original = registry.schema.get_schema_branch(name=branch.name)
     schema_branch = original.duplicate()

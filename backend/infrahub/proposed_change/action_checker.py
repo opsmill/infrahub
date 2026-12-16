@@ -101,7 +101,7 @@ class IsMergeable(Check):
     ) -> None:
         try:
             await verify_proposed_change_is_mergeable(
-                proposed_change=proposed_change,  # type: ignore[arg-type]
+                proposed_change=proposed_change,
                 db=db,
                 account_session=graphql_context.active_account_session,
             )

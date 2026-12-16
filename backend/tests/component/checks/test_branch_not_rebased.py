@@ -27,7 +27,7 @@ from tests.component.checks._branch_schema import schema_without_check_instances
 from ._base import TAG_NAMES, CheckInstanceStoreTestBase, read_instances
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
@@ -96,7 +96,7 @@ class TestProposedChangeOnBranchNotRebased(CheckInstanceStoreTestBase):
     @pytest.fixture(scope="class")
     async def proposed_change_dataset(
         self, db: InfrahubDatabase, default_branch: Branch, dataset: dict[str, Any]
-    ) -> AsyncIterator[dict[str, Any]]:
+    ) -> AsyncGenerator[dict[str, Any]]:
         """A check definition with a query targeted at every tag, a global one, and a proposed change from a branch that is not rebased."""
         query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
         await query.new(db=db, name="tag-names", query=TAG_QUERY)

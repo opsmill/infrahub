@@ -6,6 +6,7 @@ import logging
 import re
 import shutil
 import socket
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -100,7 +101,7 @@ from tests.integration.git.conftest import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Generator, Iterator
+    from collections.abc import Awaitable, Callable, Generator
 
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
@@ -272,7 +273,7 @@ class _OnLogLine(logging.Handler):
 
 
 @contextmanager
-def _on_log_line(prefix: str, action: Callable[[], object]) -> Iterator[None]:
+def _on_log_line(prefix: str, action: Callable[[], object]) -> Generator[None]:
     """Run the action inside each logging call of the run logger whose line matches, so an exception stops the caller."""
     handler = _OnLogLine(prefix=prefix, action=action)
     logger = logging.getLogger(SYNC_LOGGER)

@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { type FieldValues, useForm, useFormContext } from "react-hook-form";
 import { toast } from "react-toastify";
 
-import { DEFAULT_FORM_FIELD_VALUE } from "@/shared/components/form/constants";
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
@@ -16,9 +15,7 @@ import type {
   FormFieldValue,
 } from "@/shared/components/form/type";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
-import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import type { DropdownOption } from "@/shared/components/inputs/dropdown";
 import { Skeleton } from "@/shared/components/loading/skeleton";
@@ -26,7 +23,6 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import type { AttributeType } from "@/entities/nodes/getObjectItemDisplayValue";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
@@ -54,6 +50,7 @@ export const NodeRelationshipMatchForm = ({
   const schemaFields = getFormFieldsFromSchema({
     ...props,
     initialObject: currentObject,
+    objectTemplate,
     isDefaultBranch: !!currentBranch.is_default,
     isUpdate,
     parentData,
@@ -64,42 +61,16 @@ export const NodeRelationshipMatchForm = ({
     return field.name !== "relationship_name" && field.name !== "peer";
   });
 
-  const defaultPeerValue = getCurrentFieldValue("peer", {
-    peer: currentObject?.peer as AttributeType,
-  });
+  const fieldDefaultValues = Object.fromEntries(
+    schemaFields.map((field) => [field.name, field.defaultValue])
+  );
 
   const defaultValues = {
-    relationship_name:
-      getCurrentFieldValue("relationship_name", {
-        relationship_name: currentObject?.relationship_name as AttributeType,
-      }) ?? DEFAULT_FORM_FIELD_VALUE,
-    added:
-      getCurrentFieldValue("added", {
-        added: currentObject?.added as AttributeType,
-      }) ?? DEFAULT_FORM_FIELD_VALUE,
+    ...fieldDefaultValues,
     peer: {
-      source: defaultPeerValue?.source,
-      value: { id: defaultPeerValue?.value },
+      source: fieldDefaultValues.peer?.source,
+      value: { id: fieldDefaultValues.peer?.value },
     },
-    value_match:
-      getCurrentFieldValue("value_match", {
-        value_match: currentObject?.value_match as AttributeType,
-      }) ?? DEFAULT_FORM_FIELD_VALUE,
-    member_of_group:
-      getRelationshipDefaultValue({
-        objectData: currentObject,
-        relationshipName: "member_of_group",
-        objectTemplate,
-      }) ?? DEFAULT_FORM_FIELD_VALUE,
-    trigger:
-      getRelationshipDefaultValue({
-        objectData: currentObject,
-        relationshipName: "trigger",
-        objectTemplate,
-        schema: props.schema,
-        parentData,
-        parentSchema,
-      }) ?? DEFAULT_FORM_FIELD_VALUE,
   };
 
   const form = useForm<FieldValues>({

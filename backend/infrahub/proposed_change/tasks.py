@@ -193,7 +193,7 @@ async def _proposed_change_transition_state(
                 db=db, id=proposed_change_id, kind=InternalCoreProposedChange, raise_on_error=True
             )
         if proposed_change:
-            proposed_change.state.value = state.value  # type: ignore[misc]
+            proposed_change.state.value = state.value
             await proposed_change.save(db=db, user_id=user_id)
 
 
@@ -319,7 +319,7 @@ async def merge_proposed_change(
 
         try:
             await verify_proposed_change_is_mergeable(
-                proposed_change=proposed_change,  # type: ignore[arg-type]
+                proposed_change=proposed_change,
                 db=db,
                 account_session=context.account,
             )
