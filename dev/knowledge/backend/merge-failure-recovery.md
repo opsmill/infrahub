@@ -261,5 +261,6 @@ never writes during the merge window.
 
 - [Branch Status](branch-status.md) — the `BranchStatus` lifecycle and the write gate
 - [Coalesced Recompute on Merge and Rebase](merge-recompute.md) — the post-`MERGED` recompute path
-- [Applying a Staged Schema Change](schema-change-apply.md#recovery-of-a-stopped-apply) — the recovery of
-  a stopped apply, which uses `GraphRollbacker`, `DestinationSchemaRealigner` and `StaleLockCleaner`
+- [Applying a Staged Schema Change](schema-change-apply.md#recovery-of-a-failed-or-stopped-apply) — the
+  `APPLYING`/`APPLY_FAILED` statuses, write block, detection and recovery of an apply, which copy this
+  pattern and use `GraphRollbacker`, `DestinationSchemaRealigner` and `StaleLockCleaner`

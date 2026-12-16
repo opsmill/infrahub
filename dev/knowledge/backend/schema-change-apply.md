@@ -15,7 +15,8 @@ The mutation `SchemaChangeStagedApply` takes `schema_change_id`, the ID of the s
 that the user reviewed, submits the flow `schema-change-staged-apply` with the branch and that ID,
 and returns its task. It needs `manage_schema`, runs `BranchStatusChecker.check`, and is in no
 allowlist of [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), so it is
-refused on a merged branch, on a branch that needs a rebase, and while a merge runs. It raises
+refused on a merged branch, on a branch that needs a rebase, while a merge runs, and while the
+branch is `APPLYING` or `APPLY_FAILED`. It raises
 `StagedSchemaChangeNotFoundError` when the branch holds no staged schema change, and
 `StagedSchemaChangeReplacedError` (409) when the branch stages another schema change than the one of
 the ID, because a new staging replaces the staged schema change and the apply would otherwise apply
@@ -34,6 +35,9 @@ task with that error.
 
 ## The steps of an apply
 
+- Under the locks, the apply first refuses a branch that is still `APPLYING`: it holds the apply
+  lock of the branch, so that status was left by an apply whose worker stopped, and the text names
+  `infrahub recover apply <branch> --force`.
 - Before it waits for the locks, and again under them, the apply refuses a branch with no staged
   schema change, a staged schema change other than the one of the request
   (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. Under the
@@ -44,6 +48,8 @@ task with that error.
   second apply from waiting behind the lock of a worker that stopped. Under the apply lock no other
   apply runs, so a `running` application found there is one that an earlier apply left, and it is
   refused with the text of `LEFT_RUNNING`.
+- After these checks, the apply sets the branch to `APPLYING` with its write block ([The branch
+  status and the write block of an apply](#the-branch-status-and-the-write-block-of-an-apply)).
 - The application of the apply is created `running` before the impact is calculated, with the
   `schema_changed_at` of the branch before the apply. Its step holds the time the apply started.
   While the application is `running`, the discard, a new staging, and the replacement of the impact
@@ -64,15 +70,24 @@ task with that error.
   lock keeps it unchanged. The completion of the records is the final step of the update, so a
   completion that fails rolls the schema and the data back. It gives the schema change that version,
   sets `applied_at` to the second timestamp, and deletes the impact.
-- An update that raises has already been rolled back by the coordinator. The apply sets the
-  application to `failed` with the text of the error, and raises the error again. The schema change
-  stays `staged`, with the impact that the apply calculated.
+- When the update raises, the coordinator rolls back the writes at the second timestamp and restores
+  the schema of the registry. When that rollback completes, the coordinator raises the error of the
+  update: the apply sets the application to `failed` with the text of the error, which closes the
+  migration records of the step, and raises the error again. The schema change stays `staged`, with
+  the impact that the apply calculated.
+- When the rollback raises, the coordinator raises `SchemaUpdateRollbackError`, because the writes of
+  the update may still be on the branch. The apply then sets the branch to `APPLY_FAILED` before it
+  releases its locks, leaves the application `running` and its migration records as they are, and
+  raises the error. The branch stays blocked until `infrahub recover apply` rolls the writes back.
 - A cancellation while the application is written does not stop the write, and then sets the
   application to `failed`. Once the update starts, a cancellation does not stop it or the events
   after it, as for [a load](schema-change-recording.md#how-a-load-records-its-schema-change). A
   cancellation during the calculation sets the application to `failed`, because an application left
   `running` reads as an apply whose worker stopped. A worker that stops leaves the application
-  `running`.
+  `running` and the branch `APPLYING`.
+- When the apply ends, applied, refused, or failed with a rollback that completed, it gives the
+  branch back its status from before the apply and lifts the write block. An applied apply does so
+  before it sends its events, because their triggers can write on the branch.
 - After the update, the worker refreshes its cached branch and schema hash, sends
   `SchemaChangeAppliedEvent`, then sends `SchemaUpdatedEvent` as its child. The meta of the child is
   built before the applied event is sent, because building it sets `has_children` on the parent. A
@@ -87,8 +102,11 @@ task with that error.
   an apply that took the schema lock first and then waited for the impact lock would never end. The
   calculation that the apply runs enters the impact lock that the apply holds. The schema lock keeps
   a schema load from changing the schema of the branch between the calculation and the update.
-- The apply lock has no time to live, because the worker that holds it is what shows whether an
-  apply still runs or whether its worker stopped (`staging/apply_state.py::StagedApplyStateReader`).
+- The branch status `APPLYING` shows that an apply runs or that its worker stopped. The apply lock
+  has no time to live, because the worker named in its token is what tells the two apart, for the
+  detection, the recovery and the refusals (`staging/apply_state.py::ApplyLockHolder`). The lock
+  cleanup task (`locks/tasks.py::clean_up_deadlocks`) still deletes the lock when the worker named
+  in it is not active and the worker asked for the lock more than 15 minutes ago.
   The apply asks for the impact lock with the time to live and the renewal of a calculation
   (`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS`, `renew=True`), because the lock registry raises
   `ValueError` when one lock is asked for with another time to live or renewal. A Redis lock is
@@ -102,55 +120,115 @@ Staging, `SchemaChangeStagedImpactCalculate`, `SchemaChangeStagedApply`, and
 `SchemaChangeStagedDiscard` call `staging/apply_gate.py::StagedApplyGate.refuse_unfinished_apply`.
 It reads the staged schema change of the branch and the state of its apply, and raises
 `StagedSchemaChangeApplyUnfinishedError` (422) with the text of
-`staging/apply_state.py::describe_unfinished_apply`:
+`staging/apply_state.py::describe_unfinished_apply`. The state is read even when no application is
+`running`, because a worker that stopped before it started an application, or after it ended one,
+leaves the apply lock held:
 
 | State | When | The text names |
 | --- | --- | --- |
-| `RUNNING` | The application of an apply is `running`, and it started less than the grace period ago or an active worker holds the apply lock | No command |
-| `STOPPED` | The application is `running`, the grace period has passed, and a worker that is not active holds the apply lock | `infrahub recover apply <branch>` |
+| `NONE` | No application is `running`, the branch is not `APPLY_FAILED`, and no worker holds the apply lock | Nothing; the request goes on |
+| `RUNNING` | The application of an apply is `running`, and it started less than the grace period ago or an active worker holds the apply lock; or no application is `running` and the apply lock is held by an active worker or was asked for less than the grace period ago | No command |
+| `STOPPED` | The write block of the branch is `APPLY_FAILED`; or the application is `running`, the grace period has passed, and a worker that is not active holds the apply lock | `infrahub recover apply <branch>` |
 | `STOPPED_WITHOUT_LOCK` | The application is `running`, the grace period has passed, and the apply lock is absent or its token names no worker | `infrahub recover apply <branch> --force` |
+| `LOCK_LEFT` | No application is `running`, and a worker that is not active holds the apply lock, asked for more than the grace period ago | The wait for the lock cleanup task, or `infrahub recover apply <branch>` |
 | `LEFT_RUNNING` | The apply holds the apply lock and finds a `running` application; it reads neither the lock nor the workers | `infrahub recover apply <branch> --force` |
 
 The grace period is `INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`, as for [the detection of a failed
-merge](branch-status.md#failed-merge-detection).
+merge](branch-status.md#failed-merge-detection). These mutations are also refused by [the write
+block](#the-branch-status-and-the-write-block-of-an-apply) while the branch is `APPLYING` or
+`APPLY_FAILED`, except the discard, which reads only this state.
 
-## Recovery of a stopped apply
+## The branch status and the write block of an apply
+
+The apply follows [the failure pattern of a merge](merge-failure-recovery.md):
+
+- The branch is `APPLYING` while the apply runs, and `APPLY_FAILED` when the rollback of the update
+  did not complete or the worker of the apply stopped
+  ([BranchStatus](branch-status.md#branchstatus-enum)).
+- `staging/apply_branch_status.py::StoredStagedApplyBranchStatusWriter` writes the status and the
+  write block together. `mark_applying` and `mark_apply_failed` set the cache key of the block, then
+  save the status; `reopen` saves the status, then deletes the key. The key is
+  `schema_change:apply_protected:<branch>` (`staging/apply_write_blocker.py::StagedApplyWriteBlocker`).
+- While the key is set, `BranchStatusChecker.check_applying_status` refuses every write on the
+  branch, data changes included, and every schema load, Git sync and merge of the branch, forced or
+  not ([Write protection during the apply](branch-status.md#write-protection-during-the-apply-of-a-staged-schema-change)).
+  The load route and the dropdown and enum mutations refuse before they wait for the global schema
+  lock, so a request does not wait behind the lock of a worker that stopped. Users wait for the
+  apply instead of writing data against a schema that is only partly applied, and a recovery then
+  rolls back only the writes of the apply.
+
+## Detection of a stopped apply
+
+`staging/apply_failure_identifier.py::StagedApplyFailureIdentifier.scan` runs from the workflow
+`staged-apply-watcher` (`STAGED_APPLY_WATCHER`, `tasks/staged_apply_watcher.py`, every minute,
+single-flighted with `CANCEL_NEW`) and once when the API server starts, after the detection of a
+failed merge, as a best effort that does not stop the start.
+
+- For each branch that is `APPLYING`, it reads the apply lock of the branch. When a worker that is
+  not active holds it, and the grace period after the worker asked for the lock has passed, it sets
+  the branch to `APPLY_FAILED` and logs `schema_change.staged_apply.failure.detected`. The grace
+  period counts from the time in the lock token, because no renewal changes it.
+- A branch whose apply lock is absent is not flagged, because a cache flush during a running apply
+  looks the same. An operator recovers it with `--force`.
+- It then sets the write-block key of each `APPLYING` or `APPLY_FAILED` branch that lacks the key of
+  its status, and deletes a key whose branch has neither status, unless an active worker holds the
+  apply lock of that branch or asked for it less than the grace period ago, because an apply sets
+  the key before it saves the status.
+
+Known limit: the lock cleanup task also runs every minute and deletes the apply lock of a worker
+that is not active once the worker asked for it more than 15 minutes ago. For an apply that ran
+longer than that, the cleanup can delete the lock before the detection reads it. The branch then
+stays `APPLYING` with its writes blocked, and the operator passes `--force`.
+
+## Recovery of a failed or stopped apply
 
 `infrahub recover apply [BRANCH] [--yes] [--force]` (`cli/recover.py`) runs
 `staging/apply_recoverer.py::StagedApplyRecoverer`. It reuses the components of [the recovery of a
 failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker`,
-`DestinationSchemaRealigner` and `StaleLockCleaner`. Nothing detects a stopped apply in the
-background; the state is read when a request or the command runs.
+`DestinationSchemaRealigner` and `StaleLockCleaner`.
 
-- The recovery reads `list_running_staged_applies` for the branch given, or for every branch, and
-  the state of each apply. It skips an apply that is `RUNNING`. Without `--force` it refuses an apply
-  that is `STOPPED_WITHOUT_LOCK` (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR`), and one
-  with a migration record of its step `waiting` or `running`
-  (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR`), because a worker may still
-  write for it.
+- It finds each branch that needs a recovery, for the branch given or for every branch:
+  - a branch that is `APPLY_FAILED`, without `--force`;
+  - a branch that is still `APPLYING` when a worker that is not active holds its apply lock and the
+    grace period has passed. When the apply lock is absent, it is refused without `--force`
+    (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR`); when an active worker holds the lock,
+    or the grace period has not passed, it is skipped;
+  - a branch with neither status whose apply lock is held by a worker that is not active, past the
+    grace period. Without a branch, it finds them by listing the keys of the apply locks.
+- A branch whose running application has a migration record `waiting` or `running` is refused,
+  with or without `--force` (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR`),
+  because a worker may still write for it.
+- Each report names its action (`StagedApplyRecoveryAction`): `ROLLBACK` for a blocked branch with a
+  `running` application, `REOPEN` for a blocked branch without one, and `LOCK_CLEARING` for a branch
+  that is not blocked.
 - The command prints the preview, which writes nothing, and asks for confirmation unless `--yes`. It
-  then recovers only the applies that the preview listed as recoverable, so an apply that stops
+  then recovers only the branches that the preview listed as recoverable, so an apply that stops
   between the preview and the confirmation is left for the next run. It prints one line for each
-  apply, and exits with status 1 when the confirmation is declined or an apply is refused or not
+  branch, and exits with status 1 when the confirmation is declined or a branch is refused or not
   recovered.
-- Each apply is recovered on its own, in this order: it rolls back the writes at the `at` of the step
-  on the branch with `RollbackScope.AT_TIMESTAMP`, because other writers may still write on the
-  branch; it restores the schema hash with `branch_schema_changed_at`, as the realignment after a
-  merge does ([Destination schema metadata](merge-failure-recovery.md#destination-schema-metadata));
-  it clears the locks; then it calls `mark_stopped_apply_failed` with
-  `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`. The records are ended last, so a run that stops before
-  them finds the apply again. The schema change stays `staged`.
-- The locks: it deletes the impact lock, the apply lock of the branch and the global schema lock
-  when a worker that is not active holds them. With `--force` it also deletes the apply lock and the
-  global schema lock when their token names no worker; they have no time to live, and the impact
-  lock ends with its own.
-- A step that raises ends the recovery of that apply with a failure that names the step and the
-  error, and the next apply is still recovered. A failure of the records update, after the locks were
-  cleared, tells the operator to run again with `--force`, because a run without it finds no lock
-  and refuses. When `mark_stopped_apply_failed` writes nothing, because the apply already ended, the
-  recovery reports a failure (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`) after the
-  rollback.
-- A second run finds no `running` application and reports that there is nothing to recover.
+- Each branch is recovered on its own, in this order:
+  1. It sets a branch that is still `APPLYING` to `APPLY_FAILED`, so a run that stops part way
+     leaves a branch that the next run recovers without `--force`.
+  2. When an application is `running`, it rolls back the writes at the `at` of the step on the
+     branch with `RollbackScope.AT_TIMESTAMP`, restores the schema hash with
+     `branch_schema_changed_at`, as the realignment after a merge does ([Destination schema
+     metadata](merge-failure-recovery.md#destination-schema-metadata)), then calls
+     `mark_stopped_apply_failed` with `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR`. The schema change
+     stays `staged`.
+  3. It clears the locks: the impact lock, the apply lock of the branch and the global schema lock
+     when a worker that is not active holds them. With `--force` it also deletes the apply lock and
+     the global schema lock when their token names no worker; they have no time to live, and the
+     impact lock ends with its own.
+  4. It sets the branch to `OPEN` and deletes its write-block key.
+  A `LOCK_CLEARING` recovery runs step 3 only, without `--force`.
+- A step that raises ends the recovery of that branch with a failure that names the step and the
+  error (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR`); the branch stays `APPLY_FAILED`,
+  so the next run finds it again without `--force`, and the next branch is still recovered. When
+  `mark_stopped_apply_failed` writes nothing, because the apply already ended, the recovery reports
+  a failure (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`) after the rollback and
+  leaves the branch `APPLY_FAILED`.
+- A second run finds no blocked branch and no lock of a stopped worker, and reports that there is
+  nothing to recover.
 
 ## Requests refused while a schema change is staged
 
@@ -183,7 +261,8 @@ not be allowed to view the staged change. A forced request leaves the change sta
 - A Git repository sync loads the schema files of a branch with `force`
   (`git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`), so a staged change does
   not stop the import of a repository; when the files change the schema of the branch, the impact
-  then reads `out_of_date`.
+  then reads `out_of_date`. While the branch is `APPLYING` or `APPLY_FAILED`, the write block
+  refuses the load of a sync too.
 
 A merge into the branch, a rebase and an upgrade of the branch are not refused.
 
@@ -215,7 +294,9 @@ the operations of the staged schema change that caused it, so `causes` of a migr
 - `mark_staged_failed` and `mark_stopped_apply_failed` (the same query): set the application and its
   step to `failed` with the error, and close the migration records of the step as the failure of a
   load does ([When each status is set](schema-change-recording.md#when-each-status-is-set)). The
-  schema change stays `staged` and keeps its impact.
+  schema change stays `staged` and keeps its impact. The apply calls `mark_staged_failed` only when
+  the rollback of a failed update completed; after a rollback that did not complete, the recovery
+  calls `mark_stopped_apply_failed` once it rolled the writes back.
 - `list_running_staged_applies` (`SchemaChangeRunningStagedApplyListQuery`): the `running` `apply`
   applications of the staged schema change of one branch, or of every branch, in the order of the
   branch: the IDs of the schema change, the application and the step, the `at` of the application

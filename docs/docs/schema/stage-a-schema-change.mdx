@@ -318,13 +318,25 @@ mutation {
 }
 ```
 
-Infrahub returns the task that runs the apply. View its status in the [task list](../deploy-manage/run-observe/tasks) like any other task. While the apply runs, Infrahub refuses to stage, recalculate, discard, or apply on the branch, with the error `An apply of the schema change staged on branch '<branch>' is running.` Every schema load, on any branch and including the schema load of a Git repository sync, waits until the apply ends. When the worker that runs the apply stops, the schema loads wait until you recover the apply, as [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped) describes.
+Infrahub returns the task that runs the apply. View its status in the [task list](../deploy-manage/run-observe/tasks) like any other task. While the apply runs, the branch has the status `APPLYING`, and Infrahub refuses every change on the branch, so that no one writes data against a schema that is only partly applied:
+
+- Data changes.
+- Schema loads, forced or not, including the schema load of a Git repository sync, and the changes of dropdown and enum values.
+- Merges and rebases of the branch.
+
+The error of a refused change is:
+
+```text
+An apply of the schema change staged on branch 'add-serial' is running, so the branch accepts no change. Wait until the task 'Apply the staged schema change' of the branch ends, then retry.
+```
+
+When the apply ends, the branch takes back the status that it had before the apply and accepts changes again. Schema loads on other branches wait until the apply ends, because the apply holds the global schema lock. When the rollback of a failed apply does not complete, or the worker that runs the apply stops, the branch takes the status `APPLY_FAILED` and accepts no change until an administrator recovers the apply, as [Recover an apply that did not end](#recover-an-apply-that-did-not-end) describes.
 
 Infrahub refuses the mutation before it starts a task in these cases:
 
 - Your account does not have the `manage_schema` permission, or the branch is the default branch and your account does not have `edit_default_branch`.
 - The branch is merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery.
-- An apply of the staged schema change is running, or stopped before it ended. See [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped).
+- The branch has the status `APPLYING` or `APPLY_FAILED`, or an apply of the staged schema change is running or stopped before it ended. See [Recover an apply that did not end](#recover-an-apply-that-did-not-end).
 - The branch holds no staged schema change.
 - The schema change of `schema_change_id` is no longer the one staged on the branch, for example because another user staged a new schema file after you reviewed the impact. [Read the staged schema change](#view-the-impact) again, and review it before you apply it.
 
@@ -337,7 +349,7 @@ The branch can change after Infrahub accepts the mutation and before the task st
   ```
 
 - The branch was merged, needs a rebase, or is the branch being merged or the default branch while a merge is in progress or while a failed merge waits for its recovery. The task fails with the error of the branch, for example `Branch '<branch>' has been merged and is read-only. No modifications are allowed.`
-- Another apply of the staged schema change is running, or stopped before it ended. The task fails with an error that says so and, when the apply stopped, names the `infrahub recover apply` command that rolls it back. See [Recover an apply whose worker stopped](#recover-an-apply-whose-worker-stopped).
+- Another apply of the staged schema change is running, or stopped before it ended. The task fails with an error that says so and, when the apply stopped, names the `infrahub recover apply` command that rolls it back. See [Recover an apply that did not end](#recover-an-apply-that-did-not-end).
 - The branch no longer holds a staged schema change, for example because a user discarded it. The task fails with the error `No schema change is staged on branch '<branch>'.`
 
 In these cases, Infrahub creates no application and no step, and calculates no new impact.
@@ -351,6 +363,7 @@ Infrahub refuses the apply when the impact that it calculates holds an operation
 | Applied | Completes | `APPLIED`, with the next version of the branch, the one that `expected_version` returned, and an `impact` of `null` | Has the new schema, and holds no staged schema change |
 | Refused because of the impact | Fails with the reason for the refusal | Stays `STAGED`, with the impact that the apply calculated | Has not changed |
 | Failed | Fails with the error | Stays `STAGED`, with the impact that the apply calculated | Has not changed: Infrahub rolled back its schema and its data |
+| Failed, and the rollback did not complete | Fails with an error that says that the rollback did not complete | Stays `STAGED`, with the impact that the apply calculated | Has the status `APPLY_FAILED`, and accepts no change until an administrator [recovers the apply](#recover-an-apply-that-did-not-end) |
 | Refused before the apply starts, in the cases that [Apply the staged schema change](#apply-the-staged-schema-change) lists | Fails with the reason for the refusal | Stays `STAGED` with the impact that it had before the apply, or was deleted by the new staging or the discard | Has not changed |
 
 Infrahub stores each apply that it refuses because of the impact, and each apply that fails, as a step of the staged schema change. It stores no step for an apply that it refuses before the apply starts: read that error in the task list. Query the steps to read the reason:
@@ -382,23 +395,22 @@ The reason names each validation that did not pass and the number of its failing
 
 When a migration or the update of the schema raises an error, the step and its application are `FAILED`, and both hold the error. Read the log of the task for the details, fix the cause, and apply again.
 
-## Recover an apply whose worker stopped
+## Recover an apply that did not end
 
-When the task worker that runs an apply stops before the apply ends, for example because its container restarts, the application of the apply stays `RUNNING`. Infrahub then refuses to stage, recalculate, discard, or apply on the branch.
+An apply does not end in these cases:
 
-The stopped apply also keeps the global schema lock, which has no time to live. Every schema load on every branch, including the schema loads of Git repository syncs, waits until `infrahub recover apply` clears that lock.
+- Its update fails, and Infrahub cannot roll the update back. The task fails with an error that says that the rollback did not complete.
+- The task worker that runs the apply stops before the apply ends, for example because its container restarts.
 
-Until the time set by [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main) (180 seconds by default) has passed since the apply started, Infrahub reports the apply as running. The error names no command:
-
-```text
-An apply of the schema change staged on branch 'add-serial' is running.
-```
-
-After that time, when the worker that ran the apply is no longer active, the error names the command that recovers the apply:
+The branch then has the status `APPLY_FAILED`, and Infrahub refuses every change on the branch, as during the apply, with this error:
 
 ```text
-An apply of the schema change staged on branch 'add-serial' stopped before it ended. Run 'infrahub recover apply add-serial' to roll it back.
+An apply of the schema change staged on branch 'add-serial' did not end, so the branch accepts no change. An administrator must run 'infrahub recover apply add-serial' to roll the apply back.
 ```
+
+When the worker stops, the branch keeps the status `APPLYING` until a task of Infrahub, which runs every minute and when the API server starts, sets it to `APPLY_FAILED`. The task does so once the worker that holds the lock of the apply is no longer active, and the time set by [`INFRAHUB_MERGE_FAILURE_GRACE_PERIOD_SECONDS`](../reference/configuration.mdx#main) (180 seconds by default) has passed since the worker asked for that lock.
+
+A worker that stopped also keeps the global schema lock. Schema loads on other branches, including the schema loads of Git repository syncs, wait until `infrahub recover apply` clears that lock, or until Infrahub deletes it, about 15 minutes after the worker asked for it.
 
 An administrator recovers the apply with the [`infrahub recover apply`](../reference/infrahub-cli/infrahub-recover.mdx#infrahub-recover-apply) CLI command, run against the Infrahub server:
 
@@ -406,33 +418,49 @@ An administrator recovers the apply with the [`infrahub recover apply`](../refer
 infrahub recover apply add-serial
 ```
 
-Without a branch, the command recovers the stopped applies of every branch. It first lists each stopped apply with its branch and its timestamp, and asks for confirmation before it changes anything. `--yes` skips the confirmation.
+Without a branch, the command recovers the applies of every branch. It first lists each branch to recover, with the timestamp of the writes of its apply, and asks for confirmation before it changes anything. `--yes` skips the confirmation.
 
-For each apply, the recovery rolls back the writes of the apply on the branch, restores the schema hash of the branch, and sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.` The schema change stays `STAGED`, so you can apply it again. When you run the command again, it reports `No stopped apply to recover.` and changes nothing.
+For each branch, the recovery does the following:
+
+1. It rolls back the writes of the apply on the branch, and restores the schema hash of the branch.
+2. It sets the application of the apply to `FAILED` with the error `The worker that ran the apply stopped before the apply ended.`
+3. It clears the locks of the apply.
+4. It sets the branch to the status `OPEN`, so the branch accepts changes again.
+
+The schema change stays `STAGED`, so you can apply it again. When you run the command again, it reports `No stopped apply to recover.` and changes nothing. When a step fails, the branch keeps the status `APPLY_FAILED`: read the log of the command, then run it again.
+
+### Clear the locks of an apply whose worker stopped
+
+A worker can stop while it holds the locks of an apply that has not started its application yet, or that already ended it. The branch then accepts changes, but the next apply of the branch waits for the lock of the apply, and schema loads on every branch wait for the global schema lock. Infrahub refuses to stage, recalculate, discard, or apply on the branch, with an error that names `infrahub recover apply <branch>`. Run that command to clear the locks now, or wait until Infrahub deletes them, about 15 minutes after the worker asked for them.
 
 ### Recover an apply whose worker stopped during a migration
 
-The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When the worker stopped while a migration was waiting or running, the first run of `infrahub recover apply` refuses to recover the apply, asks for no confirmation for it, and exits with a non-zero status:
+The migrations of an apply run as a separate task, `Apply schema migrations`, which another task worker can run. When the worker stopped while a migration was waiting or running, `infrahub recover apply` refuses to recover the apply, with or without `--force`, asks for no confirmation for it, and exits with a non-zero status:
 
 ```text
-The stopped apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force.
+The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as waiting or running. Wait in the task list until every task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again.
 ```
 
 1. In the [task list](../deploy-manage/run-observe/tasks), find the tasks `Apply schema migrations` of the branch. A task whose worker stopped stays `RUNNING` until Infrahub sets it to `CRASHED`, a few minutes later.
-2. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again with `--force`:
+2. When every such task is `COMPLETED`, `FAILED`, `CANCELLED`, or `CRASHED`, run the command again.
 
-   ```shell
-   infrahub recover apply add-serial --force
-   ```
+### Recover a branch that still has the status `APPLYING`
 
-### Other cases that need `--force`
+Infrahub deletes the lock of an apply whose worker stopped about 15 minutes after the worker asked for it. When it deletes the lock before the task that sets `APPLY_FAILED` reads it, for example because the apply ran for more than 15 minutes before its worker stopped, the branch keeps the status `APPLYING`. Infrahub then cannot tell whether the apply still runs, and the recovery refuses it:
 
-Pass `--force` in these cases too:
+```text
+The apply on branch 'add-serial' was not recovered. No worker holds the lock of the apply, so the apply may still run. Recover the apply with --force once no worker runs it.
+```
 
-- The error of the refused request names `infrahub recover apply <branch> --force`. No worker holds the lock of the apply, so Infrahub cannot tell whether the apply still runs. Check that no task of the apply is running before you force the recovery.
-- A recovery failed after it cleared the locks of the apply, and its error says to run it again with `--force`.
+The error of a refused request can also name `infrahub recover apply <branch> --force`. Check in the task list that no task `Apply the staged schema change` of the branch is running, then run the command with `--force`:
 
-The command exits with a non-zero status when you decline the confirmation, or when it refuses or fails to recover an apply. A failure names the step of the recovery that failed and its error. Read the log of the command, then run it again.
+```shell
+infrahub recover apply add-serial --force
+```
+
+`--force` does not recover an apply with a migration that is waiting or running.
+
+The command exits with a non-zero status when you decline the confirmation, or when it refuses or fails to recover an apply. A failure names the step of the recovery that failed and its error.
 
 ## Discard the staged schema change
 
@@ -518,7 +546,7 @@ Each refusal, of a merge or of a schema change, names the branch and no detail o
 Infrahub accepts these actions without `force`:
 
 - A schema load whose files change nothing on the branch. It returns the unchanged schema hash.
-- The import of the schema files of a Git repository into the branch, which loads them with `force`.
+- The import of the schema files of a Git repository into the branch, which loads them with `force`, except while the branch has the status `APPLYING` or `APPLY_FAILED`.
 - A merge of another branch into the default branch while a schema change is staged on the default branch, and a rebase of the branch. A rebase sets `out_of_date` of the impact to `true`, and so does a merge that changes the schema of the default branch.
 
 A forced action leaves the schema change staged. After a forced schema load or dropdown or enum change, `out_of_date` of the impact is `true`: [recalculate the impact](#recalculate-the-impact) before you apply.
