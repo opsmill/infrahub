@@ -97,10 +97,10 @@ class StoppedApplyStepFailure(Enum):
     """What the write that sets the step of a stopped apply to failed found."""
 
     FAILED = "failed"
-    """The step is failed, and no migration record of it was running."""
+    """The step is failed; a migration record of it that was running is failed too, which only a forced write does."""
 
     MIGRATION_RUNNING = "migration_running"
-    """A migration record of the step is running, so nothing was written."""
+    """A migration record of the step is running and the write was not forced, so nothing was written."""
 
     APPLY_ENDED = "apply_ended"
     """The application is no longer the running application of an apply of a staged schema change; nothing was written."""
@@ -492,22 +492,33 @@ class SchemaChangeRepository:
             application_id=application_id, status=SchemaChangeApplicationStatus.FAILED, error=error, user_id=user_id
         )
 
-    async def fail_stopped_apply_step(self, *, application_id: str, error: str) -> StoppedApplyStepFailure:
+    async def fail_stopped_apply_step(
+        self, *, application_id: str, error: str, fail_running_migrations: bool
+    ) -> StoppedApplyStepFailure:
         """Set the step of the running application of an apply to failed with the error, unless a migration of it runs.
 
-        The application stays running and the migration records keep their status. A migration that has not started
-        finds the step failed and writes nothing.
+        The application stays running. A migration that has not started finds the step failed and writes nothing.
+
+        Args:
+            application_id: The running application of the apply.
+            error: The error that the step stores.
+            fail_running_migrations: Whether a running migration record is set to failed, with the error added to its
+                errors, instead of stopping the write; the other migration records keep their status.
+
         """
         query = SchemaChangeStoppedApplyStepFailQuery(
-            application_id=application_id, error=error, updated_at=Timestamp().to_string()
+            application_id=application_id,
+            error=error,
+            updated_at=Timestamp().to_string(),
+            fail_running_migrations=fail_running_migrations,
         )
         await self._write(query=query)
         match query.get_data():
             case None:
                 return StoppedApplyStepFailure.APPLY_ENDED
-            case True:
+            case True if not fail_running_migrations:
                 return StoppedApplyStepFailure.MIGRATION_RUNNING
-            case False:
+            case _:
                 return StoppedApplyStepFailure.FAILED
 
     async def _end_staged_apply(

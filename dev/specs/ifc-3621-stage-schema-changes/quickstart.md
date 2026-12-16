@@ -237,14 +237,15 @@ stack of the prerequisites, with one task worker so the apply and its migrations
 5. Run `uv run infrahub recover apply add-serial` in the server container.
    - When the worker was stopped during a migration, expected: the run refuses the recovery, prints
      "The apply on branch 'add-serial' was not recovered. A migration of the apply is recorded as
-     running, so a task worker may still write for the apply. Wait in the task list until every
+     running, so a task worker may still write for the apply. Check in the task list that every
      task 'Apply schema migrations' of the branch is COMPLETED, FAILED, CANCELLED or CRASHED, then
-     run the recovery again.", asks for no confirmation, and exits with status 1, with or without
-     `--force`. In the task list, the task `Apply schema migrations` of `add-serial` stays
-     `RUNNING` until the task manager sets it to `CRASHED`, a few minutes after the worker stopped.
-     The migration record that the stopped worker set to `running` keeps that status, so
-     `uv run infrahub recover apply add-serial` run again is refused with the same text: no
-     command recovers the apply in this case.
+     recover the apply with --force: a worker that stops during a migration leaves its record
+     running.", asks for no confirmation, and exits with status 1. In the task list, the task
+     `Apply schema migrations` of `add-serial` stays `RUNNING` until the task manager sets it to
+     `CRASHED`, a few minutes after the worker stopped. Once it is `CRASHED`, run
+     `uv run infrahub recover apply add-serial --force`. Expected: the run recovers the apply, and
+     the migration record that the stopped worker set to `running` is `FAILED` with the error "The
+     worker that ran the apply stopped before the apply ended."
    - When the worker was stopped after it submitted the migration task and before a task worker
      started it, expected: the run recovers the apply. When a task worker starts the task
      afterwards, the task fails and changes no device.

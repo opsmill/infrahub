@@ -47,7 +47,7 @@ class StagedApplyRecoveryOutcome(Enum):
 
     RECOVERED = "recovered"
     REFUSED = "refused"
-    """The apply stopped, but a worker may still write for it, so it is not recovered."""
+    """The apply stopped, but a worker may still write for it, so it is not recovered without force."""
 
     FAILED = "failed"
 
@@ -128,7 +128,8 @@ class StagedApplyRecoverer:
     writes of the apply that the records tell, ends the records as failed, clears the locks of the apply, then gives
     the branch the status open and lifts the block. The schema change stays staged, so the schema owner can apply it
     again. The recovery sets an applying branch to apply failed before its first write, so a run that
-    stops part way leaves a branch that the next run recovers without force.
+    stops part way leaves a branch that the next run recovers without force. A forced recovery also sets a running
+    migration record to failed, so a run that stops after that is not refused by the record.
     """
 
     def __init__(
@@ -159,7 +160,8 @@ class StagedApplyRecoverer:
 
         Args:
             branch_name: The branch to recover; none for every branch.
-            force: Whether to recover a branch that is still applying while no worker holds the lock of its apply.
+            force: Whether to recover a branch that is still applying while no worker holds the lock of its apply, and
+                an apply with a running migration record.
 
         """
         return [
@@ -181,8 +183,9 @@ class StagedApplyRecoverer:
         Args:
             branch_name: The branch to recover; none for every branch.
             branch_names: The branches to recover, which a preview listed; any other branch is left as it is.
-            force: Whether to recover a branch that is still applying while no worker holds the lock of its apply, and
-                to delete its apply lock and the global schema lock when their token names no worker.
+            force: Whether to recover a branch that is still applying while no worker holds the lock of its apply, to
+                recover an apply with a running migration record and set that record to failed, and to delete the apply
+                lock and the global schema lock when their token names no worker.
 
         Returns:
             One report for each branch of `branch_names` that still needs a recovery, with the error of a recovery that
@@ -211,9 +214,10 @@ class StagedApplyRecoverer:
         A branch in apply failed needs one. A branch still applying needs one when a worker that is not active holds the
         lock of its apply past the grace period, and is refused without force when no worker holds that lock. A branch
         that is neither needs its locks cleared when a worker that is not active holds its apply lock past the grace
-        period. A recovery that would roll back an apply with a migration still running is refused, with or without
-        force, because a worker may still write for it; a migration that waits for a task worker refuses nothing,
-        because the recovery fails the step of the apply before it rolls back.
+        period. A recovery that would roll back an apply with a migration recorded as running is refused without
+        force, because a worker may still write for it; a worker that stopped during a migration leaves its record
+        running, so only force recovers that apply. A migration that waits for a task worker refuses nothing, because
+        the recovery fails the step of the apply before it rolls back.
         """
         blocked = await Branch.get_list(
             db=self.db,
@@ -241,7 +245,7 @@ class StagedApplyRecoverer:
                     refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR
             applies = await self.repository.list_running_staged_applies(branch=branch.name)
             apply = applies[0] if applies else None
-            if apply is not None and apply.has_running_migration:
+            if apply is not None and apply.has_running_migration and not force:
                 refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR
             candidates.append(
                 _RecoveryCandidate(
@@ -293,7 +297,9 @@ class StagedApplyRecoverer:
                 if apply is not None:
                     step = StagedApplyRecoveryStep.STEP_FAILURE
                     step_failure = await self.repository.fail_stopped_apply_step(
-                        application_id=apply.application_id, error=SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR
+                        application_id=apply.application_id,
+                        error=SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR,
+                        fail_running_migrations=force,
                     )
                     if step_failure is not StoppedApplyStepFailure.FAILED:
                         log.warning(

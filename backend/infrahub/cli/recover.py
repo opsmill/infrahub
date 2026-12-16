@@ -279,7 +279,10 @@ async def recover_apply_cmd(
         False,
         "--force",
         "-f",
-        help="Recover a branch that is still applying even when no worker holds the lock of its apply.",
+        help=(
+            "Recover a branch that is still applying even when no worker holds the lock of its apply, and an apply "
+            "with a migration recorded as running, whose record is then set to failed."
+        ),
     ),
     config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
 ) -> None:
@@ -290,8 +293,10 @@ async def recover_apply_cmd(
     but whose locks a worker that stopped still holds gets its locks cleared. A run with nothing to recover reports so
     and makes no changes. A branch in the status apply failed is recovered without --force. A branch still in the
     status applying is recovered when a worker that is no longer active holds the lock of its apply; pass --force to
-    recover it when no worker holds that lock. An apply with a migration that is running is never recovered; a migration
-    that waits for a task worker writes nothing once the recovery has run.
+    recover it when no worker holds that lock. An apply with a migration recorded as running is recovered only with
+    --force, which sets that record to failed: pass it once every task 'Apply schema migrations' of the branch is
+    COMPLETED, FAILED, CANCELLED or CRASHED, because a worker that stops during a migration leaves its record running.
+    A migration that waits for a task worker writes nothing once the recovery has run.
 
     Raises:
         Exit: When a recovery is refused or does not complete successfully (raises typer.Exit to signal a non-zero

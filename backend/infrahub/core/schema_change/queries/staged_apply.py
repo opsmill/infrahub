@@ -277,9 +277,11 @@ class SchemaChangeStagedApplyEndQuery(Query):
 class SchemaChangeStoppedApplyStepFailQuery(Query):
     """Set the step of the running application of an apply to failed with the error, unless a migration record of the step is running.
 
-    The application stays running, so a recovery that stops before it ends the application finds the apply again. An
-    application that is not stored, or that is not the running application of an apply of a staged schema change,
-    gives no row, and then nothing is written.
+    With `fail_running_migrations`, a running migration record does not stop the write: the step and each running
+    record are set to failed, with the error added to the errors of the record. The application stays running, so a
+    recovery that stops before it ends the application finds the apply again. An application that is not stored, or
+    that is not the running application of an apply of a staged schema change, gives no row, and then nothing is
+    written.
     """
 
     name = "schema-change-stopped-apply-step-fail"
@@ -287,13 +289,17 @@ class SchemaChangeStoppedApplyStepFailQuery(Query):
     insert_return = False
     raise_error_if_empty = False
 
-    def __init__(self, application_id: str, error: str, updated_at: str, **kwargs: Any) -> None:
+    def __init__(
+        self, application_id: str, error: str, updated_at: str, fail_running_migrations: bool, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
         self.params.update(_locked_running_apply_params(application_id=application_id))
         self.params["error"] = error
         self.params["updated_at"] = updated_at
+        self.params["fail_running_migrations"] = fail_running_migrations
         self.params["failed_step_status"] = SchemaChangeStepStatus.FAILED.value
         self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
+        self.params["failed_migration_status"] = SchemaChangeMigrationStatus.FAILED.value
         self.add_to_query(_LOCKED_RUNNING_APPLY_MATCH)
         # A migration sets its record to running under the lock of the step, while the step is running, so the records
         # are read once this statement holds that lock.
@@ -306,10 +312,16 @@ class SchemaChangeStoppedApplyStepFailQuery(Query):
             WHERE record.status = $running_migration_status
         } AS has_running_migration
         CALL (step, has_running_migration) {
-            WITH * WHERE NOT has_running_migration
+            WITH * WHERE NOT has_running_migration OR $fail_running_migrations
             SET step.status = $failed_step_status,
                 step.error = $error,
                 step.updated_at = $updated_at
+            WITH step
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
+            WHERE record.status = $running_migration_status
+            SET record.status = $failed_migration_status,
+                record.errors = coalesce(record.errors, []) + $error,
+                record.updated_at = $updated_at
         }
         RETURN application.uuid AS application_id, has_running_migration
             """
@@ -318,7 +330,7 @@ class SchemaChangeStoppedApplyStepFailQuery(Query):
         self.return_labels = ["application_id", "has_running_migration"]
 
     def get_data(self) -> bool | None:
-        """Return whether a migration record of the step is running, or none when the application is not running."""
+        """Return whether a migration record of the step was running before the write, or none when the application is not running."""
         result = self.get_result()
         if result is None:
             return None

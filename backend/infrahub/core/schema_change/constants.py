@@ -92,10 +92,11 @@ SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stoppe
 SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR = (
     "A migration of the apply is recorded as running, so a task worker may still write for the apply. "
-    f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
-    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again."
+    f"Check in the task list that every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then recover the apply with --force: a worker that stops during a "
+    "migration leaves its record running."
 )
-"""The refusal of the recovery of an apply whose migration runs; a migration that waits for a task worker refuses nothing."""
+"""The refusal of an unforced recovery of an apply with a running migration record; a waiting record refuses nothing."""
 
 SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
     "No worker holds the lock of the apply, so the apply may still run. "

@@ -531,7 +531,7 @@ class TestRecoveryThatWaitsForAWorker:
             error=error,
         )
 
-    async def test_running_migration_refuses_the_recovery_even_when_forced(
+    async def test_running_migration_refuses_an_unforced_recovery(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         branch_name = "apply-with-a-running-migration"
@@ -540,8 +540,8 @@ class TestRecoveryThatWaitsForAWorker:
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
+        preview = await recoverer.preview(branch_name=branch_name, force=False)
         refused = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
-        forced = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         expected_refusal = self._report(
             branch_name=branch_name,
@@ -550,11 +550,53 @@ class TestRecoveryThatWaitsForAWorker:
             outcome=StagedApplyRecoveryOutcome.REFUSED,
             error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
         )
-        assert (refused, forced) == ([expected_refusal], [expected_refusal])
+        assert (preview, refused) == ([expected_refusal], [expected_refusal])
         assert await read_schema_change_records(db=db) == records
         assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == APPLYING_AND_BLOCKED
 
-    async def test_forced_recovery_of_an_apply_without_a_lock_and_with_a_running_migration_is_refused(
+    async def test_forced_recovery_recovers_an_apply_with_a_running_migration_and_fails_the_migration(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
+    ) -> None:
+        branch_name = "forced-apply-with-a-running-migration"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
+        await _start_a_migration(db=db, step_id=apply.step_id)
+        records = await read_schema_change_records(db=db)
+        recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
+
+        preview = await recoverer.preview(branch_name=branch_name, force=True)
+        forced = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
+
+        assert (preview, forced) == (
+            [
+                self._report(
+                    branch_name=branch_name,
+                    apply=apply,
+                    records=records,
+                    outcome=StagedApplyRecoveryOutcome.RECOVERABLE,
+                    error=None,
+                )
+            ],
+            [
+                self._report(
+                    branch_name=branch_name,
+                    apply=apply,
+                    records=records,
+                    outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                    error=None,
+                )
+            ],
+        )
+        recovered = await read_schema_change_records(db=db)
+        (migration_id,) = recovered[apply.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
+        assert (
+            recovered[apply.application_id].properties["status"],
+            recovered[apply.step_id].properties["status"],
+            recovered[migration_id].properties["status"],
+            recovered[migration_id].properties["errors"],
+        ) == ("failed", "failed", "failed", [STOPPED_ERROR])
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == OPEN_AND_UNBLOCKED
+
+    async def test_forced_recovery_recovers_an_apply_without_a_lock_and_with_a_running_migration(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         branch_name = "apply-without-a-lock-and-a-running-migration"
@@ -571,11 +613,10 @@ class TestRecoveryThatWaitsForAWorker:
                 branch_name=branch_name,
                 apply=apply,
                 records=records,
-                outcome=StagedApplyRecoveryOutcome.REFUSED,
-                error=SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
             )
         ]
-        assert await read_schema_change_records(db=db) == records
 
     async def test_migration_that_starts_before_the_step_fails_refuses_the_recovery(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None

@@ -42,8 +42,8 @@ writes report progress and are best effort.
    When the records cannot be created, the runner submits nothing and returns the error as the
    exception of the migrations, so the coordinator rolls the update back and the load fails. A flow
    that waits for a task worker therefore has `waiting` records. The recovery of an apply is refused
-   only by a `running` record: it sets the step to `failed` before it rolls back, so that flow writes
-   nothing when it starts ([Recovery of a failed or stopped
+   only by a `running` record, and only without `--force`: it sets the step to `failed` before it
+   rolls back, so that flow writes nothing when it starts ([Recovery of a failed or stopped
    apply](schema-change-apply.md#recovery-of-a-failed-or-stopped-apply)).
 
    The flow `core/migrations/schema/tasks.py::schema_apply_migrations` builds a
@@ -277,7 +277,8 @@ The recovery of such an apply sets the step to `failed`, so the flow writes noth
 worker starts it, and then sets the `waiting` records to `cancelled`.
 
 A record stays `running` when the worker of its migration stops during the migration, because no
-code of the flow runs after that.
+code of the flow runs after that. For an apply, `infrahub recover apply --force` sets that record to
+`failed`.
 
 ## Versions and parents
 

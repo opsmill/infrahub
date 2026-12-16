@@ -2461,7 +2461,7 @@ class TestFailureOfTheStepOfAStoppedApply:
         before = await read_schema_change_records(db=db)
 
         failure = await repository.fail_stopped_apply_step(
-            application_id=started.application_id, error=STOPPED_APPLY_ERROR
+            application_id=started.application_id, error=STOPPED_APPLY_ERROR, fail_running_migrations=False
         )
 
         records = await read_schema_change_records(db=db)
@@ -2495,11 +2495,38 @@ class TestFailureOfTheStepOfAStoppedApply:
         before = await read_schema_change_records(db=db)
 
         failure = await build_schema_change_repository(db=db).fail_stopped_apply_step(
-            application_id=started.application_id, error=STOPPED_APPLY_ERROR
+            application_id=started.application_id, error=STOPPED_APPLY_ERROR, fail_running_migrations=False
         )
 
         assert failure is StoppedApplyStepFailure.MIGRATION_RUNNING
         assert await read_schema_change_records(db=db) == before
+
+    async def test_forced_failure_sets_the_step_and_its_running_migration_to_failed(
+        self, db: InfrahubDatabase, empty_database_scope_class: None
+    ) -> None:
+        started = await _start_apply_with_migration_records(
+            db=db,
+            branch="forced-apply-with-a-running-migration",
+            statuses=[SchemaChangeMigrationStatus.RUNNING, SchemaChangeMigrationStatus.WAITING],
+        )
+        before = await read_schema_change_records(db=db)
+        running_id, waiting_id = sorted(
+            before[started.step_id].peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value),
+            key=lambda migration_id: before[migration_id].properties["position"],
+        )
+
+        failure = await build_schema_change_repository(db=db).fail_stopped_apply_step(
+            application_id=started.application_id, error=STOPPED_APPLY_ERROR, fail_running_migrations=True
+        )
+
+        records = await read_schema_change_records(db=db)
+        updated_at = records[started.step_id].properties["updated_at"]
+        assert failure is StoppedApplyStepFailure.FAILED
+        assert _changed_records(before=before, after=records) == {
+            started.step_id: {"status": "failed", "error": STOPPED_APPLY_ERROR, "updated_at": updated_at},
+            running_id: {"status": "failed", "errors": [STOPPED_APPLY_ERROR], "updated_at": updated_at},
+        }
+        assert records[waiting_id].properties["status"] == "waiting"
 
     async def test_apply_that_ended_is_left_as_it_is(
         self, db: InfrahubDatabase, empty_database_scope_class: None
@@ -2513,7 +2540,7 @@ class TestFailureOfTheStepOfAStoppedApply:
         before = await read_schema_change_records(db=db)
 
         failure = await build_schema_change_repository(db=db).fail_stopped_apply_step(
-            application_id=refused.application_id, error=STOPPED_APPLY_ERROR
+            application_id=refused.application_id, error=STOPPED_APPLY_ERROR, fail_running_migrations=True
         )
 
         assert failure is StoppedApplyStepFailure.APPLY_ENDED
@@ -2539,7 +2566,7 @@ async def test_step_failure_that_waits_for_a_migration_to_start_finds_it_running
             migrating = await read_schema_change_records(db=migrating_db)
             waiting = asyncio.create_task(
                 build_schema_change_repository(db=waiting_db).fail_stopped_apply_step(
-                    application_id=started.application_id, error=STOPPED_APPLY_ERROR
+                    application_id=started.application_id, error=STOPPED_APPLY_ERROR, fail_running_migrations=False
                 )
             )
             await wait_for_a_blocked_transaction(db=db)
