@@ -1,0 +1,32 @@
+from typing import ClassVar
+
+from pydantic import Field
+
+from .constants import EVENT_NAMESPACE
+from .models import InfrahubEvent
+
+
+class SchemaChangeActionEvent(InfrahubEvent):
+    """An event of the schema change that is staged on a branch."""
+
+    branch_name: str = Field(..., description="The name of the branch")
+    schema_change_id: str = Field(..., description="The ID of the schema change")
+
+    def get_resource(self) -> dict[str, str]:
+        return {
+            "prefect.resource.id": f"infrahub.schema_change.{self.schema_change_id}",
+            "infrahub.branch.name": self.branch_name,
+            "infrahub.schema_change.id": self.schema_change_id,
+        }
+
+
+class SchemaChangeStagedEvent(SchemaChangeActionEvent):
+    """Event generated when a schema change has been staged on a branch."""
+
+    event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.staged"
+
+
+class SchemaChangeDiscardedEvent(SchemaChangeActionEvent):
+    """Event generated when the schema change staged on a branch has been discarded."""
+
+    event_name: ClassVar[str] = f"{EVENT_NAMESPACE}.schema_change.discarded"

@@ -317,28 +317,28 @@ class MergeReport:
     def render(self) -> str:
         lines = [
             f"{self.title} (SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY={SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY})",
-            _line("whole merge", self.seconds),
+            report_line(name="whole merge", seconds=self.seconds),
         ]
         if self.timer is None:
             return "\n".join(lines)
         timer = self.timer
         parts = self.sequential_parts()
         for name, seconds in parts:
-            lines.append(_line(name, seconds, indent=2))
+            lines.append(report_line(name=name, seconds=seconds, indent=2))
             if name == SCHEMA_CHECKS:
                 lines.extend(
-                    _line(part, sum(call.duration for call in timer.calls[part]), indent=4)
+                    report_line(name=part, seconds=sum(call.duration for call in timer.calls[part]), indent=4)
                     for part in SCHEMA_CHECK_PARTS
                 )
-        lines.append(_line(OTHER, self.seconds - sum(seconds for _, seconds in parts), indent=2))
+        lines.append(report_line(name=OTHER, seconds=self.seconds - sum(seconds for _, seconds in parts), indent=2))
         if parts:
             slowest_name, slowest_seconds = max(parts, key=itemgetter(1))
             lines.append(f"  slowest part: {slowest_name} ({slowest_seconds:.3f} s)")
         candidate_builds = timer.calls[CANDIDATE_BUILD]
         lines.append(
-            _line(
-                f"{CANDIDATE_BUILD}s ({len(candidate_builds)} calls, inside the parts above)",
-                sum(call.duration for call in candidate_builds),
+            report_line(
+                name=f"{CANDIDATE_BUILD}s ({len(candidate_builds)} calls, inside the parts above)",
+                seconds=sum(call.duration for call in candidate_builds),
                 indent=2,
             )
         )
@@ -346,5 +346,6 @@ class MergeReport:
         return "\n".join(lines)
 
 
-def _line(name: str, seconds: float, indent: int = 2) -> str:
+def report_line(*, name: str, seconds: float, indent: int = 2) -> str:
+    """Return one line of a report: a name, then its duration in a column."""
     return f"{' ' * indent}{name:<70}{seconds:>{SECONDS_WIDTH}.3f} s"

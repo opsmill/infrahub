@@ -261,6 +261,90 @@ def test_migration_with_counts_not_in_increasing_order_of_kind_is_refused(test_c
         _build_planned_migration(kind_counts=test_case.kind_counts)
 
 
+CALCULATED_SCHEMA_HASH = "8f2c1d4e6a7b9c0d1e2f3a4b5c6d7e8f"
+OTHER_SCHEMA_HASH = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+CALCULATED_BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
+
+
+@dataclass(frozen=True)
+class OutOfDateCase:
+    name: str
+    status: SchemaChangeImpactStatus
+    schema_hash: str
+    branched_from: str
+    expected: bool | None
+
+
+OUT_OF_DATE_CASES: list[OutOfDateCase] = [
+    OutOfDateCase(
+        name="branch_as_the_calculation_read_it",
+        status=SchemaChangeImpactStatus.DONE,
+        schema_hash=CALCULATED_SCHEMA_HASH,
+        branched_from=CALCULATED_BRANCHED_FROM,
+        expected=False,
+    ),
+    OutOfDateCase(
+        name="same_branched_from_written_with_an_offset",
+        status=SchemaChangeImpactStatus.DONE,
+        schema_hash=CALCULATED_SCHEMA_HASH,
+        branched_from="2026-12-01T09:00:00.000000+01:00",
+        expected=False,
+    ),
+    OutOfDateCase(
+        name="schema_hash_changed",
+        status=SchemaChangeImpactStatus.DONE,
+        schema_hash=OTHER_SCHEMA_HASH,
+        branched_from=CALCULATED_BRANCHED_FROM,
+        expected=True,
+    ),
+    OutOfDateCase(
+        name="branched_from_changed",
+        status=SchemaChangeImpactStatus.DONE,
+        schema_hash=CALCULATED_SCHEMA_HASH,
+        branched_from="2026-12-02T08:00:00.000000Z",
+        expected=True,
+    ),
+    OutOfDateCase(
+        name="running_impact",
+        status=SchemaChangeImpactStatus.RUNNING,
+        schema_hash=OTHER_SCHEMA_HASH,
+        branched_from=CALCULATED_BRANCHED_FROM,
+        expected=None,
+    ),
+    OutOfDateCase(
+        name="failed_impact",
+        status=SchemaChangeImpactStatus.FAILED,
+        schema_hash=OTHER_SCHEMA_HASH,
+        branched_from=CALCULATED_BRANCHED_FROM,
+        expected=None,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in OUT_OF_DATE_CASES])
+def test_impact_is_out_of_date_when_the_schema_hash_or_the_branched_from_of_its_branch_differs_from_the_calculation(
+    case: OutOfDateCase,
+) -> None:
+    is_done = case.status is SchemaChangeImpactStatus.DONE
+    impact = SchemaChangeImpact(
+        uuid="18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d",
+        impact_type=SchemaChangeImpactType.STAGED,
+        branch="branch-1",
+        status=case.status,
+        calculated_at="2026-12-07T10:00:00.000000Z",
+        calculated_by="a1b2c3d4-0000-4000-8000-000000000001",
+        resolutions_hash="d41d8cd98f00b204e9800998ecf8427e",
+        refusals=(),
+        branched_from=CALCULATED_BRANCHED_FROM if is_done else None,
+        schema_hash=CALCULATED_SCHEMA_HASH if is_done else None,
+        error=CALCULATION_ERROR if case.status is SchemaChangeImpactStatus.FAILED else None,
+    )
+
+    out_of_date = impact.is_out_of_date(schema_hash=case.schema_hash, branched_from=case.branched_from)
+
+    assert out_of_date is case.expected
+
+
 PROFILE_KIND_COUNTS = (MigrationKindCount(kind="ProfileDcimDevice", node_count=3, deleted_count=0),)
 NOT_PLANNED_MIGRATION_STATUSES = [
     status for status in SchemaChangeMigrationStatus if status is not SchemaChangeMigrationStatus.PLANNED

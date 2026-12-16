@@ -194,3 +194,88 @@ class SchemaChangeStagedQuery(Query):
             operations=record_property_list(value=result.get(label="operations"), label="operations"),
             running_apply_at=result.get_as_optional_type(label="running_apply_at", return_type=str),
         )
+
+
+class SchemaChangeStagedDiscardQuery(Query):
+    """Delete the staged schema change of a branch with its operations, its impact and the applies of it.
+
+    The impact is deleted with its steps and their migration and validation records, and so is each application of an
+    apply that holds a step of the schema change. A staged schema change that has a running application of an apply
+    is not matched, and then nothing is deleted.
+    """
+
+    name = "schema-change-staged-discard"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = False
+
+    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["staged_status"] = SchemaChangeStatus.STAGED.value
+        self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
+        self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
+        # Each lock is taken before the records behind it are matched, and the schema change is matched again after
+        # its lock, because a statement that changes either holds that lock until it commits.
+        query = (
+            """
+        MATCH (candidate:%(schema_change_label)s {branch: $branch_name, status: $staged_status})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (schema_change:%(schema_change_label)s {uuid: locked_id})
+        WHERE schema_change.status = $staged_status
+        AND NOT EXISTS {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(running_apply:%(application_label)s)
+            WHERE running_apply.application_type = $apply_type
+            AND running_apply.status = $running_application_status
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)<-[:%(impact_has_schema_change)s]-(impact:%(impact_label)s)
+            SET impact._write_lock = true
+            REMOVE impact._write_lock
+            WITH impact
+            CALL (impact) {
+                MATCH (impact)-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
+                CALL (impact_step) {
+                    MATCH (impact_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
+                    DETACH DELETE impact_record
+                }
+                DETACH DELETE impact_step
+            }
+            DETACH DELETE impact
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+                <-[:%(application_has_step)s]-(apply:%(application_label)s)
+            WHERE apply.application_type = $apply_type
+            WITH DISTINCT apply
+            CALL (apply) {
+                MATCH (apply)-[:%(application_has_step)s]->(apply_step:%(step_label)s)
+                CALL (apply_step) {
+                    MATCH (apply_step)-[:%(step_has_migration)s|%(step_has_validation)s]->(apply_record)
+                    DETACH DELETE apply_record
+                }
+                DETACH DELETE apply_step
+            }
+            DETACH DELETE apply
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            DETACH DELETE operation
+        }
+        DETACH DELETE schema_change
+        RETURN locked_id AS discarded_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["discarded_id"]
+
+    def get_data(self) -> str | None:
+        """Return the ID of the staged schema change that was deleted, or None when none was."""
+        result = self.get_result()
+        if result is None:
+            return None
+        return result.get_as_type(label="discarded_id", return_type=str)

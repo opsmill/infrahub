@@ -430,6 +430,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schema/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage Schema */
+        post: operations["stage_schema_api_schema_stage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schema/check": {
         parameters: {
             query?: never;
@@ -4386,6 +4403,26 @@ export interface components {
             /** Namespaces */
             namespaces?: components["schemas"]["SchemaNamespace"][];
         };
+        /** SchemaStageResponse */
+        SchemaStageResponse: {
+            /**
+             * Schema Change Id
+             * @description The ID of the staged schema change; null when the files change nothing on the branch
+             */
+            schema_change_id: string | null;
+            /**
+             * Task Id
+             * @description The ID of the task that calculates the impact; null when the files change nothing, or when the calculation could not be started, which the impact of the staged schema change then reports
+             */
+            task_id: string | null;
+            /** @description The modifications to the schema that the staged schema change holds */
+            diff: components["schemas"]["SchemaDiff"];
+            /**
+             * Warnings
+             * @description Warnings encountered while reading the schema files
+             */
+            warnings?: components["schemas"]["SchemaWarning"][];
+        };
         /**
          * SchemaState
          * @enum {string}
@@ -5983,6 +6020,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchemaUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_schema_api_schema_stage_post: {
+        parameters: {
+            query?: {
+                /** @description Name of the branch to use for the query */
+                branch?: string | null;
+                /** @description Time to use for the query, in absolute or relative format */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchemasLoadAPI"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaStageResponse"];
                 };
             };
             /** @description Validation Error */

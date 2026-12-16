@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR
+from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import StagedImpactNotSubmittedError, UnsubmittedImpactState
 from infrahub.log import get_logger
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
@@ -19,7 +20,10 @@ log = get_logger()
 
 
 class StagedImpactCalculationSubmitter:
-    """Submits the calculation of a running impact, and tries to set the impact to failed when the submission raises."""
+    """Submits the calculation of a running impact, and tries to set the impact to failed when the submission raises.
+
+    It also replaces the staged impact of a branch with a running one before it submits its calculation.
+    """
 
     def __init__(self, workflow: InfrahubWorkflow, impacts: StagedImpactStore) -> None:
         self.workflow = workflow
@@ -45,6 +49,42 @@ class StagedImpactCalculationSubmitter:
             branch=branch_name,
             impact_id=impact_id,
         )
+
+    async def recalculate(
+        self, *, branch_name: str, schema_change_id: str, user_id: str, context: InfrahubContext
+    ) -> WorkflowInfo | None:
+        """Replace the staged impact of the branch with a running one, and submit its calculation.
+
+        A cancellation of the caller does not stop the submission of an impact that the database stored.
+
+        Returns:
+            The task of the calculation; none when the branch does not hold that staged schema change, and then
+            nothing is replaced or submitted.
+
+        Raises:
+            StagedImpactNotSubmittedError: When the submission raises, after an attempt to set the impact to failed;
+                the error of the submission is its cause.
+            CancelledError: When the caller is cancelled, after the submission ended.
+
+        """
+        return await finish_despite_cancellation(
+            self._recalculate(
+                branch_name=branch_name, schema_change_id=schema_change_id, user_id=user_id, context=context
+            ),
+            failure_event="schema_change_staged_impact_recalculation_failed_after_cancellation",
+            branch=branch_name,
+            schema_change_id=schema_change_id,
+        )
+
+    async def _recalculate(
+        self, branch_name: str, schema_change_id: str, user_id: str, context: InfrahubContext
+    ) -> WorkflowInfo | None:
+        impact_id = await self.impacts.replace_staged_impact(
+            branch=branch_name, schema_change_id=schema_change_id, at=Timestamp(), user_id=user_id
+        )
+        if impact_id is None:
+            return None
+        return await self._submit(branch_name=branch_name, impact_id=impact_id, context=context)
 
     async def _submit(self, branch_name: str, impact_id: str, context: InfrahubContext) -> WorkflowInfo:
         try:

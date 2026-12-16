@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
-from infrahub.core.schema_change.protocols import BranchSchemaStateReader
+from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader, BranchSchemaStateReader
 
 if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
@@ -41,7 +41,7 @@ class BranchSchemaState:
     """The hash of `schema`."""
 
 
-class BranchSchemaReader(BranchSchemaStateReader):
+class BranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
     """Reads the schema of a branch as the database holds it, through the registry of this worker."""
 
     def __init__(
@@ -75,6 +75,25 @@ class BranchSchemaReader(BranchSchemaStateReader):
         async with self.lock_registry.local_schema_lock():
             stored_branch, schema = await self._reload_if_older(branch_name=branch_name)
             return BranchSchemaState(branch=stored_branch, schema=schema.duplicate(), schema_hash=schema.get_hash())
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.
+
+        The schema is the one of the registry, not a copy, so a later reload changes it in place: a caller that awaits
+        while it uses the schema holds the schema lock of this worker.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+            BranchSchemaUnsettledError: When the schema of the branch changed again after each reload.
+
+        """
+        stored_branch = await Branch.get_by_name(db=self.db, name=branch_name)
+        schema = self.schema_manager.get_schema_branch(name=branch_name)
+        if schema.get_hash() == stored_branch.active_schema_hash.main:
+            return schema
+        async with self.lock_registry.local_schema_lock():
+            _, schema = await self._reload_if_older(branch_name=branch_name)
+            return schema
 
     async def _reload_if_older(self, branch_name: str) -> tuple[Branch, SchemaBranch]:
         """Return the stored branch and the schema of the registry, once the registry holds the schema the branch names.

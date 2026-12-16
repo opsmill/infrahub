@@ -87,10 +87,11 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    the refusal of step 4; the candidate is built with `build_candidate_from_submitted_schemas`, as
    a load builds it, with the `clears` of step 3. The warnings of the candidate
    (`SchemaCandidate.warnings`) are added to the warnings of the response, as a load adds them.
-6. When the candidate's diff is empty, or the candidate has no operation (the guard of a load in
-   `core/schema_change/application_runner.py`), the endpoint returns with no schema change and no task, and
+6. When the candidate's diff is empty, the endpoint returns with no schema change and no task, and
    the staged change already on the branch stays with its impact (spec FR-003). This is the test of
-   a load: `if not result.diff.all`.
+   a load: `if not result.diff.all`. When the diff is not empty and the candidate has no operation,
+   the request is refused with `SchemaChangeWithoutOperationError` (422), whose message says that
+   this is an error in Infrahub to report, and nothing is staged (owner, branch 2 review 2.2).
 7. Otherwise one statement stores the staged change and a `running` impact (R2), still under the
    lock.
 8. After the lock is released, the endpoint sends `SchemaChangeStagedEvent` (R20), then submits the
@@ -98,14 +99,23 @@ same body as a load (`SchemaLoadAPI`) and the `branch` query parameter. In order
    warnings. The event is about the store, so it is sent before the submission and also when the
    submission raises. When the submission raises, it sets
    the impact to `failed` with `SCHEMA_CHANGE_STAGED_IMPACT_NOT_STARTED_ERROR`, by the match of
-   R5 step 6, and returns the error, so an impact is never `running` without a workflow.
+   R5 step 6, and the endpoint answers `202` with the schema change ID and `task_id` null, because
+   the impact reports the failure (owner, branch 2 review 2.3). When the write of the failure also
+   raises, the impact stays `running` and would report neither a task nor an error, so the endpoint
+   raises `StagedImpactNotSubmittedError`; the schema change stays staged. Steps 5 to 8 run in
+   `core/schema_change/staging/stager.py::SchemaChangeStager`, which the route resolves with
+   `Depends()` (owner, branch 2 review 2.1).
    `core/schema_change/staging/calculation_submitter.py::StagedImpactCalculationSubmitter.submit`
    does the submission and the write of the failure for the endpoint and for the recalculation. It
    returns the task, or logs the error of the submission and raises `StagedImpactNotSubmittedError`
    from it, with what became of the impact: `failed`, no longer `running` because another request
    replaced or discarded it, or still `running` because the write of the failure raised too.
-   A cancelled request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
-   impact has a task or is `failed` before the cancellation is raised.
+   The recalculation mutation replaces the impact and submits through
+   `StagedImpactCalculationSubmitter.recalculate`, and lets that error propagate. A cancelled
+   request does not stop the submission (`cancellation.py::finish_despite_cancellation`), so the
+   impact has a task or is `failed` before the cancellation is raised. The staging request runs the
+   lock, the read, the store, the event and the submission in one such call, and the mutation runs
+   the replacement and the submission in one, so a cancellation after a write still submits.
 
 The candidate is not validated here: the calculation runs the validations and stores them.
 
@@ -207,7 +217,9 @@ registry's schema in place. The refresh runs
 under `local_schema_lock()` and calls `tasks/registry.py::reload_branch_registry`, the steps that
 `update_branch_registry` runs for a new hash: it loads the schema, replaces the cached branch and
 builds the GraphQL schema, so no reader pairs the new schema with the older cached hash. The calculation (step 3), the apply (R9) and the staged schema view (R14)
-read the schema through it. `wait_for_schema_to_converge` (`workflows/utils.py:73-104`) was
+read the schema through it. The staging request and the check of `data_changed` (R10) call its
+`refresh_registry`, which runs the same check and reload and returns the registry's schema without
+a copy. `wait_for_schema_to_converge` (`workflows/utils.py:73-104`) was
 rejected: it waits until every worker reports the same hash, also when this worker is current, and
 the staged schema view would keep a check of its own.
 
@@ -221,8 +233,12 @@ task ID. A submission that raises sets the impact to `failed`, as staging does (
 
 **An impact left `running`** (owner, 2026-12-12): when the worker of a calculation stops, the impact
 stays `running`. A recalculation replaces it, because a recalculation is refused only for an apply
-that runs or stopped. The description of `status` says that an impact `running` for longer than
-`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS` did not finish and can be recalculated. Writing the
+that runs or stopped. The calculation renews its lock while it runs, so the time to live
+`SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS` only releases the lock of a worker that stopped
+(owner, branch 2 review 1.1). The description of `status` says that an impact `running` for longer
+than that time can still be running, and that an impact whose calculation stopped before it could
+store its result (its worker stopped, it was cancelled, or the impact could not be set to `failed`)
+is also left `running`; a staging whose impact cannot be set to `failed` answers `500`. Writing the
 `running` impact inside the workflow instead was rejected: it would not cover a worker that stops,
 a queued calculation would look like none, and a queued workflow of a replaced change would need a
 check of its own before it creates an impact. It is refused when the branch has no staged change, while an apply of it runs, and when
@@ -653,9 +669,10 @@ refused may not have the permission to view the staged change, which needs an au
   does. On the default branch, `DefaultBranchPermissionChecker` already requires
   `EDIT_DEFAULT_BRANCH` for every mutation that is not exempt, and the REST stage endpoint checks
   it as a load does. No new permission and no new checker class.
-- Recalculate and apply run `BranchStatusChecker.check` (spec FR-013). The GraphQL middleware
-  (`graphql/middleware.py::_gate_top_level_mutation`) already refuses a mutation on a branch that
-  needs a rebase, that is merged or that is merging.
+- Apply runs `BranchStatusChecker.check` (spec FR-013). Recalculate runs no check of its own: the
+  GraphQL middleware (`graphql/middleware.py::_gate_top_level_mutation`) already runs the same three
+  checks, with the same errors, and refuses a mutation on a branch that needs a rebase, that is
+  merged or that is merging.
 - Discard must be allowed in every status except merged and during an apply (spec FR-011), so
   `SchemaChangeStagedDiscard` is added to `ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH` and to
   `ALLOWED_MUTATIONS_DURING_MERGE`. It is not added to `ALLOWED_MUTATIONS_ON_MERGED_BRANCH`.
@@ -1173,7 +1190,7 @@ modelled on the merge:
 
 | Event | `event_name` | Sent by | Fields |
 | --- | --- | --- | --- |
-| `SchemaChangeStagedEvent` | `infrahub.schema_change.staged` | `api/schema.py::stage_schema`, after the store (R3, step 8); not when the diff is empty | `branch_name`, `schema_change_id` |
+| `SchemaChangeStagedEvent` | `infrahub.schema_change.staged` | `core/schema_change/staging/stager.py::SchemaChangeStager`, after the store (R3, step 8); not when the diff is empty | `branch_name`, `schema_change_id` |
 | `SchemaChangeDiscardedEvent` | `infrahub.schema_change.discarded` | `SchemaChangeStagedDiscard`, after the delete matched the staged change | `branch_name`, `schema_change_id` |
 | `SchemaChangeAppliedEvent` | `infrahub.schema_change.applied` | `StagedSchemaChangeApplier`, after the apply succeeds (R9, step 8) | `branch_name`, `schema_change_id`, `version`, `schema_hash` |
 

@@ -12,6 +12,7 @@ from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 from .merge_part_timer import MERGE_PARTS, STEP, CallTimer, MergeReport
+from .staged_schema_generator import ADDED_ATTRIBUTE_DEFAULT_VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -23,7 +24,6 @@ if TYPE_CHECKING:
 SCHEMA_FILE_VERSION = "1.0"
 NAMESPACE = "Testing"
 DESCRIPTION_MAX_LENGTH = 1000
-ADDED_ATTRIBUTE_DEFAULT_VALUE = "benchmark"
 
 
 @dataclass(frozen=True)

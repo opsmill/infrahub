@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
@@ -33,10 +35,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
 
 
@@ -158,6 +161,44 @@ class StagedSchemaChangeReader(Protocol):
         ...
 
 
+class StagedSchemaChangeWriter(Protocol):
+    """Stores the schema change staged on a branch, in place of the one the branch holds."""
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        """Store a staged schema change with its operations and a running impact, and return their IDs."""
+        ...
+
+
+class StagingCandidateReader(Protocol):
+    """Reads a branch that accepts writes and builds the candidate of submitted schema files over its schema."""
+
+    async def read(
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
+    ) -> StagingCandidate:
+        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
+
+        Raises:
+            ValidationError: When the branch does not accept writes.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
+
+        """
+        ...
+
+
 class StagedImpactStore(Protocol):
     """Writes and reads the impact of the schema change that is staged on a branch."""
 
@@ -210,6 +251,22 @@ class StagedImpactStore(Protocol):
         ...
 
 
+class ImpactRecordKindReader(Protocol):
+    """Reads the kinds that the migration and validation records of impacts name."""
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        """Return the kinds that the records of each impact name, in alphabetical order, by the ID of the impact."""
+        ...
+
+
+class DataChangeChecker(Protocol):
+    """Tells whether a branch changed a node of some kinds after a time."""
+
+    async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
+        """Return whether the branch changed a node with one of the kinds as a label after `since`, `None` when not known."""
+        ...
+
+
 class BranchStateReader(Protocol):
     """Reads a branch as the database holds it."""
 
@@ -221,6 +278,12 @@ class BranchStateReader(Protocol):
 
         """
         ...
+
+
+class BranchRegistrySchemaReader(Protocol):
+    """Reads the schema of a branch from the registry of this worker, once the registry holds the stored one."""
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
 
 
 class BranchSchemaStateReader(Protocol):

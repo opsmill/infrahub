@@ -14,10 +14,11 @@ with `SchemaCandidateBuilder`, which `factory.py::build_schema_candidate_builder
 candidate schema is the schema that `SchemaChangeApplier` builds from the operations, except when a
 schema file changes nothing (see step 3 below).
 
-A schema load and a schema check call `api/schema.py::build_candidate_from_submitted_schemas`
-with the files, what they state together (`clears`) and what each file states (`file_clears`). It
-resolves the renames and IDs of the files in this order, and any refusal is a `SchemaNotValidError`
-(HTTP 422) raised before an operation is built:
+A schema load, a schema check and a staging call
+`core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas` with the
+files, what they state together (`clears`) and what each file states (`file_clears`). It resolves
+the renames and IDs of the files in this order, and any refusal is a `SchemaNotValidError` (HTTP
+422) raised before an operation is built:
 
 - `SchemaRenameFileChecker` first checks the `migrate` blocks of the files on their own. It runs before
   the ID resolver, which would remove an `id` copied from another instance and hide the refusal of
@@ -36,8 +37,9 @@ resolves the renames and IDs of the files in this order, and any refusal is a `S
 
 Both resolvers are described in *Renames by previous name in a submitted schema* and *IDs in a
 submitted schema* in `schema-definitions.md`. `SubmittedSchemaCandidate` returns the warnings of the
-ID resolver and of the rename resolver, which both endpoints add to the response in that order. The
-function then calls `from_schema_root` through `api/schema.py::build_candidate_from_schemas`:
+ID resolver and of the rename resolver, which the load, the check and the staging add to their
+warnings in that order. The function then calls `from_schema_root` through
+`build_candidate_from_schemas` of the same module:
 
 1. When the file gives a kind of the branch schema an ID that the branch schema does not hold, it
    raises `SchemaNotFoundError` before any operation is built. Laying that file over the branch

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -7,22 +8,32 @@ from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
     BranchSchemaStateReader,
     BranchStateReader,
+    DataChangeChecker,
+    ImpactRecordKindReader,
     MigrationCounter,
     SchemaChangeStepPlanner,
     StagedImpactStore,
     StagedOperationFitChecker,
     StagedSchemaChangeReader,
+    StagedSchemaChangeWriter,
+    StagingCandidateReader,
     StepValidator,
 )
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import ContextRecordingWorkflow
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
+    from typing import Any
 
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query.selection import MigrationKindCount
     from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeStepDirection
     from infrahub.core.schema_change.models import SchemaChangeImpact, StagedOperationProblem
@@ -30,11 +41,20 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
     from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
+    from infrahub.events import InfrahubEvent
+    from infrahub.events.models import EventContext
+    from infrahub.workflows.constants import WorkflowPriority
+    from infrahub.workflows.models import WorkflowDefinition, WorkflowInfo
+    from tests.adapters.lock import LockTimeline
+
+HELD_CALL_WAIT_SECONDS = 30
+"""How long a test waits for a held double to receive its call before the test fails."""
 
 
 @dataclass(frozen=True)
@@ -243,6 +263,50 @@ class RecordingImpactStore(StagedImpactStore):
         return True
 
 
+@dataclass(frozen=True)
+class ImpactReplacement:
+    branch: str
+    schema_change_id: str
+    user_id: str
+
+
+class ImpactReplacingStore(RecordingImpactStore):
+    """Keeps each replacement of the staged impact and returns the ID of the impact it holds, or none."""
+
+    def __init__(
+        self, *, impact: SchemaChangeImpact | None, journal: list[str], errors: ImpactStoreErrors | None = None
+    ) -> None:
+        super().__init__(impact=impact, journal=journal, errors=errors)
+        self.replacements: list[ImpactReplacement] = []
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        self.replacements.append(ImpactReplacement(branch=branch, schema_change_id=schema_change_id, user_id=user_id))
+        return self.impact.uuid if self.impact is not None else None
+
+
+class HeldImpactReplacingStore(ImpactReplacingStore):
+    """Holds each replacement of the staged impact until a test sets `release`, then replaces as its parent does.
+
+    `waiting` is set once a replacement waits.
+    """
+
+    def __init__(self, *, impact: SchemaChangeImpact, journal: list[str]) -> None:
+        super().__init__(impact=impact, journal=journal)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def replace_staged_impact(
+        self, *, branch: str, schema_change_id: str, at: Timestamp, user_id: str
+    ) -> str | None:
+        self.waiting.set()
+        await self.release.wait()
+        return await super().replace_staged_impact(
+            branch=branch, schema_change_id=schema_change_id, at=at, user_id=user_id
+        )
+
+
 class FixedStagedSchemaChangeReader(StagedSchemaChangeReader):
     """Returns the staged schema change it was built with for each branch, or none for a branch it does not hold.
 
@@ -268,6 +332,110 @@ class PausingStagedSchemaChangeReader(StagedSchemaChangeReader):
     async def get_staged_schema_change(self, *, branch: str) -> StagedSchemaChangeState | None:
         await self.pause()
         return None
+
+
+@dataclass(frozen=True)
+class StagingCall:
+    branch: str
+    operations: tuple[SchemaOperation, ...]
+    at: Timestamp
+    user_id: str
+
+
+class RecordingStagedSchemaChangeWriter(StagedSchemaChangeWriter):
+    """Returns the staged schema change it was built with for each staging, and keeps each staging."""
+
+    def __init__(self, *, staged: StagedSchemaChange) -> None:
+        self.staged = staged
+        self.calls: list[StagingCall] = []
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.calls.append(StagingCall(branch=branch, operations=tuple(operations), at=at, user_id=user_id))
+        return self.staged
+
+
+class HeldStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Holds each staging until a test sets `release`, then stages as its parent does.
+
+    `waiting` is set once a staging waits.
+    """
+
+    def __init__(self, *, staged: StagedSchemaChange) -> None:
+        super().__init__(staged=staged)
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.waiting.set()
+        await self.release.wait()
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
+
+
+@dataclass(frozen=True)
+class CandidateReadCall:
+    branch_name: str
+    schemas: tuple[SchemaRoot, ...]
+    clears: SchemaFieldClears
+    file_clears: tuple[SchemaFieldClears, ...]
+
+
+class FixedStagingCandidateReader(StagingCandidateReader):
+    """Returns the reading it was built with for each read, and keeps each read."""
+
+    def __init__(self, *, reading: StagingCandidate) -> None:
+        self.reading = reading
+        self.calls: list[CandidateReadCall] = []
+
+    async def read(
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
+    ) -> StagingCandidate:
+        self.calls.append(
+            CandidateReadCall(
+                branch_name=branch_name, schemas=tuple(schemas), clears=clears, file_clears=tuple(file_clears)
+            )
+        )
+        return self.reading
+
+
+class FixedImpactRecordKindReader(ImpactRecordKindReader):
+    """Returns the kinds it was built with for each impact, and no key for an impact it does not hold."""
+
+    def __init__(self, *, kinds: Mapping[str, tuple[str, ...]]) -> None:
+        self.kinds = dict(kinds)
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        return {impact_id: self.kinds[impact_id] for impact_id in impact_ids if impact_id in self.kinds}
+
+
+@dataclass(frozen=True)
+class DataChangeCheckCall:
+    branch: str
+    kinds: tuple[str, ...]
+    since: Timestamp
+
+
+class RecordingDataChangeChecker(DataChangeChecker):
+    """Tells that a node changed when a kind asked for is one of its changed kinds, else returns its answer, and keeps each call."""
+
+    def __init__(self, *, changed_kinds: Sequence[str], answer_without_change: bool | None = False) -> None:
+        self.changed_kinds = frozenset(changed_kinds)
+        self.answer_without_change = answer_without_change
+        self.calls: list[DataChangeCheckCall] = []
+
+    async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
+        self.calls.append(DataChangeCheckCall(branch=branch, kinds=tuple(kinds), since=since))
+        if not self.changed_kinds.isdisjoint(kinds):
+            return True
+        return self.answer_without_change
 
 
 class FixedBranchReader(BranchStateReader):
@@ -390,3 +558,75 @@ class CandidateDroppingStepPlanner(SchemaChangeStepPlanner):
             resolutions=resolutions,
         )
         return tuple(replace(step, candidate=None, origin_schema=None, checked=False) for step in steps)
+
+
+READ_CANDIDATE = "read_candidate"
+STORE_STAGED_CHANGE = "store_staged_change"
+SEND_EVENT = "send_event"
+SUBMIT_CALCULATION = "submit_calculation"
+
+
+class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
+    """Marks each read on the lock timeline, then reads as its parent does."""
+
+    def __init__(self, *, reading: StagingCandidate, timeline: LockTimeline) -> None:
+        super().__init__(reading=reading)
+        self.timeline = timeline
+
+    async def read(
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
+    ) -> StagingCandidate:
+        self.timeline.checkpoint(READ_CANDIDATE)
+        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears, file_clears=file_clears)
+
+
+class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
+    """Marks each staging on the lock timeline, then stages as its parent does."""
+
+    def __init__(self, *, staged: StagedSchemaChange, timeline: LockTimeline) -> None:
+        super().__init__(staged=staged)
+        self.timeline = timeline
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        self.timeline.checkpoint(STORE_STAGED_CHANGE)
+        return await super().stage_schema_change(branch=branch, operations=operations, at=at, user_id=user_id)
+
+
+class CheckpointingEventService(MemoryInfrahubEvent):
+    """Marks each event on the lock timeline, then records it as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def send(self, event: InfrahubEvent) -> None:
+        self.timeline.checkpoint(SEND_EVENT)
+        await super().send(event=event)
+
+
+class CheckpointingWorkflow(ContextRecordingWorkflow):
+    """Marks each submission on the lock timeline, then submits as its parent does."""
+
+    def __init__(self, *, timeline: LockTimeline) -> None:
+        super().__init__()
+        self.timeline = timeline
+
+    async def submit_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> WorkflowInfo:
+        self.timeline.checkpoint(SUBMIT_CALCULATION)
+        return await super().submit_workflow(
+            workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
+        )
