@@ -749,13 +749,13 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             )
             raise
 
-        # Outside the boundary: once every object is imported, a later failure must not mark the branch as failed.
-        await self._update_sync_status(branch_name=plan.infrahub_branch_name, status=sync_status)
-
-        # A re-cloned copy can still change check definitions in the graph, and a skipped first fingerprint never recurs.
+        # Before the status update, because the new fingerprints are saved and a later failure would lose these runs.
         await self._start_imported_check_definition_runs(
             infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit, check_import=check_import
         )
+
+        # Outside the boundary: once every object is imported, a later failure must not mark the branch as failed.
+        await self._update_sync_status(branch_name=plan.infrahub_branch_name, status=sync_status)
 
         if self.reinitialized:
             return
