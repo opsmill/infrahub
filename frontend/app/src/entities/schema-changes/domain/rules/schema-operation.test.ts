@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 
+import type {
+  InvalidOperation,
+  JsonValue,
+  SchemaChangeOperation,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getAddedElementSummary,
+  getInvalidOperationReason,
   getOperationChange,
   getOperationDiff,
   getOperationPath,
@@ -307,4 +313,58 @@ describe("getOperationDiff", () => {
       rows: [{ property: "optional", before: "true", after: "false" }],
     });
   });
+});
+
+interface InvalidOperationCase {
+  reason: InvalidOperation["reason"];
+  operation: SchemaChangeOperation;
+  currentValue: JsonValue;
+  expected: string;
+}
+
+describe("getInvalidOperationReason", () => {
+  test.each<InvalidOperationCase>([
+    {
+      reason: "ELEMENT_REMOVED",
+      operation: generateSchemaChangeOperation({ section: "RELATIONSHIPS" }),
+      currentValue: null,
+      expected: "the relationship was removed from the branch",
+    },
+    {
+      reason: "ELEMENT_EXISTS",
+      operation: generateSchemaChangeOperation({
+        operation_type: "ELEMENT_ADD",
+        property_name: null,
+      }),
+      currentValue: { name: "shortname", kind: "Text" },
+      expected: "the attribute already exists on the branch",
+    },
+    {
+      reason: "ELEMENT_EXISTS",
+      operation: generateSchemaChangeOperation({
+        operation_type: "NODE_RENAME",
+        element_name: null,
+        section: null,
+      }),
+      currentValue: { name: "Site", namespace: "Location" },
+      expected: "the kind already exists on the branch",
+    },
+    {
+      reason: "VALUE_CHANGED",
+      operation: generateSchemaChangeOperation(),
+      currentValue: "S/N",
+      expected: "the value changed on the branch to S/N",
+    },
+  ])(
+    "says why an operation no longer fits: $expected",
+    ({ reason, operation, currentValue, expected }) => {
+      expect(
+        getInvalidOperationReason(operation, {
+          position: operation.position,
+          reason,
+          current_value: currentValue,
+        })
+      ).toBe(expected);
+    }
+  );
 });

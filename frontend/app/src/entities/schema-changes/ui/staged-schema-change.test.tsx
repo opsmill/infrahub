@@ -248,7 +248,7 @@ describe("the staged schema change", () => {
     [
       "impact failed",
       { impact: impactWith({ status: "FAILED", error: "The calculation ran out of memory" }) },
-      /The impact could not be calculatedThe calculation ran out of memory/,
+      /The impact could not be calculatedThe calculation ran out of memory.*View the task log/,
     ],
     [
       "out of date",
@@ -258,7 +258,9 @@ describe("the staged schema change", () => {
     [
       "invalid",
       {
-        impact: impactWith({ invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED" }] }),
+        impact: impactWith({
+          invalid_operations: [{ position: 1, reason: "ELEMENT_REMOVED", current_value: null }],
+        }),
       },
       /The staged schema is invalid1 operation no longer fit the schema of test-branch\..*View the operations that no longer fit/,
     ],
@@ -315,6 +317,69 @@ describe("the staged schema change", () => {
         "Applying would make 3 objects fail, delete 38 values and change 52 objects"
       );
     await expect.element(rows).toMatchTextContent("2 operations · 2 migrations");
+  });
+
+  test("links a failed calculation to the log of its task", async () => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: impactWith({ status: "FAILED", error: "Out of memory" }) }));
+
+    // WHEN
+    const component = await render(<SchemaMigrationsPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: "View the task log" }))
+      .toHaveAttribute("href", expect.stringMatching(/\/tasks\/task-1$/));
+  });
+
+  test("asks to recalculate when Infrahub could not check whether data changed", async () => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: impactWith({ data_changed: null }) }));
+    calculateApiMock.mockResolvedValue({
+      data: { SchemaChangeStagedImpactCalculate: { ok: true, task: { id: "task-2" } } },
+    });
+
+    // WHEN
+    const component = await render(<SchemaMigrationsPage />);
+    const rows = summaryRows(component);
+    await expect
+      .element(rows)
+      .toMatchTextContent(
+        "Infrahub couldn't check whether data changed since the calculation. Recalculate the impact to be sure."
+      );
+    await rows.getByRole("button", { name: "Recalculate" }).click();
+
+    // THEN
+    await expect.poll(() => calculateApiMock).toHaveBeenCalledWith({ branchName: BRANCH });
+  });
+
+  test.each<[string, ImpactWire["invalid_operations"][number], string]>([
+    [
+      "was removed",
+      { position: 1, reason: "ELEMENT_REMOVED", current_value: null },
+      "no longer fits: the attribute was removed from the branch",
+    ],
+    [
+      "already exists",
+      { position: 1, reason: "ELEMENT_EXISTS", current_value: { name: "legacy_code" } },
+      "no longer fits: the attribute already exists on the branch",
+    ],
+    [
+      "has another value",
+      { position: 1, reason: "VALUE_CHANGED", current_value: "S/N" },
+      "no longer fits: the value changed on the branch to S/N",
+    ],
+  ])("says why an operation no longer fits when its element %s", async (_, invalid, expected) => {
+    // GIVEN
+    mockStaged(stagedDetail({ impact: impactWith({ invalid_operations: [invalid] }) }));
+
+    // WHEN
+    const component = await render(<SchemaMigrationsPage />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /Remove the attribute legacy_code/ }))
+      .toHaveAccessibleName(new RegExp(`${expected}$`));
   });
 
   test("lists the operations that would fail first, with the words of what they would do", async () => {
@@ -380,7 +445,11 @@ describe("the staged schema change", () => {
     ],
     [
       "is invalid",
-      { impact: impactWith({ invalid_operations: [{ position: 1, reason: "VALUE_CHANGED" }] }) },
+      {
+        impact: impactWith({
+          invalid_operations: [{ position: 1, reason: "VALUE_CHANGED", current_value: "S/N" }],
+        }),
+      },
       "The staged schema is invalid: discard it, stage the schema file again, or recalculate once every operation fits.",
     ],
     [

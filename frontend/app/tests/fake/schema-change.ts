@@ -126,6 +126,7 @@ export const generateImpactWire = (overrides: Partial<ImpactWire> = {}): ImpactW
   data_changed: false,
   out_of_date: false,
   error: null,
+  task_id: "task-1",
   schema_error: null,
   invalid_operations: [],
   steps: { count: 1, edges: [{ node: generateImpactStepWire() }] },

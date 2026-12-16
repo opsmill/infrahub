@@ -7,6 +7,7 @@ import { pluralize } from "@/shared/utils/string";
 import { getOffset } from "@/shared/utils/table-pagination";
 
 import type {
+  InvalidOperation,
   SchemaChangeImpact,
   SchemaChangeOperationWithMigrationCount,
 } from "@/entities/schema-changes/domain/model/schema-change";
@@ -14,6 +15,7 @@ import type { OperationEffect } from "@/entities/schema-changes/domain/model/sch
 import type { DeletedUnit } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getOperationOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
 import {
+  getInvalidOperationReason,
   getOperationPath,
   getOperationTitle,
 } from "@/entities/schema-changes/domain/rules/schema-operation";
@@ -53,6 +55,13 @@ function getEffectWords(effect: OperationEffect, migrationCount: number): string
   return migrationCount > 0 ? pluralize(migrationCount, "migration") : "no migration";
 }
 
+function findInvalidOperation(
+  operation: SchemaChangeOperationWithMigrationCount,
+  impact: SchemaChangeImpact | null
+): InvalidOperation | undefined {
+  return impact?.invalid_operations.find(({ position }) => position === operation.position);
+}
+
 /** What an operation of a staged schema change would do, from the impact and its first page of planned migrations. */
 function getPlannedEffectWords(
   effect: OperationEffect,
@@ -61,9 +70,8 @@ function getPlannedEffectWords(
 ): string {
   if (effect === "NO_MIGRATION") return "no migration";
   if (effect === "FAILED") {
-    if (impact?.invalid_operations.some(({ position }) => position === operation.position)) {
-      return "no longer fits";
-    }
+    const invalid = findInvalidOperation(operation, impact);
+    if (invalid) return `no longer fits: ${getInvalidOperationReason(operation, invalid)}`;
     const failing = impact
       ? countOperationFailingNodes(getImpactValidations(impact), operation.position)
       : 0;
@@ -137,6 +145,7 @@ export function SchemaChangeOperationRow({
     : null;
   const onMainWords =
     onMain && onMainLocation ? getOperationOnMainText(onMain, onMainLocation.mainBranchName) : null;
+  const isInvalid = tense === "PLANNED" && !!findInvalidOperation(operation, impact);
 
   return (
     <li>
@@ -166,7 +175,13 @@ export function SchemaChangeOperationRow({
           </span>
           <SchemaChangeOperationDiffInline operation={operation} />
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right tabular-nums">
+        <span
+          className={classNames(
+            "flex flex-col items-end gap-0.5 text-right tabular-nums",
+            // A reason is a sentence, so it wraps instead of squeezing the title of the operation.
+            isInvalid ? "max-w-xs text-pretty" : "shrink-0"
+          )}
+        >
           <span className={EFFECT_TEXT[effect]}>
             {tense === "PLANNED"
               ? getPlannedEffectWords(effect, operation, impact)

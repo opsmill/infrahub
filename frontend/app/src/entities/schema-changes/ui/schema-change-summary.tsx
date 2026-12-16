@@ -61,6 +61,7 @@ import {
 import { StagedSchemaChangeActions } from "@/entities/schema-changes/ui/staged-schema-change-actions";
 import {
   ChangedSinceRow,
+  DataNotCheckedRow,
   ImpactDataRow,
   ImpactRow,
   StagedStatusRow,
@@ -359,6 +360,9 @@ function StagedRows({
       <ApplyAttemptsRow change={change} />
       <ImpactDataRow change={change} state={state} />
       {isImpactKnown && impact.data_changed && <ChangedSinceRow />}
+      {isImpactKnown && impact.data_changed === null && state !== "OUT_OF_DATE" && (
+        <DataNotCheckedRow change={change} state={state} />
+      )}
       <CountsRow
         change={change}
         migrationCount={isImpactKnown ? countImpactMigrations(impact) : null}

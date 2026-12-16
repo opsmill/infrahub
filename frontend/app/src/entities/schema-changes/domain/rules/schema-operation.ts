@@ -1,10 +1,14 @@
 import {
+  SchemaChangeInvalidOperationReason,
   SchemaOperationNodeType,
   SchemaOperationSection,
   SchemaOperationType,
 } from "@/shared/api/graphql/generated/types";
 
-import type { SchemaChangeOperation } from "@/entities/schema-changes/domain/model/schema-change";
+import type {
+  InvalidOperation,
+  SchemaChangeOperation,
+} from "@/entities/schema-changes/domain/model/schema-change";
 import {
   ELEMENT_NAME_PROPERTY,
   ELEMENT_OPTIONAL_PROPERTY,
@@ -65,6 +69,25 @@ export function getOperationTitle(operation: SchemaChangeOperation): string {
       return `Remove the ${getSectionWord(operation)} ${element} from ${kind}`;
     case SchemaOperationType.ELEMENT_PROPERTY:
       return getElementPropertyTitle(operation);
+  }
+}
+
+/**
+ * Why the operation no longer fits the schema of the branch, for example "the attribute was
+ * removed from the branch".
+ */
+export function getInvalidOperationReason(
+  operation: SchemaChangeOperation,
+  { reason, current_value: currentValue }: InvalidOperation
+): string {
+  const element = operation.element_name ? getSectionWord(operation) : "kind";
+  switch (reason) {
+    case SchemaChangeInvalidOperationReason.ELEMENT_REMOVED:
+      return `the ${element} was removed from the branch`;
+    case SchemaChangeInvalidOperationReason.ELEMENT_EXISTS:
+      return `the ${element} already exists on the branch`;
+    case SchemaChangeInvalidOperationReason.VALUE_CHANGED:
+      return `the value changed on the branch to ${formatSchemaValue(currentValue)}`;
   }
 }
 

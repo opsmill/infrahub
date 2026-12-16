@@ -95,10 +95,12 @@ const SCHEMA_CHANGE = graphql(
             data_changed
             out_of_date
             error
+            task_id
             schema_error
             invalid_operations {
               position
               reason
+              current_value
             }
             steps(limit: $stepsLimit) {
               count

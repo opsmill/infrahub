@@ -1,4 +1,4 @@
-import { buttonVariants } from "@infrahub/ui";
+import { buttonVariants, LinkButton } from "@infrahub/ui";
 import type { ReactNode } from "react";
 
 import {
@@ -37,6 +37,8 @@ import {
   JumpLink,
   SummaryRow,
 } from "@/entities/schema-changes/ui/schema-change-summary-parts";
+import { RecalculateImpactButton } from "@/entities/schema-changes/ui/staged-schema-change-actions";
+import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 /** The ID of the section that lists the validations of the impact, which the summary links to. */
 export const IMPACT_VALIDATIONS_ID = "schema-change-impact-validations";
@@ -149,6 +151,16 @@ function getStatusContent(
       return {
         title: "The impact could not be calculated",
         sentence: impact?.error,
+        action: impact?.task_id && (
+          <LinkButton
+            variant="outline"
+            size="xs"
+            className="shrink-0"
+            href={getTaskDetailsUrl(impact.task_id)}
+          >
+            View the task log
+          </LinkButton>
+        ),
       };
     case "INVALID": {
       const invalidCount = impact?.invalid_operations.length ?? 0;
@@ -300,6 +312,21 @@ export function ChangedSinceRow() {
       <span className="text-foreground-muted">
         Objects of the kinds that the impact reads changed since the impact was calculated
       </span>
+    </SummaryRow>
+  );
+}
+
+/** Infrahub stopped reading the data changes made after the calculation before it found one of the kinds that the impact reads. */
+export function DataNotCheckedRow({ change, state }: StagedRowProps) {
+  return (
+    <SummaryRow icon="mdi:help-circle-outline">
+      <span className="min-w-0 grow basis-72 text-foreground-muted">
+        Infrahub couldn't check whether data changed since the calculation. Recalculate the impact
+        to be sure.
+      </span>
+      <RecalculateImpactButton change={change} state={state} size="xs" variant="outline">
+        Recalculate
+      </RecalculateImpactButton>
     </SummaryRow>
   );
 }

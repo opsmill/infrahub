@@ -219,10 +219,12 @@ function mapToImpact(node: ImpactWire): SchemaChangeImpact {
     data_changed: node.data_changed ?? null,
     out_of_date: node.out_of_date ?? null,
     error: node.error ?? null,
+    task_id: node.task_id ?? null,
     schema_error: node.schema_error ?? null,
-    invalid_operations: node.invalid_operations.map(({ position, reason }) => ({
+    invalid_operations: node.invalid_operations.map(({ position, reason, current_value }) => ({
       position,
       reason,
+      current_value: toJsonValue(current_value),
     })),
     steps: {
       count: node.steps.count,

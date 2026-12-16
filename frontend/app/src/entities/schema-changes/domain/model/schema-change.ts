@@ -160,6 +160,8 @@ export interface SchemaChangeStep {
 export interface InvalidOperation {
   position: number;
   reason: SchemaChangeInvalidOperationReason;
+  /** The value on the branch for VALUE_CHANGED, the definition of the element for ELEMENT_EXISTS, null for ELEMENT_REMOVED. */
+  current_value: JsonValue;
 }
 
 /** One schema change inside an impact: what it would run and check, calculated without applying it. */
@@ -181,6 +183,8 @@ export interface SchemaChangeImpact {
   /** Whether the schema of the branch changed after the impact was calculated; null when not known. */
   out_of_date: boolean | null;
   error: string | null;
+  /** The task that calculates the impact, whose log holds the details of a failed calculation; null when none started. */
+  task_id: string | null;
   schema_error: string | null;
   invalid_operations: InvalidOperation[];
   steps: Page<ImpactStep>;

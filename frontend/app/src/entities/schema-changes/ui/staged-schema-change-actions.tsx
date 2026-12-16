@@ -1,6 +1,6 @@
 import { Button, Tooltip } from "@infrahub/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -130,6 +130,57 @@ function useRefreshUntilStarted(mark: string) {
   return () => setRequestedFrom(mark);
 }
 
+interface RecalculateImpactButtonProps {
+  change: SchemaChangeDetail;
+  state: StagedState;
+  variant: "primary" | "outline";
+  size: "xs" | "sm";
+  children: ReactNode;
+}
+
+/** Starts a new calculation of the impact, then reads the staged schema change until it starts. */
+export function RecalculateImpactButton({
+  change,
+  state,
+  variant,
+  size,
+  children,
+}: RecalculateImpactButtonProps) {
+  const { denial } = useCanManageStagedSchema(change.branch);
+  const recalculate = useCalculateStagedSchemaChangeImpact();
+  const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
+  const reason = denial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
+
+  const onRecalculate = () =>
+    recalculate.mutate(
+      { branchName: change.branch },
+      {
+        onSuccess: () => {
+          waitForStart();
+          notify(ALERT_TYPES.SUCCESS, "Calculating the impact again");
+        },
+        onError: (error) =>
+          notify(ALERT_TYPES.ERROR, `Could not recalculate the impact: ${error.message}`),
+      }
+    );
+
+  return (
+    <WithReason reason={reason}>
+      <Button
+        size={size}
+        variant={variant}
+        className="shrink-0"
+        isDisabledAndFocusable={reason !== null}
+        isPending={recalculate.isPending}
+        onPress={onRecalculate}
+      >
+        <Icon icon="mdi:reload" aria-hidden="true" />
+        {children}
+      </Button>
+    </WithReason>
+  );
+}
+
 interface StagedSchemaChangeActionsProps {
   change: SchemaChangeDetail;
   state: StagedState;
@@ -146,13 +197,11 @@ export function StagedSchemaChangeActions({
   const [confirm, setConfirm] = useState<"apply" | "discard" | null>(null);
   const { denial } = useCanManageStagedSchema(change.branch);
   const apply = useApplyStagedSchemaChange();
-  const recalculate = useCalculateStagedSchemaChangeImpact();
   const discard = useDiscardStagedSchemaChange();
   const location = { branchName: change.branch, schemaChangeId: change.id };
   const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
 
   const applyReason = denial ?? APPLY_BLOCKED_REASON[state] ?? null;
-  const recalculateReason = denial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
   const discardReason = denial ?? DISCARD_BLOCKED_REASON[state] ?? null;
 
   const onApply = () =>
@@ -167,19 +216,6 @@ export function StagedSchemaChangeActions({
         notify(ALERT_TYPES.ERROR, `Could not apply the staged schema: ${error.message}`);
       },
     });
-
-  const onRecalculate = () =>
-    recalculate.mutate(
-      { branchName: change.branch },
-      {
-        onSuccess: () => {
-          waitForStart();
-          notify(ALERT_TYPES.SUCCESS, "Calculating the impact again");
-        },
-        onError: (error) =>
-          notify(ALERT_TYPES.ERROR, `Could not recalculate the impact: ${error.message}`),
-      }
-    );
 
   const onDiscard = () =>
     discard.mutate(location, {
@@ -210,18 +246,14 @@ export function StagedSchemaChangeActions({
           )}
         </Button>
       </WithReason>
-      <WithReason reason={recalculateReason}>
-        <Button
-          size="sm"
-          variant={RECALCULATE_FIRST.has(state) ? "primary" : "outline"}
-          isDisabledAndFocusable={recalculateReason !== null}
-          isPending={recalculate.isPending}
-          onPress={onRecalculate}
-        >
-          <Icon icon="mdi:reload" aria-hidden="true" />
-          <Words full="Recalculate impact" short="Recalculate" />
-        </Button>
-      </WithReason>
+      <RecalculateImpactButton
+        change={change}
+        state={state}
+        size="sm"
+        variant={RECALCULATE_FIRST.has(state) ? "primary" : "outline"}
+      >
+        <Words full="Recalculate impact" short="Recalculate" />
+      </RecalculateImpactButton>
       {/* Last, apart and in the danger outline, as the app's delete buttons, because it cannot be undone. */}
       <WithReason reason={discardReason}>
         <Button
