@@ -1,0 +1,24 @@
+backend/tests/component/trigger/test_placeholder_carry_over.py
+  s_ae03038a2f95ca::t_cf3c0c641d9d8a 1-90,97-104
+  s_ae03038a2f95ca::t_121703b30bd26a 91-96
+backend/infrahub/trigger/placeholder_carry_over.py
+  s_ae03038a2f95ca::t_a1ee78d24ae52e 1-108
+backend/tests/unit/trigger/test_placeholder_carry_over.py
+  s_ae03038a2f95ca::t_5a394f10239766 1-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c9852dabc613ae59d921004ef00d597f59e79a5",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+backend/tests/unit/workers/test_dependencies.py
+  s_1df8eb94da3d51::t_edd2177347c0c8 15,18-26,77-108,112-113
+  s_1df8eb94da3d51::t_b9fdcd0dbcad4a 16,111
+  s_1df8eb94da3d51::t_5dbbe201b1b035 4
+  s_6c95c7b98dcf6d::t_015409832f60b1 11-13,17,109-110
+backend/tests/adapters/license.py
+  s_1df8eb94da3d51::t_e19ca4b769f56a 36-39
+  s_1df8eb94da3d51::t_2ace43dc3ede52 42-45
+  s_1df8eb94da3d51::t_b8ea77ea64fe46 1-13,18-34
+  s_1df8eb94da3d51::t_865eaaf26759eb 14
+  s_6c95c7b98dcf6d::t_d7e0f23f88ddc4 15-17,35,40-41,46-47
+backend/infrahub/license/service.py
+  s_1df8eb94da3d51::t_2df39f777db285 1-48,64,82
+  s_1df8eb94da3d51::t_040303eff20e4b 67,85
+  s_1df8eb94da3d51::t_3c53789ec1dddc 49-57,75
+  s_1df8eb94da3d51::t_67754e73765b3d 78-79
+  s_6c95c7b98dcf6d::t_2411438110f325 58-63,65-66,68-74,76-77,80-81,83-84,86-129
+backend/infrahub/workers/dependencies.py
+  s_1df8eb94da3d51::t_92aca14b3e1bcf 228-236,238-240
+  s_1df8eb94da3d51::t_7dacd88bf70029 15-16,31-32,237,241-254
+backend/tests/unit/license/test_service.py
+  s_1df8eb94da3d51::t_d5b954c117a33c 55-56,62-66
+  s_1df8eb94da3d51::t_1b6e664afdf045 1-7,18-49,59,61,72-118
+  s_1df8eb94da3d51::t_865eaaf26759eb 17
+  s_1df8eb94da3d51::t_ad066f276d4feb 70,122-160
+  s_6c95c7b98dcf6d::t_1766755e3eb6cb 8-16,50-54,57-58,60,67-69,71,119-121,161-162
+backend/tests/helpers/log.py
+  s_1df8eb94da3d51::t_44dcfedf19b8ce 53
+  s_1df8eb94da3d51::t_b9fdcd0dbcad4a 50-52,54-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b67fe781493fff2509c9eed9c65d32f0e0c86c1f",
+  "prompts": {},
+  "sessions": {
+    "s_1df8eb94da3d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6a82980-5a58-459a-a19c-297b9025dff8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Saltaferis Dimitrios <d.saltaferis@gmail.com>"
+    },
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
