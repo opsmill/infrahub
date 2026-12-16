@@ -31,6 +31,7 @@ from .write_blocker import MergeProtectionState
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.branch.status_checker import BranchStatusChecker
     from infrahub.context import InfrahubContext
     from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.constants import DiffAction
@@ -176,6 +177,7 @@ class BranchMergeOrchestrator:
         merge_write_blocker: MergeWriteBlocker,
         merge_start_gate: MergeStartGate,
         staged_change_guard: StagedSchemaChangeGuard,
+        branch_status_checker: BranchStatusChecker,
         ipam_diff_parser: IpamDiffParser,
         diff_repository: DiffRepository,
         diff_serializer: DiffSummarySerializer,
@@ -195,6 +197,7 @@ class BranchMergeOrchestrator:
         self.merge_write_blocker = merge_write_blocker
         self.merge_start_gate = merge_start_gate
         self.staged_change_guard = staged_change_guard
+        self.branch_status_checker = branch_status_checker
         self.ipam_diff_parser = ipam_diff_parser
         self.diff_repository = diff_repository
         self.diff_serializer = diff_serializer
@@ -210,6 +213,10 @@ class BranchMergeOrchestrator:
         Raises:
             StagedSchemaChangeRefusedError: When a schema change is staged on the source branch once the merge holds the
                 global graph lock; nothing was written.
+            StagedApplyInProgressError: When the source or the destination branch is stored as applying once the merge
+                holds the global graph lock; nothing was written.
+            StagedApplyRecoveryRequiredError: When the source or the destination branch is stored as waiting for the
+                recovery of its apply once the merge holds the global graph lock; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run; the error that
                 caused the failure is its cause.
 
@@ -275,6 +282,10 @@ class BranchMergeOrchestrator:
 
         Raises:
             StagedSchemaChangeRefusedError: When a schema change is staged on the source branch; nothing was written.
+            StagedApplyInProgressError: When the source or the destination branch is stored as applying; nothing was
+                written.
+            StagedApplyRecoveryRequiredError: When the source or the destination branch is stored as waiting for the
+                recovery of its apply; nothing was written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run.
 
         """
@@ -289,6 +300,10 @@ class BranchMergeOrchestrator:
             await self.staged_change_guard.refuse_merge(
                 branch=self.source_branch.name, proposed_change_id=proposed_change_id
             )
+            # An apply holds the schema lock while it runs, so under the graph lock the stored status shows how an apply
+            # that ran while the merge waited ended.
+            await self.branch_status_checker.check_stored_applying_status(branch_name=self.source_branch.name)
+            await self.branch_status_checker.check_stored_applying_status(branch_name=self.destination_branch.name)
             # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
             # before this capture and the merge start.
             pre_merge_state = await self._capture_pre_merge_state()

@@ -11,6 +11,7 @@ import pytest
 from infrahub import config, lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.components import ComponentType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
@@ -386,6 +387,7 @@ class _Harness:
                 lock_registry=lock.registry,
             ),
             staged_change_guard=build_staged_schema_change_guard(db=db),
+            branch_status_checker=build_branch_status_checker(db=db, cache=cache),
             ipam_diff_parser=ipam_diff_parser or _EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
             diff_serializer=serializer,

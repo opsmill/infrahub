@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import contextvars
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub import lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
@@ -28,7 +26,7 @@ from infrahub.exceptions import StagedSchemaChangeRefusedError
 from infrahub.lock import GLOBAL_GRAPH_LOCK
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.tasks import merge_proposed_change
-from tests.helpers.lock import wait_until_waiting
+from tests.helpers.lock import graph_lock_held_by_another_task, wait_until_waiting
 from tests.helpers.schema_change import read_staged_id, stage_seeded_change
 from tests.helpers.schema_load import store_default_branch_schema
 
@@ -142,20 +140,8 @@ class TestMergeFlowOfABranchWithAStagedSchemaChange:
 @pytest.fixture
 async def held_graph_lock(recording_lock_timeline: LockTimeline) -> AsyncGenerator[asyncio.Event]:
     """Hold the global graph lock from another task until the test sets the yielded event, or until teardown."""
-    graph_lock_held = asyncio.Event()
-    release_graph_lock = asyncio.Event()
-
-    async def hold_graph_lock() -> None:
-        async with lock.registry.global_graph_lock():
-            graph_lock_held.set()
-            await release_graph_lock.wait()
-
-    # A task of its own context, so that the merge does not share its hold of the lock.
-    holder_task = asyncio.create_task(hold_graph_lock(), context=contextvars.Context())
-    await asyncio.wait_for(graph_lock_held.wait(), timeout=WAIT_SECONDS)
-    yield release_graph_lock
-    release_graph_lock.set()
-    await holder_task
+    async with graph_lock_held_by_another_task() as release_graph_lock:
+        yield release_graph_lock
 
 
 async def test_branch_merge_is_refused_for_a_schema_change_staged_while_it_waited_for_the_graph_lock(

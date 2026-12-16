@@ -23,16 +23,22 @@ from infrahub.core.node import Node
 from infrahub.core.query.branch import RebaseBranchQuery
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR
+from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
+from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import MigrationError, ValidationError
+from infrahub.exceptions import MigrationError, StagedApplyRecoveryRequiredError, ValidationError
+from infrahub.lock import GLOBAL_GRAPH_LOCK
 from infrahub.tasks.registry import refresh_branches
 from infrahub.workers.dependencies import build_database
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.cache import MemoryCache
+from tests.adapters.lock import LockTimeline
 from tests.adapters.workflow import WorkflowRecorder
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.lock import graph_lock_held_by_another_task, wait_until_waiting
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema import load_schema
@@ -710,3 +716,42 @@ async def test_failed_rebase_keeps_the_branch_data(
     rolled_back_branch = await Branch.get_by_name(db=db, name=branch.name)
     widgets = await NodeManager.query(db=db, schema=widget_kind, branch=rolled_back_branch)
     assert sorted(str(node.get_attribute("name").value) for node in widgets) == ["widget-on-branch", "widget-on-main"]
+
+
+@pytest.mark.parametrize("failed_branch", ["rebased", "default"])
+async def test_rebase_is_refused_for_an_apply_that_failed_while_it_waited_for_the_graph_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    dependency_provider: Provider,
+    memory_cache: MemoryCache,
+    workflow_recorder: WorkflowRecorder,
+    register_core_models_schema: SchemaBranch,
+    recording_lock_timeline: LockTimeline,
+    failed_branch: str,
+) -> None:
+    """The failed apply stands for one that held the schema lock when the rebase checked the write blocks."""
+    branch = await create_branch(db=db, branch_name="apply-failed-while-the-rebase-waits")
+    failed_branch_name = branch.name if failed_branch == "rebased" else default_branch.name
+
+    async with graph_lock_held_by_another_task() as release_graph_lock:
+        rebase = asyncio.create_task(
+            _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+        )
+        await wait_until_waiting(timeline=recording_lock_timeline, name=GLOBAL_GRAPH_LOCK)
+        await StoredStagedApplyBranchStatusWriter(
+            db=db, write_blocker=StagedApplyWriteBlocker(cache=memory_cache)
+        ).mark_apply_failed(branch=await Branch.get_by_name(db=db, name=failed_branch_name))
+        release_graph_lock.set()
+
+        refusal = SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=failed_branch_name)
+        with pytest.raises(StagedApplyRecoveryRequiredError, match=f"^{re.escape(refusal)}$"):
+            await asyncio.wait_for(rebase, timeout=60)
+
+    stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+    stored_default_branch = await Branch.get_by_name(db=db, name=default_branch.name)
+    assert stored_branch.branched_from == branch.branched_from
+    assert (stored_branch.status, stored_default_branch.status) == (
+        (BranchStatus.APPLY_FAILED, BranchStatus.OPEN)
+        if failed_branch == "rebased"
+        else (BranchStatus.OPEN, BranchStatus.APPLY_FAILED)
+    )

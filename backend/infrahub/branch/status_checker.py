@@ -48,6 +48,18 @@ _APPLY_PROTECTION_OF_STATUS: dict[BranchStatus, StagedApplyProtectionState] = {
 }
 
 
+def _raise_if_apply_protected(branch_name: str, protection: StagedApplyProtectionState | None) -> None:
+    if protection is None:
+        return
+    if protection == StagedApplyProtectionState.APPLY_FAILED:
+        raise StagedApplyRecoveryRequiredError(
+            identifier=branch_name, message=SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=branch_name)
+        )
+    raise StagedApplyInProgressError(
+        identifier=branch_name, message=SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR.format(branch=branch_name)
+    )
+
+
 class BranchStatusChecker:
     def __init__(
         self, db: InfrahubDatabase, merge_write_blocker: MergeWriteBlocker, apply_write_blocker: StagedApplyWriteBlocker
@@ -178,18 +190,26 @@ class BranchStatusChecker:
         # The cache raises the errors of its driver, and a value that cannot be parsed raises too.
         except Exception:
             log.exception("apply-protection cache lookup failed; falling back to branch status in the database")
-            stored = await Branch.get_by_name(db=self.db, name=branch.name)
-            protection = _APPLY_PROTECTION_OF_STATUS.get(stored.status)
+            protection = await self._get_apply_protection_from_db(branch_name=branch.name)
 
-        if protection is None:
-            return
-        if protection == StagedApplyProtectionState.APPLY_FAILED:
-            raise StagedApplyRecoveryRequiredError(
-                identifier=branch.name, message=SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=branch.name)
-            )
-        raise StagedApplyInProgressError(
-            identifier=branch.name, message=SCHEMA_CHANGE_STAGED_APPLY_RUNNING_BLOCK_ERROR.format(branch=branch.name)
-        )
+        _raise_if_apply_protected(branch_name=branch.name, protection=protection)
+
+    async def check_stored_applying_status(self, branch_name: str) -> None:
+        """Check the status of the branch stored in the database for the apply of its staged schema change.
+
+        It reads no write block, because a cache flush removes the block while the stored status stays.
+
+        Raises:
+            StagedApplyInProgressError: if the branch is stored as applying.
+            StagedApplyRecoveryRequiredError: if the branch is stored as waiting for the recovery of its apply.
+
+        """
+        protection = await self._get_apply_protection_from_db(branch_name=branch_name)
+        _raise_if_apply_protected(branch_name=branch_name, protection=protection)
+
+    async def _get_apply_protection_from_db(self, branch_name: str) -> StagedApplyProtectionState | None:
+        stored = await Branch.get_by_name(db=self.db, name=branch_name)
+        return _APPLY_PROTECTION_OF_STATUS.get(stored.status)
 
     async def check(self, branch: Branch) -> None:
         self.check_needs_rebase_status(branch)

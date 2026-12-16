@@ -388,6 +388,10 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
 
         migrations = []
         async with lock.registry.global_graph_lock():
+            # An apply holds the schema lock while it runs, so under the graph lock the stored status shows how an apply
+            # that ran while the rebase validated or waited ended.
+            await apply_checker.check_stored_applying_status(branch_name=user_branch.name)
+            await apply_checker.check_stored_applying_status(branch_name=base_branch.name)
             nodes_to_check_query = await NodesToCheckForGlobalEdgesQuery.init(
                 db=db, branch_name=base_branch.name, from_time=initial_from_time, to_time=rebase_at
             )

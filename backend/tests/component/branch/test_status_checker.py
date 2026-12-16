@@ -223,3 +223,21 @@ class TestBranchStatusChecker:
         with pytest.raises(StagedApplyRecoveryRequiredError):
             await checker.check_applying_status(branch=persisted_apply_failed_branch)
         await checker.check_applying_status(branch=default_branch_scope_class)
+
+    async def test_stored_status_check_reads_the_database_without_the_write_block(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch
+    ) -> None:
+        """The cache holds no write block, as after a cache flush, while the database keeps the status of the apply."""
+        branch = Branch(
+            name="status-checker-stored-apply-failed",
+            status=BranchStatus.APPLY_FAILED,
+            branched_from=Timestamp().to_string(),
+        )
+        await branch.save(db=db)
+        checker = _checker(db)
+
+        with pytest.raises(StagedApplyRecoveryRequiredError) as failed:
+            await checker.check_stored_applying_status(branch_name=branch.name)
+        await checker.check_stored_applying_status(branch_name=default_branch_scope_class.name)
+
+        assert failed.value.message == SCHEMA_CHANGE_STAGED_APPLY_FAILED_BLOCK_ERROR.format(branch=branch.name)
