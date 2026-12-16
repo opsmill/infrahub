@@ -3727,6 +3727,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
+                        "pattern": "^[a-z0-9\\_]+$",
                         "title": "Name",
                         "description": "Previous name of the attribute or relationship."
                     }
@@ -3741,6 +3742,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
+                        "pattern": "^[a-z0-9\\_]+$",
                         "title": "Name",
                         "description": "Previous name of the attribute or relationship."
                     }
@@ -5961,7 +5963,8 @@
                     "name": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[A-Z][a-zA-Z0-9]+$"
                             },
                             {
                                 "type": "null"
@@ -5973,7 +5976,8 @@
                     "namespace": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[A-Z][a-z0-9]+$"
                             },
                             {
                                 "type": "null"
@@ -5991,7 +5995,8 @@
                     "name": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[A-Z][a-zA-Z0-9]+$"
                             },
                             {
                                 "type": "null"
@@ -6003,7 +6008,8 @@
                     "namespace": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^[A-Z][a-z0-9]+$"
                             },
                             {
                                 "type": "null"
