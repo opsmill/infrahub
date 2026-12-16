@@ -18,7 +18,7 @@ To stage a schema file, view its impact, recalculate it or discard it, follow [S
 
 `data_changed` reads the changes on the branch of the staged schema change, with the changes to [branch-agnostic data](../branches/branch-agnostic-data.mdx). On a branch other than the default branch, it does not read a change made on the default branch. It does not read a change to a peer of another kind either, although a constraint can involve that peer.
 
-Infrahub reads the database records that were written after `calculated_at`, at most 200,000 of them, counted across all branches, and stops at the first record that changes an object of these kinds. One change to an object writes several records, for example one for each attribute value that it changes. When none of the records it read changes such an object and more than 200,000 records were written after `calculated_at`, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
+Infrahub reads at most 200,000 of the changes stored after `calculated_at`, on all branches. One edit can store several changes, for example one for each attribute value that it sets, and removing a relationship or clearing a property also counts. When more than 200,000 changes were stored and none that Infrahub read affects an object of these kinds, `data_changed` is `null`: Infrahub cannot tell whether the data changed.
 
 When `out_of_date` is `true`, or `data_changed` is `true` or `null`, the numbers of the impact can differ from what applying the staged schema change would do now. [Recalculate the impact](./stage-a-schema-change.mdx#recalculate-the-impact) before you use them.
 

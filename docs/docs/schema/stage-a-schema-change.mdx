@@ -147,7 +147,7 @@ query {
                       result
                       error
                       causes { position cause }
-                      failing_nodes { total hidden_count edges { node { id kind display_label } } }
+                      failing_nodes { total count hidden_count edges { node { id kind display_label } } }
                     }
                   }
                 }
@@ -216,7 +216,7 @@ For the example, the step is `WOULD_FAIL`:
           "path": "schema/InfraDevice/asset_tag",
           "result": "PASSED",
           "causes": [{ "position": 1, "cause": "STATED" }],
-          "failing_nodes": { "total": 0, "hidden_count": 0, "edges": [] }
+          "failing_nodes": { "total": 0, "count": 0, "hidden_count": 0, "edges": [] }
         }
       },
       {
@@ -227,6 +227,7 @@ For the example, the step is `WOULD_FAIL`:
           "causes": [{ "position": 0, "cause": "STATED" }],
           "failing_nodes": {
             "total": 12,
+            "count": 12,
             "hidden_count": 0,
             "edges": [
               { "node": { "id": "18a9c2e1-0f4a-7b10-8c3d-9e5f6a7b8c9d", "kind": "InfraDevice", "display_label": "atl1-edge1" } }
@@ -244,7 +245,9 @@ The example output shows one of the 12 failing objects.
 - `migrations` lists each migration that the staged schema change would run. `kind_counts` has one entry for each kind that has objects the migration would change: `node_count` is the number of these objects, and `deleted_count` is the number of items the migration would delete: the objects themselves when it removes a kind, otherwise their attribute values or peers. An empty list means that the migration would change no object. Here, adding `asset_tag` would change the 12 devices and delete nothing. When `kind_counts` is `null`, Infrahub did not count the migration, and `kind_counts_unknown_reason` says why: see [Migrations that Infrahub does not count](./staged-schema-changes.mdx#migrations-that-infrahub-does-not-count).
 - `validations` lists every constraint that Infrahub validated, the ones that passed included. A validation with the result `ERROR` could not run, and its `error` field holds the reason.
 - `causes` lists the operations of the staged schema change that caused a migration or a validation, by their `position` in `operations`. The cause is `STATED` when the operation changes the value that the migration or the validation acts on, and `DERIVED` when Infrahub calculated that value from a value that the operation changes. Here, the operation at position 0 sets `optional` on `serial`, and the operation at position 1 adds `asset_tag`. An empty list means that Infrahub recorded no cause. To list the migrations of one operation, query `migrations` of the operation: it returns the migrations that the impact plans for it, each with its cause.
-- `failing_nodes` lists the objects that do not meet the constraint. Infrahub stores at most 1,000 failing objects for each validation. `total` is the number of failing objects, those beyond the 1,000 stored ones included, so it can be higher than the number of objects listed. `hidden_count` is the number of stored failing objects that the query leaves out: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Here, the 12 devices fail because they have no serial.
+- `failing_nodes` lists the objects that do not meet the constraint. Infrahub stores at most 1,000 failing objects for each validation. `total` is the number of failing objects, those beyond the 1,000 stored ones included, so it can be higher than the number of objects listed. `hidden_count` is the number of stored failing objects that no page returns: the objects of a kind that your account cannot view on the branch, the objects that no longer exist, and the objects of a kind that is no longer in the schema. Objects that are only on another page are not in `hidden_count`. Here, the 12 devices fail because they have no serial.
+
+Each list returns one page: by default 10 failing objects, 10 steps, and 50 migrations or validations. To read the next page, pass `offset`, and pass `limit` to change the size of a page, up to 100 failing objects, 50 steps, and 500 migrations or validations. `count` is the number of failing objects that the pages cover.
 
 To make a failed validation pass, change the failing objects on the branch, then [recalculate the impact](#recalculate-the-impact). Or stage a changed file: the staging starts a new calculation.
 
