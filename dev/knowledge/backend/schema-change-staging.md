@@ -112,7 +112,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
   when the branch holds none, or when `set_impact_task_id` writes nothing because the impact is not
   stored, is no longer running, or its staged schema change is not stored, so a staging that
   replaces the schema change between the read and the write still stops it. Each later write
-  matches a `running` impact only.
+  matches a `running` impact only. While the validations run and the migrations are counted, the
+  calculation reads its impact every `SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS`, and cancels
+  them and stores nothing once the impact is no longer stored or no longer `running`. A read that
+  fails is logged and the calculation goes on.
 - The schema is the one the database holds. `BranchSchemaReader` compares the hash of the schema
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
@@ -121,7 +124,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes
   the schema of the registry in place while the calculation awaits its validations. It also returns
   the branch it read under that lock, and the calculation takes `branched_from` from it, so that
-  `branched_from` and the hash of the schema come from one read. A calculation on a branch other
+  `branched_from` and the hash of the schema come from one read. The local lock does not stop another
+  worker from loading a schema during a reload, so the reader reads the branch again after each
+  reload, and returns only a branch whose stored hash is the hash of the schema in the registry. It
+  raises `BranchSchemaUnsettledError` after `SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS` reloads that
+  each end with another stored hash. A calculation on a branch other
   than the default branch reads, and copies, the schema of both branches. The impact stores the
   hash of the schema it used. `refresh_registry` runs the same check and reload, takes the local
   schema lock only to reload, and returns the schema of the registry without a copy, for a caller

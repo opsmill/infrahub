@@ -10,7 +10,8 @@ from infrahub import lock
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
+from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader, BranchSchemaUnsettledError
 from infrahub.tasks.registry import reload_branch_registry
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
@@ -24,6 +25,7 @@ BRANCH_NAME = "widget-colors"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
+SIZE: dict[str, Any] = {"name": "size", "kind": "Text", "optional": True}
 
 
 def build_reader(db: InfrahubDatabase) -> BranchSchemaReader:
@@ -104,3 +106,62 @@ class TestBranchSchemaReader:
         assert registry.branch[branch.name].active_schema_hash.main == stored_hash
         assert registry.schema.get_schema_branch(name=default_branch_scope_class.name) is older_default_branch_schema
         assert widget_attribute_names(older_default_branch_schema) == ["color", "name"]
+
+
+async def _branch_whose_registry_schema_is_older(db: InfrahubDatabase, default_branch: Branch) -> Branch:
+    """Create a branch, load a schema on it, and leave this worker's registry with the schema from before that load."""
+    await store_default_branch_schema(db=db, default_branch=default_branch)
+    await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR]))
+    branch = await create_branch(db=db, branch_name=BRANCH_NAME)
+    older_schema = registry.schema.get_schema_branch(name=branch.name).duplicate()
+    older_branch = registry.branch[branch.name].model_copy(deep=True)
+    await load_schema_file(db=db, branch=branch, schema_file=widget_file([NAME, COLOR, FINISH]))
+    registry.schema.set_schema_branch(name=branch.name, schema=older_schema)
+    registry.branch[branch.name] = older_branch
+    return branch
+
+
+async def test_branch_and_schema_hash_come_from_one_read_when_another_worker_loads_a_schema_during_the_reload(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    branch = await _branch_whose_registry_schema_is_older(db=db, default_branch=default_branch)
+
+    async def reload_after_another_worker_loads_a_schema(db: InfrahubDatabase, branch: Branch) -> None:
+        other_worker_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await load_schema_file(db=db, branch=other_worker_branch, schema_file=widget_file([NAME, COLOR, FINISH, SIZE]))
+        await reload_branch_registry(db=db, branch=branch)
+
+    reader = BranchSchemaReader(
+        db=db,
+        schema_manager=registry.schema,
+        lock_registry=lock.registry,
+        registry_reloader=reload_after_another_worker_loads_a_schema,
+    )
+
+    state = await reader.read(branch_name=branch.name)
+
+    stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+    assert state.branch.active_schema_hash.main == state.schema_hash == stored_branch.active_schema_hash.main
+    assert state.branch.get_branched_from() == stored_branch.get_branched_from()
+
+
+async def test_read_of_a_schema_that_changes_after_each_reload_raises(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    branch = await _branch_whose_registry_schema_is_older(db=db, default_branch=default_branch)
+    reloads: list[str] = []
+
+    async def reload_that_leaves_the_older_schema(db: InfrahubDatabase, branch: Branch) -> None:
+        reloads.append(branch.name)
+
+    reader = BranchSchemaReader(
+        db=db,
+        schema_manager=registry.schema,
+        lock_registry=lock.registry,
+        registry_reloader=reload_that_leaves_the_older_schema,
+    )
+
+    with pytest.raises(BranchSchemaUnsettledError):
+        await reader.read(branch_name=branch.name)
+
+    assert reloads == [branch.name] * SCHEMA_CHANGE_BRANCH_SCHEMA_RELOAD_ATTEMPTS
