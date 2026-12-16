@@ -73,13 +73,22 @@ class NodeAttributeAddMigration(AttributeSchemaMigration):
     queries: Sequence[type[MigrationBaseQuery]] = [NodeAttributeAddMigrationQuery01]
     force_inherited: bool = False
 
+    def get_queries_to_run(
+        self,
+        migration_input: MigrationInput,  # noqa: ARG002
+    ) -> Sequence[type[MigrationBaseQuery]]:
+        """Return the queries of the migration, or none for an inherited attribute that is not forced."""
+        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+            return []
+        return self.queries
+
     async def execute(
         self,
         migration_input: MigrationInput,
         branch: Branch,
         queries: Sequence[type[MigrationBaseQuery]] | None = None,
     ) -> MigrationResult:
-        if self.new_attribute_schema.inherited is True and not self.force_inherited:
+        if not self.get_queries_to_run(migration_input=migration_input):
             return MigrationResult()
         return await super().execute(migration_input=migration_input, branch=branch, queries=queries)
 

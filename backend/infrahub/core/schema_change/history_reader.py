@@ -49,7 +49,7 @@ class SchemaChangeListQueryResult:
 
 
 class SchemaChangeListQuery(Query):
-    """Return one page of the schema changes of a branch, the most recently created first."""
+    """Return one page of the schema changes of a branch, the most recently created first, among the IDs and the statuses given."""
 
     name = "schema-change-list"
     type = QueryType.READ
@@ -57,22 +57,43 @@ class SchemaChangeListQuery(Query):
     insert_limit = False
 
     def __init__(
-        self, branch_name: str, statuses: Sequence[SchemaChangeStatus] | None, limit: int, **kwargs: Any
+        self,
+        branch_name: str,
+        statuses: Sequence[SchemaChangeStatus] | None,
+        limit: int,
+        ids: list[str] | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.limit = limit
         self.statuses = statuses
+        self.ids = ids
         self.params["branch_name"] = branch_name
         if statuses is not None:
             self.params["statuses"] = [status.value for status in statuses]
+        if ids is not None:
+            self.params["ids"] = ids
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["page_offset"] = self.offset or 0
         self.params["page_limit"] = self.limit
 
-        self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
-        if self.statuses is not None:
-            self.add_to_query("WHERE schema_change.status IN $statuses")
+        if self.ids is not None:
+            # The ID index reads only the schema changes requested, where the branch index reads every one of the branch.
+            self.add_to_query(
+                """
+            MATCH (schema_change:%(schema_change_label)s)
+            USING INDEX schema_change:%(schema_change_label)s(uuid)
+            WHERE schema_change.uuid IN $ids AND schema_change.branch = $branch_name
+            """
+                % CYPHER_NAMES
+            )
+            if self.statuses is not None:
+                self.add_to_query("AND schema_change.status IN $statuses")
+        else:
+            self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
+            if self.statuses is not None:
+                self.add_to_query("WHERE schema_change.status IN $statuses")
         query = (
             """
         WITH schema_change
@@ -97,24 +118,46 @@ class SchemaChangeListQuery(Query):
 
 
 class SchemaChangeCountQuery(Query):
-    """Count the schema changes of a branch, with an optional status filter."""
+    """Count the schema changes of a branch, with optional ID and status filters."""
 
     name = "schema-change-count"
     type = QueryType.READ
     insert_return = False
 
-    def __init__(self, branch_name: str, statuses: Sequence[SchemaChangeStatus] | None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        branch_name: str,
+        statuses: Sequence[SchemaChangeStatus] | None,
+        ids: list[str] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.limit = 1
         self.statuses = statuses
+        self.ids = ids
         self.params["branch_name"] = branch_name
         if statuses is not None:
             self.params["statuses"] = [status.value for status in statuses]
+        if ids is not None:
+            self.params["ids"] = ids
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
-        if self.statuses is not None:
-            self.add_to_query("WHERE schema_change.status IN $statuses")
+        if self.ids is not None:
+            # The ID index reads only the schema changes requested, where the branch index reads every one of the branch.
+            self.add_to_query(
+                """
+            MATCH (schema_change:%(schema_change_label)s)
+            USING INDEX schema_change:%(schema_change_label)s(uuid)
+            WHERE schema_change.uuid IN $ids AND schema_change.branch = $branch_name
+            """
+                % CYPHER_NAMES
+            )
+            if self.statuses is not None:
+                self.add_to_query("AND schema_change.status IN $statuses")
+        else:
+            self.add_to_query("MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})" % CYPHER_NAMES)
+            if self.statuses is not None:
+                self.add_to_query("WHERE schema_change.status IN $statuses")
         self.add_to_query("RETURN count(schema_change) AS count")
         self.return_labels = ["count"]
 
@@ -243,6 +286,29 @@ class SchemaChangeStepPageQuery(RecordPageQuery):
         """
 
 
+class SchemaChangeImpactStepPageQuery(RecordPageQuery):
+    """Return one page of the steps of each impact of a set, in the order of position."""
+
+    name = "schema-change-impact-step-page"
+    cypher = """
+        MATCH (impact:%(impact_label)s)
+        WHERE impact.uuid IN $parent_ids
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_step)s]->(counted:%(step_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (impact) {
+            MATCH (impact)-[:%(impact_has_step)s]->(step:%(step_label)s)
+            WITH step
+            ORDER BY step.position, step.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(step {.*}) AS records
+        }
+        RETURN impact.uuid AS parent_id, count, records
+        """
+
+
 class SchemaChangeMigrationPageQuery(RecordPageQuery):
     """Return one page of the migration records of each step of a set, in the order of position."""
 
@@ -270,7 +336,8 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
     """Return one page of the validation records of each step of a set, in the order of position.
 
     The records are returned with their total of failing nodes and without the properties that store their failing
-    nodes, so that a page does not read the stored IDs and details of every record.
+    nodes, so that a page does not read the stored IDs and details of every record. With a constraint name, the page
+    and the count read only the records of that constraint.
     """
 
     name = "schema-change-step-validation-page"
@@ -279,10 +346,12 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
         WHERE step.uuid IN $parent_ids
         CALL (step) {
             MATCH (step)-[:%(step_has_validation)s]->(counted:%(validation_label)s)
+            WHERE $constraint_name IS NULL OR counted.constraint_name = $constraint_name
             RETURN count(counted) AS count
         }
         CALL (step) {
             MATCH (step)-[:%(step_has_validation)s]->(record:%(validation_label)s)
+            WHERE $constraint_name IS NULL OR record.constraint_name = $constraint_name
             WITH record
             ORDER BY record.position, record.uuid
             SKIP $page_offset
@@ -294,6 +363,10 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
         }
         RETURN step.uuid AS parent_id, count, records
         """
+
+    def __init__(self, parent_ids: Sequence[str], limit: int, constraint_name: str | None, **kwargs: Any) -> None:
+        super().__init__(parent_ids=parent_ids, limit=limit, **kwargs)
+        self.params["constraint_name"] = constraint_name
 
 
 class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
@@ -534,7 +607,7 @@ class SchemaChangeStepWithApplicationPage:
 @dataclass(frozen=True)
 class SchemaChangeStepPage:
     count: int
-    """The number of steps of the application, on all pages."""
+    """The number of steps of the application or of the impact, on all pages."""
 
     steps: list[SchemaChangeStep]
 
@@ -597,16 +670,26 @@ class SchemaChangeHistoryReader:
         self.serializer = serializer
 
     async def list_schema_changes(
-        self, *, branch: str, limit: int, offset: int, statuses: Sequence[SchemaChangeStatus] | None = None
+        self,
+        *,
+        branch: str,
+        limit: int,
+        offset: int,
+        statuses: Sequence[SchemaChangeStatus] | None = None,
+        ids: list[str] | None = None,
     ) -> SchemaChangeHistoryPage:
-        """Return one page of the schema changes of a branch, the most recently created first."""
+        """Return one page of the schema changes of a branch, the most recently created first.
+
+        `statuses` and `ids`, when given, each keep only the schema changes that hold one of their values; an empty
+        list keeps none. An ID of a schema change of another branch gives no schema change.
+        """
         list_query = await SchemaChangeListQuery.init(
-            db=self.db, branch_name=branch, statuses=statuses, limit=limit, offset=offset
+            db=self.db, branch_name=branch, statuses=statuses, ids=ids, limit=limit, offset=offset
         )
         await list_query.execute(db=self.db)
 
         return SchemaChangeHistoryPage(
-            count=await self.count_schema_changes(branch=branch, statuses=statuses),
+            count=await self.count_schema_changes(branch=branch, statuses=statuses, ids=ids),
             entries=[
                 SchemaChangeHistoryEntry(
                     schema_change=self.serializer.schema_change_from_properties(properties=row.schema_change),
@@ -618,9 +701,15 @@ class SchemaChangeHistoryReader:
             ],
         )
 
-    async def count_schema_changes(self, *, branch: str, statuses: Sequence[SchemaChangeStatus] | None = None) -> int:
-        """Return the number of schema changes of a branch, on all pages."""
-        count_query = await SchemaChangeCountQuery.init(db=self.db, branch_name=branch, statuses=statuses)
+    async def count_schema_changes(
+        self,
+        *,
+        branch: str,
+        statuses: Sequence[SchemaChangeStatus] | None = None,
+        ids: list[str] | None = None,
+    ) -> int:
+        """Return the number of schema changes of a branch on all pages, among the statuses and the IDs given."""
+        count_query = await SchemaChangeCountQuery.init(db=self.db, branch_name=branch, statuses=statuses, ids=ids)
         await count_query.execute(db=self.db)
         return count_query.get_data()
 
@@ -690,6 +779,22 @@ class SchemaChangeHistoryReader:
             for row in query.get_data()
         }
 
+    async def list_impact_steps(
+        self, *, impact_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeStepPage]:
+        """Return one page of the steps of each impact, in the order of position."""
+        query = await SchemaChangeImpactStepPageQuery.init(
+            db=self.db, parent_ids=impact_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return {
+            row.parent_id: SchemaChangeStepPage(
+                count=row.count,
+                steps=[self.serializer.step_from_properties(properties=properties) for properties in row.records],
+            )
+            for row in query.get_data()
+        }
+
     async def list_step_schema_changes(self, *, step_ids: Sequence[str]) -> dict[str, SchemaChange]:
         """Return the schema change that each step is linked to, by the ID of the step; a step linked to none has no key."""
         query = SchemaChangeStepSchemaChangeQuery(step_ids=step_ids)
@@ -716,11 +821,16 @@ class SchemaChangeHistoryReader:
         }
 
     async def list_validations(
-        self, *, step_ids: Sequence[str], limit: int, offset: int
+        self, *, step_ids: Sequence[str], limit: int, offset: int, constraint_name: str | None = None
     ) -> dict[str, SchemaChangeValidationPage]:
-        """Return one page of the validation records of each step, in the order of position, without their failing nodes."""
+        """Return one page of the validation records of each step, in the order of position, without their failing nodes.
+
+        Args:
+            constraint_name: When given, the page and the count hold only the records of this constraint.
+
+        """
         query = await SchemaChangeStepValidationPageQuery.init(
-            db=self.db, parent_ids=step_ids, limit=limit, offset=offset
+            db=self.db, parent_ids=step_ids, limit=limit, offset=offset, constraint_name=constraint_name
         )
         await query.execute(db=self.db)
         return self._validation_pages(query=query)

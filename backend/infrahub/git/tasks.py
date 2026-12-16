@@ -336,7 +336,7 @@ async def add_git_repository_read_only(model: GitRepositoryAddReadOnly) -> None:
                 ref=model.ref,
                 infrahub_branch_name=model.infrahub_branch_name,
             )
-            await repo.import_objects_from_files(  # type: ignore[call-overload]
+            await repo.import_objects_from_files(
                 infrahub_branch_name=model.infrahub_branch_name, activity_run_id=run.run_id
             )
             pinned_commit: str | None = None
@@ -1313,7 +1313,7 @@ async def pull_read_only(model: GitRepositoryPullReadOnly) -> None:
             if pinned_commit is None and repo.ref:
                 pinned_commit = repo.get_commit_value(branch_name=repo.ref, remote=True)
 
-            await repo.import_objects_from_files(  # type: ignore[call-overload]
+            await repo.import_objects_from_files(
                 infrahub_branch_name=model.infrahub_branch_name, commit=pinned_commit, activity_run_id=run.run_id
             )
             await repo.sync_from_remote(commit=pinned_commit, activity=run)
@@ -2296,7 +2296,7 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
             client=client,
             commit=model.commit,
             params=model.variables,
-        )  # type: ignore[call-overload]
+        )
         if check_run.passed:
             conclusion = ValidatorConclusion.SUCCESS
             severity = "info"

@@ -66,7 +66,7 @@ through `api/schema.py::build_candidate_from_schemas`:
    (`used_by`), because the data migration of the generic's attribute changes the nodes of those
    kinds. The data migrations of attribute renames, adds and removals find attributes by name, and
    those of kind renames find nodes by the label of the kind. The phases run removals, then renames,
-   then additions (see [The order of the migrations](schema-changes.md#the-order-of-the-migrations)), but all the
+   then additions (see [The order of the migrations](schema-change-recording.md#the-order-of-the-migrations)), but all the
    renames of a load run in one phase, so a chain or a swap of names in one load can reach the wrong
    attribute or node. The refusal also covers a name that a removal or a rename frees and an
    addition takes, although the phase order would apply such a load correctly. The message tells

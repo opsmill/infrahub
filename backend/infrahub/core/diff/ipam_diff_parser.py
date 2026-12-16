@@ -113,7 +113,7 @@ class IpamDiffParser:
                 elif not cnd.is_address and hasattr(node_from_db, "prefix"):
                     cnd.ip_value = node_from_db.prefix.value
             if not cnd.namespace_id:
-                rels = await node_from_db.ip_namespace.get_relationships(db=self.db)  # type: ignore[attr-defined]
+                rels = await node_from_db.ip_namespace.get_relationships(db=self.db)
                 if rels:
                     cnd.namespace_id = rels[0].get_peer_id()
             if cnd.ip_value and cnd.namespace_id and cnd.node_uuid in uuids_missing_data:

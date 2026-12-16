@@ -1,5 +1,5 @@
 import { Button } from "@infrahub/ui";
-import { type FieldValues, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
@@ -7,7 +7,7 @@ import InputField from "@/shared/components/form/fields/input.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
-import { getCurrentFieldValue } from "@/shared/components/form/utils/getFieldDefaultValue";
+import { getAttributeDefaultValue } from "@/shared/components/form/utils/getAttributeDefaultValue";
 import { getRelationshipDefaultValue } from "@/shared/components/form/utils/getRelationshipDefaultValue";
 import { getCreateMutationFromFormDataOnly } from "@/shared/components/form/utils/mutations/getCreateMutationFromFormData";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -23,6 +23,7 @@ import {
   ACCOUNT_OBJECT,
   ACCOUNT_ROLE_OBJECT,
 } from "@/entities/role-manager/domain/model/account";
+import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 interface AccountGroupFormProps {
@@ -32,32 +33,34 @@ interface AccountGroupFormProps {
 }
 
 export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: AccountGroupFormProps) => {
-  const { schema } = useSchema(ACCOUNT_GROUP_OBJECT);
+  const { schema } = useSchema(ACCOUNT_GROUP_OBJECT, { throwIfNotFound: true });
   const createObject = useCreateObjectMutation();
   const updateObject = useUpdateObjectMutation();
 
-  const roles = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "roles",
-  });
-
-  const members = getRelationshipDefaultValue({
-    objectData: currentObject,
-    relationshipName: "members",
-  });
+  const nameSchema = getAttributeSchema({ schema, attributeName: "name" })!;
+  const descriptionSchema = getAttributeSchema({ schema, attributeName: "description" })!;
+  const labelSchema = getAttributeSchema({ schema, attributeName: "label" })!;
+  const groupTypeSchema = getAttributeSchema({ schema, attributeName: "group_type" })!;
 
   const defaultValues = {
-    name: getCurrentFieldValue("name", currentObject),
-    description: getCurrentFieldValue("description", currentObject),
-    label: getCurrentFieldValue("label", currentObject),
-    group_type: getCurrentFieldValue("group_type", currentObject),
-    roles,
-    members,
+    name: getAttributeDefaultValue({ attributeSchema: nameSchema, objectData: currentObject }),
+    description: getAttributeDefaultValue({
+      attributeSchema: descriptionSchema,
+      objectData: currentObject,
+    }),
+    label: getAttributeDefaultValue({ attributeSchema: labelSchema, objectData: currentObject }),
+    group_type: getAttributeDefaultValue({
+      attributeSchema: groupTypeSchema,
+      objectData: currentObject,
+    }),
+    roles: getRelationshipDefaultValue({ objectData: currentObject, relationshipName: "roles" }),
+    members: getRelationshipDefaultValue({
+      objectData: currentObject,
+      relationshipName: "members",
+    }),
   };
 
-  const form = useForm<FieldValues>({
-    defaultValues,
-  });
+  const form = useForm({ defaultValues });
 
   async function handleSubmit(data: Record<string, FormFieldValue>) {
     const newObject = getCreateMutationFromFormDataOnly(data, currentObject);
@@ -109,15 +112,14 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
   }
 
   const typeOptions: DropdownOption[] =
-    schema?.attributes
-      ?.find((attribute) => attribute.name === "group_type")
-      ?.enum?.map((data) => ({ value: data as string, label: data as string })) ?? [];
+    groupTypeSchema.enum?.map((data) => ({ value: data as string, label: data as string })) ?? [];
 
   return (
     <Form form={form} onSubmit={handleSubmit}>
       <InputField
         name="name"
         label="Name"
+        defaultValue={defaultValues.name}
         rules={{
           required: true,
           validate: {
@@ -126,11 +128,16 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
         }}
       />
 
-      <InputField name="description" label="Description" />
+      <InputField name="description" label="Description" defaultValue={defaultValues.description} />
 
-      <InputField name="label" label="Label" />
+      <InputField name="label" label="Label" defaultValue={defaultValues.label} />
 
-      <DropdownField name="group_type" label="Type" items={typeOptions} />
+      <DropdownField
+        name="group_type"
+        label="Type"
+        defaultValue={defaultValues.group_type}
+        items={typeOptions}
+      />
 
       <RelationshipManyField
         name="roles"
@@ -140,7 +147,7 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
           peer: ACCOUNT_ROLE_OBJECT,
           cardinality: "many",
         }}
-        defaultValue={roles}
+        defaultValue={defaultValues.roles}
       />
 
       <RelationshipManyField
@@ -151,7 +158,7 @@ export const AccountGroupForm = ({ currentObject, onSuccess, onCancel }: Account
           peer: ACCOUNT_OBJECT,
           cardinality: "many",
         }}
-        defaultValue={members}
+        defaultValue={defaultValues.members}
       />
 
       <FormActions>
