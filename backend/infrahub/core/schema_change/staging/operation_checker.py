@@ -168,13 +168,15 @@ class StagedOperationChecker(StagedOperationFitChecker):
                 if element.name == error.element_name
             ]
             # After a rename, two elements have the name until the last operation; the branch holds one of them under it.
+            branch_node = None
+            if node.id is not None:
+                try:
+                    branch_node = branch_schema.get_by_id(id=node.id, duplicate=False)
+                except SchemaNotFoundError:
+                    branch_node = None
             on_branch = (
-                find_element(
-                    node=branch_schema.get_node_or_generic_schema(name=error.kind, duplicate=False),
-                    section=error.section,
-                    name=error.element_name,
-                )
-                if branch_schema.has(name=error.kind)
+                find_element(node=branch_node, section=error.section, name=error.element_name)
+                if branch_node is not None
                 else None
             )
             kept = [element for element in named if on_branch is not None and element.id == on_branch.id]

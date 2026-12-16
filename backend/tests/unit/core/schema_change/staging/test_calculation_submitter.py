@@ -35,6 +35,10 @@ BRANCH_TAG = "infrahub.app/branch/device-serials"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 NOT_STARTED_ERROR = "The calculation could not be started."
+NOT_STARTED_MESSAGE = (
+    f"The calculation of the impact of the schema change staged on the branch '{BRANCH_NAME}' did not start, because "
+    "the request to the task manager failed."
+)
 TASK_SERVER_ERROR = "The task server did not answer"
 DATABASE_ERROR = "Unable to connect to the database at bolt://database:7687"
 
@@ -52,11 +56,14 @@ class Submission:
         return await self.submitter.submit(branch_name=BRANCH_NAME, impact_id=self.impact.uuid, context=self.context)
 
 
-def build_submission(workflow: ContextRecordingWorkflow, store_errors: ImpactStoreErrors | None = None) -> Submission:
+def build_submission(
+    workflow: ContextRecordingWorkflow, store_errors: ImpactStoreErrors | None = None, is_impact_held: bool = True
+) -> Submission:
+    """Build a submission of a running impact; without `is_impact_held`, the store no longer holds the impact."""
     impact = build_running_staged_impact(
         branch=BRANCH_NAME, at=Timestamp("2026-03-02T09:00:00.000000Z"), user_id=USER_ID
     )
-    store = RecordingImpactStore(impact=impact, journal=[], errors=store_errors)
+    store = RecordingImpactStore(impact=impact if is_impact_held else None, journal=[], errors=store_errors)
     return Submission(
         submitter=StagedImpactCalculationSubmitter(workflow=workflow, impacts=store),
         impact=impact,
@@ -96,12 +103,34 @@ async def test_submission_that_raises_sets_the_impact_to_failed_and_raises_with_
         await submission.run()
 
     assert raised.value.message == (
-        f"The calculation of the impact {submission.impact.uuid} of the schema change staged on the branch "
-        f"{BRANCH_NAME} was not submitted, because its submission raised an error. The impact was set to failed."
+        f"{NOT_STARTED_MESSAGE} The impact is marked as failed. Recalculate the impact once the task manager is "
+        "available again."
     )
-    assert (raised.value.is_impact_left_running, raised.value.__cause__) == (False, error)
+    assert (raised.value.is_impact_left_running, raised.value.impact_id, raised.value.__cause__) == (
+        False,
+        submission.impact.uuid,
+        error,
+    )
     assert submission.store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
     assert workflow.submit_calls == []
+
+
+async def test_submission_that_raises_tells_that_the_impact_was_replaced_when_it_is_no_longer_running() -> None:
+    workflow = ContextRecordingWorkflow()
+    error = RuntimeError(TASK_SERVER_ERROR)
+    workflow.failures.append(error)
+    submission = build_submission(workflow=workflow, is_impact_held=False)
+
+    with pytest.raises(StagedImpactNotSubmittedError) as raised:
+        await submission.run()
+
+    assert raised.value.message == (
+        f"{NOT_STARTED_MESSAGE} Another request replaced or discarded this impact while this request ran, so the "
+        "staged schema change of the branch now has a newer impact, or none. Query the staged schema change of the "
+        "branch to read its current impact."
+    )
+    assert (raised.value.is_impact_left_running, raised.value.__cause__) == (False, error)
+    assert submission.store.failures == []
 
 
 async def test_submission_that_raises_tells_that_the_impact_is_left_running_when_it_cannot_be_set_to_failed() -> None:
@@ -116,9 +145,8 @@ async def test_submission_that_raises_tells_that_the_impact_is_left_running_when
         await submission.run()
 
     assert raised.value.message == (
-        f"The calculation of the impact {submission.impact.uuid} of the schema change staged on the branch "
-        f"{BRANCH_NAME} was not submitted, because its submission raised an error. The impact could not be set to "
-        "failed and is still running."
+        f"{NOT_STARTED_MESSAGE} The impact could not be marked as failed, so it still shows as running although no "
+        "calculation runs for it. Recalculate the impact to replace it."
     )
     assert (raised.value.is_impact_left_running, raised.value.__cause__) == (True, error)
     assert submission.store.failures == []

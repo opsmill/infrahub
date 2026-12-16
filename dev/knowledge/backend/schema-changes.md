@@ -40,15 +40,16 @@ change, its application, its step or its impact.
 ```
 
 - `SchemaChange`: the branch name as a `branch` property, the status, the source, the version, the
-  summary, the operation format version, and `applied_at`. The source is `user` for a schema load
-  or a dropdown or enum mutation, `core_schema_update` for the core schema update of an upgrade, and
-  `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy that
-  a merge writes takes the source of the schema change it copies. A vertex without the property reads
-  as `user`. A `staged` schema change is stored and not applied: it has no version, no parent, no
-  `applied_at`, and no application. Its one step is the step of its impact. Staging replaces the one
-  the branch holds ([Staged Schema Changes](schema-change-staging.md#staging)).
-  The name, `<version in five digits>_<summary>`, is calculated when the GraphQL resolver reads it,
-  and is the summary alone without a version.
+  summary, the operation format version, and `applied_at`. The source is `user` for a schema load or
+  a dropdown or enum mutation, `core_schema_update` for the core schema update of an upgrade, and
+  `upgrade` for the schema changes that the rebase of a branch open at the upgrade stores; a copy
+  that a merge writes takes the source of the schema change it copies. A vertex without the property
+  reads as `user`. A `staged` schema change is stored and not applied: it has no version, no parent,
+  no `applied_at`, and no application. It has at most one step, the step of its impact: none while
+  the calculation runs, and none when an operation no longer fits the branch or the schema it
+  produces is invalid. Staging replaces the one the branch holds ([Staged Schema
+  Changes](schema-change-staging.md#staging)). The name, `<version in five digits>_<summary>`, is
+  calculated when the GraphQL resolver reads it, and is the summary alone without a version.
 - `SchemaChangeOperation`: one operation, at a `position` from 0. `value` and `previous_value` are
   JSON text, so a `null` value stays apart from a field that is not set. No field holds a vertex ID.
 - `SchemaChangeApplication`: one load or merge that applied schema changes to `branch`, with
