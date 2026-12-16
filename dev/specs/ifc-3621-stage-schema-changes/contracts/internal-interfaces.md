@@ -202,8 +202,10 @@ error.
   the default branch.
 - A stage that raises becomes an `ImpactStageError` (`calculator.py`) that holds the fixed text of the
   stage. The read of the staged change and the task ID write are part of the read stage. When
-  `fail_impact` itself raises, `calculate` raises that error. Taking the lock of the branch and
-  reading the branch and its schema each have a text of their own,
+  `fail_impact` itself raises, `calculate` raises that error. A cancellation of the caller sets a
+  `running` impact to `failed` with `SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR`, then the
+  cancellation is raised. Taking the lock of the branch and reading the branch and its schema each
+  have a text of their own,
   `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR` and `SCHEMA_CHANGE_STAGED_IMPACT_READ_ERROR`.
 - The staged schema change is planned with the version 0 (`STAGED_SCHEMA_CHANGE_PLANNING_VERSION`).
 
@@ -231,19 +233,18 @@ class BranchSchemaReader:
         lock_registry: InfrahubLockRegistry, registry_reloader: BranchRegistryReloader,
     ) -> None: ...
     async def read(self, *, branch_name: str) -> BranchSchemaState: ...
-    async def read_copy(self, *, branch: Branch) -> BranchSchemaState: ...
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
 ```
 
 `refresh_registry` (protocol `BranchRegistrySchemaReader`) runs the check and the reload of `read`,
 takes the local schema lock only when the hashes differ, and returns the schema of the registry
 without a copy. The staging candidate reader, under the global schema lock, and
-`StagedDataChangeChecker` read the schema through it.
+`StagedDataChangeChecker` read the schema through it, and `StagedApplyAdmission` refreshes the
+registry through it under the locks of the apply.
 
-`read_copy` (protocol `BranchSchemaCopyReader`) reads as `read` does and returns a copy made with
-`SchemaBranch.duplicate_with_own_cache` under the same lock, with no await between the read and the
-copy, because a refresh of the registry changes the registry's schema in place. The staged schema
-view reads through it.
+For the staged schema view, pull request 4 changes `read` to take the branch (`read(*, branch)`) and
+to copy the schema with `SchemaBranch.duplicate_with_own_cache`, so the copy has a node cache of its
+own (research R14).
 
 `read` holds `lock_registry.local_schema_lock()`, which the recurring refresh of the registry also
 holds. It reads the stored branch by its name (`Branch.get_by_name`) and returns it, so that the
@@ -259,12 +260,13 @@ calculation awaits its validations.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 
-The one entry point of an apply (research R9). Refuses a staged change other than the one the
-mutation named and an apply that runs or stopped, takes the calculation lock, the apply lock and the
-schema lock of the branch (research R5, R19), reads the staged change again under them, stores the
-branch's `schema_changed_at` on the application, has the planner replace the impact and run the
-calculator, refuses or runs the update at a second timestamp, records the result, and has the
-announcer refresh the worker and send the events.
+The one entry point of an apply (research R9). Has `StagedApplyAdmission` refuse a staged change
+other than the one the mutation named and an apply that runs or stopped, takes the calculation lock,
+the apply lock and the schema lock of the branch (research R5, R19), has the admission check the
+branch and the staged change again under them, stores the branch's `schema_changed_at` on the
+application, has the planner replace the impact and run the calculator, refuses or runs the update
+at a second timestamp, records the result, and has the announcer refresh the worker and send the
+events.
 
 ```python
 class StagedApplyStatus(Enum):
@@ -289,9 +291,8 @@ type StagedApplyResult = AppliedStagedChange | UnappliedStagedChange
 
 class StagedSchemaChangeApplier:
     def __init__(
-        self, *, gate: StagedApplyGate, locks: StagedApplyLocks, branch_reader: BranchStateReader,
-        status_checker: BranchWriteChecker, schema_reader: BranchRegistrySchemaReader,
-        planner: StagedApplyPlanner, recorder: StagedApplyRecorder,
+        self, *, admission: StagedApplyAdmission, locks: StagedApplyLocks, planner: StagedApplyPlanner,
+        store: StagedApplyStore, version_resolver: SchemaChangeVersionResolver,
         update_executor: SchemaUpdateExecutor, announcer: StagedApplyAnnouncer,
         branch_status: StagedApplyBranchStatusWriter, clock: Callable[[], Timestamp],
     ) -> None: ...
@@ -301,36 +302,52 @@ class StagedSchemaChangeApplier:
     ) -> StagedApplyResult: ...
 ```
 
-- `StagedApplyGate` (`apply_gate.py`) reads the staged change and the state of its apply, with the
-  clock it is given; `read(*, branch_name, holds_apply_lock)` gives the state `LEFT_RUNNING` to a
-  `running` application found under the apply lock, without reading the lock or the workers.
+- `StagedApplyAdmission` (`apply_admission.py`) decides whether the apply may start.
+  `check_before_locks(*, branch_name, schema_change_id) -> RefusedApply | None` runs
+  `StagedApplyGate.check_reviewed` before the apply waits for the locks.
+  `admit(*, branch_name, schema_change_id) -> AdmittedApply | RefusedApply` runs under the locks:
+  it reads the stored branch, refuses a branch still `APPLYING` (an earlier apply whose worker
+  stopped, because the caller holds the apply lock) and a branch in `APPLY_FAILED`, runs the
+  `BranchWriteChecker` (`BranchStatusChecker.check`) and turns its `BranchStatusError` into a
+  refusal, refreshes the registry of the worker through
+  `BranchRegistrySchemaReader.refresh_registry`, and runs `check_reviewed` again. `AdmittedApply`
+  holds the branch and the staged change as read under the locks; `RefusedApply` holds the text.
+- `StagedApplyGate` (`apply_gate.py`, see its section below) reads the staged change and the state
+  of its apply. Under the apply lock, a `running` application is one that an earlier apply left
+  (`LEFT_RUNNING`).
 - `StagedApplyLocks` (`apply_locks.py`) holds the calculation lock (with its time to live), the
   apply lock and `global_schema_lock()`, in that order.
-- `StagedApplyPlanner` (`apply_planner.py`) replaces the impact and runs the calculator, and
-  returns `PlannedStagedUpdate`, `RefusedStagedUpdate` (`build_apply_refusal_text`) or
-  `UncalculatedStagedUpdate`. It records nothing.
+- `StagedApplyPlanner` (`apply_planner.py`) replaces the impact with
+  `replace_staged_impact_for_apply` and runs the calculator, and returns `PlannedStagedUpdate`,
+  `RefusedStagedUpdate` (`build_apply_refusal_text`) or `UncalculatedStagedUpdate`. It records
+  nothing.
+- The applier writes its records through the protocol `StagedApplyStore`
+  (`core/schema_change/protocols.py`), which `SchemaChangeRepository` implements:
+  `start_staged_apply`, `set_staged_apply_update_at`, `mark_staged_applied`, `mark_staged_refused`
+  and `mark_staged_failed`. `SchemaChangeVersionResolver.resolve_next` gives the version and the
+  parent that `mark_staged_applied` writes.
 - `StagedApplyAnnouncer.announce_applied(*, branch, schema_change_id, version, diff, context)` is a
   protocol of `core/schema_change/protocols.py`;
   `schema/load_applier.py::SchemaChangeAppliedNotifier` implements it, so the applier does not
   import `infrahub.events`.
 - `task_id` is the ID of the task of the apply, which the impact stores.
-- `apply` returns `REFUSED` with the text, and writes no record, for a branch status that blocks, a
-  branch with no staged change, a staged change other than `schema_change_id`
-  (`SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR`), and an apply that runs or that stopped. It reads
-  the staged change before it waits for the locks and again under them. Under the apply lock, a
-  `running` application is one that an earlier apply left (`LEFT_RUNNING`), and a branch still
-  `APPLYING` is one that an earlier apply left.
-- After these checks it calls `branch_status.mark_applying`. When it ends, applied, refused, or
+- `apply` returns `REFUSED` with the text, and writes no record, for each refusal of the admission:
+  a branch status that blocks, a branch with no staged change, a staged change other than
+  `schema_change_id` (the message of `StagedSchemaChangeReplacedError`), and an apply that runs or
+  that stopped. It also returns `REFUSED` with the message of `StagedSchemaChangeNotFoundError` when
+  `start_staged_apply` creates nothing.
+- After the admission it calls `branch_status.mark_applying`. When it ends, applied, refused, or
   failed with a rollback that completed, it calls `branch_status.reopen` with the status of the
   branch before the apply; an applied apply does so before `announce_applied`.
-- It returns `REFUSED` after `recorder.refuse` for an invalid change, a step that the planner
-  refuses and a validation that did not pass, and `FAILED` after `recorder.fail` for a calculation
-  that failed without raising.
+- It returns `REFUSED` after `mark_staged_refused` for an invalid change, a step that the planner
+  refuses and a validation that did not pass, and `FAILED` after `mark_staged_failed` for a
+  calculation that failed without raising.
 - After the calculation it takes a second timestamp from the clock and writes it on the step with
-  `recorder.start_update`. When that writes nothing, because the application is no longer
+  `set_staged_apply_update_at`. When that writes nothing, because the application is no longer
   `running`, it returns `FAILED` with `SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR` and runs no update.
-  `recorder.resolve_version` gives the version that `recorder.complete` writes; the update, its
-  migrations and `applied_at` use the second timestamp.
+  It then resolves the version; the update, its migrations and `applied_at` use the second
+  timestamp, and the final step of the update calls `mark_staged_applied`, which raises
+  `SchemaChangeRecordNotFoundError` when it writes nothing.
 - A calculation or an update that raises is recorded as failed, and the exception is raised again.
   When the update raises `SchemaUpdateRollbackError`, because the rollback of the coordinator did
   not complete, it records nothing, calls `branch_status.mark_apply_failed` before it releases its
@@ -349,10 +366,15 @@ protocol. `SchemaChangeAppliedNotifier(*, schema_update_notifier, event_service,
 `SchemaChangeAppliedEvent`, then calls `send_schema_updated` with a meta built from that event.
 
 `StagedSchemaChangeDiscarder(*, gate, store, staged_schemas)` (`discarder.py`) is the discard:
-`discard(*, branch_name, schema_change_id) -> None`. It reads the gate, runs `discard_staged_schema_change`
-with the reviewed ID, and reads the gate again when the statement deleted nothing, to raise
-`StagedSchemaChangeReplacedError` (409) when the branch stages another schema change, or
-`StagedSchemaChangeNotFoundError`.
+`discard(*, branch_name, schema_change_id) -> None`. It refuses an unfinished apply through
+`StagedApplyGate.refuse_unfinished_apply`, runs `discard_staged_schema_change` with the reviewed ID,
+and, when the statement deleted nothing, runs `check_reviewed` and raises its refusal:
+`StagedSchemaChangeReplacedError` (409) when the branch stages another schema change,
+`StagedSchemaChangeNotFoundError`, or `StagedSchemaChangeApplyUnfinishedError` for an apply that
+started after the first read. When the same change is still staged and no apply runs, the statement
+found an apply that ended before the second read, and the discard raises
+`StagedSchemaChangeApplyUnfinishedError` with the text of
+`SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR`.
 After a discard it clears the branch's entry of `staged_schemas`.
 
 ### `SchemaChangeStager` (`stager.py`) and `StoredBranchStagingCandidateReader` (`candidate_reader.py`)
@@ -478,6 +500,11 @@ class StagedApplyWriteBlocker:
 One key per branch. `get` raises `MalformedStagedApplyProtectionError` for a value it cannot parse.
 `BranchStatusChecker.check_applying_status` reads it, and falls back to the branch status in the
 database when the cache raises; `BranchStatusChecker.check` calls it.
+`BranchStatusChecker.check_stored_applying_status(branch_name)` reads only the stored branch status,
+because a cache flush removes the write block while the status stays; the merge
+(`BranchMergeOrchestrator`) and the rebase (`core/branch/tasks.py::rebase_branch`) call it for both
+branches under the global graph lock. An apply holds the schema lock until it ends, so that read
+finds the status that an apply which ended while they waited left on the branch.
 
 ### `StoredStagedApplyBranchStatusWriter` (`apply_branch_status.py`)
 
@@ -572,13 +599,20 @@ listed as recoverable.
 
 The branches to recover are those in `APPLY_FAILED`; those still `APPLYING` whose apply lock
 holder has stopped, or, with `force`, whose apply lock is absent; and the other branches whose apply
-lock holder has stopped, whose locks only are cleared. A branch whose running application has a
-migration `running` is `refused`, with or without `force`; a `waiting` migration refuses nothing.
+lock holder has stopped, whose locks only are cleared. Without `force`, a branch whose running
+application has a migration record `running` is `refused` with
+`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR`, and a branch still `APPLYING` whose
+apply lock is absent with `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR`. A `waiting`
+migration record refuses nothing, because the recovery sets the step to `failed` before it rolls
+back, and a migration that starts later finds the step failed and writes nothing.
 For each blocked branch, the recovery sets a branch still `APPLYING` to `APPLY_FAILED`; with a
-running application, it calls `fail_stopped_apply_step`, which refuses the recovery when it finds a
-`running` migration (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR`) or an apply that
-ended (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`, nothing rolled back), then it rolls
-back at the step's `at`, realigns the branch and calls `mark_staged_failed`; it clears the impact
+running application, it calls `fail_stopped_apply_step(application_id=..., error=...,
+fail_running_migrations=force)`, which refuses the recovery when it finds a `running` migration
+record and `force` is false (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_RUNNING_ERROR`), sets
+that record to `failed` when `force` is true, and refuses the recovery for an apply that ended
+(`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR`, nothing rolled back); then it rolls back
+at the step's `at` and restores the schema hash of the branch, each retried after a transient
+database error (`retry_db_transaction`), and calls `mark_staged_failed`; it clears the impact
 lock and the apply lock of the branch and the global schema lock with
 `StaleLockCleaner.clear_if_holder_inactive`, against the active workers listed once for the run
 (and, with `force`, the apply lock and the global schema lock with `clear_if_token_unreadable` when
@@ -590,30 +624,34 @@ the branch `APPLY_FAILED`, and a `mark_staged_failed` that returns false gives `
 `cli/recover.py::build_command_staged_apply_recoverer(db, cache, worker_liveness)` builds it with a
 schema manager that holds only the internal schema.
 
-### `StagedSchemaChangeRecorder` (`recorder.py`)
+### The records of an apply (`StagedApplyStore`, `SchemaChangeVersionResolver`)
+
+The applier writes the records of an apply through the protocol `StagedApplyStore`
+(`core/schema_change/protocols.py`), which `SchemaChangeRepository` implements (see "Changed
+components"):
 
 ```python
-class StagedSchemaChangeRecorder:
-    def __init__(self, repository: StagedApplyStore, version_resolver: SchemaChangeVersionResolver) -> None: ...
-    async def start(
+class StagedApplyStore(Protocol):
+    async def start_staged_apply(
         self, *, schema_change_id: str, branch: str, at: Timestamp,
         branch_schema_changed_at: Timestamp | None, user_id: str,
     ) -> StartedApply | None: ...
-    async def refuse(self, *, started: StartedApply, text: str, user_id: str) -> bool: ...
-    async def start_update(self, *, started: StartedApply, at: Timestamp) -> bool: ...
-    async def resolve_version(self, *, branch: Branch) -> SchemaChangeVersion: ...
-    async def complete(
-        self, *, started: StartedApply, version: SchemaChangeVersion, applied_at: Timestamp, user_id: str,
-    ) -> None: ...   # final step of the update
-    async def fail(self, *, started: StartedApply, error: str, user_id: str) -> bool: ...
+    async def set_staged_apply_update_at(self, *, application_id: str, at: Timestamp) -> bool: ...
+    async def mark_staged_applied(
+        self, *, application_id: str, version: int, parent_id: str | None, applied_at: Timestamp, user_id: str,
+    ) -> bool: ...
+    async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool: ...
+    async def mark_staged_failed(self, *, application_id: str, error: str, user_id: str) -> bool: ...
 ```
 
-`start` returns `None` when the schema change is not staged on the branch or an apply of it is
-`running`. `start_update` writes the timestamp of the update on the step, and returns false when the
-application is no longer `running`. `resolve_version` returns the next version of the branch and its
-parent; the caller holds the schema lock until `complete` writes them. `complete` raises
-`SchemaChangeRecordNotFoundError` when the records are no longer stored, as the recorder of a load
-does.
+`start_staged_apply` returns `None` when the schema change is not staged on the branch or an apply
+of it is `running`. `set_staged_apply_update_at` writes the timestamp of the update on the step, and
+returns false when the application is no longer `running`. The existing
+`SchemaChangeVersionResolver.resolve_next(*, branch)` (`core/schema_change/version_resolver.py`)
+returns the next version of the branch and its parent; the applier holds the schema lock until
+`mark_staged_applied` writes them, and raises `SchemaChangeRecordNotFoundError` when
+`mark_staged_applied` returns false. The factory is `build_schema_change_version_resolver(db,
+default_branch_name)`.
 
 The history lists the schema changes of a branch by `applied_at`, and one that is not applied by
 `created_at` (`SchemaChangeListQuery`), because an applied staged change keeps the `created_at` of
@@ -640,21 +678,25 @@ the records to their names on the branch and calls it.
 
 ```python
 class StagedSchemaChangeGuard:
-    def __init__(self, schema_changes: StagedSchemaChangeReader) -> None: ...
-    async def refuse_unless_forced(self, *, branch: str, force: bool) -> None: ...
+    def __init__(self, *, schema_changes: StagedSchemaChangeReader) -> None: ...
+    async def refuse_schema_change(self, *, branch: str) -> None: ...
+    async def refuse_merge(self, *, branch: str, proposed_change_id: str | None) -> None: ...
     async def refuse_branch_merge(self, *, branch: str) -> None: ...
     async def refuse_proposed_change_merge(self, *, branch: str) -> None: ...
 ```
 
 Each method raises `StagedSchemaChangeRefusedError` (`exceptions.py`, a `ValidationError`) when the
 branch has a staged change, with the text of spec FR-015 for its action.
-`refuse_unless_forced` raises it only when `force` is false; it is the check of the schema load,
-after the early return of an empty diff, and of the dropdown and enum mutations. The two merge
-methods take no `force`: a merge of a branch with a staged change is always refused.
-`refuse_branch_merge` is the check of `BranchMerge` and of the merge flow `merge_branch`, under the
-global merge lock; `refuse_proposed_change_merge` is the check of `ProposedChangeMerge` and of the
-update of a proposed change to `merged`, called before the proposed change is set to `merging`
-(research R11).
+`refuse_schema_change` takes no `force`: the caller calls it only when `force` is false. It is the
+check of the schema load, after the early return of an empty diff, and of the dropdown and enum
+mutations. The merge methods take no `force`: a merge of a branch with a staged change is always
+refused. `refuse_branch_merge` is the check of `BranchMerge`; `refuse_proposed_change_merge` is the
+check of `ProposedChangeMerge` and of the update of a proposed change to `merged`, called before the
+proposed change is set to `merging` (research R11). `refuse_merge` calls
+`refuse_proposed_change_merge` when `proposed_change_id` is given and `refuse_branch_merge`
+otherwise; the merge flow `merge_branch` calls it under the global merge lock, before it sets the
+write block, and `BranchMergeOrchestrator` calls it again under the global graph lock, before the
+merge writes anything.
 
 ### `StagedSchemaProvider` and its cache (`staged_schema.py`, `staged_schema_cache.py`, `staged_schema_cache_registry.py`)
 
@@ -662,7 +704,7 @@ update of a proposed change to `merged`, called before the proposed change is se
 class StagedSchemaProvider:
     def __init__(
         self, *, versions: StagedSchemaVersionReader, schema_changes: StagedSchemaChangeReader,
-        branch_reader: BranchStateReader, schema_reader: BranchSchemaCopyReader,
+        branch_reader: BranchStateReader, schema_reader: BranchSchemaStateReader,
         operation_checker: StagedOperationFitChecker,
         cache: StagedSchemaCache, default_branch_name: str,
     ) -> None: ...
@@ -691,9 +733,10 @@ the `schema_hash.main` that the branch stores, the one that the default branch s
 the branch's staged change (`None` when it holds none), and raises `BranchNotFoundError` for a branch
 that is not stored or is being deleted. The cache entry is current when both hashes and the ID are
 those it was built from. On a build, the provider reads the staged change, then the copies of the
-schemas of the branch and of the default branch through `schema_reader.read_copy`, so neither the
-check nor the processing works on the registry's objects. The operation checker of the view, built
-with `SchemaChangeApplier(processor=SavedSchemaProcessor())`, checks and processes the schema once and
+schemas of the branch and of the default branch through `schema_reader.read`, which pull request 4
+changes to copy with `SchemaBranch.duplicate_with_own_cache`, so neither the check nor the
+processing works on the registry's objects. The operation checker of the view, built with
+`SchemaChangeApplier(processor=SavedSchemaProcessor())`, checks and processes the schema once and
 returns it; the provider stores it after `SchemaBranch.purge_unused_cache_entries`, which keeps in
 the copy's node cache only the nodes of its kinds. Every error of that processing that the checker
 catches becomes `StagedSchemaChangeInvalidError` with the schema error, and the earlier cache entry
@@ -748,9 +791,9 @@ the factory. `apply_staged_schema_change` builds the same two collaborators, and
 them to `build_staged_schema_change_applier(*, db, schema_manager, lock_registry, registry_reloader,
 default_branch_name, validation_runner, migration_counter, status_checker, update_executor,
 announcer, cache, worker_liveness)`. `build_staged_schema_change_discarder(db, cache,
-worker_liveness, staged_schemas)` builds the discarder. `build_staged_apply_state_reader(cache,
-worker_liveness)` reads the grace period from the settings, and
-`build_staged_schema_change_recorder(db, default_branch_name)` builds the recorder. Definitions `SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE`
+lock_registry, worker_liveness)` builds the discarder; pull request 4 adds `staged_schemas`.
+`build_staged_apply_lock_reader(cache, lock_registry, worker_liveness)` reads the grace period from
+the settings. Definitions `SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE`
 and `SCHEMA_CHANGE_STAGED_APPLY` in `workflows/catalogue.py`, added to `WORKFLOWS`, with the tag
 `WorkflowTag.DATABASE_CHANGE` on the apply.
 
@@ -766,7 +809,7 @@ New methods, each one statement:
 | `get_staged_schema_change(*, branch) -> StagedSchemaChangeState \| None` | the staged change, its operations, and the `at` of a `running` `apply` application of it |
 | `get_staged_schema_version(*, branch, default_branch) -> StagedSchemaVersion` | the `schema_hash.main` that the branch stores, the one that the default branch stores, and the ID of its staged change, or `None` for the ID; a stored hash of `NULL_VALUE` gives `None`; raises `BranchNotFoundError` for a branch that is not stored or is being deleted |
 | `list_running_staged_applies(*, branch: str \| None) -> list[RunningStagedApply]` | the `running` `apply` applications, of one branch or of every branch (`None`), with the application's `at` (`started_at`, the start of the apply), the step's `at`, the stored `branch_schema_changed_at`, and whether a migration record of the step is `running` (`has_running_migration`) |
-| `fail_stopped_apply_step(*, application_id, error) -> StoppedApplyStepFailure` | the step of the running application to `failed` with the error, unless a migration record of the step is `running` (`MIGRATION_RUNNING`, nothing written); the application stays `running`; `APPLY_ENDED` when the application is not the running application of an apply |
+| `fail_stopped_apply_step(*, application_id, error, fail_running_migrations) -> StoppedApplyStepFailure` | the step of the running application to `failed` with the error (`FAILED`); the application stays `running`. A migration record of the step that is `running` stops the write (`MIGRATION_RUNNING`, nothing written) unless `fail_running_migrations` is true, which sets that record to `failed` with the error added to its errors; the other migration records keep their status. `APPLY_ENDED`, nothing written, when the application is not the running application of an apply |
 | `discard_staged_schema_change(*, branch, schema_change_id) -> bool` | deletes the schema change of the ID, its operations and its impact, when it is the staged one of the branch and no apply of it runs; returns whether it deleted it |
 | `start_staged_apply(*, schema_change_id, branch, at, branch_schema_changed_at, user_id) -> StartedApply \| None` | the `apply` application and its `running` step, linked to the staged change; `None`, and nothing created, when the change is not staged on the branch or an apply of it is `running`. `StartedApply` (`schema_change_id`, `application_id`, `step_id`) is defined in `repository.py` |
 | `set_staged_apply_update_at(*, application_id, at) -> bool` | the `at` of the step of the `running` application, set to the timestamp of the update before the update writes; the application keeps the start of the apply |

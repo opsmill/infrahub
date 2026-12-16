@@ -160,10 +160,12 @@ backend/infrahub/
 │   │       ├── impact_builder.py         # SchemaChangeImpactBuilder
 │   │       ├── calculator.py             # StagedImpactCalculator
 │   │       ├── applier.py                # StagedSchemaChangeApplier
-│   │       ├── apply_state.py            # StagedApplyStateReader: an apply runs, stopped, or none
+│   │       ├── apply_admission.py        # StagedApplyAdmission: may the apply start
+│   │       ├── apply_gate.py             # StagedApplyGate: the staged change and the state of its apply
+│   │       ├── apply_lock_reader.py      # StagedApplyLockReader: the apply lock and its holder
+│   │       ├── apply_state.py            # StagedApplyState: an apply runs, stopped, or none; refusal texts
 │   │       ├── branch_schema_reader.py   # BranchSchemaReader: the stored schema of a branch
 │   │       ├── apply_recoverer.py        # StagedApplyRecoverer
-│   │       ├── recorder.py               # StagedSchemaChangeRecorder
 │   │       ├── data_change_checker.py    # StagedDataChangeChecker, DataChangedQuery
 │   │       ├── impact_data_change_reader.py  # StagedImpactDataChangeReader
 │   │       ├── guard.py                  # StagedSchemaChangeGuard
@@ -237,13 +239,12 @@ next release is cut (owner, 2026-12-12), so no release holds part of the feature
    mutations; the GraphQL fields, `out_of_date` and `data_changed`; the SC-001 benchmark; the notes
    on the IFC-3623 tasks; the staged and discarded events and their GraphQL event type. (FR-001 to
    FR-011, FR-013, FR-014, FR-020, FR-022, SC-001)
-3. **Apply and the refusals (User Story 2).** The apply recorder, the applier, its flow and
-   mutation; the guard on the three merge paths and in the merge flow; the guard and `force` on the
-   schema load and the
-   dropdown and enum mutations; the Git sync with `force` and the submodule pointer; the apply
-   lock, the branch statuses `APPLYING` and `APPLY_FAILED` with their write block, the detection
-   of a stopped apply and `infrahub recover apply`; the applied event with
-   `SchemaUpdatedEvent` as its child. (FR-012 to FR-017, FR-021, FR-022)
+3. **Apply and the refusals (User Story 2).** The apply queries of the repository, the applier,
+   its flow and mutation; the guard on the three merge paths and in the merge flow; the guard and
+   `force` on the schema load and the dropdown and enum mutations; the Git sync with `force` and
+   the submodule pointer; the apply lock, the branch statuses `APPLYING` and `APPLY_FAILED` with
+   their write block, the detection of a stopped apply and `infrahub recover apply`; the applied
+   event with `SchemaUpdatedEvent` as its child. (FR-012 to FR-017, FR-021, FR-022)
 4. **The staged schema view (User Story 3).** The provider, the cache, `staged=true` on the three
    GET endpoints, the broadcast that clears the cache, and the SC-003 benchmark. (FR-018, SC-003)
 

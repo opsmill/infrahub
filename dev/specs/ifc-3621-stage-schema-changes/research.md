@@ -66,8 +66,8 @@ is `running` with no version while the load runs (`queries/load.py::SchemaChange
 check on `running` would also find every load in progress.
 `SchemaChangeRepository.get_staged_schema_change(branch)` returns the staged change and whether a
 `running` apply application of it exists, in one query from the index on `SchemaChange(branch)`.
-`StagedApplyStateReader` then reads the holder of the apply lock to tell an apply that runs from
-an apply that stopped (R19).
+`StagedApplyGate` then reads the stored status of the branch and, through `StagedApplyLockReader`,
+the holder of the apply lock, to tell an apply that runs from an apply that stopped (R19).
 
 ## R3. Staging through `POST /api/schema/stage`
 
@@ -200,7 +200,9 @@ factory and returns nothing.
    the impact; a planned step with no refusal and no candidate fails the planning stage; any other
    error of the build after its validations fails the stage of the migration counts. When
    `fail_impact` itself raises, `calculate` raises that error and the impact stays `running`; a
-   recalculation replaces it. `asyncio.CancelledError` is not caught.
+   recalculation replaces it. A cancellation of the calculation sets a `running` impact to `failed`
+   with `SCHEMA_CHANGE_STAGED_IMPACT_CANCELLED_ERROR`, a write that the cancellation does not stop,
+   then raises the cancellation.
 
 **`BranchSchemaReader`** (owner, 2026-12-12): a worker's registry follows the stored schema
 through the broadcast `RefreshRegistryBranches` that `SchemaUpdatedEvent` sends
@@ -236,8 +238,8 @@ that runs or stopped. The calculation renews its lock while it runs, so the time
 `SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS` only releases the lock of a worker that stopped
 (owner, branch 2 review 1.1). The description of `status` says that an impact `running` for longer
 than that time can still be running, and that an impact whose calculation stopped before it could
-store its result (its worker stopped, it was cancelled, or the impact could not be set to `failed`)
-is also left `running`; a staging whose impact cannot be set to `failed` answers `500`. Writing the
+store its result (its worker stopped, or the impact could not be set to `failed`) is also left
+`running`; a staging whose impact cannot be set to `failed` answers `500`. Writing the
 `running` impact inside the workflow instead was rejected: it would not cover a worker that stops,
 a queued calculation would look like none, and a queued workflow of a replaced change would need a
 check of its own before it creates an impact. It is refused when the branch has no staged change, while an apply of it runs, and when
@@ -458,12 +460,15 @@ calculation lock of the branch (R5), the apply lock of the branch (R19), then
 because a calculation holds it and then waits for the local schema lock, so an apply that held the
 schema lock and waited for the calculation lock would never end:
 
-1. It reads the branch and runs `BranchStatusChecker.check`, and reads the branch's schema through
+1. It reads the stored branch and refuses a branch still `APPLYING`, which under the apply lock is
+   one that an earlier apply left, and a branch in `APPLY_FAILED` (R19). It runs
+   `BranchStatusChecker.check`, and refreshes the registry with the branch's stored schema through
    `BranchSchemaReader.refresh_registry` (R5), which makes no copy, under the schema lock, so no load
    changes it before the apply ends.
 2. It reads the staged change again; none, or a staged change other than the one named, is a
    refusal, and so is a `running` application, which under the apply lock is one that an earlier
-   apply left (R19).
+   apply left (R19). `staging/apply_admission.py::StagedApplyAdmission` holds the checks before the
+   locks and the checks of steps 1 and 2.
 3. In one statement, it creates an application with the new type `apply` and the status
    `running`, with the branch's `schema_changed_at` before the apply, and one `direct` step with
    the status `running` and the apply's start timestamp, linked to the schema change
@@ -513,8 +518,8 @@ validates nothing itself but rolls back the schema and the data at the load's ti
 
 **Alternative rejected**: calling `SchemaChangeApplicationRunner.run`. It creates a new schema
 change through `SchemaChangeRecorder.start`; the apply must keep the staged change's ID and
-operations. The new recorder methods sit in `StagedSchemaChangeRecorder`, with queries in the
-repository.
+operations. The applier writes its records with the queries of the repository, through the protocol
+`StagedApplyStore`, and takes the version from `SchemaChangeVersionResolver`.
 
 ## R10. `out_of_date` and the data changes since the calculation
 
@@ -576,8 +581,9 @@ branch has a staged change with `SchemaChangeRepository.get_staged_schema_change
 `StagedSchemaChangeRefusedError` (a `ValidationError`). A merge of a branch with a staged change is
 always refused: no merge path takes `force`, and the user applies or discards the change before
 merging (owner, 2026-12-15). `refuse_branch_merge` and `refuse_proposed_change_merge` refuse a
-merge; `refuse_unless_forced` refuses a schema load and the dropdown and enum mutations unless
-`force` is true. The guard is called:
+merge, and `refuse_merge` calls one of them, depending on whether the merge has a proposed change;
+`refuse_schema_change` refuses a schema load and the dropdown and enum mutations, and the caller
+calls it only when `force` is false. The guard is called:
 
 - in `graphql/mutations/branch.py::BranchMerge.mutate`, with `refuse_branch_merge`, before the
   workflow is submitted;
@@ -589,17 +595,20 @@ merge; `refuse_unless_forced` refuses a schema load and the dropdown and enum mu
   is set to merging (`:198-201`). This is the update `CoreProposedChangeUpdate` that the merge
   button of the web interface sends
   (`frontend/app/src/entities/proposed-changes/ui/action-button/pc-merge-button.tsx:24`);
-- in the merge flow `core/branch/tasks.py::merge_branch`, with `refuse_branch_merge`, under the
-  global merge lock, after the check that the branch is `OPEN` and before the merge sets `MERGING`
-  or the write protection. `BranchMerge` reaches it through `merge_branch_mutation` and
-  `BRANCH_MERGE`; `ProposedChangeMerge` and the update reach it through `PROPOSED_CHANGE_MERGE`
-  (`proposed_change/tasks.py::merge_proposed_change`). The proposed change flow returns the
-  refusal as its failure and sets the proposed change back to `open`, as for its other refusals;
-- in `api/schema.py::load_schema`, with `refuse_unless_forced` and a new query parameter
+- in the merge flow `core/branch/tasks.py::merge_branch`, with `refuse_merge`, under the global
+  merge lock, after the check that the branch is `OPEN` and before the merge sets `MERGING` or the
+  write protection, and again in `core/merge/orchestrator.py::BranchMergeOrchestrator`, under the
+  global graph lock, before the merge writes anything. A merge of a proposed change gets the text of
+  `ProposedChangeMerge`, and another merge the text of `BranchMerge`. `BranchMerge` reaches it
+  through `merge_branch_mutation` and `BRANCH_MERGE`; `ProposedChangeMerge` and the update reach
+  it through `PROPOSED_CHANGE_MERGE` (`proposed_change/tasks.py::merge_proposed_change`). The
+  proposed change flow returns the refusal as its failure and sets the proposed change back to
+  `open`, as for its other refusals;
+- in `api/schema.py::load_schema`, with `refuse_schema_change` and a new query parameter
   `force: bool = False`, under the schema lock, after the early return of a load whose diff is
   empty and before the validation, the migrations and any write, so a load that changes nothing is
   accepted;
-- in `graphql/mutations/schema.py::apply_attribute_property_change`, with `refuse_unless_forced`
+- in `graphql/mutations/schema.py::apply_attribute_property_change`, with `refuse_schema_change`
   and a new argument `force: Boolean` on `SchemaDropdownAdd`, `SchemaDropdownRemove`,
   `SchemaEnumAdd` and `SchemaEnumRemove`, under the schema lock.
 
@@ -660,12 +669,13 @@ branch only:
   '<branch>'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard,
   or retry with force set to true.", whose force sentence holds for the query parameter and the
   GraphQL argument;
-- `BranchMerge` and the merge flow: "A schema change is staged on branch '<branch>'. Apply it with
-  SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
-  branch.";
-- `ProposedChangeMerge` and the update of a proposed change to `merged`: "A schema change is staged
+- `BranchMerge` and the merge flow of a merge with no proposed change: "A schema change is staged
   on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
-  SchemaChangeStagedDiscard before you merge the proposed change."
+  SchemaChangeStagedDiscard before you merge the branch.";
+- `ProposedChangeMerge`, the update of a proposed change to `merged`, and the merge flow of a
+  proposed change: "A schema change is staged on branch '<branch>'. Apply it with
+  SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
+  proposed change."
 
 No refusal gives the ID, author or time of the staged change, because the user who is refused may
 not have the permission to view the staged change, which needs an authenticated account (R13). The
@@ -745,14 +755,15 @@ they do from the registry schema.
    schema (`validate_attribute_parameters` resolves a number pool through it,
    `core/schema/schema_branch.py`).
 3. Otherwise reads the operations, then the schemas of the branch and of the default branch through
-   `BranchSchemaReader.read_copy` (R5), which refreshes the branch from the database when the
-   registry holds another hash and copies the schema with `SchemaBranch.duplicate_with_own_cache`
-   under the schema lock, with no await between the read and the copy. A registry refresh
-   (`SchemaManager.load_schema` with `load_schema_from_db(schema=current_schema)`) changes the
-   registry's `SchemaBranch` in place, so a copy made after a later await could be half loaded.
-   The copy must not share the registry's node cache either: `SchemaManager.purge_inactive_branches`
-   deletes from that cache every node hash that no branch of the registry uses
-   (`core/schema/manager.py`), and a staged schema is not one.
+   `BranchSchemaReader.read` (R5), which pull request 4 changes to take the branch and to copy with
+   `SchemaBranch.duplicate_with_own_cache`. It refreshes the branch from the database when the
+   registry holds another hash and copies the schema under the schema lock, with no await between
+   the read and the copy. A registry refresh (`SchemaManager.load_schema` with
+   `load_schema_from_db(schema=current_schema)`) changes the registry's `SchemaBranch` in place, so
+   a copy made after a later await could be half loaded. The copy must not share the registry's
+   node cache either: `SchemaManager.purge_inactive_branches` deletes from that cache every node
+   hash that no branch of the registry uses (`core/schema/manager.py`), and a staged schema is not
+   one.
 4. Runs `StagedOperationChecker`, built with `SchemaChangeApplier(processor=SavedSchemaProcessor())`,
    which checks the operations and processes the result once; an invalid operation or a schema error
    refuses with HTTP 422 and the reasons or the error (R8), and the earlier cache entry stays. Each
@@ -1146,7 +1157,10 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
   branch, data changes included, and every schema load, Git sync and merge of the branch, forced or
   not. The load route and the dropdown and enum mutations refuse before the global schema lock,
   with the recovery command in the text of `APPLY_FAILED`. When the cache lookup fails, the checker
-  reads the branch status in the database.
+  reads the branch status in the database. Under the global graph lock, the merge and the rebase
+  read only the stored status of both branches
+  (`BranchStatusChecker.check_stored_applying_status`), because a cache flush removes the write
+  block while the status stays.
 - **Detection, in the background.** `staging/apply_failure_identifier.py::StagedApplyFailureIdentifier`
   runs every minute from the workflow `staged-apply-watcher` and once when the API server starts, as
   the merge detection does. A branch still `APPLYING` whose apply lock names a worker that is not
@@ -1154,21 +1168,23 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
   `APPLY_FAILED`. The grace period is the one of the merge detection
   (`config.SETTINGS.main.merge_failure_grace_period_seconds`); no new setting. The scan also
   reconciles the write-block keys against the branch statuses. An absent lock is not flagged.
-- **Refusals, on each request.** `StagedApplyStateReader` combines the `running` apply application
-  of the staged change (R2), the write block of the branch, the holder of the apply lock and the
-  active workers (`WorkerLiveness.list_active_worker_ids`):
-  - the write block is `APPLY_FAILED`: a stopped apply (`STOPPED`);
-  - no `running` apply application and no apply lock: no apply;
-  - no `running` apply application and the apply lock held by a worker that is not active, past the
-    grace period: a lock left by a stopped worker (`LOCK_LEFT`), whose text names the wait for the
-    lock cleanup and `infrahub recover apply <branch>`; held by an active worker, or asked for less
-    than the grace period ago: an apply runs;
-  - a `running` application, held by an active worker, or started less than the grace period ago:
-    an apply runs;
-  - otherwise: a stopped apply. The reader tells a lock held by a worker that is not active
-    (`STOPPED`) from a lock that is absent or whose token cannot be read (`STOPPED_WITHOUT_LOCK`).
-    The applier, which holds the apply lock, reads neither: a `running` application it finds is one
-    that an earlier apply left (`LEFT_RUNNING`).
+- **Refusals, on each request.** `staging/apply_gate.py::StagedApplyGate` combines the stored status
+  of the branch, the `running` apply application of the staged change (R2), and the apply lock as
+  `staging/apply_lock_reader.py::StagedApplyLockReader` reads it: `HELD` when an active worker holds
+  it or its holder asked for it less than the grace period ago, `LEFT` when a worker that is not
+  active holds it past the grace period, and `ABSENT` when no lock is stored or its token names no
+  worker (`WorkerLiveness.list_active_worker_ids` gives the active workers):
+  - the branch is `APPLY_FAILED`: a stopped apply (`STOPPED`);
+  - the task that reads holds the apply lock, which only the applier does: a `running` application
+    is one that an earlier apply left (`LEFT_RUNNING`), and with none there is no apply; the lock
+    and the workers are not read;
+  - a `running` application started less than the grace period ago: an apply runs;
+  - no `running` apply application: no apply when the lock is `ABSENT`, an apply runs when it is
+    `HELD`, and a lock left by a stopped worker (`LOCK_LEFT`) when it is `LEFT`, whose text names
+    the wait for the lock cleanup and `infrahub recover apply <branch>`;
+  - a `running` application: an apply runs when the lock is `HELD`, a stopped apply (`STOPPED`)
+    when it is `LEFT`, and a stopped apply whose lock no worker holds (`STOPPED_WITHOUT_LOCK`) when
+    it is `ABSENT`.
 
   Stage, recalculate, apply and discard are refused for a stopped apply with a message that names
   `infrahub recover apply <branch>`, and `--force` when the lock is absent
@@ -1178,9 +1194,12 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
 - **The command.** A second subcommand of the existing `recover` group, `infrahub recover apply
   [branch]`, in `cli/recover.py` next to `infrahub recover merge`, with the same options: `--yes`
   skips the confirmation, and `--force` recovers a branch still `APPLYING` whose apply lock is
-  absent. `--force` never skips the refusal of an apply with a migration record `running`, because
-  the migration workflow can still write. A `waiting` record refuses nothing, because the recovery
-  sets the step to `failed` first and a migration workflow that starts later writes nothing (owner,
+  absent. Without `--force`, an apply with a migration record `running` is refused, because the
+  migration workflow can still write; the refusal tells the operator to check that every task
+  `Apply schema migrations` of the branch has ended, then to recover with `--force`, because a
+  worker that stops during a migration leaves its record `running`. With `--force`, the recovery
+  sets that record to `failed`. A `waiting` record refuses nothing, because the recovery sets the
+  step to `failed` first and a migration workflow that starts later writes nothing (owner,
   2026-12-16). It builds `StagedApplyRecoverer`
   (`core/schema_change/staging/apply_recoverer.py`), which finds:
   - each branch in `APPLY_FAILED`, without `--force`;
@@ -1195,14 +1214,18 @@ follows the failure pattern of a merge (`dev/knowledge/backend/merge-failure-rec
      that the next run recovers without `--force`;
   2. when the branch has a `running` application, sets its step to `failed` in one statement that
      locks the step and checks that no migration record of the step is `running`
-     (`SchemaChangeRepository.fail_stopped_apply_step`); a `running` record refuses the recovery,
-     and an application that already ended refuses it with
+     (`SchemaChangeRepository.fail_stopped_apply_step`); a `running` record refuses the recovery
+     without `--force`, and with `--force` the same statement sets that record to `failed` with the
+     error added to its errors, so a run that stops after it is not refused by the record. An
+     application that already ended refuses the recovery with
      `SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR` before any rollback. It then rolls
-     back the writes at the step's timestamp on
-     the branch with `GraphRollbacker` and `RollbackScope.AT_TIMESTAMP`, as the coordinator does;
-     restores the branch's schema hash and `schema_changed_at` with `DestinationSchemaRealigner`
-     (`core/merge/schema_realigner.py`), from the `schema_changed_at` the apply application stored
-     before the apply; then sets the application and its step to `failed` with
+     back the writes at the step's timestamp on the branch with `GraphRollbacker` and
+     `RollbackScope.AT_TIMESTAMP`, as the coordinator does; restores the branch's schema hash and
+     `schema_changed_at` with `DestinationSchemaRealigner` (`core/merge/schema_realigner.py`), from
+     the `schema_changed_at` the apply application stored before the apply; the rollback and the
+     restore each run again after a transient database error
+     (`database/__init__.py::retry_db_transaction`), because the recovery runs outside a
+     transaction; then sets the application and its step to `failed` with
      `SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR` and closes the migration records as
      `SchemaChangeMarkFailedQuery` does. The schema change stays `staged`, so the schema owner can
      apply it again. When the statement sets nothing, because the apply ended during the rollback,

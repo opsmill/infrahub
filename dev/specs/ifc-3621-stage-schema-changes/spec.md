@@ -363,9 +363,10 @@ Each requirement is followed by how it is verified.
   reviewed; when the branch stages another change, the apply is refused with HTTP code 409
   (`StagedSchemaChangeReplacedError`) before the workflow is submitted.
   The workflow applies the staged change that the mutation read: when the branch holds another
-  staged change by the time the workflow runs, the apply is refused with the text "The schema change
-  staged on branch '<branch>' was replaced after the apply was requested. Read the staged
-  schema change of the branch again, and review it before you apply it." On success, the schema change becomes `applied` and the next one in the branch's history, and
+  staged change by the time the workflow runs, the apply is refused with the same text as the
+  mutation: "The schema change '<schema_change_id>' is not the one staged on branch '<branch>'.
+  Read the staged schema change of the branch again, and review it before you apply or discard
+  it." On success, the schema change becomes `applied` and the next one in the branch's history, and
   its impact is deleted. On failure, the branch's schema and data are rolled back, and the change
   stays staged with the recalculated impact. Each apply creates a schema change application with a
   new application type, linked to the schema change by a step, as a load is today. The error of a
@@ -383,10 +384,10 @@ Each requirement is followed by how it is verified.
     which the merge button of the web interface sends (owner, 2026-12-12). No argument overrides
     this refusal: the user applies or discards the staged change, then merges (owner, 2026-12-15).
     All three paths call the same check before the proposed change is set to `merging`, so a
-    refusal leaves it `open`. The merge flow checks again under the merge lock, before it writes
-    anything, so a change staged after the request was accepted and before the merge starts also
-    refuses the merge; that refusal leaves the branch open and the proposed change `open`, and
-    reaches a caller that waits for the merge as the error of the request;
+    refusal leaves it `open`. The merge flow checks again under the merge lock, and again under the
+    graph lock, before it writes anything, so a change staged after the request was accepted and
+    before the merge starts also refuses the merge; that refusal leaves the branch open and the
+    proposed change `open`, and reaches a caller that waits for the merge as the error of the request;
   - unless the user passes `force`, which needs the permission of the action itself, a schema load
     through the API on that branch that changes the schema of the branch. A load that changes
     nothing is accepted and returns the unchanged hash;
@@ -397,12 +398,13 @@ Each requirement is followed by how it is verified.
   - a schema load and a dropdown or enum mutation: "A schema change is staged on branch
     '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
     SchemaChangeStagedDiscard, or retry with force set to true.";
-  - `BranchMerge` and the merge flow: "A schema change is staged on branch '<branch>'. Apply it
-    with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
-    branch.";
-  - `ProposedChangeMerge` and the update of a proposed change to `merged`: "A schema change is
+  - `BranchMerge` and the merge flow of a merge with no proposed change: "A schema change is
     staged on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
-    SchemaChangeStagedDiscard before you merge the proposed change."
+    SchemaChangeStagedDiscard before you merge the branch.";
+  - `ProposedChangeMerge`, the update of a proposed change to `merged`, and the merge flow of a
+    proposed change: "A schema change is staged on branch '<branch>'. Apply it with
+    SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
+    proposed change."
 
   The staged change MUST stay staged after a forced load or mutation. *Verify:* each merge path is
   refused and takes no `force`; a refused merge of a proposed change leaves it `open`; a merge whose
@@ -473,8 +475,10 @@ Each requirement is followed by how it is verified.
     that is not active, for the branch it is given, or for every branch when none is given;
   - recover a branch still `APPLYING` whose lock is absent only with `--force`;
   - show what it will do and ask for confirmation, unless `--yes` is passed;
-  - refuse, with or without `--force`, while a migration record of the apply is `waiting` or
-    `running`, because a migration workflow of the apply can still run on another worker;
+  - refuse, without `--force`, while a migration record of the apply is `running`, because a
+    migration workflow of the apply can still run on another worker; with `--force`, set that
+    record to `failed`. A `waiting` record refuses nothing, because the recovery sets the step of
+    the apply to `failed` first, and a migration workflow that starts later writes nothing;
   - roll back the writes made at the timestamp of the apply's update on its branch, and restore the
     branch's schema hash and `schema_changed_at`;
   - record the apply application and its step as `failed` with the text "The worker that ran the

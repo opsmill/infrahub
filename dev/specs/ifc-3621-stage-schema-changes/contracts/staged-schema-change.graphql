@@ -216,7 +216,8 @@ extend type Mutation {
   # the state to "merged", are refused while a schema change is staged on the source branch, with:
   # "A schema change is staged on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard
   # it with SchemaChangeStagedDiscard before you merge the proposed change." The merge flow checks
-  # again before it writes anything and refuses with the text of BranchMerge.
+  # again before it writes anything, with the text of CoreProposedChangeMerge for a merge of a
+  # proposed change and the text of BranchMerge otherwise.
   BranchMerge(data: BranchNameInput!, context: ContextInput, wait_until_completion: Boolean): BranchMerge
   CoreProposedChangeMerge(data: ProposedChangeMergeInput!, wait_until_completion: Boolean): ProposedChangeMerge
 
