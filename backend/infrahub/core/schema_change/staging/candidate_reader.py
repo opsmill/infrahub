@@ -37,9 +37,16 @@ class StoredBranchStagingCandidateReader:
         self.default_branch_name = default_branch_name
 
     async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         """Read the branch as stored and build the candidate of the schema files over the stored schema of the branch.
+
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
         The registry of this worker is reloaded first when it holds an older schema of the branch or of the default
         branch. The caller holds the global schema lock, which holds the schema lock of this worker, so no reload
@@ -48,7 +55,8 @@ class StoredBranchStagingCandidateReader:
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
             ValidationError: When the branch does not accept writes.
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
@@ -67,9 +75,10 @@ class StoredBranchStagingCandidateReader:
             default_branch_schema=await self.schema_reader.refresh_registry(branch_name=self.default_branch_name),
             schemas=schemas,
             clears=clears,
+            file_clears=file_clears,
         )
         return StagingCandidate(
             branch=branch,
             candidate=submitted.candidate,
-            warnings=[*submitted.id_warnings, *submitted.candidate.warnings],
+            warnings=[*submitted.id_warnings, *submitted.rename_warnings, *submitted.candidate.warnings],
         )

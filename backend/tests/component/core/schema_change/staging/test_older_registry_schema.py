@@ -101,7 +101,10 @@ class TestReadersOfAnOlderRegistry:
         )
 
         reading = await reader.read(
-            branch_name=BRANCH_NAME, schemas=[SchemaRoot(**widget_and_gadget_file())], clears=NO_FIELD_CLEARS
+            branch_name=BRANCH_NAME,
+            schemas=[SchemaRoot(**widget_and_gadget_file())],
+            clears=NO_FIELD_CLEARS,
+            file_clears=[NO_FIELD_CLEARS],
         )
 
         assert reading.candidate.validation.diff.all == []

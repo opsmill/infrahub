@@ -118,10 +118,11 @@ The `tab` argument on each helper is a string-literal union (e.g. `BranchDetails
 `FieldMetadataPopover` in `entities/nodes/object/ui/metadata/` shows the source, owner, update
 time and protected status of an attribute or relationship. Pass the metadata object, and a `title`
 and an `action` such as `EditMetadataButton` for field-specific editing controls. With
-`revealOnHover`, the icon appears while the pointer is over an enclosing element with the
-`METADATA_HOVER_AREA` class: field rows set it on the row, and relationship list items set it on
-each item so hovering one item reveals only its icon. Keyboard focus and an open popover also
-reveal the icon. On devices without hover, the icon stays visible.
+`revealOnHover`, the button is inside a `HoverReveal`, so it appears while the pointer is over an
+enclosing element with the `HOVER_REVEAL_AREA` class, or while the keyboard focus is inside that
+element: field rows set the class on the row, and relationship list items set it on each item so
+hovering one item reveals only its button. An open popover also reveals the button. On devices
+without hover, the button stays visible.
 
 ### Layout
 
@@ -143,10 +144,11 @@ reveal the icon. On devices without hover, the icon stays visible.
 | Paginated table footer, one per table | `TablePagination` — controlled (`page`, `onPageChange`); give each pager an `aria-label`. Pair with `useTablePagination({ urlKey })` (`shared/hooks/use-table-pagination.ts`, page in `${urlKey}_page`, one key per table) and `shared/utils/table-pagination.ts` (`PAGE_SIZE`, `getOffset`) | `shared/components/table/table-pagination.tsx` |
 | Card with a server-paged table | `PagedTableCard` — region labelled by its title, count badge, fixed-height body, `TablePagination`, and the loading, denied (`UnauthorizedScreen`), failed (`LoadFailedScreen` with "Go to first page" or "Try again"), empty (`NoDataFound`) and page-past-the-end states. Pair with `keepPreviousDataWithin(listKey, hasRows)` (`shared/api/keep-previous-data-within.ts`) as the query's `placeholderData` | `shared/components/table/paged-table-card.tsx` |
 | First load failed, nothing to show | `LoadFailedScreen` — `ErrorScreen` in a `role="alert"` region, with the message and one action button (`label`, `onPress`, and `isPending` while a retry runs) | `shared/components/errors/load-failed-screen.tsx` |
-| Failed refresh or next page under rows that stay loaded | `RetryNotice` — a message and a "Retry" button below the rows. Props: `message`, `isRetrying` and `onRetry`. It always renders when mounted, so the caller decides when to show it, for example from the query's `isRefetchError` or `isFetchNextPageError` | `shared/components/errors/retry-notice.tsx` |
+| Failed refresh or next page under rows that stay loaded | `RetryNotice` — a message and a "Retry" button below the rows. Props: `message`, `isRetrying` and `onRetry`; `label` replaces "Retry" where that word names another action on the page, and `className` adjusts the border and surface. It always renders when mounted, so the caller decides when to show it, for example from the query's `isRefetchError` or `isFetchNextPageError` | `shared/components/errors/retry-notice.tsx` |
 | Read-only table that loads more rows as the user scrolls | `Table` with `TableLoadMoreItem` — virtualized, single-line rows; see the table note in `design-system.md` for when to pick it over `DataTable` | `@infrahub/ui` |
 | Page header row (title, actions) | `HeaderContainer` | `shared/components/layout/header-container.tsx` |
 | Refresh button with "Last data refresh" tooltip | `RefreshButton` — pass the `queryKeys` it invalidates | `shared/components/buttons/refresh-button.tsx` |
+| Control shown only on hover or focus of its row or card | `HoverReveal` — put `HOVER_REVEAL_AREA` on the row or card; the content also shows while its menu or popover is open. `showOnTouch` shows it on screens without hover, or else hides it and ignores taps; `isShown` shows it without a hover | `shared/components/display/hover-reveal.tsx` |
 | Value on a schema colour, with an optional tooltip | `ColorDisplay` — `className` adjusts its size | `shared/components/display/color-display.tsx` |
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |
@@ -206,6 +208,6 @@ Before adding a component or changing repeated UI behavior:
 | `<div className="flex items-center gap-2">` | `<Row>` from `shared/components/container` |
 | Hardcoding system namespace lists on the client | Backend is authoritative; surface via schema if needed |
 | Duplicating `useState` between page and selector | Single source of truth — see `dev/guidelines/frontend/page-architecture.md` |
-| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `METADATA_HOVER_AREA` element |
+| Repeating metadata mapping and reveal styles in each field renderer | `FieldMetadataPopover` with a caller-specific `title` and `action`, inside a `HOVER_REVEAL_AREA` element |
 | Hand-rolled tab bar with manual active-state CSS | `LinkTab` + `<nav aria-label="Tabs">` — see `dev/guidelines/frontend/route-architecture.md` |
 | `useParams() as { foo: string }` for guaranteed params | `useRequiredParams("foo")` — runtime-checked, no type lie |

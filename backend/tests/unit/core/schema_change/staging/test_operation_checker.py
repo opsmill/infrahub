@@ -432,6 +432,7 @@ PART_NUMBER_DEFINITION: dict[str, JsonValue] = {
     "parameters": {"id": None, "state": "present"},
     "deprecation": None,
     "display": "default",
+    "migrate": None,
 }
 SPARE_SFPS_DEFINITION: dict[str, JsonValue] = {
     "name": "spare_sfps",

@@ -218,6 +218,9 @@ class SubmittedSchemaFiles:
     clears: SchemaFieldClears
     """The fields that the files set to null."""
 
+    file_clears: list[SchemaFieldClears]
+    """What each file states on its own, in the order of the files."""
+
 
 def read_submitted_schema_files(
     *, schemas: SchemasLoadAPI, clears_reader: SchemaFieldClearsReader
@@ -240,8 +243,13 @@ def read_submitted_schema_files(
 
     if errors:
         raise SchemaNotValidError(message=", ".join(errors))
-    clears = clears_reader.read(payloads=[schema.payload for schema in schemas.schemas])
-    return SubmittedSchemaFiles(schemas=schema_roots, warnings=warnings, clears=clears)
+    file_clears = clears_reader.read_files(payloads=[schema.payload for schema in schemas.schemas])
+    return SubmittedSchemaFiles(
+        schemas=schema_roots,
+        warnings=warnings,
+        clears=clears_reader.combine(file_clears=file_clears),
+        file_clears=file_clears,
+    )
 
 
 @router.get("")
@@ -487,10 +495,12 @@ async def load_schema(
             default_branch_schema=default_branch_schema,
             schemas=files.schemas,
             clears=files.clears,
+            file_clears=files.file_clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += submitted.rename_warnings
         warnings += candidate.warnings
 
         if not result.diff.all:
@@ -577,6 +587,7 @@ async def stage_schema(
         branch_name=branch.name,
         schemas=files.schemas,
         clears=files.clears,
+        file_clears=files.file_clears,
         account_id=account_session.account_id,
         context=context,
         request_id=get_log_data().get("request_id", ""),
@@ -614,9 +625,11 @@ async def check_schema(
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=files.schemas,
         clears=files.clears,
+        file_clears=files.file_clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += submitted.rename_warnings
     warnings += candidate.warnings
 
     # ----------------------------------------------------------

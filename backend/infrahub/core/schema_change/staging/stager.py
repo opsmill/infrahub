@@ -77,11 +77,14 @@ class SchemaChangeStager:
         branch_name: str,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
         account_id: str,
         context: InfrahubContext,
         request_id: str,
     ) -> SchemaStageResult:
         """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
+
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
         submitted. A submission that raises leaves the schema change staged; when its impact is set to failed or is no
@@ -92,7 +95,8 @@ class SchemaChangeStager:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
                 no operation; nothing is staged.
             ValidationError: When the branch does not accept writes once the global schema lock is held.
-            SchemaNotValidError: When the files are not a valid update of the schema of the branch.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
@@ -109,6 +113,7 @@ class SchemaChangeStager:
                 branch_name=branch_name,
                 schemas=schemas,
                 clears=clears,
+                file_clears=file_clears,
                 account_id=account_id,
                 context=context,
                 request_id=request_id,
@@ -122,12 +127,15 @@ class SchemaChangeStager:
         branch_name: str,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
         account_id: str,
         context: InfrahubContext,
         request_id: str,
     ) -> SchemaStageResult:
         async with self.lock_registry.global_schema_lock():
-            reading = await self.candidate_reader.read(branch_name=branch_name, schemas=schemas, clears=clears)
+            reading = await self.candidate_reader.read(
+                branch_name=branch_name, schemas=schemas, clears=clears, file_clears=file_clears
+            )
             candidate = reading.candidate
             diff = candidate.validation.diff
             if not diff.all:

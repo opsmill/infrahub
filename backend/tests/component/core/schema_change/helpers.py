@@ -544,13 +544,16 @@ async def set_schema_change_status(*, db: InfrahubDatabase, schema_change_id: st
 async def load_schema_file(*, db: InfrahubDatabase, branch: Branch, schema_file: dict[str, Any]) -> None:
     """Load a schema file on a branch in this process as a schema load does: it saves the schema, runs the migrations and stores a schema change."""
     branch_schema = registry.schema.get_schema_branch(name=branch.name)
+    clears_reader = SchemaFieldClearsReader()
+    file_clears = clears_reader.read_files(payloads=[schema_file])
     submitted = await build_candidate_from_submitted_schemas(
         db=db,
         candidate_builder=build_schema_candidate_builder(),
         branch_schema=branch_schema,
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=[SchemaRoot(**schema_file)],
-        clears=SchemaFieldClearsReader().read(payloads=[schema_file]),
+        clears=clears_reader.combine(file_clears=file_clears),
+        file_clears=file_clears,
     )
     coordinator = build_direct_coordinator(db=db)
     runner = build_schema_change_application_runner(

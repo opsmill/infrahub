@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
 
 import DropdownField from "@/shared/components/form/fields/dropdown.field";
+import { RadioCardField } from "@/shared/components/form/fields/radio-card.field";
 import RelationshipManyField from "@/shared/components/form/fields/relationships/relationship-many.field";
 import type { NodeFormProps } from "@/shared/components/form/node-form";
 import type { FormFieldValue } from "@/shared/components/form/type";
@@ -18,7 +19,7 @@ import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/crea
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { GLOBAL_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
 import { ACCOUNT_ROLE_OBJECT } from "@/entities/role-manager/domain/model/account";
-import { globalDecisionOptions } from "@/entities/role-manager/domain/model/decision";
+import { globalPermissionDecisions } from "@/entities/role-manager/domain/model/decision";
 import { getAttributeSchema } from "@/entities/schema/domain/rules/get-attribute-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -119,12 +120,12 @@ export const GlobalPermissionForm = ({
         rules={{ required: true, validate: { required: isRequired } }}
       />
 
-      <DropdownField
+      <RadioCardField
         name="decision"
         label="Decision"
         defaultValue={defaultValues.decision}
         description={decisionSchema.description}
-        items={globalDecisionOptions}
+        items={globalPermissionDecisions}
         rules={{ required: true, validate: { required: isRequired } }}
       />
 

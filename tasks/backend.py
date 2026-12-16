@@ -942,7 +942,14 @@ class SdkSchemaGenerator:
     def __init__(self, context: Context) -> None:
         from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-        from infrahub.core.constants import ComputedAttributeKind, UpdateSupport, Visibility
+        from infrahub.core.constants import (
+            NAME_REGEX,
+            NAMESPACE_REGEX,
+            NODE_NAME_REGEX,
+            ComputedAttributeKind,
+            UpdateSupport,
+            Visibility,
+        )
         from infrahub.core.schema.definitions.internal import (
             SchemaAttribute,
             attribute_schema,
@@ -992,6 +999,26 @@ class SdkSchemaGenerator:
         attribute_state = next(attribute for attribute in attribute_schema.attributes if attribute.name == "state")
         self.dropdown_choice_write_fields = [
             attribute_state.model_copy(update={"description": "Expected state of the choice after loading the schema"})
+        ]
+
+        self.kind_migrate_entry_fields = [
+            self._field(
+                "name",
+                "Text",
+                "Previous name of the node or generic; defaults to the current name when not set.",
+                optional=True,
+                regex=NODE_NAME_REGEX,
+            ),
+            self._field(
+                "namespace",
+                "Text",
+                "Previous namespace of the node or generic; defaults to the current namespace when not set.",
+                optional=True,
+                regex=NAMESPACE_REGEX,
+            ),
+        ]
+        self.element_migrate_entry_fields = [
+            self._field("name", "Text", "Previous name of the attribute or relationship.", regex=NAME_REGEX),
         ]
 
         self.list_parameters_fields = [
@@ -1298,6 +1325,16 @@ class SdkSchemaGenerator:
                 + (self.dropdown_choice_write_fields if minimum is Visibility.WRITE else []),
             },
             {
+                "class_name": f"KindMigrateEntry{suffix}",
+                "parent": "BaseModel",
+                "attributes": self.kind_migrate_entry_fields,
+            },
+            {
+                "class_name": f"ElementMigrateEntry{suffix}",
+                "parent": "BaseModel",
+                "attributes": self.element_migrate_entry_fields,
+            },
+            {
                 "class_name": f"ComputedAttributeUser{suffix}",
                 "parent": "BaseModel",
                 "attributes": self.computed_user_fields,
@@ -1391,7 +1428,7 @@ class SdkSchemaGenerator:
     def _value_model_read_only_fields(self, write_names: dict[str, set[str]]) -> dict[str, set[str]]:
         """Non-settable fields of the value models, taken from their internal counterparts.
 
-        The parameters, choice, computed-attribute and extension models are declared in this
+        The parameters, choice, migrate entry, computed-attribute and extension models are declared in this
         generator rather than derived from internal.py, so they omit the bookkeeping fields every
         internal schema model carries (``id``, ``state``; a choice declares ``state``, which removes
         it when set to absent) and each computed-attribute variant omits
@@ -1402,10 +1439,13 @@ class SdkSchemaGenerator:
         from infrahub.core.schema import attribute_parameters as parameters_module
         from infrahub.core.schema.computed_attribute import ComputedAttribute
         from infrahub.core.schema.dropdown import DropdownChoice
+        from infrahub.core.schema.migrate_entry import ElementMigrateEntry, KindMigrateEntry
 
         suffix = "Write"
         internal_counterparts: dict[str, Any] = {
             f"DropdownChoice{suffix}": DropdownChoice,
+            f"KindMigrateEntry{suffix}": KindMigrateEntry,
+            f"ElementMigrateEntry{suffix}": ElementMigrateEntry,
             f"NumberPoolRange{suffix}": parameters_module.NumberPoolRangeParameters,
             f"SchemaExtension{suffix}": SchemaExtension,
             f"NodeExtension{suffix}": NodeExtensionSchema,

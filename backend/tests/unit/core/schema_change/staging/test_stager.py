@@ -108,6 +108,7 @@ class Staging:
             branch_name=BRANCH_NAME,
             schemas=schemas,
             clears=NO_FIELD_CLEARS,
+            file_clears=[NO_FIELD_CLEARS] * len(schemas),
             account_id=USER_ID,
             context=self.context,
             request_id=REQUEST_ID,
@@ -174,7 +175,9 @@ async def test_stage_of_files_that_change_the_schema_stores_it_sends_its_event_a
     result = await staging.run(schemas=schemas)
 
     assert staging.reader.calls == [
-        CandidateReadCall(branch_name=BRANCH_NAME, schemas=tuple(schemas), clears=NO_FIELD_CLEARS)
+        CandidateReadCall(
+            branch_name=BRANCH_NAME, schemas=tuple(schemas), clears=NO_FIELD_CLEARS, file_clears=(NO_FIELD_CLEARS,)
+        )
     ]
     [staged] = staging.writer.calls
     assert (staged.branch, staged.operations, staged.user_id) == (BRANCH_NAME, tuple(candidate.operations), USER_ID)
@@ -369,6 +372,7 @@ async def test_stage_reads_and_stores_under_the_global_schema_lock_then_sends_an
         branch_name=BRANCH_NAME,
         schemas=[relabel_manufacturer()],
         clears=NO_FIELD_CLEARS,
+        file_clears=[NO_FIELD_CLEARS],
         account_id=USER_ID,
         context=InfrahubContext.init(
             branch=branch, account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID)

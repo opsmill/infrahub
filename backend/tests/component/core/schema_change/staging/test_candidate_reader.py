@@ -73,4 +73,9 @@ class TestStagingReaderRefusesABlockedBranch:
         )
 
         with pytest.raises(ValidationError, match=rf"^{re.escape(case.message)}$"):
-            await reader.read(branch_name=case.branch_name, schemas=[SchemaRoot()], clears=NO_FIELD_CLEARS)
+            await reader.read(
+                branch_name=case.branch_name,
+                schemas=[SchemaRoot()],
+                clears=NO_FIELD_CLEARS,
+                file_clears=[NO_FIELD_CLEARS],
+            )

@@ -380,6 +380,7 @@ class CandidateReadCall:
     branch_name: str
     schemas: tuple[SchemaRoot, ...]
     clears: SchemaFieldClears
+    file_clears: tuple[SchemaFieldClears, ...]
 
 
 class FixedStagingCandidateReader(StagingCandidateReader):
@@ -390,9 +391,18 @@ class FixedStagingCandidateReader(StagingCandidateReader):
         self.calls: list[CandidateReadCall] = []
 
     async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
-        self.calls.append(CandidateReadCall(branch_name=branch_name, schemas=tuple(schemas), clears=clears))
+        self.calls.append(
+            CandidateReadCall(
+                branch_name=branch_name, schemas=tuple(schemas), clears=clears, file_clears=tuple(file_clears)
+            )
+        )
         return self.reading
 
 
@@ -564,10 +574,15 @@ class CheckpointingStagingCandidateReader(FixedStagingCandidateReader):
         self.timeline = timeline
 
     async def read(
-        self, *, branch_name: str, schemas: Sequence[SchemaRoot], clears: SchemaFieldClears
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
         self.timeline.checkpoint(READ_CANDIDATE)
-        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears)
+        return await super().read(branch_name=branch_name, schemas=schemas, clears=clears, file_clears=file_clears)
 
 
 class CheckpointingStagedSchemaChangeWriter(RecordingStagedSchemaChangeWriter):
