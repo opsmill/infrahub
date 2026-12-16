@@ -107,6 +107,7 @@ export function RelationshipTable({
         scrollX
         className="bg-table-frame"
         hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
         onLoadMore={fetchNextPage}
       >
         <DataTable

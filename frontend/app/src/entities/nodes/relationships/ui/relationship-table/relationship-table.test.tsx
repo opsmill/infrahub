@@ -27,6 +27,7 @@ const PARENT_KIND = "TestingDevice";
 const PEER_KIND = "TestingInterface";
 const RELATIONSHIP_NAME = "interfaces";
 const DESCRIPTION_VALUE = "uplink to spine";
+const RESPONSE_TIME_MS = 20;
 
 // `internal_note` is `display: "extra"`, so the relationship fetch path never selects it. It is the
 // probe for the surface: the object surface would offer it, this one must not.
@@ -87,9 +88,9 @@ const seedColumnsInUrl = ({ hidden, shown }: { hidden?: string; shown?: string }
   window.history.replaceState(null, "", `${window.location.pathname}?${search}`);
 };
 
-const renderLoadedRelationshipTable = async () => {
+const renderLoadedRelationshipTable = async ({ hostHeight = 400 } = {}) => {
   const component = await render(
-    <div className="flex h-100 flex-col overflow-hidden">
+    <div className="flex flex-col overflow-hidden" style={{ height: hostHeight }}>
       <RelationshipTable
         relationshipSchema={peerSchema}
         parentId="device-1"
@@ -105,15 +106,20 @@ const renderLoadedRelationshipTable = async () => {
   return component;
 };
 
-const scrollToEndOfLoadedRows = (component: Awaited<ReturnType<typeof render>>) =>
+const scrollToEnd = (component: Awaited<ReturnType<typeof render>>) =>
   userEvent.wheel(component.getByText("Name", { exact: true }), { delta: { y: 5000 } });
 
 const mockPeers = (peers: NodeObject[]) => {
   vi.mocked(getRelationshipCount).mockResolvedValue(peers.length);
-  vi.mocked(getObjectRelationships).mockImplementation(async ({ offset = 0, limit }) =>
-    peers.slice(offset, limit && offset + limit)
-  );
+  vi.mocked(getObjectRelationships).mockImplementation(async ({ offset = 0, limit }) => {
+    // An answer in the same tick would skip the loading state that every real request renders.
+    await new Promise((resolve) => setTimeout(resolve, RESPONSE_TIME_MS));
+    return peers.slice(offset, limit && offset + limit);
+  });
 };
+
+const getRequestedOffsets = () =>
+  vi.mocked(getObjectRelationships).mock.calls.map(([{ offset }]) => offset);
 
 const nodeSchemasBeforeSuite = store.get(nodeSchemasAtom);
 
@@ -190,22 +196,62 @@ describe("RelationshipTable columns", () => {
 });
 
 describe("RelationshipTable pagination", () => {
+  const threePagesOfPeers = Array.from({ length: 100 }, (_, index) =>
+    generateRelationshipNode({
+      id: `interface-${index + 1}`,
+      __typename: PEER_KIND,
+      display_label: `Ethernet${index + 1}`,
+    })
+  );
+
+  beforeEach(() => {
+    vi.mocked(getObjectRelationships).mockReset();
+    mockPeers(threePagesOfPeers);
+  });
+
   test("loads the third page when the user scrolls to the end of the second", async () => {
     // GIVEN
-    const threePagesOfPeers = Array.from({ length: 100 }, (_, index) =>
-      generateRelationshipNode({
-        id: `interface-${index + 1}`,
-        __typename: PEER_KIND,
-        display_label: `Ethernet${index + 1}`,
-      })
-    );
-    mockPeers(threePagesOfPeers);
     const component = await renderLoadedRelationshipTable();
-    await scrollToEndOfLoadedRows(component);
+    await scrollToEnd(component);
     await expect.element(component.getByRole("link", { name: "Ethernet80" })).toBeInTheDocument();
 
     // WHEN
-    await scrollToEndOfLoadedRows(component);
+    await scrollToEnd(component);
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "Ethernet100" })).toBeInTheDocument();
+  });
+
+  test("requests a page once when the user scrolls past its placeholder rows", async () => {
+    // GIVEN
+    const component = await renderLoadedRelationshipTable();
+    const lastRowOfFirstPage = component.getByRole("link", { name: "Ethernet40" });
+    const placeholderRows = component.getByRole("checkbox", { disabled: true });
+    let answerSecondPage: (peers: NodeObject[]) => void = () => {};
+    vi.mocked(getObjectRelationships).mockReturnValue(
+      new Promise((resolve) => {
+        answerSecondPage = resolve;
+      })
+    );
+    await scrollToEnd(component);
+    await expect.element(placeholderRows.first()).toBeInTheDocument();
+
+    // WHEN
+    await scrollToEnd(component);
+
+    // THEN
+    await expect.element(lastRowOfFirstPage).not.toBeInViewport();
+    answerSecondPage(threePagesOfPeers.slice(40, 80));
+    await expect.element(component.getByRole("link", { name: "Ethernet80" })).toBeInTheDocument();
+    expect(getRequestedOffsets()).toEqual([0, 40]);
+  });
+
+  test("loads every page when the table is taller than its rows", async () => {
+    // GIVEN
+    const hostHeight = 5000;
+
+    // WHEN
+    const component = await renderLoadedRelationshipTable({ hostHeight });
 
     // THEN
     await expect.element(component.getByRole("link", { name: "Ethernet100" })).toBeInTheDocument();
