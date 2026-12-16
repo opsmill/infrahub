@@ -47,10 +47,9 @@ from infrahub.core.schema_change.staging.applier import (
     UnappliedStagedChange,
 )
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
-from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
-from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
 from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
@@ -162,8 +161,12 @@ CALCULATION_ERROR = "The calculation failed while running the validations. The l
 REBASE_ERROR = f"Branch {BRANCH_NAME} must be rebased before any updates can be made"
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
 REPLACED_CHANGE = (
-    f"The schema change staged on branch '{BRANCH_NAME}' was replaced after the apply was requested. "
-    "Read the staged schema change of the branch again, and review it before you apply it."
+    f"The schema change '{SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
+    "Read the staged schema change of the branch again, and review it before you apply or discard it."
+)
+NOT_STAGED_CHANGE = (
+    f"The schema change '{REPLACING_SCHEMA_CHANGE_ID}' is not the one staged on branch '{BRANCH_NAME}'. "
+    "Read the staged schema change of the branch again, and review it before you apply or discard it."
 )
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
 APPLY_STOPPED_WITHOUT_LOCK = (
@@ -291,16 +294,19 @@ def build_version_resolver(journal: list[str]) -> SchemaChangeVersionResolver:
     )
 
 
-def build_gate(schema_changes: SequencedStagedSchemaChangeReader) -> StagedApplyGate:
+def build_gate(
+    schema_changes: SequencedStagedSchemaChangeReader, lock_registry: InfrahubLockRegistry
+) -> StagedApplyGate:
     return StagedApplyGate(
         schema_changes=schema_changes,
-        apply_state_reader=StagedApplyStateReader(
+        branch_reader=FixedBranchReader(branches=[build_branch()], journal=[]),
+        lock_reader=StagedApplyLockReader(
             cache=MemoryCache(),
-            write_blocker=StagedApplyWriteBlocker(cache=MemoryCache()),
+            lock_registry=lock_registry,
             worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
             grace_period_seconds=GRACE_PERIOD_SECONDS,
+            clock=SteppingClock(start=NOW, step_seconds=0),
         ),
-        clock=SteppingClock(start=NOW, step_seconds=0),
     )
 
 
@@ -414,7 +420,7 @@ def build_apply(*, schema: SchemaBranch, setup: ApplySetup) -> Apply:
         sequence=[staged] if setup.staged_under_lock is None else [staged, setup.staged_under_lock]
     )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(schema_changes=staged_reader),
+        gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
         locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         branch_reader=FixedBranchReader(branches=[branch], journal=journal),
         status_checker=FixedBranchWriteChecker(journal=journal, error=setup.status_error),
@@ -1074,7 +1080,7 @@ REFUSED_BEFORE_START_CASES: list[RefusedBeforeStartCase] = [
     RefusedBeforeStartCase(
         name="a_staged_change_replaced_before_the_locks",
         setup=ApplySetup(requested_schema_change_id=REPLACING_SCHEMA_CHANGE_ID),
-        expected_error=REPLACED_CHANGE,
+        expected_error=NOT_STAGED_CHANGE,
         expected_journal=[],
     ),
     RefusedBeforeStartCase(
@@ -1231,7 +1237,7 @@ async def test_apply_and_a_calculation_of_the_impact_of_its_branch_that_runs_bes
         sequence=[build_staged(operations=(ADD_SERIAL, REQUIRE_PART_NUMBER))]
     )
     applier = StagedSchemaChangeApplier(
-        gate=build_gate(schema_changes=staged_reader),
+        gate=build_gate(schema_changes=staged_reader, lock_registry=lock_registry),
         locks=StagedApplyLocks(lock_registry=lock_registry, impact_lock_ttl_seconds=LOCK_TTL_SECONDS),
         branch_reader=FixedBranchReader(branches=[branch], journal=[]),
         status_checker=FixedBranchWriteChecker(journal=[]),

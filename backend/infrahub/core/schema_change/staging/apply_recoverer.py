@@ -12,7 +12,6 @@ from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR,
@@ -20,22 +19,19 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
 )
-from infrahub.core.schema_change.staging.apply_state import read_apply_lock_holder
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockStatus
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
     from infrahub.core.rollback import GraphRollbacker
     from infrahub.core.schema_change.protocols import BranchStateReader, StagedApplyBranchStatusWriter
     from infrahub.core.schema_change.repository import RunningStagedApply, SchemaChangeRepository
+    from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.locks.cleaner import StaleLockCleaner
-    from infrahub.services.adapters.cache import InfrahubCache
-    from infrahub.services.protocols import WorkerLiveness
 
 log = get_logger()
 
@@ -135,25 +131,19 @@ class StagedApplyRecoverer:
         repository: SchemaChangeRepository,
         branch_reader: BranchStateReader,
         branch_status: StagedApplyBranchStatusWriter,
-        cache: InfrahubCache,
-        worker_liveness: WorkerLiveness,
+        lock_reader: StagedApplyLockReader,
         rollbacker: GraphRollbacker,
         schema_realigner: DestinationSchemaRealigner,
         lock_cleaner: StaleLockCleaner,
-        grace_period_seconds: int,
-        clock: Callable[[], Timestamp],
     ) -> None:
         self.db = db
         self.repository = repository
         self.branch_reader = branch_reader
         self.branch_status = branch_status
-        self.cache = cache
-        self.worker_liveness = worker_liveness
+        self.lock_reader = lock_reader
         self.rollbacker = rollbacker
         self.schema_realigner = schema_realigner
         self.lock_cleaner = lock_cleaner
-        self.grace_period_seconds = grace_period_seconds
-        self.clock = clock
 
     async def preview(self, *, branch_name: str | None, force: bool) -> list[StagedApplyRecoveryReport]:
         """Return one report for each branch that a recovery would recover or refuse, and write nothing.
@@ -213,8 +203,6 @@ class StagedApplyRecoverer:
         period. A recovery that would roll back an apply with a migration still waiting or running is refused, with or
         without force, because a worker may still write for it.
         """
-        now = self.clock()
-        active_worker_ids = await self.worker_liveness.list_active_worker_ids()
         blocked = await Branch.get_list(
             db=self.db,
             branch_filters=BranchListFilters(
@@ -222,19 +210,23 @@ class StagedApplyRecoverer:
             ),
         )
         blocked = [branch for branch in blocked if branch_name is None or branch.name == branch_name]
+        blocked_names = {branch.name for branch in blocked}
+        locked_branches = [
+            locked_branch
+            for locked_branch in await self._list_branches_with_an_apply_lock(branch_name=branch_name)
+            if locked_branch not in blocked_names
+        ]
+        locks = await self.lock_reader.read_each(branches=sorted(blocked_names | set(locked_branches)))
 
         candidates: list[_RecoveryCandidate] = []
         for branch in sorted(blocked, key=lambda branch: branch.name):
             refusal: str | None = None
             if branch.status == BranchStatus.APPLYING:
-                holder = await read_apply_lock_holder(cache=self.cache, branch=branch.name)
-                if holder is None:
-                    if not force:
-                        refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR
-                elif not holder.has_stopped(
-                    active_worker_ids=active_worker_ids, now=now, grace_period_seconds=self.grace_period_seconds
-                ):
+                lock_status = locks[branch.name].status
+                if lock_status is StagedApplyLockStatus.HELD:
                     continue
+                if lock_status is StagedApplyLockStatus.ABSENT and not force:
+                    refusal = SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR
             applies = await self.repository.list_running_staged_applies(branch=branch.name)
             apply = applies[0] if applies else None
             if apply is not None and apply.has_unfinished_migration:
@@ -250,30 +242,19 @@ class StagedApplyRecoverer:
                 )
             )
 
-        blocked_names = {branch.name for branch in blocked}
-        for locked_branch in await self._list_branches_with_an_apply_lock(branch_name=branch_name):
-            if locked_branch in blocked_names:
-                continue
-            holder = await read_apply_lock_holder(cache=self.cache, branch=locked_branch)
-            if holder is not None and holder.has_stopped(
-                active_worker_ids=active_worker_ids, now=now, grace_period_seconds=self.grace_period_seconds
-            ):
-                candidates.append(
-                    _RecoveryCandidate(
-                        branch=locked_branch,
-                        action=StagedApplyRecoveryAction.LOCK_CLEARING,
-                        apply=None,
-                        refusal=None,
-                    )
-                )
+        candidates.extend(
+            _RecoveryCandidate(
+                branch=locked_branch, action=StagedApplyRecoveryAction.LOCK_CLEARING, apply=None, refusal=None
+            )
+            for locked_branch in locked_branches
+            if locks[locked_branch].status is StagedApplyLockStatus.LEFT
+        )
         return candidates
 
     async def _list_branches_with_an_apply_lock(self, *, branch_name: str | None) -> list[str]:
         if branch_name is not None:
             return [branch_name]
-        prefix = get_lock_cache_key(name="", namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-        keys = await self.cache.list_keys(filter_pattern=f"{prefix}*")
-        return sorted(key.removeprefix(prefix) for key in keys)
+        return await self.lock_reader.list_locked_branches()
 
     async def _recover_one(self, *, candidate: _RecoveryCandidate, force: bool) -> StagedApplyRecoveryReport:
         apply = candidate.apply
@@ -365,7 +346,7 @@ class StagedApplyRecoverer:
         """
         impact_lock = get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE)
         locks_without_expiry = [
-            get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
+            self.lock_reader.cache_key(branch=branch_name),
             get_lock_cache_key(name=GLOBAL_SCHEMA_LOCK),
         ]
         await self.lock_cleaner.clear_if_holder_dead(keys=[impact_lock, *locks_without_expiry])

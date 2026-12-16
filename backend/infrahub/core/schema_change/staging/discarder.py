@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
+
 if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import StagedSchemaChangeDiscardStore
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
@@ -31,6 +33,8 @@ class StagedSchemaChangeDiscarder:
         if await self.store.discard_staged_schema_change(branch=branch_name, schema_change_id=schema_change_id):
             return
         # The statement also deletes nothing when an apply started after the first read.
-        await self.gate.read_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
+        reviewed = await self.gate.check_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
+        if not isinstance(reviewed, StagedSchemaChangeState):
+            raise reviewed
         # The same change is still staged, so the statement found an apply of it that ended before this read.
         await self.gate.refuse_apply_found_running(branch_name=branch_name)

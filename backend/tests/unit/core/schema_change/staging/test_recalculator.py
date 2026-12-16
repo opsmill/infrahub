@@ -24,10 +24,10 @@ from infrahub.exceptions import (
 )
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.unit.core.schema_change.staging.helpers import (
+    FixedBranchReader,
     RecordingImpactStore,
-    RunningApplicationStateReader,
     SequencedStagedSchemaChangeReader,
-    SteppingClock,
+    build_running_application_lock_reader,
 )
 
 BRANCH_NAME = "device-serials"
@@ -98,8 +98,8 @@ def build_recalculation(*, reads: list[StagedSchemaChangeState | None], replaces
         recalculator=StagedImpactRecalculator(
             gate=StagedApplyGate(
                 schema_changes=SequencedStagedSchemaChangeReader(sequence=reads),
-                apply_state_reader=RunningApplicationStateReader(),
-                clock=SteppingClock(start=NOW, step_seconds=0),
+                branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
+                lock_reader=build_running_application_lock_reader(),
             ),
             submitter=StagedImpactCalculationSubmitter(workflow=workflow, impacts=store),
         ),

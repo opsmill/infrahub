@@ -556,7 +556,9 @@ async def get_staging_event_service(request: Request) -> InfrahubEventService:
 
 async def get_staged_apply_gate(request: Request, db: InfrahubDatabase = Depends(get_db)) -> StagedApplyGate:
     service: InfrahubServices = request.app.state.service
-    return build_staged_apply_gate(db=db, cache=service.cache, worker_liveness=service.component)
+    return build_staged_apply_gate(
+        db=db, cache=service.cache, lock_registry=lock.registry, worker_liveness=service.component
+    )
 
 
 async def get_schema_change_stager(

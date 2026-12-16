@@ -7,7 +7,7 @@ import typer
 from infrahub_sdk.async_typer import AsyncTyper
 from rich.console import Console
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
 from infrahub.core.diff.diff_locker import DiffLocker
@@ -305,7 +305,7 @@ async def recover_apply_cmd(
         registry.schema = schema_manager
 
         recoverer = build_staged_apply_recoverer(
-            db=db, schema_manager=schema_manager, cache=cache, worker_liveness=component
+            db=db, schema_manager=schema_manager, cache=cache, lock_registry=lock.registry, worker_liveness=component
         )
         await run_staged_apply_recovery(console=console, recoverer=recoverer, branch=branch, yes=yes, force=force)
     finally:

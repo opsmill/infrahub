@@ -19,7 +19,6 @@ from infrahub.core.schema_change.impact_repository import build_running_staged_i
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager, SchemaStageResult, StagingCandidate
 from infrahub.core.timestamp import Timestamp
@@ -49,7 +48,8 @@ from tests.unit.core.schema_change.staging.helpers import (
     CheckpointingStagedSchemaChangeWriter,
     CheckpointingStagingCandidateReader,
     CheckpointingWorkflow,
-    FixedApplyStateReader,
+    FixedApplyLockReader,
+    FixedBranchReader,
     FixedStagedSchemaChangeReader,
     FixedStagingCandidateReader,
     HeldStagedSchemaChangeWriter,
@@ -58,6 +58,7 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingImpactStore,
     RecordingStagedSchemaChangeWriter,
     SequencedStagedSchemaChangeReader,
+    build_running_application_lock_reader,
 )
 
 if TYPE_CHECKING:
@@ -110,8 +111,8 @@ def build_gate_without_apply() -> StagedApplyGate:
     """Build a gate of a branch that holds no staged schema change, so no apply refuses the staging."""
     return StagedApplyGate(
         schema_changes=FixedStagedSchemaChangeReader(staged={}),
-        apply_state_reader=FixedApplyStateReader(state=StagedApplyState.NONE),
-        clock=Timestamp,
+        branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
+        lock_reader=FixedApplyLockReader(),
     )
 
 
@@ -138,8 +139,8 @@ def build_gate_with_apply_from_check(check: int | None) -> StagedApplyGate:
         sequence = [*[None] * (check - 1), staged_with_a_running_apply]
     return StagedApplyGate(
         schema_changes=SequencedStagedSchemaChangeReader(sequence=sequence),
-        apply_state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING),
-        clock=Timestamp,
+        branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
+        lock_reader=build_running_application_lock_reader(),
     )
 
 

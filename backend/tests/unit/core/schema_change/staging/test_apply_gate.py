@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import GatedStagedSchemaChange, StagedApplyGate
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock, StagedApplyLockStatus
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
     StagedSchemaChangeApplyUnfinishedError,
@@ -18,26 +19,27 @@ from infrahub.exceptions import (
     StagedSchemaChangeReplacedError,
 )
 from tests.unit.core.schema_change.staging.helpers import (
-    ApplyStateReadCall,
-    FixedApplyStateReader,
+    ABSENT_APPLY_LOCK,
+    FixedApplyLockReader,
+    FixedBranchReader,
     FixedStagedSchemaChangeReader,
-    RunningApplicationStateReader,
-    SteppingClock,
+    build_running_application_lock_reader,
 )
-
-if TYPE_CHECKING:
-    from infrahub.core.schema_change.protocols import ApplyStateReader
 
 BRANCH_NAME = "device-serials"
 SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
-NOW = Timestamp("2026-03-03T10:00:00.000000Z")
+STOPPED_WORKER_ID = "task-worker-2"
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
 APPLY_ENDED = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
     "since. Retry the request."
+)
+APPLY_STOPPED_WITHOUT_LOCK = (
+    f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
+    f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
 )
 NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
 NO_STAGED_CHANGE = f"No schema change is staged on branch '{BRANCH_NAME}'."
@@ -82,11 +84,20 @@ STAGED = build_staged(running_apply_started_at=None)
 STAGED_WITH_A_RUNNING_APPLY = build_staged(running_apply_started_at=APPLY_STARTED_AT)
 
 
-def build_gate(*, staged: StagedSchemaChangeState | None, state_reader: ApplyStateReader) -> StagedApplyGate:
+HELD_LOCK = StagedApplyLock(status=StagedApplyLockStatus.HELD, worker_id=STOPPED_WORKER_ID)
+LEFT_LOCK = StagedApplyLock(status=StagedApplyLockStatus.LEFT, worker_id=STOPPED_WORKER_ID)
+
+
+def build_gate(
+    *,
+    staged: StagedSchemaChangeState | None,
+    lock_reader: FixedApplyLockReader,
+    branch_status: BranchStatus = BranchStatus.OPEN,
+) -> StagedApplyGate:
     return StagedApplyGate(
         schema_changes=FixedStagedSchemaChangeReader(staged={} if staged is None else {BRANCH_NAME: staged}),
-        apply_state_reader=state_reader,
-        clock=SteppingClock(start=NOW, step_seconds=0),
+        branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME, status=branch_status)], journal=[]),
+        lock_reader=lock_reader,
     )
 
 
@@ -94,84 +105,120 @@ def build_gate(*, staged: StagedSchemaChangeState | None, state_reader: ApplySta
 class GateReadCase:
     name: str
     staged: StagedSchemaChangeState | None
-    holds_apply_lock: bool
-    expected: GatedStagedSchemaChange | None
-    expected_state_reads: list[ApplyStateReadCall]
+    expected_refusal: str | None
+    lock: StagedApplyLock = ABSENT_APPLY_LOCK
+    branch_status: BranchStatus = BranchStatus.OPEN
+    is_held_by_current_task: bool = False
+    is_in_grace_period: bool = False
+    is_lock_read: bool = True
 
 
 GATE_READ_CASES: list[GateReadCase] = [
     GateReadCase(
-        name="no_staged_change",
-        staged=None,
-        holds_apply_lock=False,
-        expected=None,
-        expected_state_reads=[],
-    ),
-    GateReadCase(
-        name="staged_change_without_a_running_apply_read_without_the_apply_lock",
-        staged=STAGED,
-        holds_apply_lock=False,
-        expected=GatedStagedSchemaChange(staged=STAGED, refusal=APPLY_STOPPED),
-        expected_state_reads=[ApplyStateReadCall(branch=BRANCH_NAME, running_apply_started_at=None, now=NOW)],
-    ),
-    GateReadCase(
-        name="staged_change_without_a_running_apply_read_under_the_apply_lock",
-        staged=STAGED,
-        holds_apply_lock=True,
-        expected=GatedStagedSchemaChange(staged=STAGED, refusal=None),
-        expected_state_reads=[],
-    ),
-    GateReadCase(
-        name="running_apply_read_without_the_apply_lock",
+        name="branch_whose_apply_failed",
         staged=STAGED_WITH_A_RUNNING_APPLY,
-        holds_apply_lock=False,
-        expected=GatedStagedSchemaChange(staged=STAGED_WITH_A_RUNNING_APPLY, refusal=APPLY_STOPPED),
-        expected_state_reads=[
-            ApplyStateReadCall(branch=BRANCH_NAME, running_apply_started_at=APPLY_STARTED_AT, now=NOW)
-        ],
+        branch_status=BranchStatus.APPLY_FAILED,
+        is_held_by_current_task=True,
+        expected_refusal=APPLY_STOPPED,
+        is_lock_read=False,
     ),
     GateReadCase(
-        name="running_apply_read_under_the_apply_lock",
+        name="no_running_apply_read_by_the_holder_of_the_apply_lock",
+        staged=STAGED,
+        lock=LEFT_LOCK,
+        is_held_by_current_task=True,
+        expected_refusal=None,
+        is_lock_read=False,
+    ),
+    GateReadCase(
+        name="running_apply_read_by_the_holder_of_the_apply_lock",
         staged=STAGED_WITH_A_RUNNING_APPLY,
-        holds_apply_lock=True,
-        expected=GatedStagedSchemaChange(staged=STAGED_WITH_A_RUNNING_APPLY, refusal=APPLY_LEFT_RUNNING),
-        expected_state_reads=[],
+        is_held_by_current_task=True,
+        is_in_grace_period=True,
+        expected_refusal=APPLY_LEFT_RUNNING,
+        is_lock_read=False,
+    ),
+    GateReadCase(
+        name="running_apply_inside_the_grace_period",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        lock=LEFT_LOCK,
+        is_in_grace_period=True,
+        expected_refusal=APPLY_RUNNING,
+        is_lock_read=False,
+    ),
+    GateReadCase(
+        name="running_apply_whose_lock_is_held",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        lock=HELD_LOCK,
+        expected_refusal=APPLY_RUNNING,
+    ),
+    GateReadCase(
+        name="running_apply_whose_lock_a_stopped_worker_left",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        lock=LEFT_LOCK,
+        expected_refusal=APPLY_STOPPED,
+    ),
+    GateReadCase(
+        name="running_apply_without_a_lock",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        expected_refusal=APPLY_STOPPED_WITHOUT_LOCK,
+    ),
+    GateReadCase(
+        name="no_running_apply_with_a_held_lock",
+        staged=STAGED,
+        lock=HELD_LOCK,
+        expected_refusal=APPLY_RUNNING,
+    ),
+    GateReadCase(
+        name="no_running_apply_with_a_lock_that_a_stopped_worker_left",
+        staged=STAGED,
+        lock=LEFT_LOCK,
+        expected_refusal=APPLY_LOCK_LEFT,
+    ),
+    GateReadCase(
+        name="no_running_apply_without_a_lock",
+        staged=STAGED,
+        expected_refusal=None,
     ),
 ]
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in GATE_READ_CASES])
-async def test_read_refuses_with_the_state_of_the_running_apply_and_reads_it_only_without_the_apply_lock(
+async def test_read_refuses_with_the_state_of_the_apply_that_the_branch_status_and_the_apply_lock_tell(
     case: GateReadCase,
 ) -> None:
-    state_reader = FixedApplyStateReader(state=StagedApplyState.STOPPED)
-    gate = build_gate(staged=case.staged, state_reader=state_reader)
+    lock_reader = FixedApplyLockReader(
+        lock=case.lock,
+        is_held_by_current_task=case.is_held_by_current_task,
+        is_in_grace_period=case.is_in_grace_period,
+    )
+    gate = build_gate(staged=case.staged, lock_reader=lock_reader, branch_status=case.branch_status)
 
-    gated = await gate.read(branch_name=BRANCH_NAME, holds_apply_lock=case.holds_apply_lock)
+    gated = await gate.read(branch_name=BRANCH_NAME)
 
-    assert gated == case.expected
-    assert state_reader.calls == case.expected_state_reads
+    assert case.staged is not None
+    assert gated == GatedStagedSchemaChange(staged=case.staged, refusal=case.expected_refusal)
+    assert lock_reader.reads == ([BRANCH_NAME] if case.is_lock_read else [])
+
+
+async def test_read_of_a_branch_without_a_staged_change_reads_no_lock() -> None:
+    lock_reader = FixedApplyLockReader()
+    gate = build_gate(staged=None, lock_reader=lock_reader)
+
+    assert await gate.read(branch_name=BRANCH_NAME) is None
+    assert lock_reader.reads == []
 
 
 async def test_refuse_unfinished_apply_returns_the_staged_change_when_no_apply_refuses_it() -> None:
-    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.NONE))
+    gate = build_gate(staged=STAGED, lock_reader=FixedApplyLockReader())
 
     assert await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME) == STAGED
 
 
-async def test_refuse_unfinished_apply_raises_the_refusal_of_a_lock_left_by_a_stopped_worker() -> None:
-    gate = build_gate(staged=STAGED, state_reader=FixedApplyStateReader(state=StagedApplyState.LOCK_LEFT))
+async def test_refuse_unfinished_apply_raises_the_refusal_of_the_state_of_the_apply() -> None:
+    gate = build_gate(staged=STAGED, lock_reader=FixedApplyLockReader(lock=LEFT_LOCK))
 
     with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_LOCK_LEFT)}$"):
-        await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME)
-
-
-async def test_refuse_unfinished_apply_raises_the_refusal_of_the_state_of_the_apply() -> None:
-    gate = build_gate(
-        staged=STAGED_WITH_A_RUNNING_APPLY, state_reader=FixedApplyStateReader(state=StagedApplyState.RUNNING)
-    )
-
-    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_RUNNING)}$"):
         await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME)
 
 
@@ -179,7 +226,7 @@ async def test_refuse_unfinished_apply_raises_the_refusal_of_the_state_of_the_ap
 class FoundRunningCase:
     name: str
     staged: StagedSchemaChangeState
-    state: StagedApplyState
+    lock: StagedApplyLock
     expected_message: str
 
 
@@ -187,13 +234,13 @@ FOUND_RUNNING_CASES: list[FoundRunningCase] = [
     FoundRunningCase(
         name="apply_that_ended_before_the_read",
         staged=STAGED,
-        state=StagedApplyState.NONE,
+        lock=ABSENT_APPLY_LOCK,
         expected_message=APPLY_ENDED,
     ),
     FoundRunningCase(
         name="apply_that_the_read_finds_stopped",
         staged=STAGED_WITH_A_RUNNING_APPLY,
-        state=StagedApplyState.STOPPED,
+        lock=LEFT_LOCK,
         expected_message=APPLY_STOPPED,
     ),
 ]
@@ -203,20 +250,20 @@ FOUND_RUNNING_CASES: list[FoundRunningCase] = [
 async def test_refuse_apply_found_running_raises_the_state_that_the_read_finds_or_an_apply_that_ended(
     case: FoundRunningCase,
 ) -> None:
-    gate = build_gate(staged=case.staged, state_reader=FixedApplyStateReader(state=case.state))
+    gate = build_gate(staged=case.staged, lock_reader=FixedApplyLockReader(lock=case.lock))
 
     with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(case.expected_message)}$"):
         await gate.refuse_apply_found_running(branch_name=BRANCH_NAME)
 
 
-async def test_read_reviewed_returns_the_staged_change_that_the_user_reviewed() -> None:
-    gate = build_gate(staged=STAGED, state_reader=RunningApplicationStateReader())
+async def test_check_reviewed_returns_the_staged_change_that_the_user_reviewed() -> None:
+    gate = build_gate(staged=STAGED, lock_reader=build_running_application_lock_reader())
 
-    assert await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID) == STAGED
+    assert await gate.check_reviewed(branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID) == STAGED
 
 
 @dataclass(frozen=True)
-class ReadReviewedRefusalCase:
+class CheckReviewedRefusalCase:
     name: str
     staged: StagedSchemaChangeState | None
     schema_change_id: str
@@ -224,22 +271,22 @@ class ReadReviewedRefusalCase:
     expected_message: str
 
 
-READ_REVIEWED_REFUSAL_CASES: list[ReadReviewedRefusalCase] = [
-    ReadReviewedRefusalCase(
-        name="running_apply",
-        staged=STAGED_WITH_A_RUNNING_APPLY,
-        schema_change_id=SCHEMA_CHANGE_ID,
-        error=StagedSchemaChangeApplyUnfinishedError,
-        expected_message=APPLY_RUNNING,
-    ),
-    ReadReviewedRefusalCase(
+CHECK_REVIEWED_REFUSAL_CASES: list[CheckReviewedRefusalCase] = [
+    CheckReviewedRefusalCase(
         name="no_staged_change",
         staged=None,
         schema_change_id=SCHEMA_CHANGE_ID,
         error=StagedSchemaChangeNotFoundError,
         expected_message=NO_STAGED_CHANGE,
     ),
-    ReadReviewedRefusalCase(
+    CheckReviewedRefusalCase(
+        name="running_apply_of_another_staged_change",
+        staged=STAGED_WITH_A_RUNNING_APPLY,
+        schema_change_id=NEW_SCHEMA_CHANGE_ID,
+        error=StagedSchemaChangeApplyUnfinishedError,
+        expected_message=APPLY_RUNNING,
+    ),
+    CheckReviewedRefusalCase(
         name="another_staged_change",
         staged=STAGED,
         schema_change_id=NEW_SCHEMA_CHANGE_ID,
@@ -249,11 +296,13 @@ READ_REVIEWED_REFUSAL_CASES: list[ReadReviewedRefusalCase] = [
 ]
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in READ_REVIEWED_REFUSAL_CASES])
-async def test_read_reviewed_refuses_an_unfinished_apply_a_missing_change_and_another_change(
-    case: ReadReviewedRefusalCase,
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CHECK_REVIEWED_REFUSAL_CASES])
+async def test_check_reviewed_returns_the_refusal_of_a_missing_change_then_of_an_unfinished_apply_then_of_another_change(
+    case: CheckReviewedRefusalCase,
 ) -> None:
-    gate = build_gate(staged=case.staged, state_reader=RunningApplicationStateReader())
+    gate = build_gate(staged=case.staged, lock_reader=build_running_application_lock_reader())
 
-    with pytest.raises(case.error, match=f"^{re.escape(case.expected_message)}$"):
-        await gate.read_reviewed(branch_name=BRANCH_NAME, schema_change_id=case.schema_change_id)
+    refusal = await gate.check_reviewed(branch_name=BRANCH_NAME, schema_change_id=case.schema_change_id)
+
+    assert isinstance(refusal, case.error)
+    assert str(refusal) == case.expected_message

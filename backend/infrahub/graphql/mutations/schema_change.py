@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from graphene import Boolean, Field, Mutation, ObjectType, String
 
+from infrahub import lock
 from infrahub.branch.status_checker import build_branch_status_checker
 from infrahub.core.constants import GlobalPermissions
 from infrahub.core.schema_change.factory import (
@@ -11,6 +12,7 @@ from infrahub.core.schema_change.factory import (
     build_staged_impact_recalculator,
     build_staged_schema_change_discarder,
 )
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent
 from infrahub.graphql.context import apply_external_context
@@ -43,7 +45,9 @@ def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
 
 def _build_staged_apply_gate(graphql_context: GraphqlContext) -> StagedApplyGate:
     service = graphql_context.active_service
-    return build_staged_apply_gate(db=graphql_context.db, cache=service.cache, worker_liveness=service.component)
+    return build_staged_apply_gate(
+        db=graphql_context.db, cache=service.cache, lock_registry=lock.registry, worker_liveness=service.component
+    )
 
 
 class SchemaChangeStagedTaskResult(ObjectType):
@@ -76,7 +80,11 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         recalculator = build_staged_impact_recalculator(
-            db=graphql_context.db, workflow=service.workflow, cache=service.cache, worker_liveness=service.component
+            db=graphql_context.db,
+            workflow=service.workflow,
+            cache=service.cache,
+            lock_registry=lock.registry,
+            worker_liveness=service.component,
         )
         task = await recalculator.recalculate(
             branch_name=branch.name,
@@ -114,9 +122,11 @@ class SchemaChangeStagedApply(Mutation):
         await apply_external_context(graphql_context=graphql_context, context_input=context)
         await build_branch_status_checker(db=graphql_context.db, cache=service.cache).check(branch=branch)
 
-        await _build_staged_apply_gate(graphql_context=graphql_context).read_reviewed(
+        reviewed = await _build_staged_apply_gate(graphql_context=graphql_context).check_reviewed(
             branch_name=branch.name, schema_change_id=schema_change_id
         )
+        if not isinstance(reviewed, StagedSchemaChangeState):
+            raise reviewed
 
         workflow = await service.workflow.submit_workflow(
             workflow=SCHEMA_CHANGE_STAGED_APPLY,
@@ -150,7 +160,7 @@ class SchemaChangeStagedDiscard(Mutation):
 
         service = graphql_context.active_service
         discarder = build_staged_schema_change_discarder(
-            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+            db=graphql_context.db, cache=service.cache, lock_registry=lock.registry, worker_liveness=service.component
         )
         await discarder.discard(branch_name=branch.name, schema_change_id=schema_change_id)
 

@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState, StartedApply
-    from infrahub.core.schema_change.staging.apply_state import StagedApplyState
+    from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock
     from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.calculator import StagedImpactOutcome
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
@@ -429,12 +429,20 @@ class StagedApplyBranchStatusWriter(Protocol):
         ...
 
 
-class ApplyStateReader(Protocol):
-    """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
+class ApplyLockReader(Protocol):
+    """Reads the apply lock of the staged schema change of a branch."""
 
-    async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
-    ) -> StagedApplyState: ...
+    def is_held_by_current_task(self, *, branch: str) -> bool:
+        """Whether the task that calls this holds the apply lock of the branch; it never waits for the lock."""
+        ...
+
+    def is_in_grace_period(self, *, since: Timestamp) -> bool:
+        """Whether the grace period after `since` has not passed, so a worker that started then may not have reported its first heartbeat yet."""
+        ...
+
+    async def read(self, *, branch: str) -> StagedApplyLock:
+        """Return the apply lock of the branch, and whether a worker that is not active left it."""
+        ...
 
 
 class ImpactCalculator(Protocol):

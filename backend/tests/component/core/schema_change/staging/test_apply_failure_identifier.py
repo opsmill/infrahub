@@ -13,12 +13,13 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
 from infrahub.core.schema_change.staging.apply_failure_identifier import StagedApplyFailureIdentifier
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
 from infrahub.core.schema_change.staging.apply_write_blocker import (
     StagedApplyProtectionState,
     StagedApplyWriteBlocker,
 )
 from infrahub.core.timestamp import Timestamp
-from infrahub.lock import get_lock_cache_key
+from infrahub.lock import InfrahubLockRegistry, get_lock_cache_key
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.schema_change.helpers import STOPPED_APPLY_AGE_HOURS
@@ -167,11 +168,15 @@ class TestDetectionOfStoppedApplies:
         write_blocker = StagedApplyWriteBlocker(cache=cache)
         return StagedApplyFailureIdentifier(
             db=db,
-            cache=cache,
-            worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
+            lock_reader=StagedApplyLockReader(
+                cache=cache,
+                lock_registry=InfrahubLockRegistry(local_only=True),
+                worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
+                grace_period_seconds=GRACE_PERIOD_SECONDS,
+                clock=Timestamp,
+            ),
             write_blocker=write_blocker,
             branch_status=StoredStagedApplyBranchStatusWriter(db=db, write_blocker=write_blocker),
-            grace_period_seconds=GRACE_PERIOD_SECONDS,
         )
 
     async def test_scan_flags_the_apply_of_a_stopped_worker_and_aligns_each_write_block_with_its_branch(

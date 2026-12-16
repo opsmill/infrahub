@@ -52,10 +52,10 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader
 from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
 from infrahub.core.schema_change.staging.apply_planner import StagedApplyPlanner
 from infrahub.core.schema_change.staging.apply_recoverer import StagedApplyRecoverer
-from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
 from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.branch_reader import StoredBranchReader
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaReader
@@ -315,39 +315,48 @@ def build_staged_impact_calculation_submitter(
     return StagedImpactCalculationSubmitter(workflow=workflow, impacts=build_schema_change_impact_repository(db=db))
 
 
-def build_staged_apply_state_reader(cache: InfrahubCache, worker_liveness: WorkerLiveness) -> StagedApplyStateReader:
-    return StagedApplyStateReader(
+def build_staged_apply_lock_reader(
+    cache: InfrahubCache, lock_registry: InfrahubLockRegistry, worker_liveness: WorkerLiveness
+) -> StagedApplyLockReader:
+    return StagedApplyLockReader(
         cache=cache,
-        write_blocker=StagedApplyWriteBlocker(cache=cache),
+        lock_registry=lock_registry,
         worker_liveness=worker_liveness,
         grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
-    )
-
-
-def build_staged_apply_gate(
-    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
-) -> StagedApplyGate:
-    return StagedApplyGate(
-        schema_changes=build_schema_change_repository(db=db),
-        apply_state_reader=build_staged_apply_state_reader(cache=cache, worker_liveness=worker_liveness),
         clock=Timestamp,
     )
 
 
+def build_staged_apply_gate(
+    db: InfrahubDatabase, cache: InfrahubCache, lock_registry: InfrahubLockRegistry, worker_liveness: WorkerLiveness
+) -> StagedApplyGate:
+    return StagedApplyGate(
+        schema_changes=build_schema_change_repository(db=db),
+        branch_reader=build_stored_branch_reader(db=db),
+        lock_reader=build_staged_apply_lock_reader(
+            cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness
+        ),
+    )
+
+
 def build_staged_schema_change_discarder(
-    db: InfrahubDatabase, cache: InfrahubCache, worker_liveness: WorkerLiveness
+    db: InfrahubDatabase, cache: InfrahubCache, lock_registry: InfrahubLockRegistry, worker_liveness: WorkerLiveness
 ) -> StagedSchemaChangeDiscarder:
     return StagedSchemaChangeDiscarder(
-        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        gate=build_staged_apply_gate(db=db, cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness),
         store=build_schema_change_repository(db=db),
     )
 
 
 def build_staged_impact_recalculator(
-    db: InfrahubDatabase, workflow: InfrahubWorkflow, cache: InfrahubCache, worker_liveness: WorkerLiveness
+    db: InfrahubDatabase,
+    workflow: InfrahubWorkflow,
+    cache: InfrahubCache,
+    lock_registry: InfrahubLockRegistry,
+    worker_liveness: WorkerLiveness,
 ) -> StagedImpactRecalculator:
     return StagedImpactRecalculator(
-        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        gate=build_staged_apply_gate(db=db, cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness),
         submitter=build_staged_impact_calculation_submitter(db=db, workflow=workflow),
     )
 
@@ -372,7 +381,7 @@ def build_staged_schema_change_applier(
     worker_liveness: WorkerLiveness,
 ) -> StagedSchemaChangeApplier:
     return StagedSchemaChangeApplier(
-        gate=build_staged_apply_gate(db=db, cache=cache, worker_liveness=worker_liveness),
+        gate=build_staged_apply_gate(db=db, cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness),
         locks=StagedApplyLocks(
             lock_registry=lock_registry, impact_lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS
         ),
@@ -409,22 +418,25 @@ def build_staged_apply_branch_status_writer(
 
 
 def build_staged_apply_recoverer(
-    db: InfrahubDatabase, schema_manager: SchemaManager, cache: InfrahubCache, worker_liveness: WorkerLiveness
+    db: InfrahubDatabase,
+    schema_manager: SchemaManager,
+    cache: InfrahubCache,
+    lock_registry: InfrahubLockRegistry,
+    worker_liveness: WorkerLiveness,
 ) -> StagedApplyRecoverer:
     return StagedApplyRecoverer(
         db=db,
         repository=build_schema_change_repository(db=db),
         branch_reader=build_stored_branch_reader(db=db),
         branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
-        cache=cache,
-        worker_liveness=worker_liveness,
+        lock_reader=build_staged_apply_lock_reader(
+            cache=cache, lock_registry=lock_registry, worker_liveness=worker_liveness
+        ),
         rollbacker=GraphRollbacker(db=db),
         schema_realigner=DestinationSchemaRealigner(
             db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=schema_manager)
         ),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
-        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
-        clock=Timestamp,
     )
 
 

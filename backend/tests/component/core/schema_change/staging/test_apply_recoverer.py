@@ -40,6 +40,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_candidate_builder,
     build_schema_change_repository,
     build_staged_apply_branch_status_writer,
+    build_staged_apply_lock_reader,
     build_staged_apply_recoverer,
     build_staged_schema_change_applier,
 )
@@ -238,6 +239,7 @@ def _build_recoverer(db: InfrahubDatabase, cache: MemoryCache, grace_period_seco
             db=db,
             schema_manager=registry.schema,
             cache=cache,
+            lock_registry=InfrahubLockRegistry(local_only=True),
             worker_liveness=StaticWorkerLiveness(active_worker_ids={ACTIVE_WORKER_ID}),
         )
 
@@ -659,15 +661,14 @@ class TestRecoveryThatWaitsForAWorker:
                     db=db, application_id=apply.application_id, error=OTHER_RUN_ERROR
                 ),
                 branch_status=build_staged_apply_branch_status_writer(db=db, cache=cache),
-                cache=cache,
-                worker_liveness=worker_liveness,
+                lock_reader=build_staged_apply_lock_reader(
+                    cache=cache, lock_registry=InfrahubLockRegistry(local_only=True), worker_liveness=worker_liveness
+                ),
                 rollbacker=GraphRollbacker(db=db),
                 schema_realigner=DestinationSchemaRealigner(
                     db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
                 ),
                 lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=worker_liveness),
-                grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS,
-                clock=Timestamp,
             )
 
         reports = await recoverer.recover(

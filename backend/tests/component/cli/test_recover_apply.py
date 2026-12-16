@@ -12,6 +12,7 @@ from infrahub.cli.recover import run_staged_apply_recovery
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.factory import build_staged_apply_recoverer
 from infrahub.database.validation import verify_graph
+from infrahub.lock import InfrahubLockRegistry
 from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.schema_change.helpers import pinned_apply_grace_period
@@ -67,6 +68,7 @@ class TestRecoverApplyCommand:
                 db=db,
                 schema_manager=registry.schema,
                 cache=cache,
+                lock_registry=InfrahubLockRegistry(local_only=True),
                 worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
             )
 

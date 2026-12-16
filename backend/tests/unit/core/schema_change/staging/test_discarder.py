@@ -5,12 +5,11 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.core.branch import Branch
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStatus
 from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
-from infrahub.core.schema_change.staging.apply_state import StagedApplyStateReader
-from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyWriteBlocker
 from infrahub.core.schema_change.staging.discarder import StagedSchemaChangeDiscarder
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
@@ -18,12 +17,11 @@ from infrahub.exceptions import (
     StagedSchemaChangeNotFoundError,
     StagedSchemaChangeReplacedError,
 )
-from tests.adapters.cache import MemoryCache
-from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.unit.core.schema_change.staging.helpers import (
+    FixedBranchReader,
     RecordingDiscardStore,
     SequencedStagedSchemaChangeReader,
-    SteppingClock,
+    build_running_application_lock_reader,
 )
 
 BRANCH_NAME = "device-serials"
@@ -32,7 +30,6 @@ NEW_SCHEMA_CHANGE_ID = "5c7e9a11-3333-4b6c-8d2e-4f6a8b0c1d2e"
 USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
 STAGED_AT = "2026-03-02T09:00:00.000000Z"
 NOW = Timestamp("2026-03-03T10:00:00.000000Z")
-GRACE_PERIOD_SECONDS = 60
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
 APPLY_ENDED = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
@@ -72,13 +69,8 @@ def build_discarder(
     return StagedSchemaChangeDiscarder(
         gate=StagedApplyGate(
             schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
-            apply_state_reader=StagedApplyStateReader(
-                cache=MemoryCache(),
-                write_blocker=StagedApplyWriteBlocker(cache=MemoryCache()),
-                worker_liveness=StaticWorkerLiveness(active_worker_ids=set()),
-                grace_period_seconds=GRACE_PERIOD_SECONDS,
-            ),
-            clock=SteppingClock(start=NOW, step_seconds=0),
+            branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
+            lock_reader=build_running_application_lock_reader(),
         ),
         store=store,
     )

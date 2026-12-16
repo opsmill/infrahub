@@ -23,13 +23,14 @@ from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.factory import (
     build_schema_change_impact_repository,
 )
+from infrahub.core.timestamp import Timestamp
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
 from infrahub.lock import get_lock_cache_key
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
-from tests.component.core.schema_change.helpers import pinned_apply_grace_period
+from tests.component.core.schema_change.helpers import STOPPED_APPLY_AGE_HOURS, pinned_apply_grace_period
 from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, lock_token, seed_stopped_apply
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import read_schema_change_records
@@ -399,7 +400,8 @@ async def test_stage_is_refused_after_an_apply_stopped_and_keeps_the_staged_chan
     assert portal is not None
     await seed_stopped_apply(db=db, cache=MemoryCache(), branch_name=BRANCH_NAME, lock_holder=None)
     lock_key = get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-    portal.call(partial(application.service.cache.set, key=lock_key, value=lock_token(STOPPED_WORKER_ID)))
+    token = lock_token(STOPPED_WORKER_ID, requested_at=Timestamp().subtract(hours=STOPPED_APPLY_AGE_HOURS))
+    portal.call(partial(application.service.cache.set, key=lock_key, value=token))
     before = await read_schema_change_records(db=db)
 
     try:

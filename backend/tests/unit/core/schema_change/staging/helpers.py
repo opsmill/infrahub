@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus
 from infrahub.core.schema_change.protocols import (
-    ApplyStateReader,
+    ApplyLockReader,
     BranchRegistrySchemaReader,
     BranchSchemaStateReader,
     BranchStateReader,
@@ -28,7 +28,7 @@ from infrahub.core.schema_change.protocols import (
     StagingCandidateReader,
     StepValidator,
 )
-from infrahub.core.schema_change.staging.apply_state import StagedApplyState
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLock, StagedApplyLockStatus
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.event import MemoryInfrahubEvent
@@ -371,34 +371,41 @@ class SequencedStagedSchemaChangeReader(StagedSchemaChangeReader):
         return staged
 
 
-@dataclass(frozen=True)
-class ApplyStateReadCall:
-    branch: str
-    running_apply_started_at: Timestamp | None
-    now: Timestamp
+ABSENT_APPLY_LOCK = StagedApplyLock(status=StagedApplyLockStatus.ABSENT, worker_id=None)
 
 
-class FixedApplyStateReader(ApplyStateReader):
-    """Returns the state it was built with for every read, and keeps each read."""
+class FixedApplyLockReader(ApplyLockReader):
+    """Returns the apply lock it was built with for every branch, and keeps the name of each branch read.
 
-    def __init__(self, *, state: StagedApplyState) -> None:
-        self.state = state
-        self.calls: list[ApplyStateReadCall] = []
+    It tells that the current task holds the apply lock, and that a grace period has not passed, as it was built.
+    """
 
-    async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
-    ) -> StagedApplyState:
-        self.calls.append(ApplyStateReadCall(branch=branch, running_apply_started_at=running_apply_started_at, now=now))
-        return self.state
+    def __init__(
+        self,
+        *,
+        lock: StagedApplyLock = ABSENT_APPLY_LOCK,
+        is_held_by_current_task: bool = False,
+        is_in_grace_period: bool = False,
+    ) -> None:
+        self.lock = lock
+        self.held_by_current_task = is_held_by_current_task
+        self.in_grace_period = is_in_grace_period
+        self.reads: list[str] = []
+
+    def is_held_by_current_task(self, *, branch: str) -> bool:
+        return self.held_by_current_task
+
+    def is_in_grace_period(self, *, since: Timestamp) -> bool:
+        return self.in_grace_period
+
+    async def read(self, *, branch: str) -> StagedApplyLock:
+        self.reads.append(branch)
+        return self.lock
 
 
-class RunningApplicationStateReader(ApplyStateReader):
-    """Returns `RUNNING` while an application of the apply runs and `NONE` otherwise, as when no worker holds the lock."""
-
-    async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
-    ) -> StagedApplyState:
-        return StagedApplyState.NONE if running_apply_started_at is None else StagedApplyState.RUNNING
+def build_running_application_lock_reader() -> FixedApplyLockReader:
+    """Return a lock reader by which a gate finds an apply running while its application runs, and none otherwise."""
+    return FixedApplyLockReader(is_in_grace_period=True)
 
 
 class SteppingClock:

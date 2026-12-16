@@ -11,9 +11,9 @@ from infrahub.core.schema_change.application_runner import error_text
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR,
     SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR,
-    SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR,
 )
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
+from infrahub.core.schema_change.repository import StagedSchemaChangeState
 from infrahub.core.schema_change.staging.apply_planner import RefusedStagedUpdate, UncalculatedStagedUpdate
 from infrahub.core.schema_change.staging.apply_state import describe_stopped_apply_without_lock
 from infrahub.core.timestamp import Timestamp
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
         StagedApplyBranchStatusWriter,
         StagedApplyStore,
     )
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState, StartedApply
+    from infrahub.core.schema_change.repository import StartedApply
     from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
     from infrahub.core.schema_change.staging.apply_locks import StagedApplyLocks
     from infrahub.core.schema_change.staging.apply_planner import PlannedStagedUpdate, StagedApplyPlanner
@@ -154,9 +154,7 @@ class StagedSchemaChangeApplier:
             Exception: What the calculation or the update raised, after the apply is recorded as failed.
 
         """
-        staged = await self._read_staged(
-            branch_name=branch_name, schema_change_id=schema_change_id, holds_apply_lock=False
-        )
+        staged = await self._read_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
         if isinstance(staged, UnappliedStagedChange):
             return staged
 
@@ -169,18 +167,14 @@ class StagedSchemaChangeApplier:
                 task_id=task_id,
             )
 
-    async def _read_staged(
-        self, branch_name: str, schema_change_id: str, holds_apply_lock: bool
+    async def _read_reviewed(
+        self, branch_name: str, schema_change_id: str
     ) -> StagedSchemaChangeState | UnappliedStagedChange:
-        """Return the schema change staged on the branch, or the refusal of a replaced one or of an apply that did not end."""
-        gated = await self.gate.read(branch_name=branch_name, holds_apply_lock=holds_apply_lock)
-        if gated is None:
-            return _refused(error=StagedSchemaChangeNotFoundError(branch_name=branch_name).message)
-        if gated.staged.schema_change.uuid != schema_change_id:
-            return _refused(error=SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR.format(branch=branch_name))
-        if gated.refusal is not None:
-            return _refused(error=gated.refusal)
-        return gated.staged
+        """Return the schema change staged on the branch, or the refusal of a missing or replaced one or of an apply that did not end."""
+        reviewed = await self.gate.check_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
+        if isinstance(reviewed, StagedSchemaChangeState):
+            return reviewed
+        return _refused(error=reviewed.message)
 
     async def _apply(
         self, branch_name: str, schema_change_id: str, user_id: str, migrations_run: WorkflowMigrations, task_id: str
@@ -196,9 +190,7 @@ class StagedSchemaChangeApplier:
         # The registry of this worker must hold the stored schema of the branch before the update replaces it.
         await self.schema_reader.refresh_registry(branch_name=branch.name)
 
-        staged = await self._read_staged(
-            branch_name=branch_name, schema_change_id=schema_change_id, holds_apply_lock=True
-        )
+        staged = await self._read_reviewed(branch_name=branch_name, schema_change_id=schema_change_id)
         if isinstance(staged, UnappliedStagedChange):
             return staged
 

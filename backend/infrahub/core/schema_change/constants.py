@@ -111,12 +111,6 @@ SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR = (
 )
 SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = "The apply was cancelled before it changed the schema of the branch."
 SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = "The impact of the staged schema change could not be calculated."
-SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR = (
-    "The schema change staged on branch '{branch}' was replaced after the apply was requested. "
-    "Read the staged schema change of the branch again, and review it before you apply it."
-)
-"""The refusal of an apply whose branch holds another staged schema change than the one the request named."""
-
 SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
     "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
     "changed."

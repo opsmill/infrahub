@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.schema_change.staging.apply_branch_status import StoredStagedApplyBranchStatusWriter
-from infrahub.core.schema_change.staging.apply_state import read_apply_lock_holder
+from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockReader, StagedApplyLockStatus
 from infrahub.core.schema_change.staging.apply_write_blocker import (
     MalformedStagedApplyProtectionError,
     StagedApplyProtectionState,
@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import StagedApplyBranchStatusWriter
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
-    from infrahub.services.adapters.cache import InfrahubCache
-    from infrahub.services.protocols import WorkerLiveness
 
 log = get_logger()
 
@@ -43,18 +41,14 @@ class StagedApplyFailureIdentifier:
         self,
         *,
         db: InfrahubDatabase,
-        cache: InfrahubCache,
-        worker_liveness: WorkerLiveness,
+        lock_reader: StagedApplyLockReader,
         write_blocker: StagedApplyWriteBlocker,
         branch_status: StagedApplyBranchStatusWriter,
-        grace_period_seconds: int,
     ) -> None:
         self.db = db
-        self.cache = cache
-        self.worker_liveness = worker_liveness
+        self.lock_reader = lock_reader
         self.write_blocker = write_blocker
         self.branch_status = branch_status
-        self.grace_period_seconds = grace_period_seconds
 
     async def scan(self) -> list[str]:
         """Set each applying branch whose worker stopped to apply failed, then align the write blocks with the branch statuses.
@@ -70,17 +64,16 @@ class StagedApplyFailureIdentifier:
         if not applying:
             return []
 
-        now = Timestamp()
-        active_worker_ids = await self.worker_liveness.list_active_worker_ids()
+        locks = await self.lock_reader.read_each(branches=[branch.name for branch in applying])
         flagged: list[str] = []
         for branch in applying:
-            holder = await read_apply_lock_holder(cache=self.cache, branch=branch.name)
-            if holder is None or not holder.has_stopped(
-                active_worker_ids=active_worker_ids, now=now, grace_period_seconds=self.grace_period_seconds
-            ):
+            apply_lock = locks[branch.name]
+            if apply_lock.status is not StagedApplyLockStatus.LEFT:
                 continue
             await self.branch_status.mark_apply_failed(branch=branch)
-            log.warning("schema_change.staged_apply.failure.detected", branch=branch.name, worker_id=holder.worker_id)
+            log.warning(
+                "schema_change.staged_apply.failure.detected", branch=branch.name, worker_id=apply_lock.worker_id
+            )
             flagged.append(branch.name)
         return flagged
 
@@ -105,16 +98,10 @@ class StagedApplyFailureIdentifier:
                 await self.write_blocker.set(branch=branch_name, state=state)
 
         orphans = [name for name in await self.write_blocker.list_protected_branches() if name not in expected]
-        if not orphans:
-            return
-        now = Timestamp()
-        active_worker_ids = await self.worker_liveness.list_active_worker_ids()
+        locks = await self.lock_reader.read_each(branches=orphans)
         for branch_name in orphans:
             # An apply sets the block before it saves its branch as applying, and lifts it after it saves the end status.
-            holder = await read_apply_lock_holder(cache=self.cache, branch=branch_name)
-            if holder is not None and not holder.has_stopped(
-                active_worker_ids=active_worker_ids, now=now, grace_period_seconds=self.grace_period_seconds
-            ):
+            if locks[branch_name].status is StagedApplyLockStatus.HELD:
                 continue
             await self.write_blocker.delete(branch=branch_name)
 
@@ -124,10 +111,14 @@ async def scan_for_stopped_staged_applies(db: InfrahubDatabase, service: Infrahu
     write_blocker = StagedApplyWriteBlocker(cache=service.cache)
     identifier = StagedApplyFailureIdentifier(
         db=db,
-        cache=service.cache,
-        worker_liveness=service.component,
+        lock_reader=StagedApplyLockReader(
+            cache=service.cache,
+            lock_registry=lock.registry,
+            worker_liveness=service.component,
+            grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+            clock=Timestamp,
+        ),
         write_blocker=write_blocker,
         branch_status=StoredStagedApplyBranchStatusWriter(db=db, write_blocker=write_blocker),
-        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
     )
     return await identifier.scan()
