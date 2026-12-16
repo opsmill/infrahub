@@ -590,7 +590,8 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
     """Merge the branch into the default branch.
 
     Raises:
-        StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open.
+        StagedSchemaChangeRefusedError: When a schema change is staged on the branch; the branch stays open, and the
+            text names the proposed change when `proposed_change_id` is given.
 
     """
     log = get_run_logger()
@@ -615,8 +616,10 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
             if source_branch.status != BranchStatus.OPEN:
                 log.info(f"Branch '{branch}' is not open (status={source_branch.status}), skipping merge")
                 return
-            # A schema change can be staged after the request checked the branch and before this flow took the lock.
-            await build_staged_schema_change_guard(db=db).refuse_branch_merge(branch=source_branch.name)
+            # Refused before the write block so that the refusal blocks no write; the merge checks again under its lock.
+            await build_staged_schema_change_guard(db=db).refuse_merge(
+                branch=source_branch.name, proposed_change_id=proposed_change_id
+            )
 
             destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
             diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)

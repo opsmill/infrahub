@@ -90,3 +90,17 @@ async def test_accepts_the_merges_of_a_branch_without_a_staged_change() -> None:
 
     await guard.refuse_branch_merge(branch=OTHER_BRANCH_NAME)
     await guard.refuse_proposed_change_merge(branch=OTHER_BRANCH_NAME)
+
+
+@pytest.mark.parametrize(
+    ("proposed_change_id", "expected_refusal"),
+    [
+        pytest.param(None, BRANCH_MERGE_REFUSAL, id="branch_merge"),
+        pytest.param("2b4d6f80-1111-4c3e-9a5b-7d9f1b3d5e70", PROPOSED_CHANGE_MERGE_REFUSAL, id="proposed_change_merge"),
+    ],
+)
+async def test_refuses_a_merge_with_the_text_of_its_entry_point(
+    proposed_change_id: str | None, expected_refusal: str
+) -> None:
+    with pytest.raises(StagedSchemaChangeRefusedError, match=f"^{re.escape(expected_refusal)}$"):
+        await build_guard().refuse_merge(branch=BRANCH_NAME, proposed_change_id=proposed_change_id)

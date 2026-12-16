@@ -30,6 +30,18 @@ class StagedSchemaChangeGuard:
             return
         await self._refuse_if_staged(branch=branch, error=SCHEMA_CHANGE_STAGED_REFUSED_ERROR)
 
+    async def refuse_merge(self, *, branch: str, proposed_change_id: str | None) -> None:
+        """Refuse the merge of the branch, or of its proposed change when `proposed_change_id` is given, while it holds a staged schema change.
+
+        Raises:
+            StagedSchemaChangeRefusedError: When the branch holds a staged schema change.
+
+        """
+        if proposed_change_id is None:
+            await self.refuse_branch_merge(branch=branch)
+        else:
+            await self.refuse_proposed_change_merge(branch=branch)
+
     async def refuse_branch_merge(self, *, branch: str) -> None:
         """Refuse the merge of the branch when it holds a staged schema change.
 
