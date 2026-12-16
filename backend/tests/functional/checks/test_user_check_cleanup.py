@@ -212,7 +212,10 @@ class TestUserCheckCleanup(TestInfrahubApp):
     @staticmethod
     async def conclusions(client: InfrahubClient, validator_id: str) -> dict[str, str]:
         results = await client.filters(kind=CoreStandardCheck, validator__ids=[validator_id])
-        return {result.name.value or "": result.conclusion.value for result in results}
+        pairs = [(result.name.value or "", result.conclusion.value) for result in results]
+        conclusions = dict(pairs)
+        assert len(conclusions) == len(pairs), f"More than one result with the same name: {sorted(pairs)}"
+        return conclusions
 
     @staticmethod
     async def instance_ids(client: InfrahubClient, definition_id: str, branch: str) -> dict[str | None, str]:

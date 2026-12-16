@@ -18,7 +18,7 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from tests.adapters.workflow import WorkflowRecorder
-from tests.component.checks._branch_schema import load_schema_without_check_instances
+from tests.component.checks._branch_schema import schema_without_check_instances
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 
@@ -212,6 +212,42 @@ async def test_without_permission_nothing_runs(
     assert await NodeManager.count(db=db, schema=CoreCheckInstance, branch=branch) == 0
 
 
+@pytest.mark.parametrize(
+    "granted",
+    [pytest.param(PermissionAction.CREATE, id="create_only"), pytest.param(PermissionAction.UPDATE, id="update_only")],
+)
+async def test_one_of_the_two_permissions_is_not_enough(
+    db: InfrahubDatabase,
+    default_permission_backend: None,
+    account: Node,
+    definitions: dict[str, Node],
+    granted: PermissionAction,
+) -> None:
+    await define_permissions(
+        account=account,
+        db=db,
+        object_permissions=[
+            ObjectPermission(
+                namespace="Core",
+                name="CheckInstance",
+                action=granted.value,
+                decision=PermissionDecision.ALLOW_OTHER.value,
+            )
+        ],
+    )
+    branch = await create_branch(db=db, branch_name="feat-x")
+    recorder = WorkflowRecorder()
+
+    result = await run_mutation(
+        db=db, branch=branch, account=account, recorder=recorder, definition_id=definitions["targeted"].id
+    )
+
+    assert result.errors
+    assert [error.message for error in result.errors] == [permission_error("allow_other")]
+    assert recorder.calls == []
+    assert await NodeManager.count(db=db, schema=CoreCheckInstance, branch=branch) == 0
+
+
 async def test_default_branch_requires_the_permission_for_the_default_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -285,12 +321,12 @@ async def test_branch_that_is_not_rebased(
         account=account, db=db, object_permissions=check_instance_permissions(PermissionDecision.ALLOW_OTHER)
     )
     branch = await create_branch(db=db, branch_name="not-rebased")
-    await load_schema_without_check_instances(db=db, branch=branch)
     recorder = WorkflowRecorder()
 
-    result = await run_mutation(
-        db=db, branch=branch, account=account, recorder=recorder, definition_id=definitions["targeted"].id
-    )
+    async with schema_without_check_instances(db=db, branch=branch):
+        result = await run_mutation(
+            db=db, branch=branch, account=account, recorder=recorder, definition_id=definitions["targeted"].id
+        )
 
     assert result.errors
     assert [error.message for error in result.errors] == [

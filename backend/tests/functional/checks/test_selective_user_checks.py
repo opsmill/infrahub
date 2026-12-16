@@ -313,10 +313,9 @@ class TestSelectiveUserChecks(TestInfrahubApp):
             return {}
         assert len(validators) == 1
         results = await client.filters(kind=CoreStandardCheck, validator__ids=[validators[0].id])
-        conclusions: dict[str, str] = {}
-        for result in results:
-            assert result.name.value is not None
-            conclusions[result.name.value] = result.conclusion.value
+        pairs = [(result.name.value or "", result.conclusion.value) for result in results]
+        conclusions = dict(pairs)
+        assert len(conclusions) == len(pairs), f"More than one result with the same name: {sorted(pairs)}"
         return conclusions
 
     @staticmethod

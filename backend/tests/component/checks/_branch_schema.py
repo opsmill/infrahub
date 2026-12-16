@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.registry import registry
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
 
-async def load_schema_without_check_instances(db: InfrahubDatabase, branch: Branch) -> None:
-    """Give the branch the core schema as it was before the check instance kind was added."""
-    schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate()
+@asynccontextmanager
+async def schema_without_check_instances(db: InfrahubDatabase, branch: Branch) -> AsyncIterator[None]:
+    """Give the branch the core schema as it was before the check instance kind was added, and restore it on exit."""
+    original = registry.schema.get_schema_branch(name=branch.name)
+    schema_branch = original.duplicate()
     schema_branch.delete(name=InfrahubKind.CHECKINSTANCE)
     check_definition = schema_branch.get_node(name=InfrahubKind.CHECKDEFINITION)
     check_definition.relationships = [
@@ -28,3 +33,9 @@ async def load_schema_without_check_instances(db: InfrahubDatabase, branch: Bran
     registry.schema.set_schema_branch(name=branch.name, schema=schema_branch)
     branch.update_schema_hash()
     await branch.save(db=db)
+    try:
+        yield
+    finally:
+        registry.schema.set_schema_branch(name=branch.name, schema=original)
+        branch.update_schema_hash()
+        await branch.save(db=db)

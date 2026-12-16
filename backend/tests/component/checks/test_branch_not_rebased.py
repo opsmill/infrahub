@@ -22,11 +22,13 @@ from infrahub.proposed_change.branch_diff import set_diff_summary_cache
 from infrahub.proposed_change.models import RequestProposedChangeUserChecks
 from infrahub.proposed_change.tasks import request_proposed_change_user_checks, validate_user_check_definition
 from infrahub.workflows.catalogue import GIT_REPOSITORY_USER_CHECK_RUN, REQUEST_USER_CHECK_DEFINITION_CHECK
-from tests.component.checks._branch_schema import load_schema_without_check_instances
+from tests.component.checks._branch_schema import schema_without_check_instances
 
 from ._base import TAG_NAMES, CheckInstanceStoreTestBase, read_instances
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
     from infrahub.core.branch import Branch
     from infrahub.core.protocols import CoreAccount
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -52,24 +54,25 @@ async def test_a_branch_with_the_schema_from_before_the_update_has_no_check_inst
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     branch = await create_branch(db=db, branch_name="not-rebased")
-    await load_schema_without_check_instances(db=db, branch=branch)
 
-    assert branch.schema_differs_from_default_branch is True
-    assert await branch_has_check_instances(db=db, branch_name=branch.name) is False
-    assert await branch_has_check_instances(db=db, branch_name=default_branch.name) is True
+    async with schema_without_check_instances(db=db, branch=branch):
+        assert branch.schema_differs_from_default_branch is True
+        assert await branch_has_check_instances(db=db, branch_name=branch.name) is False
+        assert await branch_has_check_instances(db=db, branch_name=default_branch.name) is True
 
 
 async def test_a_rebased_branch_has_check_instances(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     branch = await create_branch(db=db, branch_name="rebased")
-    await load_schema_without_check_instances(db=db, branch=branch)
-    assert await branch_has_check_instances(db=db, branch_name=branch.name) is False
 
-    await _reload_schema_after_rebase(db=db, branch=branch, default_branch=default_branch)
+    async with schema_without_check_instances(db=db, branch=branch):
+        assert await branch_has_check_instances(db=db, branch_name=branch.name) is False
 
-    assert branch.schema_differs_from_default_branch is False
-    assert await branch_has_check_instances(db=db, branch_name=branch.name) is True
+        await _reload_schema_after_rebase(db=db, branch=branch, default_branch=default_branch)
+
+        assert branch.schema_differs_from_default_branch is False
+        assert await branch_has_check_instances(db=db, branch_name=branch.name) is True
 
 
 async def test_a_branch_this_process_has_not_loaded_is_loaded_before_the_check(
@@ -93,7 +96,7 @@ class TestProposedChangeOnBranchNotRebased(CheckInstanceStoreTestBase):
     @pytest.fixture(scope="class")
     async def proposed_change_dataset(
         self, db: InfrahubDatabase, default_branch: Branch, dataset: dict[str, Any]
-    ) -> dict[str, Any]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """A check definition with a query targeted at every tag, a global one, and a proposed change from a branch that is not rebased."""
         query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
         await query.new(db=db, name="tag-names", query=TAG_QUERY)
@@ -124,40 +127,40 @@ class TestProposedChangeOnBranchNotRebased(CheckInstanceStoreTestBase):
         await global_check.save(db=db)
 
         branch = await create_branch(db=db, branch_name=NOT_REBASED_BRANCH)
-        await load_schema_without_check_instances(db=db, branch=branch)
-        proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
-        await proposed_change.new(
-            db=db, name="not-rebased", source_branch=branch.name, destination_branch=default_branch.name
-        )
-        await proposed_change.save(db=db)
-        validator = await Node.init(db=db, schema=InfrahubKind.USERVALIDATOR)
-        await validator.new(
-            db=db,
-            label="Check: targeted",
-            proposed_change=proposed_change,
-            repository=dataset["repository"],
-            check_definition=targeted,
-        )
-        await validator.save(db=db)
-        stale = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
-        await stale.new(
-            db=db,
-            name=STALE_RESULT_NAME,
-            origin=dataset["repository"].id,
-            kind="CheckDefinition",
-            validator=validator,
-            conclusion="failure",
-            severity="critical",
-        )
-        await stale.save(db=db)
-        return {
-            "branch": branch,
-            "proposed_change_id": proposed_change.id,
-            "targeted_id": targeted.id,
-            "global_id": global_check.id,
-            "validator_id": validator.id,
-            "stale_id": stale.id,
-        }
+        async with schema_without_check_instances(db=db, branch=branch):
+            proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+            await proposed_change.new(
+                db=db, name="not-rebased", source_branch=branch.name, destination_branch=default_branch.name
+            )
+            await proposed_change.save(db=db)
+            validator = await Node.init(db=db, schema=InfrahubKind.USERVALIDATOR)
+            await validator.new(
+                db=db,
+                label="Check: targeted",
+                proposed_change=proposed_change,
+                repository=dataset["repository"],
+                check_definition=targeted,
+            )
+            await validator.save(db=db)
+            stale = await Node.init(db=db, schema=InfrahubKind.STANDARDCHECK)
+            await stale.new(
+                db=db,
+                name=STALE_RESULT_NAME,
+                origin=dataset["repository"].id,
+                kind="CheckDefinition",
+                validator=validator,
+                conclusion="failure",
+                severity="critical",
+            )
+            await stale.save(db=db)
+            yield {
+                "branch": branch,
+                "proposed_change_id": proposed_change.id,
+                "targeted_id": targeted.id,
+                "global_id": global_check.id,
+                "validator_id": validator.id,
+                "stale_id": stale.id,
+            }
 
     async def test_every_member_of_every_definition_runs_without_check_instances(
         self,
