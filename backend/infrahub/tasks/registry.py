@@ -84,7 +84,8 @@ async def update_branch_registry(db: InfrahubDatabase, branch: Branch) -> None:
 async def reload_branch_registry(db: InfrahubDatabase, branch: Branch) -> None:
     """Load the schema of a branch from the database, then cache the branch and build its GraphQL schema.
 
-    The caller holds the local schema lock. `branch` is the branch as the database holds it.
+    It does not take the local schema lock. A caller that reads the schema of the branch together with its hash holds
+    that lock, so that no other reload runs between the two reads. `branch` is the branch as the database holds it.
     """
     existing_branch = registry.branch.get(branch.name)
     await registry.schema.load_schema(db=db, branch=branch)
