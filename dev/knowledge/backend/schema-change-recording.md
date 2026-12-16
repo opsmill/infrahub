@@ -37,7 +37,8 @@ writes report progress and are best effort.
    and the records list in the order the phases run. It creates one `waiting` record for each
    migration, at its position, through the database of the caller, with the edges from the
    operations that caused it, and puts the migrations in `SchemaApplyMigrationData` in the same
-   order. The flow sorts them again with the same key, so its positions are those of the records.
+   order. The flow keeps that order (`MigrationScheduler.schedule` does not sort) and gives each
+   migration its index as its position, so its positions are those of the records.
    When the records cannot be created, the runner submits nothing and returns the error as the
    exception of the migrations, so the coordinator rolls the update back and the load fails. A flow
    that waits for a task worker therefore has `waiting` records, and the recovery of an apply
@@ -138,7 +139,8 @@ record. A mutation whose diff is empty stores nothing.
 ## The order of the migrations
 
 `core/migrations/schema/scheduler.py::MigrationScheduler` orders the migrations of one step, and
-`core/migrations/schema/runner.py::SchemaMigrationRunner` runs them:
+`core/migrations/schema/runner.py::SchemaMigrationRunner` runs them. `order` is the only method
+that sorts; `schedule` takes the migrations in that order and splits them into phases and groups:
 
 - Each migration class declares its `phase`. The phases run one after another, in the order
   `core/migrations/schema/phases.py::MigrationPhase` defines them: kind updates, node removals,

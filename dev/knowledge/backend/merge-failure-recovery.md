@@ -179,7 +179,10 @@ hash must always describe the stored schema.
   destination from the database (`_capture_pre_merge_state`), reloading the schema when the stored
   hash differs from the cached one, then stamps its start. A schema load that holds the schema lock
   while the merge waits for it commits before the capture, so it is part of the captured state and
-  outside the rollback range. A merge that fails before the capture only lifts the write protection.
+  outside the rollback range. Before the capture, the merge refuses a source branch that holds a
+  staged schema change, and a source or destination branch whose stored status is `APPLYING` or
+  `APPLY_FAILED` ([Branch Status](branch-status.md#write-protection-during-the-apply-of-a-staged-schema-change)).
+  A merge that fails before the capture only lifts the write protection.
 - **Realignment.** Both recovery paths call `DestinationSchemaRealigner.realign`. It recomputes the
   hash from the stored schema and, when the stored hash differs, saves it with the captured
   `schema_changed_at`, since the range rollback has restored the captured schema.

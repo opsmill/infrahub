@@ -165,6 +165,10 @@ The apply follows [the failure pattern of a merge](merge-failure-recovery.md):
   lock, so a request does not wait behind the lock of a worker that stopped. Users wait for the
   apply instead of writing data against a schema that is only partly applied, and a recovery then
   rolls back only the writes of the apply.
+- The merge and the rebase also read the stored status of the source or rebased branch and of the
+  default branch once they hold the global graph lock, which includes the global schema lock that
+  the apply holds. An apply that ended `APPLY_FAILED` while they waited for the lock refuses them
+  before their first write, even when its write block is gone.
 
 ## Detection of a stopped apply
 
@@ -247,7 +251,8 @@ that overrides the refusal, and a change to its schema is refused unless the req
 or discards the staged change, then merges. `staging/guard.py::StagedSchemaChangeGuard` raises
 `StagedSchemaChangeRefusedError` (422) with one text per action, held as constants in
 `core/schema_change/constants.py`. Each text names the branch only, because the refused user may
-not be allowed to view the staged change. A forced request leaves the change staged.
+not be allowed to view the staged change. A request that passes `force` does not call the guard,
+and leaves the change staged.
 
 - `POST /api/schema/load` takes the query parameter `force`. The check runs under the global schema
   lock, after the candidate schema is built and before the validation, the migrations and any write,
