@@ -1,0 +1,212 @@
+import { Autocomplete, ListBox, Popover, Select, SelectItem, SelectTrigger } from "@infrahub/ui";
+import { useAtomValue } from "jotai";
+import { useFormContext, useWatch } from "react-hook-form";
+
+import { Col, Row } from "@/shared/components/container";
+import { LabelFormField } from "@/shared/components/form/fields/common";
+import type { FormAttributeValue } from "@/shared/components/form/type";
+import { updateFormFieldValue } from "@/shared/components/form/utils/updateFormFieldValue";
+import { isRequired } from "@/shared/components/form/utils/validation";
+import { Badge } from "@/shared/components/ui/badge";
+import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
+
+import { PERMISSION_WILDCARD } from "@/entities/permission/domain/model/permission";
+import type { NodeSchema } from "@/entities/schema/domain/model/schema";
+import { namespacesAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+
+const REQUIRED_RULES = { required: true, validate: { required: isRequired } };
+
+export interface NamespaceKindFieldsProps {
+  namespaceDefaultValue: FormAttributeValue;
+  kindDefaultValue: FormAttributeValue;
+}
+
+export function NamespaceKindFields({
+  namespaceDefaultValue,
+  kindDefaultValue,
+}: NamespaceKindFieldsProps) {
+  const nodes = useAtomValue(nodeSchemasAtom);
+  const { getValues, setValue } = useFormContext();
+
+  const hasSelectedKind = (namespace: string) => {
+    const { value: name } = getValues("name");
+    return (
+      namespace === PERMISSION_WILDCARD ||
+      name === PERMISSION_WILDCARD ||
+      nodes.some((node) => node.namespace === namespace && node.name === name)
+    );
+  };
+
+  const clearKind = () => {
+    setValue("name", updateFormFieldValue(null, kindDefaultValue), { shouldDirty: true });
+  };
+
+  const setNamespace = (namespace: string) => {
+    setValue("namespace", updateFormFieldValue(namespace, namespaceDefaultValue), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
+  return (
+    <>
+      <NamespaceField
+        defaultValue={namespaceDefaultValue}
+        onNamespacePicked={(namespace) => {
+          if (!hasSelectedKind(namespace)) clearKind();
+        }}
+      />
+
+      <KindField
+        defaultValue={kindDefaultValue}
+        onNodePicked={(node) => setNamespace(node.namespace)}
+      />
+    </>
+  );
+}
+
+interface NamespaceFieldProps {
+  defaultValue: FormAttributeValue;
+  onNamespacePicked: (namespace: string) => void;
+}
+
+function NamespaceField({ defaultValue, onNamespacePicked }: NamespaceFieldProps) {
+  const namespaces = useAtomValue(namespacesAtom);
+  const items = [
+    { id: PERMISSION_WILDCARD, label: "All namespaces" },
+    ...namespaces.map(({ name }) => ({ id: name, label: name })),
+  ];
+
+  return (
+    <FormField
+      name="namespace"
+      rules={REQUIRED_RULES}
+      defaultValue={defaultValue}
+      render={({ field }) => {
+        const { value: namespace } = field.value;
+        const isListed = namespace === null || items.some(({ id }) => id === namespace);
+
+        return (
+          <Col>
+            <LabelFormField label="Namespace" required />
+
+            <Select
+              aria-label="Namespace"
+              placeholder=""
+              value={namespace}
+              onChange={(id) => {
+                field.onChange(updateFormFieldValue(String(id), defaultValue));
+                onNamespacePicked(String(id));
+              }}
+            >
+              <FormInput>
+                <SelectTrigger />
+              </FormInput>
+
+              <Popover width="trigger">
+                <Autocomplete>
+                  <ListBox
+                    selectionMode="single"
+                    items={isListed ? items : [...items, { id: namespace, label: namespace }]}
+                    className="max-h-72"
+                    emptyMessage="No results"
+                  >
+                    {({ label }) => <SelectItem textValue={label}>{label}</SelectItem>}
+                  </ListBox>
+                </Autocomplete>
+              </Popover>
+            </Select>
+
+            <FormMessage />
+          </Col>
+        );
+      }}
+    />
+  );
+}
+
+interface KindFieldProps {
+  defaultValue: FormAttributeValue;
+  onNodePicked: (node: NodeSchema) => void;
+}
+
+function KindField({ defaultValue, onNodePicked }: KindFieldProps) {
+  const nodes = useAtomValue(nodeSchemasAtom);
+  const { value: namespace } = useWatch({ name: "namespace" });
+  const isEveryNamespace = namespace === null || namespace === PERMISSION_WILDCARD;
+
+  const items = [
+    {
+      id: PERMISSION_WILDCARD,
+      label: isEveryNamespace ? "All kinds" : `All kinds in ${namespace}`,
+      namespace: null,
+    },
+    ...nodes
+      .filter((node) => isEveryNamespace || node.namespace === namespace)
+      .map((node) => ({
+        id: node.kind,
+        label: node.label ?? node.name,
+        namespace: node.namespace,
+      })),
+  ];
+
+  return (
+    <FormField
+      name="name"
+      rules={REQUIRED_RULES}
+      defaultValue={defaultValue}
+      render={({ field }) => {
+        const { value: name } = field.value;
+        const selectedNode = nodes.find(
+          (node) => node.namespace === namespace && node.name === name
+        );
+        const isListed = name === null || name === PERMISSION_WILDCARD || !!selectedNode;
+
+        return (
+          <Col>
+            <LabelFormField label="Kind" required />
+
+            <Select
+              aria-label="Kind"
+              placeholder=""
+              value={selectedNode?.kind ?? name}
+              onChange={(id) => {
+                const node = nodes.find(({ kind }) => kind === id);
+                field.onChange(updateFormFieldValue(node?.name ?? String(id), defaultValue));
+                if (node) onNodePicked(node);
+              }}
+            >
+              <FormInput>
+                <SelectTrigger />
+              </FormInput>
+
+              <Popover width="trigger">
+                <Autocomplete>
+                  <ListBox
+                    selectionMode="single"
+                    items={
+                      isListed ? items : [...items, { id: name, label: name, namespace: null }]
+                    }
+                    className="max-h-72"
+                    emptyMessage="No results"
+                  >
+                    {(item) => (
+                      <SelectItem textValue={`${item.label} ${item.namespace ?? ""} ${item.id}`}>
+                        <Row className="min-w-0 flex-1 justify-between">
+                          <span className="truncate">{item.label}</span>
+                          {item.namespace && <Badge>{item.namespace}</Badge>}
+                        </Row>
+                      </SelectItem>
+                    )}
+                  </ListBox>
+                </Autocomplete>
+              </Popover>
+            </Select>
+
+            <FormMessage />
+          </Col>
+        );
+      }}
+    />
+  );
+}
