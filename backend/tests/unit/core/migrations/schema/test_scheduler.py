@@ -13,9 +13,9 @@ SCHEDULER = MigrationScheduler(migration_classes=MIGRATION_MAP)
 
 
 def _schedule(migrations: list[SchemaUpdateMigrationInfo]) -> MigrationSchedule:
-    return SCHEDULER.schedule(
-        migrations=migrations, previous_schema=full_schema_branch(), new_schema=full_schema_branch()
-    )
+    """Schedule the migrations in the order that the scheduler gives them, as the migration flow receives them."""
+    ordered = [positioned.migration for positioned in SCHEDULER.order(migrations=migrations)]
+    return SCHEDULER.schedule(migrations=ordered, previous_schema=full_schema_branch(), new_schema=full_schema_branch())
 
 
 def test_positions_sort_by_phase_then_schema_path_then_migration_name() -> None:
@@ -42,11 +42,12 @@ def test_positions_sort_by_phase_then_schema_path_then_migration_name() -> None:
         migration_name="attribute.unique.update", schema_kind="TestingCar", field_name="name", property_name="unique"
     )
 
-    schedule = _schedule(
-        migrations=[car_unique, car_color_add, person_rename, car_paint_rename, car_owner_remove, car_rename]
-    )
+    migrations = [car_unique, car_color_add, person_rename, car_paint_rename, car_owner_remove, car_rename]
 
-    assert schedule.migrations == (
+    ordered = SCHEDULER.order(migrations=migrations)
+    schedule = _schedule(migrations=migrations)
+
+    assert ordered == (
         PositionedMigration(position=0, migration=car_rename),
         PositionedMigration(position=1, migration=person_rename),
         PositionedMigration(position=2, migration=car_owner_remove),
@@ -54,6 +55,7 @@ def test_positions_sort_by_phase_then_schema_path_then_migration_name() -> None:
         PositionedMigration(position=4, migration=car_color_add),
         PositionedMigration(position=5, migration=car_unique),
     )
+    assert schedule.migrations == ordered
     assert [
         (scheduled.phase, [[member.position for member in group] for group in scheduled.groups])
         for scheduled in schedule.phases
@@ -83,9 +85,11 @@ def test_positions_sort_by_schema_path_within_a_phase() -> None:
         property_name="inherit_from",
     )
 
-    schedule = _schedule(migrations=[person_kind, car_name_kind, car_color_add, car_rename, car_name, car_color_kind])
+    ordered = SCHEDULER.order(
+        migrations=[person_kind, car_name_kind, car_color_add, car_rename, car_name, car_color_kind]
+    )
 
-    assert schedule.migrations == (
+    assert ordered == (
         PositionedMigration(position=0, migration=car_rename),
         PositionedMigration(position=1, migration=person_kind),
         PositionedMigration(position=2, migration=car_name),
@@ -95,22 +99,38 @@ def test_positions_sort_by_schema_path_within_a_phase() -> None:
     )
 
 
-def test_order_gives_the_positions_of_the_schedule_and_keeps_them_when_the_ordered_migrations_are_scheduled() -> None:
-    migrations = [
-        path_migration(migration_name="attribute.kind.update", schema_kind="TestCar", field_name="color"),
-        path_migration(migration_name="node.attribute.add", schema_kind="TestCar", field_name="color"),
-        path_migration(
-            migration_name="node.name.update",
-            schema_kind="TestCar",
-            path_type=SchemaPathType.NODE,
-            property_name="name",
-        ),
+def test_schedule_keeps_the_order_in_which_the_migrations_come() -> None:
+    car_color_add = path_migration(migration_name="node.attribute.add", schema_kind="TestingCar", field_name="color")
+    car_paint_add = path_migration(migration_name="node.attribute.add", schema_kind="TestingCar", field_name="paint")
+    speed_add = path_migration(
+        migration_name="node.attribute.add", schema_kind="TestingPhysicalInterface", field_name="speed"
+    )
+    car_owner_remove = path_migration(
+        migration_name="node.relationship.remove",
+        schema_kind="TestingCar",
+        path_type=SchemaPathType.RELATIONSHIP,
+        field_name="owner",
+    )
+
+    schedule = SCHEDULER.schedule(
+        migrations=[speed_add, car_paint_add, car_owner_remove, car_color_add],
+        previous_schema=full_schema_branch(),
+        new_schema=full_schema_branch(),
+    )
+
+    assert schedule.migrations == (
+        PositionedMigration(position=0, migration=speed_add),
+        PositionedMigration(position=1, migration=car_paint_add),
+        PositionedMigration(position=2, migration=car_owner_remove),
+        PositionedMigration(position=3, migration=car_color_add),
+    )
+    assert [
+        (scheduled.phase, [[member.position for member in group] for group in scheduled.groups])
+        for scheduled in schedule.phases
+    ] == [
+        (MigrationPhase.FIELD_REMOVE, [[2]]),
+        (MigrationPhase.ATTRIBUTE_ADD, [[0], [1, 3]]),
     ]
-
-    ordered = SCHEDULER.order(migrations=migrations)
-
-    assert ordered == _schedule(migrations=migrations).migrations
-    assert _schedule(migrations=[positioned.migration for positioned in ordered]).migrations == ordered
 
 
 def test_a_migration_without_a_class_is_refused() -> None:
@@ -122,11 +142,13 @@ def test_a_migration_without_a_class_is_refused() -> None:
         property_name="direction",
     )
 
-    with pytest.raises(
-        ValueError,
-        match=r"^No migration class for 'relationship\.direction\.update' on 'schema/TestingCar/owner/direction'$",
-    ):
-        _schedule(migrations=[migration])
+    refusal = r"^No migration class for 'relationship\.direction\.update' on 'schema/TestingCar/owner/direction'$"
+    with pytest.raises(ValueError, match=refusal):
+        SCHEDULER.order(migrations=[migration])
+    with pytest.raises(ValueError, match=refusal):
+        SCHEDULER.schedule(
+            migrations=[migration], previous_schema=full_schema_branch(), new_schema=full_schema_branch()
+        )
 
 
 def test_no_migrations_give_an_empty_schedule() -> None:
@@ -257,7 +279,8 @@ def test_both_sides_of_a_removed_relationship_stay_together_when_the_kind_is_ren
         ),
     ]
 
-    schedule = SCHEDULER.schedule(migrations=migrations, previous_schema=previous_schema, new_schema=new_schema)
+    ordered = [positioned.migration for positioned in SCHEDULER.order(migrations=migrations)]
+    schedule = SCHEDULER.schedule(migrations=ordered, previous_schema=previous_schema, new_schema=new_schema)
 
     assert [
         (scheduled.phase, [[member.migration.path.field_name for member in group] for group in scheduled.groups])

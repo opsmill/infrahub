@@ -36,6 +36,7 @@ from tests.unit.core.migrations.schema.helpers import (
 LOG = logging.getLogger(__name__)
 ENDED_STEP_ID = "5b0e9c3d-2a71-4f86-9d14-7c3e8a6f1b20"
 MAX_CONCURRENT_GROUPS = 5
+SCHEDULER = MigrationScheduler(migration_classes=MIGRATION_MAP)
 
 INTERFACE_SERIAL_ADD = path_migration(
     migration_name="node.attribute.add", schema_kind="TestingInterface", field_name="serial"
@@ -83,11 +84,13 @@ PHYSICAL_SPEED_REMOVE = path_migration(
 def _data(
     migrations: list[SchemaUpdateMigrationInfo], node_scope: MigrationNodeScope | None = None
 ) -> SchemaApplyMigrationData:
+    """Return the data of a migration flow, with the migrations in the order that the scheduler gives them, as the flow receives them."""
+    ordered = [positioned.migration for positioned in SCHEDULER.order(migrations=migrations)]
     return SchemaApplyMigrationData(
         branch=Branch(name="main", uuid=uuid4()),
         previous_schema=full_schema_branch(),
         new_schema=full_schema_branch(),
-        migrations=migrations,
+        migrations=ordered,
         at=Timestamp(),
         node_scope=node_scope,
     )
@@ -100,7 +103,7 @@ def _runner(
     scope_resolver: RecordingNodeScopeResolver | None = None,
 ) -> SchemaMigrationRunner:
     return SchemaMigrationRunner(
-        scheduler=MigrationScheduler(migration_classes=MIGRATION_MAP),
+        scheduler=SCHEDULER,
         migrator=migrator,
         recorder=recorder or RecordingMigrationRecorder(),
         scope_resolver=scope_resolver or RecordingNodeScopeResolver(node_ids=[]),

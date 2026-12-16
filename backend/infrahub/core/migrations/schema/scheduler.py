@@ -42,7 +42,7 @@ def migration_sort_key(
 @dataclass(frozen=True)
 class PositionedMigration:
     position: int
-    """The index of the migration in the migrations sorted by phase, then by schema path, then by migration name."""
+    """The index of the migration in the migrations of the schema application, in the order in which they run."""
     migration: SchemaUpdateMigrationInfo
 
 
@@ -81,15 +81,16 @@ class MigrationScheduler:
         previous_schema: SchemaBranch,
         new_schema: SchemaBranch,
     ) -> MigrationSchedule:
-        """Give each migration a position in phase order, and split each phase into groups.
+        """Split the migrations into phases and each phase into groups, and keep the order in which they come.
 
-        The migrations come in the order of a set, so the sort keeps the positions the same between two runs of a load.
+        It expects the migrations in the order that `order` gives: the position of each migration is its index in
+        `migrations`, which is the position of its record.
 
         Raises:
             ValueError: When a migration name has no migration class.
 
         """
-        classified = self._sorted(migrations=migrations)
+        classified = [self._classify(migration=migration) for migration in migrations]
         positioned = self._positioned(classified=classified)
 
         phases: list[ScheduledPhase] = []
@@ -112,16 +113,16 @@ class MigrationScheduler:
         return MigrationSchedule(migrations=positioned, phases=tuple(phases))
 
     def order(self, migrations: Sequence[SchemaUpdateMigrationInfo]) -> tuple[PositionedMigration, ...]:
-        """Give each migration the position that `schedule` gives it.
+        """Sort the migrations by phase, then by schema path, then by migration name, and give each one its position.
+
+        The migrations come in the order of a set, so the sort keeps the positions the same between two runs of a load.
 
         Raises:
             ValueError: When a migration name has no migration class.
 
         """
-        return self._positioned(classified=self._sorted(migrations=migrations))
-
-    def _sorted(self, migrations: Sequence[SchemaUpdateMigrationInfo]) -> list[_ClassifiedMigration]:
-        return sorted((self._classify(migration=migration) for migration in migrations), key=lambda c: c.sort_key)
+        classified = sorted((self._classify(migration=migration) for migration in migrations), key=lambda c: c.sort_key)
+        return self._positioned(classified=classified)
 
     @staticmethod
     def _positioned(classified: Sequence[_ClassifiedMigration]) -> tuple[PositionedMigration, ...]:
