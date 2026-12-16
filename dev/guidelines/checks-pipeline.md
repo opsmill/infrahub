@@ -28,9 +28,10 @@ verify ordering across pagination. Assess retry eligibility separately from resu
 - Keep polling the validator list for a while after a request, not only while a validator runs:
   `CoreProposedChangeRunCheck` submits a workflow and returns `ok` before any validator is queued
   (`backend/infrahub/graphql/mutations/proposed_change.py`).
-- Send `check_type: USER` or `check_type: REPOSITORY`, never both: `run_proposed_change_pipeline`
-  in `backend/infrahub/proposed_change/tasks.py` submits the same
-  `REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS` workflow for both, so both requests run it twice.
+- Send `check_type: USER` and `check_type: REPOSITORY` as separate requests to run both kinds:
+  `run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py` runs only the user
+  checks for `USER` and only the repository checks for `REPOSITORY`, so one of them alone leaves
+  the other kind of check as it is.
 - Disable a failed-only artifact retry (`retry_failed_only`) while the definition runs: the
   workflow refuses it after the mutation returned `ok` (`_ensure_failed_retry_is_possible` in the
   same module).
