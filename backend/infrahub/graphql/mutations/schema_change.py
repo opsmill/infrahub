@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from graphene import Boolean, Field, Mutation, ObjectType
 
-from infrahub.core.constants import GlobalPermissions
 from infrahub.core.schema_change.factory import (
     build_schema_change_repository,
     build_staged_impact_calculation_submitter,
@@ -15,10 +14,10 @@ from infrahub.exceptions import StagedSchemaChangeNotFoundError
 from infrahub.graphql.context import apply_external_context
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_log_data, get_logger
-from infrahub.permissions import define_global_permission_from_branch
 from infrahub.worker import WORKER_IDENTITY
 
 from ..types.task import TaskInfo
+from .schema_permission import raise_for_schema_permission
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
@@ -26,14 +25,6 @@ if TYPE_CHECKING:
     from ..initialization import GraphqlContext
 
 log = get_logger()
-
-
-def _validate_schema_permission(graphql_context: GraphqlContext) -> None:
-    graphql_context.active_permissions.raise_for_permission(
-        permission=define_global_permission_from_branch(
-            permission=GlobalPermissions.MANAGE_SCHEMA, branch_name=graphql_context.branch.name
-        )
-    )
 
 
 class SchemaChangeStagedTaskResult(ObjectType):
@@ -63,7 +54,7 @@ class SchemaChangeStagedImpactCalculate(Mutation):
         service = graphql_context.active_service
         db = graphql_context.db
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         staged = await build_schema_change_repository(db=db).get_staged_schema_change(branch=branch.name)
@@ -97,7 +88,7 @@ class SchemaChangeStagedDiscard(Mutation):
         graphql_context: GraphqlContext = info.context
         branch = graphql_context.branch
 
-        _validate_schema_permission(graphql_context=graphql_context)
+        raise_for_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
         repository = build_schema_change_repository(db=graphql_context.db)
