@@ -328,7 +328,7 @@ describe("Schema migrations tab", () => {
     // THEN
     const rows = component.getByRole("complementary").getByRole("button");
     await expect.element(rows.nth(2)).toBeVisible();
-    expect(rows.first().element().textContent).toMatch(/^staged/);
+    expect(rows.first().element().textContent).toMatch(/^Staged/);
     await expect
       .element(component.getByRole("navigation", { name: "Newer and older schema changes" }))
       .toHaveTextContent("1 / 3");

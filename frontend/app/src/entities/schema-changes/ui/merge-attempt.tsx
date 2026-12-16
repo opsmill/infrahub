@@ -292,28 +292,10 @@ export function BandMergeAttempt({
 
   if (staged) {
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-sm">
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <Icon
-            icon="mdi:lock-outline"
-            aria-hidden="true"
-            className="size-4 shrink-0 text-warning-strong"
-          />
-          Merging is not available while a schema is staged on this branch. Apply or discard it
-          first.
-        </span>
-        {/* The proposed change does not list the staged schema, so it has nothing to open. */}
-        {includeStaged && (
-          <Button
-            variant="outline"
-            size="xs"
-            className="ml-auto"
-            onPress={() => setSelectedId(staged.id)}
-          >
-            View the staged schema
-          </Button>
-        )}
-      </div>
+      <p className="flex items-center gap-1.5 pt-1 text-sm">
+        <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
+        Merging is not available while a schema is staged on this branch. Apply or discard it first.
+      </p>
     );
   }
   if (!isMergeAttemptShown(application)) return null;

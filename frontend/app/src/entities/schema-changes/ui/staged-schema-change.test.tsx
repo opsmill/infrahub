@@ -225,8 +225,10 @@ describe("the staged schema change", () => {
 
     // THEN
     const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
-    await expect.element(history.getByRole("button").first()).toMatchTextContent(/^staged/);
-    await expect.element(component.getByText("Staged", { exact: true })).toBeVisible();
+    await expect.element(history.getByRole("button").first()).toMatchTextContent(/^Staged/);
+    await expect
+      .element(component.getByRole("region").first().getByText("Staged", { exact: true }))
+      .toBeVisible();
     await expect
       .element(component.getByText("Would become revision 00004 if applied now"))
       .toBeVisible();
@@ -291,6 +293,45 @@ describe("the staged schema change", () => {
       .element(summaryRows(component).getByRole("listitem").first())
       .toMatchTextContent(expected);
   });
+
+  test.each<[string, Partial<DetailWire>, string]>([
+    ["would fail", { impact: WOULD_FAIL_IMPACT }, "Applying would fail"],
+    ["out of date", { impact: impactWith({ out_of_date: true }) }, "The impact is out of date"],
+    ["ready", {}, "Ready to apply"],
+  ])(
+    "marks the staged row of the history and says it is %s under its title",
+    async (_, overrides, title) => {
+      // GIVEN
+      const detail = stagedDetail(overrides);
+      mockStaged(detail);
+      vi.mocked(getStagedSchemaChangeFromApi).mockResolvedValue({
+        data: {
+          InfrahubSchemaChange: {
+            edges: [
+              {
+                node: {
+                  id: STAGED_ID,
+                  name: detail.name,
+                  impact: detail.impact,
+                  steps: detail.steps,
+                },
+              },
+            ],
+          },
+        },
+      });
+
+      // WHEN
+      const component = await render(<SchemaMigrationsPage />);
+
+      // THEN
+      const history = component.getByRole("complementary", { name: `Schema changes of ${BRANCH}` });
+      const stagedRow = history.getByRole("button").first();
+      await expect.element(stagedRow).toMatchTextContent(new RegExp(`^Staged.*${title}$`));
+      await expect.element(stagedRow).toHaveAttribute("aria-current", "true");
+      await expect.element(history.getByRole("button").nth(1)).not.toMatchTextContent(/Staged/);
+    }
+  );
 
   test("says on which data the impact was calculated, what changed since, and what applying would do", async () => {
     // GIVEN

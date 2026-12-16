@@ -298,6 +298,19 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
+  test("says merging is not available while a schema is staged, without a button to the staged schema it already lists first", async () => {
+    mockBranch({ branchName: "branch-1", staged: generateApplyRefusedWire() });
+    mockMergeAttempt(null);
+    const screen = await renderBranchTab("branch-1");
+
+    await expect
+      .element(screen.getByText(/^Merging is not available while a schema is staged/))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "View the staged schema" }))
+      .not.toBeInTheDocument();
+  });
+
   test("shows a failed apply first, with the migrations it did not apply, then the older refused apply", async () => {
     mockBranch({ branchName: "branch-1", staged: generateApplyFailedWire() });
     mockMergeAttempt(null);

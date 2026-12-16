@@ -673,7 +673,7 @@ describe("the result of the merge into the default branch", () => {
     await expect
       .element(history.getByRole("button", { name: /00002/ }))
       .toMatchTextContent("Would fail on main · 37 objects");
-    expect(history.getByRole("button", { name: /^staged/ }).element().textContent).not.toMatch(
+    expect(history.getByRole("button", { name: /^Staged/ }).element().textContent).not.toMatch(
       /main/
     );
     const summary = component.getByRole("list", { name: "Result of the schema change" });
