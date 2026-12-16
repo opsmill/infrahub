@@ -9702,7 +9702,7 @@ One load, merge, rebase or apply of a staged schema change that applied schema c
 """
 type InfrahubSchemaChangeApplication {
   """
-  For a load: the timestamp of its graph writes. For a merge: the merge timestamp.
+  For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started.
   """
   at: DateTime!
   """
@@ -9710,7 +9710,7 @@ type InfrahubSchemaChangeApplication {
   """
   branch: String!
   """
-  The `branched_from` of the branch before a rebase. Null for a load and a merge.
+  The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply.
   """
   branched_from: DateTime
   created_at: DateTime!
@@ -9728,7 +9728,7 @@ type InfrahubSchemaChangeApplication {
     offset: Int
   ): InfrahubSchemaChangeValidations!
   id: ID!
-  """Branch that was merged. Null for a load and a rebase."""
+  """Branch that was merged. Null for a load, a rebase and an apply."""
   source_branch: String
   status: SchemaChangeApplicationStatus!
   steps(

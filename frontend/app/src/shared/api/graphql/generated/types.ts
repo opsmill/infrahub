@@ -18725,11 +18725,11 @@ export type InfrahubRepositoryBranchStatusType = {
 /** One load, merge, rebase or apply of a staged schema change that applied schema changes to a branch. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. For an apply: the time the apply started. */
   at: Scalars['DateTime']['output'];
   /** Branch that the schema changes were applied to. For a merge: the default branch. */
   branch: Scalars['String']['output'];
-  /** The `branched_from` of the branch before a rebase. Null for a load and a merge. */
+  /** The `branched_from` of the branch before a rebase. Null for a load, a merge and an apply. */
   branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
@@ -18737,7 +18737,7 @@ export type InfrahubSchemaChangeApplication = {
   /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  /** Branch that was merged. Null for a load and a rebase. */
+  /** Branch that was merged. Null for a load, a rebase and an apply. */
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
   steps: InfrahubSchemaChangeSteps;
