@@ -301,13 +301,13 @@ class SchemaChangeRunningStagedApplyListQuery(Query):
 
     def __init__(self, branch_name: str | None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.params["branch_name"] = branch_name
         self.params["staged_status"] = SchemaChangeStatus.STAGED.value
         self.params["apply_type"] = SchemaChangeApplicationType.APPLY.value
         self.params["running_application_status"] = SchemaChangeApplicationStatus.RUNNING.value
         self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
         self.params["running_migration_status"] = SchemaChangeMigrationStatus.RUNNING.value
         if branch_name is not None:
+            self.params["branch_name"] = branch_name
             self.add_to_query(
                 "MATCH (schema_change:%(schema_change_label)s {branch: $branch_name, status: $staged_status})"
                 % CYPHER_NAMES
