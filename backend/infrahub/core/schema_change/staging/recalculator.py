@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NoReturn
 
-from infrahub.exceptions import StagedSchemaChangeNotFoundError, StagedSchemaChangeReplacedDuringRecalculationError
+from infrahub.core.schema_change.staging.apply_state import describe_apply_ended_during_request
+from infrahub.exceptions import (
+    StagedSchemaChangeApplyUnfinishedError,
+    StagedSchemaChangeNotFoundError,
+    StagedSchemaChangeReplacedDuringRecalculationError,
+)
 
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
@@ -43,9 +48,13 @@ class StagedImpactRecalculator:
 
     async def _refuse_unwritten_replacement(self, *, branch_name: str, schema_change_id: str) -> NoReturn:
         # The replacement also writes nothing when a staging replaced the change or an apply started after the read.
-        current = await self.gate.refuse_unfinished_apply(branch_name=branch_name)
+        current = await self.gate.read(branch_name=branch_name)
         if current is None:
             raise StagedSchemaChangeNotFoundError(branch_name=branch_name)
-        if str(current.schema_change.uuid) != schema_change_id:
+        if current.refusal is not None:
+            raise StagedSchemaChangeApplyUnfinishedError(input_value=current.refusal)
+        if str(current.staged.schema_change.uuid) != schema_change_id:
             raise StagedSchemaChangeReplacedDuringRecalculationError(branch_name=branch_name)
-        await self.gate.refuse_apply_found_running(branch_name=branch_name)
+        raise StagedSchemaChangeApplyUnfinishedError(
+            input_value=describe_apply_ended_during_request(branch_name=branch_name)
+        )

@@ -86,10 +86,6 @@ NO_OPERATION_ERROR = (
 )
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 APPLY_RUNNING_ERROR = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
-APPLY_ENDED_ERROR = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
-    "since. Retry the request."
-)
 INVALID_FILES_ERROR = "The attribute manufacturer of TestingDevice has an invalid label"
 CANDIDATE_WARNING = SchemaWarning(type=SchemaWarningType.KEPT_VALUE, message="The label of manufacturer is kept")
 NO_FIELD_CLEARS = SchemaFieldClears()
@@ -320,12 +316,12 @@ REFUSED_STAGING_CASES: list[RefusedStagingCase] = [
         expected_error=APPLY_RUNNING_ERROR,
     ),
     RefusedStagingCase(
-        name="stage_statement_found_a_running_apply_that_ended_before_the_next_read",
+        name="stage_statement_found_a_running_apply",
         apply_found_from_check=None,
         candidate_error=None,
         stores=False,
         expected_stagings=1,
-        expected_error=APPLY_ENDED_ERROR,
+        expected_error=APPLY_RUNNING_ERROR,
     ),
 ]
 

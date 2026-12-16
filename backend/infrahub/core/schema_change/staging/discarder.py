@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.repository import StagedSchemaChangeState
+from infrahub.core.schema_change.staging.apply_state import describe_apply_ended_during_request
+from infrahub.exceptions import StagedSchemaChangeApplyUnfinishedError
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import StagedSchemaChangeDiscardStore
@@ -37,4 +39,6 @@ class StagedSchemaChangeDiscarder:
         if not isinstance(reviewed, StagedSchemaChangeState):
             raise reviewed
         # The same change is still staged, so the statement found an apply of it that ended before this read.
-        await self.gate.refuse_apply_found_running(branch_name=branch_name)
+        raise StagedSchemaChangeApplyUnfinishedError(
+            input_value=describe_apply_ended_during_request(branch_name=branch_name)
+        )

@@ -74,6 +74,7 @@ class Recalculation:
     recalculator: StagedImpactRecalculator
     store: RecordingImpactStore
     workflow: ContextRecordingWorkflow
+    schema_changes: SequencedStagedSchemaChangeReader
 
     async def run(self) -> str:
         task = await self.recalculator.recalculate(
@@ -94,10 +95,11 @@ def build_recalculation(*, reads: list[StagedSchemaChangeState | None], replaces
         journal=[],
     )
     workflow = ContextRecordingWorkflow()
+    schema_changes = SequencedStagedSchemaChangeReader(sequence=reads)
     return Recalculation(
         recalculator=StagedImpactRecalculator(
             gate=StagedApplyGate(
-                schema_changes=SequencedStagedSchemaChangeReader(sequence=reads),
+                schema_changes=schema_changes,
                 branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
                 lock_reader=build_running_application_lock_reader(),
             ),
@@ -105,6 +107,7 @@ def build_recalculation(*, reads: list[StagedSchemaChangeState | None], replaces
         ),
         store=store,
         workflow=workflow,
+        schema_changes=schema_changes,
     )
 
 
@@ -183,4 +186,4 @@ async def test_recalculation_is_refused_with_what_the_reads_of_the_staged_change
     with pytest.raises(case.error, match=f"^{re.escape(case.expected_message)}$"):
         await recalculation.run()
 
-    assert recalculation.workflow.submit_calls == []
+    assert (recalculation.workflow.submit_calls, recalculation.schema_changes.nbr_reads) == ([], len(case.reads))

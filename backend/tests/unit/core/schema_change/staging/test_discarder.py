@@ -64,11 +64,13 @@ def build_staged(
 
 
 def build_discarder(
-    *, staged: list[StagedSchemaChangeState | None], store: RecordingDiscardStore
+    *, staged: list[StagedSchemaChangeState | None] | SequencedStagedSchemaChangeReader, store: RecordingDiscardStore
 ) -> StagedSchemaChangeDiscarder:
     return StagedSchemaChangeDiscarder(
         gate=StagedApplyGate(
-            schema_changes=SequencedStagedSchemaChangeReader(sequence=staged),
+            schema_changes=staged
+            if isinstance(staged, SequencedStagedSchemaChangeReader)
+            else SequencedStagedSchemaChangeReader(sequence=staged),
             branch_reader=FixedBranchReader(branches=[Branch(name=BRANCH_NAME)], journal=[]),
             lock_reader=build_running_application_lock_reader(),
         ),
@@ -136,9 +138,10 @@ async def test_discard_whose_statement_deleted_nothing_reads_the_apply_again_and
     case: DeletedNothingCase,
 ) -> None:
     store = RecordingDiscardStore(deletes=False)
-    discarder = build_discarder(staged=[build_staged(running_apply_started_at=None), case.second_read], store=store)
+    reader = SequencedStagedSchemaChangeReader(sequence=[build_staged(running_apply_started_at=None), case.second_read])
+    discarder = build_discarder(staged=reader, store=store)
 
     with pytest.raises(case.error, match=f"^{re.escape(case.message)}$"):
         await discarder.discard(branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID)
 
-    assert store.discards == [(BRANCH_NAME, SCHEMA_CHANGE_ID)]
+    assert (store.discards, reader.nbr_reads) == ([(BRANCH_NAME, SCHEMA_CHANGE_ID)], 2)

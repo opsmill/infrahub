@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from enum import Enum
 
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR
+
 
 class StagedApplyState(Enum):
     NONE = "none"
@@ -22,6 +24,11 @@ class StagedApplyState(Enum):
 def describe_running_apply(*, branch_name: str) -> str:
     """Return the refusal of a request on the staged schema change of a branch while an apply of it runs."""
     return f"An apply of the schema change staged on branch '{branch_name}' is running."
+
+
+def describe_apply_ended_during_request(*, branch_name: str) -> str:
+    """Return the refusal of a request whose write found a running apply that ended before the next read of the apply."""
+    return SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR.format(branch=branch_name)
 
 
 def describe_stopped_apply(*, branch_name: str) -> str:

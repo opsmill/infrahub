@@ -4,10 +4,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.cancellation import finish_despite_cancellation
+from infrahub.core.schema_change.staging.apply_state import describe_running_apply
 from infrahub.core.timestamp import Timestamp
 from infrahub.events import EventMeta
 from infrahub.events.schema_change_action import SchemaChangeStagedEvent
-from infrahub.exceptions import SchemaChangeWithoutOperationError, StagedImpactNotSubmittedError
+from infrahub.exceptions import (
+    SchemaChangeWithoutOperationError,
+    StagedImpactNotSubmittedError,
+    StagedSchemaChangeApplyUnfinishedError,
+)
 from infrahub.log import get_logger
 from infrahub.worker import WORKER_IDENTITY
 
@@ -151,8 +156,11 @@ class SchemaChangeStager:
             staged = await self.schema_changes.stage_schema_change(
                 branch=reading.branch.name, operations=candidate.operations, at=Timestamp(), user_id=account_id
             )
+            # An apply starts its application under the global schema lock and the gate above refuses a running one.
             if staged is None:
-                await self.apply_gate.refuse_apply_found_running(branch_name=reading.branch.name)
+                raise StagedSchemaChangeApplyUnfinishedError(
+                    input_value=describe_running_apply(branch_name=reading.branch.name)
+                )
 
         task_id = await self._announce_and_submit(
             branch=reading.branch, staged=staged, account_id=account_id, context=context, request_id=request_id

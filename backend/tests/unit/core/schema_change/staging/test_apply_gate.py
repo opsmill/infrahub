@@ -33,10 +33,6 @@ STAGED_AT = "2026-03-02T09:00:00.000000Z"
 APPLY_STARTED_AT = Timestamp("2026-03-03T09:58:00.000000Z")
 STOPPED_WORKER_ID = "task-worker-2"
 APPLY_RUNNING = f"An apply of the schema change staged on branch '{BRANCH_NAME}' is running."
-APPLY_ENDED = (
-    f"An apply of the schema change staged on branch '{BRANCH_NAME}' was running when this request ran, and has ended "
-    "since. Retry the request."
-)
 APPLY_STOPPED_WITHOUT_LOCK = (
     f"An apply of the schema change staged on branch '{BRANCH_NAME}' stopped before it ended, "
     f"and no worker holds its lock. Run 'infrahub recover apply {BRANCH_NAME} --force' to roll it back."
@@ -220,40 +216,6 @@ async def test_refuse_unfinished_apply_raises_the_refusal_of_the_state_of_the_ap
 
     with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(APPLY_LOCK_LEFT)}$"):
         await gate.refuse_unfinished_apply(branch_name=BRANCH_NAME)
-
-
-@dataclass(frozen=True)
-class FoundRunningCase:
-    name: str
-    staged: StagedSchemaChangeState
-    lock: StagedApplyLock
-    expected_message: str
-
-
-FOUND_RUNNING_CASES: list[FoundRunningCase] = [
-    FoundRunningCase(
-        name="apply_that_ended_before_the_read",
-        staged=STAGED,
-        lock=ABSENT_APPLY_LOCK,
-        expected_message=APPLY_ENDED,
-    ),
-    FoundRunningCase(
-        name="apply_that_the_read_finds_stopped",
-        staged=STAGED_WITH_A_RUNNING_APPLY,
-        lock=LEFT_LOCK,
-        expected_message=APPLY_STOPPED,
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FOUND_RUNNING_CASES])
-async def test_refuse_apply_found_running_raises_the_state_that_the_read_finds_or_an_apply_that_ended(
-    case: FoundRunningCase,
-) -> None:
-    gate = build_gate(staged=case.staged, lock_reader=FixedApplyLockReader(lock=case.lock))
-
-    with pytest.raises(StagedSchemaChangeApplyUnfinishedError, match=f"^{re.escape(case.expected_message)}$"):
-        await gate.refuse_apply_found_running(branch_name=BRANCH_NAME)
 
 
 async def test_check_reviewed_returns_the_staged_change_that_the_user_reviewed() -> None:
