@@ -416,8 +416,9 @@ class StagedApplyStateReader:
 ```
 
 `running_apply_started_at` is the `at` of the `running` apply application that
-`get_staged_schema_change` returns, or `None` when there is none. The calculation, the apply, the
-discard, the staging and the recoverer read the state through it.
+`get_staged_schema_change` returns, or `None` when there is none. The recalculation mutation (through
+`StagedApplyGate`), the apply, the discard, the staging and the recoverer read the state through it;
+the calculation does not read it.
 
 `describe_unfinished_apply` returns the text of the refusal of a state, or `None` for `NONE`. The
 text of `STOPPED` names `infrahub recover apply <branch>`, and the text of `STOPPED_WITHOUT_LOCK`
