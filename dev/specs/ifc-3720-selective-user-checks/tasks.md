@@ -1040,11 +1040,15 @@ from the backend pull request, so they start after it merges. Follow `frontend/a
   `trigger-check-definition-run` (`proposed-changed-user-checks` already gets "Proposed change"
   through `WORKFLOW_PREFIX_LABELS`). Keep the labels of `git-repository-trigger-user-checks` and
   `git-repository-user-checks-definition-trigger`, so past task runs keep a readable name.
-- [ ] T112 [US4] Only if PR #11868 has merged: change
-  `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy` (the file does not exist on
-  this branch on 2026-12-14) to return the requested check type alone, so the CI Pipeline tab no
-  longer marks the User-defined checks and System checks groups busy together, and update its Vitest
-  tests that assert the pairing.
+- [ ] T112 [US4] PR #11868 has merged, so the frontend still assumes that a user check run also
+  runs the repository checks. Update it and the Vitest tests that assert the pairing:
+  - `frontend/app/src/entities/diff/domain/rules/check.ts::checkTypesRunBy`: return the requested
+    check type alone, so the CI Pipeline tab no longer marks the User-defined checks and System
+    checks groups busy together;
+  - `check.ts::checkTypesToRun`: stop dropping `REPOSITORY` when `USER` is also requested, because
+    a `USER` request no longer runs the repository checks;
+  - `frontend/app/src/entities/diff/ui/checks/checks-text.ts`: the descriptions of
+    `CoreUserValidator` and `CoreRepositoryValidator` no longer say that each type runs the other.
 - [ ] T113 [P] [US3] Add an `added` changelog fragment in `changelog/`: a check definition page has a
   Run action that runs the check for all members of its target group or for selected members, and
   the task list shows readable names for the new check workflows.
