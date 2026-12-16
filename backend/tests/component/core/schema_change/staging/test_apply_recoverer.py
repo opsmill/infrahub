@@ -89,7 +89,6 @@ from .helpers import (
     BranchReaderThatStartsAMigration,
     MigrationCounterThatStops,
     RollbackerThatEndsTheApply,
-    SeededApply,
     UpdateExecutorThatStopsBeforeTheFinalStep,
     block_branch_for_an_apply,
     hold_apply_locks,
@@ -104,7 +103,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
     from infrahub.core.schema_change.protocols import BranchStateReader, MigrationCounter
-    from infrahub.core.schema_change.repository import StagedSchemaChange
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StartedApply
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import StoredSchemaChangeRecord
 
@@ -516,13 +515,14 @@ class TestRecoveryThatWaitsForAWorker:
 
     def _report(
         self,
-        apply: SeededApply,
+        branch_name: str,
+        apply: StartedApply,
         records: dict[str, StoredSchemaChangeRecord],
         outcome: StagedApplyRecoveryOutcome,
         error: str | None,
     ) -> StagedApplyRecoveryReport:
         return StagedApplyRecoveryReport(
-            branch=apply.branch_name,
+            branch=branch_name,
             action=StagedApplyRecoveryAction.ROLLBACK,
             schema_change_id=apply.schema_change_id,
             application_id=apply.application_id,
@@ -534,21 +534,17 @@ class TestRecoveryThatWaitsForAWorker:
     async def test_running_migration_refuses_the_recovery_even_when_forced(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-with-a-running-migration", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-with-a-running-migration"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         await _start_a_migration(db=db, step_id=apply.step_id)
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
-        refused = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
-        forced = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=True
-        )
+        refused = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
+        forced = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         expected_refusal = self._report(
+            branch_name=branch_name,
             apply=apply,
             records=records,
             outcome=StagedApplyRecoveryOutcome.REFUSED,
@@ -556,23 +552,23 @@ class TestRecoveryThatWaitsForAWorker:
         )
         assert (refused, forced) == ([expected_refusal], [expected_refusal])
         assert await read_schema_change_records(db=db) == records
-        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == APPLYING_AND_BLOCKED
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == APPLYING_AND_BLOCKED
 
     async def test_forced_recovery_of_an_apply_without_a_lock_and_with_a_running_migration_is_refused(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-without-a-lock-and-a-running-migration", lock_holder=None
-        )
+        branch_name = "apply-without-a-lock-and-a-running-migration"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=None)
         await _start_a_migration(db=db, step_id=apply.step_id)
         records = await read_schema_change_records(db=db)
 
         forced = await _build_recoverer(
             db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS
-        ).recover(branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=True)
+        ).recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         assert forced == [
             self._report(
+                branch_name=branch_name,
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.REFUSED,
@@ -584,9 +580,8 @@ class TestRecoveryThatWaitsForAWorker:
     async def test_migration_that_starts_before_the_step_fails_refuses_the_recovery(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-whose-migration-starts", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-whose-migration-starts"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         await build_schema_change_repository(db=db).create_migration_records(
             step_id=apply.step_id, migrations=[attribute_migration(causes=[stated_cause(position=0)])]
         )
@@ -595,12 +590,11 @@ class TestRecoveryThatWaitsForAWorker:
             db=db, cache=cache, branch_reader=BranchReaderThatStartsAMigration(db=db, step_id=apply.step_id)
         )
 
-        reports = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
+        reports = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         assert reports == [
             self._report(
+                branch_name=branch_name,
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.REFUSED,
@@ -612,23 +606,23 @@ class TestRecoveryThatWaitsForAWorker:
             recovered[apply.application_id].properties["status"],
             recovered[apply.step_id].properties["status"],
         ) == ("running", "running")
-        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == BranchBlock(
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == BranchBlock(
             status=BranchStatus.APPLY_FAILED, has_write_block=True
         )
 
     async def test_apply_without_a_lock_is_recovered_only_when_forced(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(db=db, cache=cache, branch_name="apply-without-a-lock", lock_holder=None)
+        branch_name = "apply-without-a-lock"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=None)
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
-        preview = await recoverer.preview(branch_name=apply.branch_name, force=False)
-        refused = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
+        preview = await recoverer.preview(branch_name=branch_name, force=False)
+        refused = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         expected_refusal = self._report(
+            branch_name=branch_name,
             apply=apply,
             records=records,
             outcome=StagedApplyRecoveryOutcome.REFUSED,
@@ -637,12 +631,16 @@ class TestRecoveryThatWaitsForAWorker:
         assert (preview, refused) == ([expected_refusal], [expected_refusal])
         assert await read_schema_change_records(db=db) == records
 
-        forced = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=True
-        )
+        forced = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         assert forced == [
-            self._report(apply=apply, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+            self._report(
+                branch_name=branch_name,
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
+            )
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
@@ -650,17 +648,14 @@ class TestRecoveryThatWaitsForAWorker:
     async def test_apply_whose_lock_an_active_worker_holds_is_not_recovered(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-of-an-active-worker", lock_holder=ACTIVE_WORKER_ID
-        )
+        branch_name = "apply-of-an-active-worker"
+        await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=ACTIVE_WORKER_ID)
         records = await read_schema_change_records(db=db)
         cache_before = dict(cache.storage)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
-        preview = await recoverer.preview(branch_name=apply.branch_name, force=True)
-        reports = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=True
-        )
+        preview = await recoverer.preview(branch_name=branch_name, force=True)
+        reports = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         assert (preview, reports) == ([], [])
         assert await read_schema_change_records(db=db) == records
@@ -669,39 +664,52 @@ class TestRecoveryThatWaitsForAWorker:
     async def test_apply_whose_update_started_seconds_ago_is_recovered_once_the_grace_period_after_its_start_passed(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-with-a-recent-update", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-with-a-recent-update"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         repository = build_schema_change_repository(db=db)
         assert await repository.set_staged_apply_update_at(application_id=apply.application_id, at=Timestamp())
         records = await read_schema_change_records(db=db)
 
         reports = await _build_recoverer(
             db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS
-        ).recover(branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False)
+        ).recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         assert reports == [
-            self._report(apply=apply, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+            self._report(
+                branch_name=branch_name,
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
+            )
         ]
         await verify_graph(db=db)
 
     async def test_recovery_leaves_a_stopped_apply_that_the_preview_did_not_list(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
+        listed_branch_name = "apply-listed-by-the-preview"
         listed = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-listed-by-the-preview", lock_holder=STOPPED_WORKER_ID
+            db=db, cache=cache, branch_name=listed_branch_name, lock_holder=STOPPED_WORKER_ID
         )
+        unlisted_branch_name = "apply-stopped-after-the-preview"
         unlisted = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-stopped-after-the-preview", lock_holder=STOPPED_WORKER_ID
+            db=db, cache=cache, branch_name=unlisted_branch_name, lock_holder=STOPPED_WORKER_ID
         )
         records = await read_schema_change_records(db=db)
 
         reports = await _build_recoverer(
             db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS
-        ).recover(branch_name=None, branch_names=frozenset({listed.branch_name}), force=False)
+        ).recover(branch_name=None, branch_names=frozenset({listed_branch_name}), force=False)
 
         assert reports == [
-            self._report(apply=listed, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+            self._report(
+                branch_name=listed_branch_name,
+                apply=listed,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
+            )
         ]
         await verify_graph(db=db)
         recovered = await read_schema_change_records(db=db)
@@ -710,16 +718,15 @@ class TestRecoveryThatWaitsForAWorker:
             recovered[unlisted.application_id].properties["status"],
         ) == ("failed", "running")
         assert (
-            await _read_branch_block(db=db, cache=cache, branch_name=listed.branch_name),
-            await _read_branch_block(db=db, cache=cache, branch_name=unlisted.branch_name),
+            await _read_branch_block(db=db, cache=cache, branch_name=listed_branch_name),
+            await _read_branch_block(db=db, cache=cache, branch_name=unlisted_branch_name),
         ) == (OPEN_AND_UNBLOCKED, APPLYING_AND_BLOCKED)
 
     async def test_apply_that_ended_before_its_rollback_is_refused_and_not_rolled_back(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-ended-by-another-run", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-ended-by-another-run"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer_with(
             db=db,
@@ -730,12 +737,11 @@ class TestRecoveryThatWaitsForAWorker:
             rollbacker=RollbackerThatFails(db=db),
         )
 
-        reports = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
+        reports = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         assert reports == [
             self._report(
+                branch_name=branch_name,
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.REFUSED,
@@ -743,16 +749,15 @@ class TestRecoveryThatWaitsForAWorker:
             )
         ]
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["error"] == OTHER_RUN_ERROR
-        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == BranchBlock(
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == BranchBlock(
             status=BranchStatus.APPLY_FAILED, has_write_block=True
         )
 
     async def test_apply_that_ended_during_its_rollback_is_reported_as_failed(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-ended-during-the-rollback", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-ended-during-the-rollback"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer_with(
             db=db,
@@ -760,12 +765,11 @@ class TestRecoveryThatWaitsForAWorker:
             rollbacker=RollbackerThatEndsTheApply(db=db, application_id=apply.application_id, error=OTHER_RUN_ERROR),
         )
 
-        reports = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
+        reports = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         assert reports == [
             self._report(
+                branch_name=branch_name,
                 apply=apply,
                 records=records,
                 outcome=StagedApplyRecoveryOutcome.FAILED,
@@ -774,27 +778,32 @@ class TestRecoveryThatWaitsForAWorker:
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["error"] == OTHER_RUN_ERROR
-        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == BranchBlock(
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == BranchBlock(
             status=BranchStatus.APPLY_FAILED, has_write_block=True
         )
 
     async def test_forced_recovery_deletes_the_locks_without_expiry_whose_token_names_no_worker(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-with-unreadable-locks", lock_holder=None
-        )
-        impact_lock_key, apply_lock_key = _apply_lock_keys(branch_name=apply.branch_name)
+        branch_name = "apply-with-unreadable-locks"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=None)
+        impact_lock_key, apply_lock_key = _apply_lock_keys(branch_name=branch_name)
         for key in (impact_lock_key, apply_lock_key, GLOBAL_SCHEMA_LOCK_KEY):
             await cache.set(key=key, value=UNREADABLE_LOCK_TOKEN)
         records = await read_schema_change_records(db=db)
 
         reports = await _build_recoverer(
             db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS
-        ).recover(branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=True)
+        ).recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=True)
 
         assert reports == [
-            self._report(apply=apply, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+            self._report(
+                branch_name=branch_name,
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
+            )
         ]
         await verify_graph(db=db)
         assert {key: cache.storage.get(key) for key in (impact_lock_key, apply_lock_key, GLOBAL_SCHEMA_LOCK_KEY)} == {
@@ -806,30 +815,41 @@ class TestRecoveryThatWaitsForAWorker:
     async def test_branch_whose_apply_failed_is_recovered_without_force_when_no_worker_holds_its_lock(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
+        branch_name = "apply-whose-rollback-failed"
         apply = await seed_stopped_apply(
             db=db,
             cache=cache,
-            branch_name="apply-whose-rollback-failed",
+            branch_name=branch_name,
             lock_holder=None,
             branch_status=BranchStatus.APPLY_FAILED,
         )
         records = await read_schema_change_records(db=db)
         recoverer = _build_recoverer(db=db, cache=cache, grace_period_seconds=STOPPED_APPLY_GRACE_PERIOD_SECONDS)
 
-        preview = await recoverer.preview(branch_name=apply.branch_name, force=False)
-        reports = await recoverer.recover(
-            branch_name=apply.branch_name, branch_names=frozenset({apply.branch_name}), force=False
-        )
+        preview = await recoverer.preview(branch_name=branch_name, force=False)
+        reports = await recoverer.recover(branch_name=branch_name, branch_names=frozenset({branch_name}), force=False)
 
         assert preview == [
-            self._report(apply=apply, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERABLE, error=None)
+            self._report(
+                branch_name=branch_name,
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERABLE,
+                error=None,
+            )
         ]
         assert reports == [
-            self._report(apply=apply, records=records, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+            self._report(
+                branch_name=branch_name,
+                apply=apply,
+                records=records,
+                outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                error=None,
+            )
         ]
         await verify_graph(db=db)
         assert (await read_schema_change_records(db=db))[apply.application_id].properties["status"] == "failed"
-        assert await _read_branch_block(db=db, cache=cache, branch_name=apply.branch_name) == OPEN_AND_UNBLOCKED
+        assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == OPEN_AND_UNBLOCKED
 
     async def test_branch_left_applying_with_no_running_application_is_reopened_and_its_locks_cleared(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None

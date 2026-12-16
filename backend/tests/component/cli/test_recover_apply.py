@@ -90,7 +90,8 @@ class TestRecoverApplyCommand:
     async def test_refused_recovery_prints_the_refusal_and_exits_with_an_error(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(db=db, cache=cache, branch_name="apply-without-a-lock", lock_holder=None)
+        branch_name = "apply-without-a-lock"
+        await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=None)
         records = await read_schema_change_records(db=db)
         console = _console()
 
@@ -99,7 +100,7 @@ class TestRecoverApplyCommand:
             await run_staged_apply_recovery(
                 console=console,
                 recoverer=self._recoverer(db=db, cache=cache),
-                branch=apply.branch_name,
+                branch=branch_name,
                 yes=False,
                 force=False,
             )
@@ -111,16 +112,15 @@ class TestRecoverApplyCommand:
     async def test_recovery_prints_one_line_for_each_branch(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-of-a-stopped-worker", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-of-a-stopped-worker"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         step_at = str((await read_schema_change_records(db=db))[apply.step_id].properties["at"])
         console = _console()
 
         await run_staged_apply_recovery(
             console=console,
             recoverer=self._recoverer(db=db, cache=cache),
-            branch=apply.branch_name,
+            branch=branch_name,
             yes=True,
             force=False,
         )
@@ -134,8 +134,9 @@ class TestRecoverApplyCommand:
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
     ) -> None:
         """The apply without a lock of the refusal case before this one is still stopped, and is refused again."""
+        recovered_branch_name = "recovered-apply"
         recovered = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="recovered-apply", lock_holder=STOPPED_WORKER_ID
+            db=db, cache=cache, branch_name=recovered_branch_name, lock_holder=STOPPED_WORKER_ID
         )
         records = await read_schema_change_records(db=db)
         step_at = str(records[recovered.step_id].properties["at"])
@@ -157,9 +158,8 @@ class TestRecoverApplyCommand:
     async def test_declined_confirmation_changes_nothing_and_exits_with_an_error(
         self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-whose-recovery-is-declined", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-whose-recovery-is-declined"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         records = await read_schema_change_records(db=db)
         step_at = str(records[apply.step_id].properties["at"])
         monkeypatch.setattr(typer, "confirm", lambda _text: False)
@@ -170,7 +170,7 @@ class TestRecoverApplyCommand:
             await run_staged_apply_recovery(
                 console=console,
                 recoverer=self._recoverer(db=db, cache=cache),
-                branch=apply.branch_name,
+                branch=branch_name,
                 yes=False,
                 force=False,
             )
@@ -187,9 +187,8 @@ class TestRecoverApplyCommand:
     ) -> None:
         """The recoverer replaces the schema of the registry, which the test puts back."""
         monkeypatch.setattr(registry, "schema", registry.schema)
-        apply = await seed_stopped_apply(
-            db=db, cache=cache, branch_name="apply-recovered-by-the-command", lock_holder=STOPPED_WORKER_ID
-        )
+        branch_name = "apply-recovered-by-the-command"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
         step_at = str((await read_schema_change_records(db=db))[apply.step_id].properties["at"])
         with pinned_apply_grace_period():
             recoverer = build_command_staged_apply_recoverer(
@@ -197,9 +196,7 @@ class TestRecoverApplyCommand:
             )
         console = _console()
 
-        await run_staged_apply_recovery(
-            console=console, recoverer=recoverer, branch=apply.branch_name, yes=True, force=False
-        )
+        await run_staged_apply_recovery(console=console, recoverer=recoverer, branch=branch_name, yes=True, force=False)
 
         assert _printed_lines(console) == [
             ROLLBACK_PREVIEW.format(branch="apply-recovered-by-the-command", at=step_at),

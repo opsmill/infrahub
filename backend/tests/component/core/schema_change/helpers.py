@@ -726,13 +726,13 @@ APPLY_FAILURE_ERROR = "The migration node.attribute.add failed on 2 nodes"
 
 
 async def start_apply_of_staged_schema_change(
-    *, db: InfrahubDatabase, branch: str, schema_change_id: str
+    *, db: InfrahubDatabase, branch: str, schema_change_id: str, at: Timestamp | None = None
 ) -> StartedApply:
-    """Start an apply of the staged schema change of a branch, which leaves its application and its step running."""
+    """Start an apply of the staged schema change of a branch at `at`, or now when none, which leaves its application and its step running."""
     started = await build_schema_change_repository(db=db).start_staged_apply(
         schema_change_id=schema_change_id,
         branch=branch,
-        at=Timestamp(),
+        at=at or Timestamp(),
         branch_schema_changed_at=None,
         user_id=SYSTEM_USER_ID,
     )

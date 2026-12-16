@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 from infrahub.core.branch import Branch
@@ -21,7 +20,11 @@ from infrahub.core.schema_change.staging.apply_write_blocker import StagedApplyW
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from tests.component.core.merge.helpers import WorkerStoppedError
-from tests.component.core.schema_change.helpers import STOPPED_APPLY_AGE_HOURS, stage_with_completed_impact
+from tests.component.core.schema_change.helpers import (
+    STOPPED_APPLY_AGE_HOURS,
+    stage_with_completed_impact,
+    start_apply_of_staged_schema_change,
+)
 from tests.helpers.schema_change import build_seeded_operations
 
 if TYPE_CHECKING:
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
     from infrahub.core.query.rollback import RollbackScope
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
+    from infrahub.core.schema_change.repository import StartedApply
     from infrahub.database import InfrahubDatabase
     from tests.adapters.cache import MemoryCache
 
@@ -176,14 +180,6 @@ async def hold_apply_locks(*, cache: MemoryCache, branch_name: str, worker_id: s
         await cache.set(key=key, value=lock_token(worker_id, requested_at=requested_at))
 
 
-@dataclass(frozen=True)
-class SeededApply:
-    branch_name: str
-    schema_change_id: str
-    application_id: str
-    step_id: str
-
-
 async def seed_stopped_apply(
     *,
     db: InfrahubDatabase,
@@ -191,7 +187,7 @@ async def seed_stopped_apply(
     branch_name: str,
     lock_holder: str | None,
     branch_status: BranchStatus = BranchStatus.APPLYING,
-) -> SeededApply:
+) -> StartedApply:
     """Leave a running apply, started an hour ago, on a new branch in `branch_status`.
 
     Its apply lock is held by `lock_holder`, which asked for it when the apply started, or by no worker when none.
@@ -202,22 +198,12 @@ async def seed_stopped_apply(
         db=db, branch=branch_name, operations=build_seeded_operations(nbr_operations=SEEDED_NBR_OPERATIONS)
     )
     started_at = Timestamp().subtract(hours=STOPPED_APPLY_AGE_HOURS)
-    started = await build_schema_change_repository(db=db).start_staged_apply(
-        schema_change_id=staged.schema_change_id,
-        branch=branch_name,
-        at=started_at,
-        branch_schema_changed_at=None,
-        user_id=SYSTEM_USER_ID,
+    started = await start_apply_of_staged_schema_change(
+        db=db, branch=branch_name, schema_change_id=staged.schema_change_id, at=started_at
     )
-    assert started is not None
     if lock_holder is not None:
         await cache.set(
             key=get_lock_cache_key(name=branch_name, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE),
             value=lock_token(lock_holder, requested_at=started_at),
         )
-    return SeededApply(
-        branch_name=branch_name,
-        schema_change_id=staged.schema_change_id,
-        application_id=started.application_id,
-        step_id=started.step_id,
-    )
+    return started
