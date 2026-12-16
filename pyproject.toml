@@ -1022,7 +1022,6 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1045,7 +1044,6 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 import-not-found = "ignore"
 
@@ -1059,7 +1057,6 @@ include = ["python_testcontainers/**"]
 ##################################################################################################
 invalid-assignment = "ignore"
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 ##################################################################################################
 # backend/infrahub/core/** type-check debt, scoped per file/module instead of core-wide.         #
@@ -1440,7 +1437,6 @@ include = ["backend/infrahub/generators/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/git_credential/**"]
@@ -1453,7 +1449,6 @@ include = ["backend/infrahub/git_credential/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1467,7 +1462,6 @@ include = ["backend/infrahub/webhook/**"]
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/computed_attribute/**"]
@@ -1508,7 +1502,6 @@ include = ["backend/infrahub/*.py"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-incompatible-method-override = "ignore"
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
@@ -1521,7 +1514,6 @@ include = ["backend/infrahub/events/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/menu/**"]
@@ -1560,7 +1552,6 @@ include = ["backend/tests/helpers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/tests/integration/**"]
@@ -1602,7 +1593,6 @@ include = ["backend/tests/integration_docker/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1615,7 +1605,6 @@ include = ["backend/tests/scale/**"]
 ##################################################################################################
 invalid-assignment = "ignore"
 not-iterable = "ignore"
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 import-not-found = "ignore"
 unsupported-operator = "ignore"
@@ -1628,7 +1617,6 @@ include = ["backend/tests/fixtures/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 import-not-found = "ignore"
 invalid-argument-type = "ignore"
@@ -1661,7 +1649,6 @@ include = ["backend/tests/test_data/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 ##################################################################################################
 # Type-check debt that ty 1.x reports and mypy did not. Each override's `include` list IS the    #
