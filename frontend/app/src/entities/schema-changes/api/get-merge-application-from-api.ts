@@ -10,6 +10,7 @@ const MERGE_APPLICATION = graphql(
   query GetSchemaChangeMergeApplication(
     $sourceBranch: String!
     $stepsLimit: Int
+    $stepsOffset: Int
     $migrationsLimit: Int
     $validationsLimit: Int
     $failingNodesLimit: Int
@@ -22,7 +23,7 @@ const MERGE_APPLICATION = graphql(
       at
       updated_at
       error
-      steps(limit: $stepsLimit) {
+      steps(limit: $stepsLimit, offset: $stepsOffset) {
         count
         edges {
           node {
@@ -67,6 +68,7 @@ export interface GetMergeApplicationFromApiParams {
   /** The branch whose last merge into the default branch is read. */
   sourceBranch: string;
   stepsLimit: number;
+  stepsOffset: number;
   migrationsLimit: number;
   validationsLimit: number;
   failingNodesLimit: number;
