@@ -17,6 +17,7 @@ from infrahub.core.constants import (
     SchemaPathType,
 )
 from infrahub.core.models import SchemaBranchHash, SchemaItemCause
+from infrahub.core.query import QueryType
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
-    from infrahub.core.query import QueryType
     from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
@@ -991,10 +991,10 @@ RECORD_WRITE_RETRY_LIMIT = 3
 
 
 class TransientFailingDatabase(InfrahubDatabase):
-    """A database that records the name of each write, and fails the first writes of one query with a transient error.
+    """A database that records the name of each query, and fails the first runs of one query with a transient error.
 
-    The first `nbr_failures` writes named `failing_query_name` raise, and the others return one empty row.
-    Skipping the base __init__ leaves it without a driver, so a read fails with AttributeError.
+    The first `nbr_failures` queries named `failing_query_name` raise; the other writes return one empty row, and the
+    other reads return no row. Skipping the base __init__ leaves it without a driver.
     """
 
     def __init__(
@@ -1018,6 +1018,8 @@ class TransientFailingDatabase(InfrahubDatabase):
         self.write_names.append(name)
         if name == self.failing_query_name and self.write_names.count(name) <= self.nbr_failures:
             raise TransientError(TRANSIENT_ERROR)
+        if type is QueryType.READ:
+            return [], {}
         return [Record({})], {}
 
 

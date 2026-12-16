@@ -195,9 +195,12 @@ Its `Query` classes are in the `queries/` package, one module for each subject:
   or before a time.
 - `SchemaChangeDeleteByBranchQuery`: described under [Deleting a branch](#deleting-a-branch).
 
-Each write is one statement. Outside a transaction, a write that Neo4j rejects with a transient
-error runs again, with the retry settings of the database. Inside a transaction it does not run
-again, because a failed statement aborts the transaction and only its owner can run it again.
+Each read and each write of `SchemaChangeRepository` and `SchemaChangeImpactRepository` is one
+statement. Outside a transaction, a statement that Neo4j rejects with a transient error runs again,
+with the retry settings of the database. Inside a transaction it does not run again, because a
+failed statement aborts the transaction and only its owner can run it again. Each write is safe to
+run again: a transient error leaves it uncommitted, and the batched deletion of a branch deletes
+only what an earlier run left. The paged reads of `SchemaChangeHistoryReader` do not run again.
 
 `history_reader.py::SchemaChangeHistoryReader` holds the paged reads of the history query, with
 `SchemaChangeListQuery`, `SchemaChangeCountQuery`, the subclasses of `RecordPageQuery` (one for the

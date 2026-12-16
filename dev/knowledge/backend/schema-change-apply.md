@@ -168,7 +168,8 @@ The apply follows [the failure pattern of a merge](merge-failure-recovery.md):
   did not complete or the worker of the apply stopped
   ([BranchStatus](branch-status.md#branchstatus-enum)).
 - `staging/apply_branch_status.py::StoredStagedApplyBranchStatusWriter` writes the status and the
-  write block together. `mark_applying` and `mark_apply_failed` set the cache key of the block, then
+  write block together. Outside a transaction, a save of the status that Neo4j rejects with a
+  transient error runs again. `mark_applying` and `mark_apply_failed` set the cache key of the block, then
   save the status; `reopen` saves the status, then deletes the key. The key is
   `schema_change:apply_protected:<branch>` (`staging/apply_write_blocker.py::StagedApplyWriteBlocker`).
 - While the key is set, `BranchStatusChecker.check_applying_status` refuses every write on the
@@ -268,6 +269,10 @@ failed merge](merge-failure-recovery.md#the-shape-of-recovery): `GraphRollbacker
      ends with its own.
   5. It sets the branch to `OPEN` and deletes its write-block key.
   A `LOCK_CLEARING` recovery runs step 4 only, without `--force`.
+- The rollback and the restore of the schema hash run again after a transient database error,
+  because the rollback is resumable and the restore reads the branch again; the statements of the
+  repository and the saves of the branch status do the same ([The repository and the
+  reader](schema-changes.md#the-repository-and-the-reader)). The other reads of the branch do not.
 - A step that raises ends the recovery of that branch with a failure that names the step and the
   error (`SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR`); the branch stays `APPLY_FAILED`,
   so the next run finds it again without `--force`, and the next branch is still recovered. When

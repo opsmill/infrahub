@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 from infrahub_sdk.uuidt import UUIDT
+from neo4j.exceptions import TransientError
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -311,6 +312,21 @@ class RollbackerThatFails(GraphRollbacker):
     @override
     async def rollback(self, target_branch: Branch, ats: Sequence[Timestamp], scope: RollbackScope) -> None:
         raise AssertionError(f"The writes of the branch {target_branch.name} were rolled back")
+
+
+class RollbackerThatFailsOnceWithATransientError(GraphRollbacker):
+    """Fails the first rollback with a transient error before it writes, then rolls back."""
+
+    def __init__(self, db: InfrahubDatabase) -> None:
+        super().__init__(db=db)
+        self.nbr_calls = 0
+
+    @override
+    async def rollback(self, target_branch: Branch, ats: Sequence[Timestamp], scope: RollbackScope) -> None:
+        self.nbr_calls += 1
+        if self.nbr_calls == 1:
+            raise TransientError("The rollback was chosen as the victim of a deadlock")
+        await super().rollback(target_branch=target_branch, ats=ats, scope=scope)
 
 
 @dataclass(frozen=True)
@@ -649,6 +665,31 @@ class TestRecoveryThatWaitsForAWorker:
         ) == ("running", "running")
         assert await _read_branch_block(db=db, cache=cache, branch_name=branch_name) == BranchBlock(
             status=BranchStatus.APPLY_FAILED, has_write_block=True
+        )
+
+    async def test_rollback_stopped_by_a_transient_error_runs_again(
+        self, db: InfrahubDatabase, cache: MemoryCache, stored_schema: None
+    ) -> None:
+        branch_name = "apply-whose-rollback-runs-again"
+        apply = await seed_stopped_apply(db=db, cache=cache, branch_name=branch_name, lock_holder=STOPPED_WORKER_ID)
+        records = await read_schema_change_records(db=db)
+        rollbacker = RollbackerThatFailsOnceWithATransientError(db=db)
+
+        reports = await _build_recoverer_with(db=db, cache=cache, rollbacker=rollbacker).recover(
+            branch_name=branch_name, branch_names=frozenset({branch_name}), force=False
+        )
+
+        assert (reports, rollbacker.nbr_calls) == (
+            [
+                self._report(
+                    branch_name=branch_name,
+                    apply=apply,
+                    records=records,
+                    outcome=StagedApplyRecoveryOutcome.RECOVERED,
+                    error=None,
+                )
+            ],
+            2,
         )
 
     async def test_apply_without_a_lock_is_recovered_only_when_forced(

@@ -68,23 +68,23 @@ def build_running_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> 
 class SchemaChangeImpactRepository(StagedImpactStore):
     """The writes and the reads of the impact of the schema change that is staged on a branch.
 
-    The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
-    a write that Neo4j rejects with a transient error runs again.
+    The ID of each record is its `uuid`, which is time-ordered. Each read and each write is one statement; outside a
+    transaction, a statement that Neo4j rejects with a transient error runs again.
     """
 
     def __init__(self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer) -> None:
         self.db = db
         self.serializer = serializer
 
-    async def _write(self, query: Query) -> None:
+    async def _execute(self, query: Query) -> None:
         if self.db.is_transaction:
             # A failed statement aborts the caller's transaction, so only the caller that owns it can run it again.
             await query.execute(db=self.db)
             return
-        await self._write_with_retry(query=query)
+        await self._execute_with_retry(query=query)
 
-    @retry_db_transaction(name="schema_change_impact_record_write")
-    async def _write_with_retry(self, query: Query) -> None:
+    @retry_db_transaction(name="schema_change_impact_record_query")
+    async def _execute_with_retry(self, query: Query) -> None:
         await query.execute(db=self.db)
 
     async def replace_staged_impact_for_recalculation(
@@ -131,7 +131,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             impact_properties=self.serializer.impact_to_properties(record=impact),
             allows_running_apply=allows_running_apply,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None:
@@ -142,7 +142,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
 
         """
         query = SchemaChangeImpactQuery(impact_id=impact_id)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         properties = query.get_data()
         if properties is None:
             return None
@@ -157,7 +157,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
 
         """
         query = SchemaChangeImpactTaskQuery(impact_id=impact_id, task_id=task_id)
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
@@ -171,7 +171,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             return {}
 
         query = SchemaChangeImpactOfSchemaChangeQuery(schema_change_ids=schema_change_ids)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         impacts: dict[str, SchemaChangeImpact] = {}
         for row in query.get_data():
             if row.schema_change_id in impacts:
@@ -233,7 +233,7 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             if built is not None
             else [],
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     def _step_parameter(self, step: BuiltImpactStep, created_at: str) -> dict[str, object]:
@@ -310,5 +310,5 @@ class SchemaChangeImpactRepository(StagedImpactStore):
 
         """
         query = SchemaChangeImpactFailQuery(impact_id=impact_id, error=error)
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()

@@ -79,48 +79,89 @@ def _set_migration_records_status(repository: SchemaChangeRepository) -> Awaitab
     )
 
 
+def _get_step_status(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.get_step_status(step_id=STEP_ID)
+
+
+def _get_staged_schema_change(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.get_staged_schema_change(branch="main")
+
+
+def _get_highest_applied_version(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.get_highest_applied_version(branch="main")
+
+
+def _list_running_staged_applies(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.list_running_staged_applies(branch=None)
+
+
+def _fail_stopped_apply_step(repository: SchemaChangeRepository) -> Awaitable[object]:
+    return repository.fail_stopped_apply_step(
+        application_id=SCHEMA_CHANGE_ID, error="stopped", fail_running_migrations=False
+    )
+
+
 @dataclass(frozen=True)
-class RecordWriteCase:
+class RecordStatementCase:
     name: str
     query_name: str
-    write: Callable[[SchemaChangeRepository], Awaitable[object]]
+    run: Callable[[SchemaChangeRepository], Awaitable[object]]
 
 
-RECORD_WRITE_CASES = [
-    RecordWriteCase(name="create_schema_change", query_name="schema-change-create", write=_create_schema_change),
-    RecordWriteCase(name="mark_applied", query_name="schema-change-mark-applied", write=_mark_applied),
-    RecordWriteCase(name="mark_failed", query_name="schema-change-mark-failed", write=_mark_failed),
-    RecordWriteCase(
-        name="create_migration_records", query_name="schema-change-migration-create", write=_create_migration_records
+RECORD_STATEMENT_CASES = [
+    RecordStatementCase(name="create_schema_change", query_name="schema-change-create", run=_create_schema_change),
+    RecordStatementCase(name="mark_applied", query_name="schema-change-mark-applied", run=_mark_applied),
+    RecordStatementCase(name="mark_failed", query_name="schema-change-mark-failed", run=_mark_failed),
+    RecordStatementCase(
+        name="create_migration_records", query_name="schema-change-migration-create", run=_create_migration_records
     ),
-    RecordWriteCase(
+    RecordStatementCase(
         name="set_migration_records_status",
         query_name="schema-change-migration-status-update",
-        write=_set_migration_records_status,
+        run=_set_migration_records_status,
+    ),
+    RecordStatementCase(
+        name="fail_stopped_apply_step", query_name="schema-change-stopped-apply-step-fail", run=_fail_stopped_apply_step
+    ),
+    RecordStatementCase(name="get_step_status", query_name="schema-change-step-status", run=_get_step_status),
+    RecordStatementCase(
+        name="get_staged_schema_change", query_name="schema-change-staged", run=_get_staged_schema_change
+    ),
+    RecordStatementCase(
+        name="get_highest_applied_version",
+        query_name="schema-change-highest-version",
+        run=_get_highest_applied_version,
+    ),
+    RecordStatementCase(
+        name="list_running_staged_applies",
+        query_name="schema-change-running-staged-apply-list",
+        run=_list_running_staged_applies,
     ),
 ]
 
 
 @pytest.mark.usefixtures("fast_record_write_retries")
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_WRITE_CASES])
-async def test_a_write_outside_a_transaction_runs_again_after_a_transient_error(test_case: RecordWriteCase) -> None:
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_STATEMENT_CASES])
+async def test_a_statement_outside_a_transaction_runs_again_after_a_transient_error(
+    test_case: RecordStatementCase,
+) -> None:
     db = TransientFailingDatabase(failing_query_name=test_case.query_name, nbr_failures=1)
 
-    await test_case.write(build_schema_change_repository(db=db))
+    await test_case.run(build_schema_change_repository(db=db))
 
     assert db.write_names == [test_case.query_name, test_case.query_name]
 
 
 @pytest.mark.usefixtures("fast_record_write_retries")
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_WRITE_CASES])
-async def test_a_write_in_a_transaction_raises_a_transient_error_without_running_again(
-    test_case: RecordWriteCase,
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RECORD_STATEMENT_CASES])
+async def test_a_statement_in_a_transaction_raises_a_transient_error_without_running_again(
+    test_case: RecordStatementCase,
 ) -> None:
     db = TransientFailingDatabase(
         failing_query_name=test_case.query_name, nbr_failures=1, mode=InfrahubDatabaseMode.TRANSACTION
     )
 
     with pytest.raises(TransientError, match=rf"^{TRANSIENT_ERROR}$"):
-        await test_case.write(build_schema_change_repository(db=db))
+        await test_case.run(build_schema_change_repository(db=db))
 
     assert db.write_names == [test_case.query_name]

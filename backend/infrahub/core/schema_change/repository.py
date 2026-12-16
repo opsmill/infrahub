@@ -175,23 +175,23 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 class SchemaChangeRepository:
     """The writes of a load, a rebase, a staging, a discard and an apply, the reads of the applied and staged schema changes, and the branch deletion.
 
-    The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
-    a write that Neo4j rejects with a transient error runs again.
+    The ID of each record is its `uuid`, which is time-ordered. Each read and each write is one statement; outside a
+    transaction, a statement that Neo4j rejects with a transient error runs again.
     """
 
     def __init__(self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer) -> None:
         self.db = db
         self.serializer = serializer
 
-    async def _write(self, query: Query) -> None:
+    async def _execute(self, query: Query) -> None:
         if self.db.is_transaction:
             # A failed statement aborts the caller's transaction, so only the caller that owns it can run it again.
             await query.execute(db=self.db)
             return
-        await self._write_with_retry(query=query)
+        await self._execute_with_retry(query=query)
 
-    @retry_db_transaction(name="schema_change_record_write")
-    async def _write_with_retry(self, query: Query) -> None:
+    @retry_db_transaction(name="schema_change_record_query")
+    async def _execute_with_retry(self, query: Query) -> None:
         await query.execute(db=self.db)
 
     async def create_schema_change(
@@ -263,7 +263,7 @@ class SchemaChangeRepository:
             application_properties=self.serializer.application_to_properties(record=application),
             step_properties=self.serializer.step_to_properties(record=step),
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return CreatedSchemaChange(
             schema_change_id=schema_change.uuid, application_id=application.uuid, step_id=step.uuid
         )
@@ -317,7 +317,7 @@ class SchemaChangeRepository:
             ],
             impact_properties=self.serializer.impact_to_properties(record=impact),
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         created = query.get_data()
         if created is None:
             return None
@@ -332,7 +332,7 @@ class SchemaChangeRepository:
 
         """
         query = SchemaChangeStagedQuery(branch_name=branch)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         stored = query.get_data()
         if stored is None:
             return None
@@ -358,7 +358,7 @@ class SchemaChangeRepository:
 
         """
         query = SchemaChangeStagedDiscardQuery(branch_name=branch, schema_change_id=schema_change_id)
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def start_staged_apply(
@@ -419,7 +419,7 @@ class SchemaChangeRepository:
             application_properties=self.serializer.application_to_properties(record=application),
             step_properties=self.serializer.step_to_properties(record=step),
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         if not query.get_data():
             return None
         return StartedApply(schema_change_id=schema_change_id, application_id=application.uuid, step_id=step.uuid)
@@ -437,7 +437,7 @@ class SchemaChangeRepository:
         query = SchemaChangeStagedApplyUpdateStartQuery(
             application_id=application_id, at=at.to_string(), updated_at=Timestamp().to_string()
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def mark_staged_applied(
@@ -460,7 +460,7 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
             user_id=user_id,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def mark_staged_refused(self, *, application_id: str, text: str, user_id: str) -> bool:
@@ -512,7 +512,7 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
             fail_running_migrations=fail_running_migrations,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         match query.get_data():
             case None:
                 return StoppedApplyStepFailure.APPLY_ENDED
@@ -531,7 +531,7 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
             user_id=user_id,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def list_running_staged_applies(self, *, branch: str | None) -> list[RunningStagedApply]:
@@ -542,7 +542,7 @@ class SchemaChangeRepository:
 
         """
         query = SchemaChangeRunningStagedApplyListQuery(branch_name=branch)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         return [
             RunningStagedApply(
                 branch=row.branch,
@@ -586,7 +586,7 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
             user_id=user_id,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
@@ -608,7 +608,7 @@ class SchemaChangeRepository:
             updated_at=Timestamp().to_string(),
             user_id=user_id,
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
@@ -649,7 +649,7 @@ class SchemaChangeRepository:
                 for record, migration in zip(records, migrations, strict=True)
             ],
         )
-        await self._write(query=query)
+        await self._execute(query=query)
 
     async def set_migration_records_status(
         self,
@@ -675,18 +675,18 @@ class SchemaChangeRepository:
             errors=errors,
             updated_at=Timestamp().to_string(),
         )
-        await self._write(query=query)
+        await self._execute(query=query)
         return query.get_data()
 
     async def get_step_status(self, *, step_id: str) -> SchemaChangeStepStatus | None:
         """Return the status of a step of a schema application, or None when the step is not stored."""
         query = await SchemaChangeStepStatusQuery.init(db=self.db, step_id=step_id)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         return query.get_data()
 
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
         query = await SchemaChangeHighestVersionQuery.init(db=self.db, branch_name=branch)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         highest = query.get_data()
         if highest is None:
             return None
@@ -697,7 +697,7 @@ class SchemaChangeRepository:
         query = await SchemaChangeHighestVersionAtQuery.init(
             db=self.db, branch_name=branch, applied_at_or_before=at.to_string()
         )
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         highest = query.get_data()
         if highest is None:
             return None
@@ -738,7 +738,7 @@ class SchemaChangeRepository:
                 for applied_range in ranges
             ]
         )
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         return {
             row.branch: AppliedSchemaChanges(
                 schema_changes=tuple(
@@ -796,7 +796,7 @@ class SchemaChangeRepository:
                 for schema_change_id, operations in operations_by_schema_change.items()
             ],
         )
-        await self._write(query=query)
+        await self._execute(query=query)
 
     def _operation_name_properties(self, operation: SchemaOperation) -> RecordProperties:
         properties = self.serializer.operation_to_properties(
@@ -831,7 +831,7 @@ class SchemaChangeRepository:
             QueryError: When the parent of a schema change is not stored.
 
         """
-        await self._write(query=SchemaChangeDeleteLoadsOfBranchQuery(branch_name=branch))
+        await self._execute(query=SchemaChangeDeleteLoadsOfBranchQuery(branch_name=branch))
 
         created_at = at.to_string()
         created_ids: list[str] = []
@@ -869,7 +869,7 @@ class SchemaChangeRepository:
                 parent_id=created_ids[-1] if created_ids else parent_id,
             )
             # The queries run one at a time because they belong to the transaction of the rebase.
-            await self._write(query=query)
+            await self._execute(query=query)
             created_ids.append(schema_change.uuid)
         return created_ids
 
@@ -880,5 +880,5 @@ class SchemaChangeRepository:
         commits each batch of `batch_size` records on its own.
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)
-        await query.execute(db=self.db)
+        await self._execute(query=query)
         return query.get_data()

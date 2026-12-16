@@ -22,6 +22,7 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.repository import StoppedApplyStepFailure
 from infrahub.core.schema_change.staging.apply_lock_reader import StagedApplyLockStatus
+from infrahub.database import retry_db_transaction
 from infrahub.lock import GLOBAL_SCHEMA_LOCK, get_lock_cache_key
 from infrahub.log import get_logger
 
@@ -129,7 +130,8 @@ class StagedApplyRecoverer:
     the branch the status open and lifts the block. The schema change stays staged, so the schema owner can apply it
     again. The recovery sets an applying branch to apply failed before its first write, so a run that
     stops part way leaves a branch that the next run recovers without force. A forced recovery also sets a running
-    migration record to failed, so a run that stops after that is not refused by the record.
+    migration record to failed, so a run that stops after that is not refused by the record. It runs outside a
+    transaction, so its rollback and its restore of the schema hash run again after a transient database error.
     """
 
     def __init__(
@@ -316,16 +318,9 @@ class StagedApplyRecoverer:
                             else SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR,
                         )
                     step = StagedApplyRecoveryStep.ROLLBACK
-                    await self.rollbacker.rollback(
-                        target_branch=branch, ats=[apply.at], scope=RollbackScope.AT_TIMESTAMP
-                    )
+                    await self._roll_back(branch=branch, apply=apply)
                     step = StagedApplyRecoveryStep.REALIGNMENT
-                    await self.schema_realigner.realign(
-                        branch_name=apply.branch,
-                        captured_schema_changed_at=apply.branch_schema_changed_at.to_string()
-                        if apply.branch_schema_changed_at is not None
-                        else None,
-                    )
+                    await self._restore_schema_hash(apply=apply)
                     step = StagedApplyRecoveryStep.RECORDS_UPDATE
                     marked = await self.repository.mark_staged_failed(
                         application_id=apply.application_id,
@@ -375,6 +370,21 @@ class StagedApplyRecoverer:
             duration_ms=int((time.monotonic() - started_at) * 1000),
         )
         return self._report(candidate=candidate, outcome=StagedApplyRecoveryOutcome.RECOVERED, error=None)
+
+    @retry_db_transaction(name="staged_apply_recovery_rollback")
+    async def _roll_back(self, *, branch: Branch, apply: RunningStagedApply) -> None:
+        """Roll back the writes of the apply; the rollback is resumable, so a rollback stopped by a transient error runs again."""
+        await self.rollbacker.rollback(target_branch=branch, ats=[apply.at], scope=RollbackScope.AT_TIMESTAMP)
+
+    @retry_db_transaction(name="staged_apply_recovery_realignment")
+    async def _restore_schema_hash(self, *, apply: RunningStagedApply) -> None:
+        """Restore the schema hash of the branch; it reads the branch again, so one stopped by a transient error runs again."""
+        await self.schema_realigner.realign(
+            branch_name=apply.branch,
+            captured_schema_changed_at=apply.branch_schema_changed_at.to_string()
+            if apply.branch_schema_changed_at is not None
+            else None,
+        )
 
     async def _clear_locks(self, *, branch_name: str, force: bool, active_worker_ids: Collection[str]) -> None:
         """Delete the locks that the apply of the branch holds until it ends, unless a worker of `active_worker_ids` holds one.
