@@ -62,8 +62,8 @@ class StagedImpactCalculationSubmitter:
             nothing is replaced or submitted.
 
         Raises:
-            StagedImpactNotSubmittedError: When the submission raises, after the impact was set to failed or setting it
-                to failed raised too; the error of the submission is its cause.
+            StagedImpactNotSubmittedError: When the submission raises, after an attempt to set the impact to failed;
+                the error of the submission is its cause.
             CancelledError: When the caller is cancelled, after the submission ended.
 
         """

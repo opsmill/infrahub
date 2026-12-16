@@ -13,7 +13,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
 from infrahub.core.schema_change.staging.calculation_submitter import StagedImpactCalculationSubmitter
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import StagedImpactNotSubmittedError
+from infrahub.exceptions import StagedImpactNotSubmittedError, UnsubmittedImpactState
 from infrahub.workflows.catalogue import SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE
 from tests.adapters.workflow import ContextRecordingWorkflow, HeldSubmissionWorkflow
 from tests.unit.core.schema_change.staging.helpers import (
@@ -261,7 +261,7 @@ async def test_recalculation_whose_submission_raises_sets_the_impact_to_failed_a
             branch_name=BRANCH_NAME, schema_change_id=SCHEMA_CHANGE_ID, user_id=USER_ID, context=submission.context
         )
 
-    assert raised.value.is_impact_left_running is False
+    assert raised.value.impact_state is UnsubmittedImpactState.FAILED
     assert str(raised.value.__cause__) == TASK_SERVER_ERROR
     assert store.failures == [ImpactFailure(impact_id=submission.impact.uuid, error=NOT_STARTED_ERROR)]
     assert workflow.submit_calls == []

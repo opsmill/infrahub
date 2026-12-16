@@ -84,9 +84,9 @@ class SchemaChangeStager:
         """Stage the schema change of the files in place of the one the branch holds, and submit its calculation.
 
         Files that change nothing stage nothing. An event that cannot be sent is logged, and the calculation is still
-        submitted. A submission that raises leaves the schema change staged; when the submitter set its impact to
-        failed, the result has no task. A cancellation of the caller stops none of this: a schema change that the
-        database stored always has its event sent and its calculation submitted.
+        submitted. A submission that raises leaves the schema change staged; when its impact is set to failed or is no
+        longer running, the result has no task. A cancellation of the caller stops none of this: a schema change that
+        the database stored always has its event sent and its calculation submitted.
 
         Raises:
             SchemaChangeWithoutOperationError: When the files change the schema of the branch but their changes gave
@@ -97,7 +97,7 @@ class SchemaChangeStager:
                 hold.
             SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
                 schema they build differs from the files laid over the branch schema.
-            StagedImpactNotSubmittedError: When the submission raised and the impact could not be set to failed, so
+            StagedImpactNotSubmittedError: When the submission raised and setting the impact to failed raised too, so
                 that it is still running; the schema change stays staged.
             CancelledError: When the caller is cancelled, once the staging ended.
 
