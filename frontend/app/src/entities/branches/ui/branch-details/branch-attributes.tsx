@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, Tooltip } from "@infrahub/ui";
+import type React from "react";
 import {
   BoxIcon,
   CheckIcon,
@@ -6,7 +7,6 @@ import {
   GitCommitIcon,
   IdCardIcon,
   InfoIcon,
-  LayersIcon,
   RefreshCwIcon,
   XIcon,
 } from "lucide-react";
@@ -18,13 +18,14 @@ import { classNames } from "@/shared/utils/common";
 import type { BranchDetail } from "@/entities/branches/domain/model/branch";
 import { SYNC_WITH_GIT_DESCRIPTION } from "@/entities/branches/domain/model/branch";
 import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branch-status-badge";
-import { BranchSchemaSummary } from "@/entities/schema-changes/ui/branch-schema-summary";
 
 interface BranchAttributesProps {
   branch: BranchDetail;
+  /** The label and value of the schema of the branch, from the entity that owns schema changes. */
+  schemaRow?: React.ReactNode;
 }
 
-export function BranchAttributes({ branch }: BranchAttributesProps) {
+export function BranchAttributes({ branch, schemaRow }: BranchAttributesProps) {
   return (
     <Card>
       <CardHeader>Details</CardHeader>
@@ -46,12 +47,7 @@ export function BranchAttributes({ branch }: BranchAttributesProps) {
           </>
         )}
 
-        <BranchAttributeLabel>
-          <LayersIcon className="size-3.5" /> Schema
-        </BranchAttributeLabel>
-        <BranchAttributeValue>
-          <BranchSchemaSummary branchName={branch.name} />
-        </BranchAttributeValue>
+        {schemaRow}
 
         <BranchAttributeLabel>
           <RefreshCwIcon className="size-3.5" /> Sync with Git

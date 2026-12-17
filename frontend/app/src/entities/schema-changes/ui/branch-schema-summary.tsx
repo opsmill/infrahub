@@ -1,21 +1,46 @@
+import { LayersIcon } from "lucide-react";
+
+import { constructPath } from "@/shared/api/rest/fetch";
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import {
+  BranchAttributeLabel,
+  BranchAttributeValue,
+} from "@/entities/branches/ui/branch-details/branch-attributes";
+import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getStagedState } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
 import { useGetBranchSchemaVersion } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
-import { SCHEMA_CHANGE_URL_KEY } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
+import {
+  SCHEMA_CHANGE_URL_KEY,
+  SCHEMA_MIGRATIONS_PATH,
+} from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import {
   STAGED_STATE_LOOK,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { getStagedStateTitle } from "@/entities/schema-changes/ui/staged-schema-change-summary";
 
+/** The Schema migrations tab of the branch, or the Schema migrations page for the default branch, which has no tabs. */
+function useSchemaMigrationsUrl(branchName: string, schemaChangeId?: string): string {
+  const defaultBranch = useDefaultBranch();
+  const branchParam = useBranchQueryParam(branchName);
+  const selection = schemaChangeId ? [{ name: SCHEMA_CHANGE_URL_KEY, value: schemaChangeId }] : [];
+
+  if (branchName === defaultBranch?.name) {
+    return constructPath(SCHEMA_MIGRATIONS_PATH, [branchParam, ...selection]);
+  }
+  return getBranchDetailsUrl(branchName, "schema-migrations", selection);
+}
+
 function SchemaVersionLine({ branchName }: { branchName: string }) {
+  const url = useSchemaMigrationsUrl(branchName);
   const { data: version, error, isPending } = useGetBranchSchemaVersion(branchName);
 
   if (isPending) return <span className="text-foreground-muted">Loading...</span>;
@@ -31,7 +56,7 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
           Schema version <span className="font-mono">{formatSchemaChangeVersion(version)}</span>
         </span>
       )}
-      <Link to={getBranchDetailsUrl(branchName, "schema-migrations")}>
+      <Link to={url}>
         View the schema migrations
       </Link>
     </span>
@@ -40,12 +65,11 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
 
 /** The staged schema of the branch and where it stands, for a user who can manage it, as the banner shows it. */
 function StagedSchemaLine({ branchName }: { branchName: string }) {
-  const { isAuthenticated } = useAuth();
   const { canManage } = useCanManageStagedSchema(branchName);
-  const isShown = isAuthenticated && canManage;
-  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: isShown });
+  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
+  const url = useSchemaMigrationsUrl(branchName, staged?.id);
 
-  if (!isShown || !staged) return null;
+  if (!canManage || !staged) return null;
 
   const state = getStagedState(staged);
   const { tone } = STAGED_STATE_LOOK[state];
@@ -58,23 +82,32 @@ function StagedSchemaLine({ branchName }: { branchName: string }) {
           {getStagedStateTitle(state, branchName, staged.applies.at(-1)?.status ?? null)}
         </span>
       </span>
-      <Link
-        to={getBranchDetailsUrl(branchName, "schema-migrations", [
-          { name: SCHEMA_CHANGE_URL_KEY, value: staged.id },
-        ])}
-      >
-        Review the staged schema
+      <Link to={url}>Review the staged schema
       </Link>
     </span>
   );
 }
 
-/** The schema of a branch in the details of the branch: its version and its staged schema, each linked to the Schema migrations tab. */
+/**
+ * The Schema row of the details of a branch: its version and its staged schema, each linked to its
+ * schema migrations. Reading schema changes requires an account, so an anonymous viewer gets no row.
+ */
 export function BranchSchemaSummary({ branchName }: { branchName: string }) {
+  const { isAuthenticated } = useAuth();
+
+  if (!isAuthenticated) return null;
+
   return (
-    <span className="flex flex-col gap-1.5">
-      <SchemaVersionLine branchName={branchName} />
-      <StagedSchemaLine branchName={branchName} />
-    </span>
+    <>
+      <BranchAttributeLabel>
+        <LayersIcon className="size-3.5" /> Schema
+      </BranchAttributeLabel>
+      <BranchAttributeValue>
+        <span className="flex flex-col gap-1.5">
+          <SchemaVersionLine branchName={branchName} />
+          <StagedSchemaLine branchName={branchName} />
+        </span>
+      </BranchAttributeValue>
+    </>
   );
 }

@@ -115,4 +115,37 @@ describe("BranchSchemaSummary", () => {
     // THEN
     await expect.element(component.getByText("No schema change on this branch yet")).toBeVisible();
   });
+  test("shows no schema row to a viewer who is not logged in, because reading schema changes requires an account", async () => {
+    // GIVEN
+    vi.mocked(useAuth).mockReturnValue({
+      accessToken: null,
+      isAuthenticated: false,
+      setToken: () => {},
+      user: null,
+    });
+
+    // WHEN
+    const component = await render(<BranchSchemaSummary branchName={BRANCH} />);
+
+    // THEN
+    expect(component.container.textContent).toBe("");
+    expect(getSchemaChangesFromApi).not.toHaveBeenCalled();
+    expect(getStagedSchemaChangeFromApi).not.toHaveBeenCalled();
+  });
+
+  test("links the default branch, which has no tabs, to the Schema migrations page", async () => {
+    // GIVEN
+    vi.mocked(hasGlobalPermission).mockResolvedValue(true);
+
+    // WHEN
+    const component = await render(<BranchSchemaSummary branchName="main" />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: "View the schema migrations" }))
+      .toHaveAttribute("href", "/schema-migrations");
+    await expect
+      .element(component.getByRole("link", { name: "Review the staged schema" }))
+      .toHaveAttribute("href", "/schema-migrations?schema_change=staged-1");
+  });
 });

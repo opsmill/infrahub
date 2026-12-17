@@ -1,3 +1,5 @@
+import type React from "react";
+
 import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
@@ -15,9 +17,11 @@ import { BranchTasksCard } from "@/entities/tasks/ui/branch-tasks/branch-tasks-c
 
 interface BranchDetailsProps {
   branchName: string;
+  /** The label and value of the schema of the branch, placed among its details. */
+  schemaRow?: React.ReactNode;
 }
 
-export const BranchDetails = ({ branchName }: BranchDetailsProps) => {
+export const BranchDetails = ({ branchName, schemaRow }: BranchDetailsProps) => {
   const { isPending, error, data: branch } = useGetBranchDetails({ branchName });
 
   if (isPending) {
@@ -34,7 +38,7 @@ export const BranchDetails = ({ branchName }: BranchDetailsProps) => {
 
   return (
     <Col className="p-2">
-      <BranchAttributes branch={branch} />
+      <BranchAttributes branch={branch} schemaRow={schemaRow} />
 
       {!branch.is_default && (
         <>
