@@ -93,9 +93,9 @@ async def _build_relationship_add_events(
     """Build the events of an add-relationship mutation.
 
     Builds a single event shape based on ``group_event_type``:
-    - ``MEMBERS``: one ``GroupMemberAddedEvent`` for the source group.
-    - ``MEMBER_OF_GROUPS``: one ``GroupMemberAddedEvent`` per peer group.
-    - otherwise: a ``NodeUpdatedEvent`` for the source plus one per
+    - ``MEMBERS``: one group member added event for the source group.
+    - ``MEMBER_OF_GROUPS``: one group member added event per peer group.
+    - otherwise: a node updated event for the source plus one per
       downstream relationship changelog.
 
     Returns None when the GraphQL context lacks background/service/account_session,
@@ -164,9 +164,9 @@ async def _build_relationship_remove_events(
     """Build the events of a remove-relationship mutation.
 
     Builds a single event shape based on ``group_event_type``:
-    - ``MEMBERS``: one ``GroupMemberRemovedEvent`` for the source group.
-    - ``MEMBER_OF_GROUPS``: one ``GroupMemberRemovedEvent`` per peer group.
-    - otherwise: a ``NodeUpdatedEvent`` for the source plus one per
+    - ``MEMBERS``: one group member removed event for the source group.
+    - ``MEMBER_OF_GROUPS``: one group member removed event per peer group.
+    - otherwise: a node updated event for the source plus one per
       downstream relationship changelog.
 
     Returns None when the GraphQL context lacks background/service/account_session,
@@ -257,11 +257,14 @@ def _relationship_outcome(node_changelog: NodeChangelog) -> RequestedNodeOutcome
 
 def _label_group_source_changelog(
     group_event_type: GroupUpdateType, node_changelog: NodeChangelog, source: Node
-) -> None:
-    """Set the HFID the loaded source node holds on its changelog, the only source of its labels in a group mutation."""
+) -> NodeChangelog:
+    """Return a copy of the source changelog with the HFID the loaded source node holds, in a group mutation.
+
+    A group mutation sends no node event, so this copy labels the source node; a copy leaves the queued events as sent.
+    """
     if group_event_type == GroupUpdateType.NONE:
-        return
-    node_changelog.hfid = source.get_materialized_hfid()
+        return node_changelog
+    return node_changelog.model_copy(update={"hfid": source.get_materialized_hfid()})
 
 
 async def _enrich_emitted_changelog(
@@ -431,15 +434,18 @@ class RelationshipAdd(Mutation):
             peer_ids=added_peer_ids,
         )
 
-        if selected.affected_nodes:
+        known_changelog = (
             _label_group_source_changelog(
                 group_event_type=group_event_type, node_changelog=node_changelog, source=source
             )
+            if selected.affected_nodes
+            else node_changelog
+        )
         report = reporter.report(
             selected=selected,
             outcome=_relationship_outcome(node_changelog=node_changelog),
             events=events,
-            known_changelogs=[node_changelog],
+            known_changelogs=[known_changelog],
         )
         return cls(ok=True, **report_to_payload(report=report))
 
@@ -558,15 +564,18 @@ class RelationshipRemove(Mutation):
             peer_ids=removed_peer_ids,
         )
 
-        if selected.affected_nodes:
+        known_changelog = (
             _label_group_source_changelog(
                 group_event_type=group_event_type, node_changelog=node_changelog, source=source
             )
+            if selected.affected_nodes
+            else node_changelog
+        )
         report = reporter.report(
             selected=selected,
             outcome=_relationship_outcome(node_changelog=node_changelog),
             events=events,
-            known_changelogs=[node_changelog],
+            known_changelogs=[known_changelog],
         )
         return cls(ok=True, **report_to_payload(report=report))
 

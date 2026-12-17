@@ -64,7 +64,11 @@ async def build_node_mutation_events(
     deleted_nodes: list[Node] | None = None,
     recorded_nodes: list[RecordedNode] | None = None,
 ) -> list[InfrahubEvent] | None:
-    """Build the events of a node mutation; None when the request cannot send events, so it builds none."""
+    """Build the events of a node mutation.
+
+    Returns None when the request cannot send events, so it builds none, and an empty list when neither the node
+    nor a node recorded on its mutation context has changes.
+    """
     if not graphql_context.background or not graphql_context.account_session or not graphql_context.service:
         return None
     if not (node.has_changelog and node.node_changelog.has_changes) and not any(
@@ -117,10 +121,10 @@ async def emit_node_mutation_events(
     send_mutation_events(graphql_context=graphql_context, events=events)
 
 
-def _requested_node_outcome(node: Node, action: MutationAction, created: bool) -> RequestedNodeOutcome | None:
+def _requested_node_outcome(node: Node, action: MutationAction) -> RequestedNodeOutcome | None:
     if action == MutationAction.DELETED:
         return None
-    if action == MutationAction.CREATED or created:
+    if action == MutationAction.CREATED:
         return RequestedNodeOutcome.CREATED
     if node.has_changelog and node.node_changelog.has_changes:
         return RequestedNodeOutcome.UPDATED
@@ -221,7 +225,6 @@ class InfrahubMutationMixin:
         mutation = None
         action = MutationAction.UNDEFINED
         deleted_nodes: list[Node] = []
-        created = False
         mutation_succeeded = False
         try:
             if "Create" in cls.__name__:
@@ -248,7 +251,6 @@ class InfrahubMutationMixin:
                 obj = upsert_result.node
                 mutation = upsert_result.mutation
                 file_stored = upsert_result.file_stored
-                created = upsert_result.created
                 if upsert_result.created:
                     action = MutationAction.CREATED
                 else:
@@ -299,7 +301,7 @@ class InfrahubMutationMixin:
 
         report = reporter.report(
             selected=selected,
-            outcome=_requested_node_outcome(node=obj, action=action, created=created),
+            outcome=_requested_node_outcome(node=obj, action=action),
             events=events,
             known_changelogs=[],
         )
