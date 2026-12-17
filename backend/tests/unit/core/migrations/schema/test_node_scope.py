@@ -18,6 +18,7 @@ from infrahub.core.migrations.schema.node_scope import (
     BranchDiffNodesScope,
     CreatedNodesScope,
     MigrationNodeScope,
+    MigrationNodeScopeResolver,
     MigrationScopeSelector,
 )
 from infrahub.core.models import SchemaUpdateMigrationInfo
@@ -292,3 +293,13 @@ def test_migrations_with_no_scope_run_on_every_node() -> None:
     selected = MigrationScopeSelector().scope_for(migration=case.migration, data=data, node_ids=NODE_IDS)
 
     assert selected is None
+
+
+def test_merge_scopes_include_global_creations_strictly_after_the_fork() -> None:
+    scopes = MigrationNodeScopeResolver.merge_scopes(
+        branch=Branch(name="branch-1", branched_from="2026-03-04T05:06:07.000000Z"),
+        default_branch=Branch(name="main", is_default=True),
+        at=BRANCH_ON_DEFAULT_BRANCH.created_to,
+    )
+
+    assert scopes == (DEFAULT_BRANCH_ON_BRANCH, BRANCH_ON_DEFAULT_BRANCH)

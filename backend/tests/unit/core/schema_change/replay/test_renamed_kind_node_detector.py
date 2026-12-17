@@ -94,13 +94,13 @@ async def test_attribute_that_the_branch_added_to_a_node_of_a_kind_that_the_defa
             renamed_by=ConflictSide.DEFAULT_BRANCH,
             node_ids=(ATLANTA_ID,),
             nodes_total=1,
-            message=(
-                "The default branch renamed the kind 'TestingTag' to 'TestingLabel', and the branch added an attribute "
-                "to 1 node of that kind (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Make the branch's changes again on a "
-                "new branch created after the rename."
-            ),
         )
     ]
+    assert refusals[0].message == (
+        "The default branch renamed the kind 'TestingTag' to 'TestingLabel', and the branch added an attribute "
+        "to 1 node of that kind (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Make the branch's changes again on a "
+        "new branch created after the rename."
+    )
     assert reader.requests == [request(BRANCH_NAME)]
 
 
@@ -126,7 +126,35 @@ async def test_nodes_that_the_default_branch_changed_of_a_kind_that_the_branch_r
     ]
     assert refusals[0].renamed_by == ConflictSide.BRANCH
     assert refusals[0].nodes_total == 11
+    assert refusals[0].count_message == (
+        "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an "
+        "attribute to or changed the peers of 11 nodes of that kind. Make the branch's changes again on a new "
+        "branch without the rename."
+    )
     assert reader.requests == [request("default")]
+
+
+async def test_changed_node_of_a_kind_renamed_before_a_refused_step_is_detected(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = plan_two_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+    )
+    assert plan.refusals == [plan.default_on_branch[1], plan.branch_on_default[0]]
+    assert plan.final_schema is None
+    reader = FakeRenamedKindNodeChangeReader(
+        branch_changes=[KindNodeChanges(kind=TAG, node_ids=(ATLANTA_ID,), total=1)]
+    )
+
+    (refusal,) = await detect(plan=plan, reader=reader, ancestor_schema=equivalence_base_schema)
+
+    assert refusal.node_ids == (ATLANTA_ID,)
+    assert refusal.count_message == (
+        "The default branch renamed the kind 'TestingTag' to 'TestingLabel', and the branch added an attribute "
+        "to 1 node of that kind. Make the branch's changes again on a new branch created after the rename."
+    )
 
 
 async def test_renamed_kind_whose_nodes_the_other_side_did_not_change_is_not_refused(

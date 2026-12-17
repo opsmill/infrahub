@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
-from infrahub.core.schema_change.replay.refusals import AFTER_THE_RENAME_ADVICE, WITHOUT_THE_RENAME_ADVICE
+from infrahub.core.schema_change.replay.refusals import (
+    AFTER_THE_RENAME_ADVICE,
+    WITHOUT_THE_RENAME_ADVICE,
+    describe_changed_nodes,
+)
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -32,7 +36,29 @@ class RenamedKindNodeRefusal:
     """The first nodes, in the order of their IDs; the message lists the same ones."""
 
     nodes_total: int
-    message: str
+
+    @property
+    def message(self) -> str:
+        return self._message(node_ids=self.node_ids)
+
+    @property
+    def count_message(self) -> str:
+        """Return the refusal without node IDs for readers who might not have access to the nodes."""
+        return self._message(node_ids=None)
+
+    def _message(self, *, node_ids: tuple[str, ...] | None) -> str:
+        nodes = describe_changed_nodes(total=self.nodes_total, node_ids=node_ids, qualifier="of that kind")
+        match self.renamed_by:
+            case ConflictSide.DEFAULT_BRANCH:
+                return (
+                    f"The default branch renamed the kind '{self.kind}' to '{self.new_name}', and the branch added an "
+                    f"attribute to {nodes}. {AFTER_THE_RENAME_ADVICE}"
+                )
+            case ConflictSide.BRANCH:
+                return (
+                    f"The branch renamed the kind '{self.kind}' to '{self.new_name}', and the default branch deleted, "
+                    f"added an attribute to or changed the peers of {nodes}. {WITHOUT_THE_RENAME_ADVICE}"
+                )
 
 
 class RenamedKindNodeChangeDetector:
@@ -130,38 +156,12 @@ class RenamedKindNodeChangeDetector:
                 continue
             node_ids = sorted(node_id for change in changes_of_kind for node_id in change.node_ids)
             refusals.append(
-                self._refusal(
+                RenamedKindNodeRefusal(
                     kind=kind,
                     new_name=new_name,
                     node_ids=tuple(node_ids[:SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES]),
-                    total=sum(change.total for change in changes_of_kind),
+                    nodes_total=sum(change.total for change in changes_of_kind),
                     renamed_by=renamed_by,
                 )
             )
         return refusals
-
-    def _refusal(
-        self, *, kind: str, new_name: str, node_ids: tuple[str, ...], total: int, renamed_by: ConflictSide
-    ) -> RenamedKindNodeRefusal:
-        nodes = f"{total} node" if total == 1 else f"{total} nodes"
-        first = f"the first {len(node_ids)}: " if len(node_ids) < total else ""
-        nodes = f"{nodes} of that kind ({first}{', '.join(node_ids)})"
-        match renamed_by:
-            case ConflictSide.DEFAULT_BRANCH:
-                message = (
-                    f"The default branch renamed the kind '{kind}' to '{new_name}', and the branch added an attribute "
-                    f"to {nodes}. {AFTER_THE_RENAME_ADVICE}"
-                )
-            case ConflictSide.BRANCH:
-                message = (
-                    f"The branch renamed the kind '{kind}' to '{new_name}', and the default branch deleted, added an "
-                    f"attribute to or changed the peers of {nodes}. {WITHOUT_THE_RENAME_ADVICE}"
-                )
-        return RenamedKindNodeRefusal(
-            kind=kind,
-            new_name=new_name,
-            renamed_by=renamed_by,
-            node_ids=node_ids,
-            nodes_total=total,
-            message=message,
-        )

@@ -118,14 +118,14 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
             schema_change=plan.default_on_branch[0].schema_change,
             node_ids=(ATLANTA_ID, BOSTON_ID),
             nodes_total=2,
-            message=(
-                "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
-                "changed its value on 2 nodes (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d, "
-                "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name "
-                "'vendor'."
-            ),
         )
     ]
+    assert refusals[0].message == (
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
+        "changed its value on 2 nodes (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d, "
+        "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name "
+        "'vendor'."
+    )
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
     assert diff_reader.created_node_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == []
@@ -210,6 +210,11 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
 
     refusals = await detect(plan, diff_reader)
 
+    assert [refusal.count_message for refusal in refusals] == [
+        "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
+        "changed its value on 1 node. Set the value of 'manufacturer' on the default branch back to its value "
+        "when the branch was created, then set it under the name 'vendor' on the branch."
+    ]
     assert refusals == [
         RenamedFieldRefusal(
             field=attribute_key(DEVICE, "manufacturer"),
@@ -218,14 +223,14 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
             schema_change=plan.branch_on_default[0].schema_change,
             node_ids=(ATLANTA_ID,),
             nodes_total=1,
-            message=(
-                "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
-                "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' "
-                "on the default branch back to its value when the branch was created, then set it under the name "
-                "'vendor' on the branch."
-            ),
         )
     ]
+    assert refusals[0].message == (
+        "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
+        "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' "
+        "on the default branch back to its value when the branch was created, then set it under the name "
+        "'vendor' on the branch."
+    )
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == [BRANCH_REQUEST]
 
@@ -239,6 +244,10 @@ async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_th
     (refusal,) = await detect(plan, diff_reader)
 
     assert refusal.nodes_total == 11
+    assert refusal.count_message == (
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
+        "changed its value on 11 nodes. Rebase the branch, then set the value again under the name 'vendor'."
+    )
     assert refusal.node_ids == (
         "18a2cd60-0001-4a6b-9c3d-2e4f6a8b0c1d",
         "18a2cd60-0002-4a6b-9c3d-2e4f6a8b0c1d",
@@ -259,6 +268,26 @@ async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_th
         "18a2cd60-0006-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0007-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0008-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0009-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0010-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name 'vendor'."
+    )
+
+
+async def test_changed_field_is_detected_before_a_refused_step(equivalence_base_schema: SchemaBranch) -> None:
+    rename_part_number = rename_element(kind=DEVICE, section=ATTRIBUTES, name="part_number", new_name="sku")
+    plan = plan_two_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR], [rename_part_number]],
+        branch_changes=[[rename_part_number]],
+    )
+    assert plan.refusals == [plan.default_on_branch[1], plan.branch_on_default[0]]
+    assert plan.final_schema is None
+    reader = FakeBranchDiffReader(field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID])])
+
+    (refusal,) = await detect(plan=plan, diff_reader=reader)
+
+    assert refusal.node_ids == (ATLANTA_ID,)
+    assert refusal.count_message == (
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
+        "changed its value on 1 node. Rebase the branch, then set the value again under the name 'vendor'."
     )
 
 
