@@ -188,13 +188,15 @@ describe("Object permissions page", () => {
   test("offers no Enterprise sort in Community", async () => {
     // GIVEN
     const component = await renderPage("community");
-    await component.getByRole("button", { name: "Sort" }).click();
+    await component.getByRole("button", { name: "Sort", exact: true }).click();
 
     // WHEN
-    await component.getByRole("button", { name: /sort/i }).last().click();
+    await component.getByRole("button", { name: "Add sort" }).click();
 
     // THEN
-    await expect.element(component.getByText("Decision").last()).toBeVisible();
-    await expect.element(component.getByText("Applies to")).not.toBeInTheDocument();
+    await expect.element(component.getByRole("menuitem", { name: "Decision" })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: "Applies to" }))
+      .not.toBeInTheDocument();
   });
 });
