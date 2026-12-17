@@ -149,17 +149,12 @@ function getStatusContent(
       };
     case "APPLY_FAILED": {
       const isRefused = lastApply?.application.status === SchemaChangeApplicationStatus.REFUSED;
-      const error = lastApply?.error ?? lastApply?.application.error;
+      // The row of the apply attempts, right below, gives the error with the migrations it stopped.
       return {
         title,
-        sentence: (
-          <>
-            {isRefused
-              ? "The schema of the branch did not change, and the schema stays staged."
-              : "Infrahub rolled the branch back, and the schema stays staged."}
-            {error && <span className="block break-words text-foreground">{error}</span>}
-          </>
-        ),
+        sentence: isRefused
+          ? "The schema of the branch did not change, and the schema stays staged."
+          : "Infrahub rolled the branch back, and the schema stays staged.",
         action: lastApply && (
           <JumpLink targetId={getStepCardId(lastApply.id)} className={JUMP_BUTTON}>
             View the failed step

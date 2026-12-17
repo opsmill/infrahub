@@ -281,7 +281,7 @@ describe("the staged schema change", () => {
           edges: [{ node: applyStep("ROLLED_BACK", "The pool LocationRack has no number left") }],
         },
       },
-      /Apply on test-branch failedInfrahub rolled the branch back, and the schema stays staged\.The pool LocationRack has no number left.*View the failed step/,
+      /Apply on test-branch failedInfrahub rolled the branch back, and the schema stays staged\.View the failed step/,
     ],
   ])("says where it stands when it is %s", async (_, overrides, expected) => {
     // GIVEN
