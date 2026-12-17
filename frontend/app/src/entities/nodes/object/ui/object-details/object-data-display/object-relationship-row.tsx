@@ -5,44 +5,40 @@ import { HOVER_REVEAL_AREA } from "@/shared/components/display/hover-reveal";
 import { Link } from "@/shared/components/ui/link";
 
 import type {
+  NodeObjectWithMetadata,
   NodeRelationshipManyWithMetadata,
   NodeRelationshipOneWithMetadata,
   NodeRelationshipWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { EditMetadataButton } from "@/entities/nodes/object/ui/metadata/edit-metadata-button";
+import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
-import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
-import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 interface ObjectRelationshipRowProps {
+  objectData: NodeObjectWithMetadata;
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipWithMetadata;
   permission: Permission;
-  objectKind: string;
-  onClickMetadata?: (relationship: RelationshipSchema) => void;
 }
 
 export function ObjectRelationshipRow({
+  objectData,
   relationshipSchema,
   relationshipData,
   permission,
-  objectKind,
-  onClickMetadata,
 }: ObjectRelationshipRowProps) {
   if (relationshipSchema.cardinality === "one") {
     return (
       <RelationshipOneRow
+        objectData={objectData}
         relationshipSchema={relationshipSchema}
         relationshipData={relationshipData as NodeRelationshipOneWithMetadata}
         permission={permission}
-        objectKind={objectKind}
-        onClickMetadata={onClickMetadata}
       />
     );
   }
@@ -51,36 +47,32 @@ export function ObjectRelationshipRow({
     <RelationshipManyRow
       relationshipData={relationshipData as NodeRelationshipManyWithMetadata}
       relationshipSchema={relationshipSchema}
-      objectKind={objectKind}
+      objectKind={objectData.__typename}
     />
   );
 }
 
 interface RelationshipOneRowProps {
+  objectData: NodeObjectWithMetadata;
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationshipOneWithMetadata;
   permission: Permission;
-  objectKind: string;
-  onClickMetadata?: (relationship: RelationshipSchema) => void;
 }
 
 function RelationshipOneRow({
+  objectData,
   relationshipSchema,
   relationshipData,
   permission,
-  objectKind,
-  onClickMetadata,
 }: RelationshipOneRowProps) {
   const relatedNode = relationshipData.node;
   const relationshipProperties = relationshipData.properties;
-  const { schema: peerSchema } = useSchema(relationshipSchema.peer);
-  const relationshipLabel = getRelationshipLabel(relationshipSchema, peerSchema);
 
   return (
     <ObjectDataRow
       className={HOVER_REVEAL_AREA}
       fieldSchema={relationshipSchema}
-      objectKind={objectKind}
+      objectKind={objectData.__typename}
       value={
         <>
           {relatedNode ? (
@@ -92,24 +84,12 @@ function RelationshipOneRow({
           )}
 
           {relationshipProperties && (
-            <>
-              {relationshipProperties.is_protected && (
-                <LockIcon className="size-3.5 text-foreground-muted" />
-              )}
-              <FieldMetadataPopover
-                metadata={relationshipProperties}
-                revealOnHover
-                title={onClickMetadata ? relationshipLabel : undefined}
-                action={
-                  onClickMetadata ? (
-                    <EditMetadataButton
-                      onPress={() => onClickMetadata(relationshipSchema)}
-                      permission={permission.update}
-                    />
-                  ) : undefined
-                }
-              />
-            </>
+            <FieldMetadata
+              objectData={objectData}
+              fieldSchema={relationshipSchema}
+              metadata={relationshipProperties}
+              permission={permission}
+            />
           )}
 
           {relationshipSchema.display === "extra" && <ExtraFieldIndicator className="ml-auto" />}
