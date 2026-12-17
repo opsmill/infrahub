@@ -68,6 +68,13 @@ SCHEMA_APPLY_MIGRATION = WorkflowDefinition(
     tags=[WorkflowTag.DATABASE_CHANGE],
 )
 
+SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE = WorkflowDefinition(
+    name="schema-change-before-merge-result-calculate",
+    type=WorkflowType.CORE,
+    module="infrahub.core.schema_change.before_merge.tasks",
+    function="calculate_before_merge_result",
+)
+
 SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE = WorkflowDefinition(
     name="schema-change-staged-impact-calculate",
     type=WorkflowType.CORE,
@@ -831,6 +838,7 @@ WORKFLOWS = [
     REQUEST_PROPOSED_CHANGE_USER_TESTS,
     RUN_GENERATOR_AS_CHECK,
     SCHEMA_APPLY_MIGRATION,
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_CALCULATE,
     SCHEMA_CHANGE_STAGED_APPLY,
     SCHEMA_CHANGE_STAGED_IMPACT_CALCULATE,
     SCHEMA_UPDATED,
