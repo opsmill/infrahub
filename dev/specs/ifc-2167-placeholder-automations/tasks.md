@@ -176,8 +176,8 @@ Switch both families to the new decision and retire their self placeholders. Inc
 - [X] T037 Check that `TRIGGER_PLACEHOLDER_FIELD` is used only in `backend/infrahub/trigger/constants.py`, `backend/infrahub/trigger/placeholder_fingerprint_recorder.py` and tests (`grep -rn TRIGGER_PLACEHOLDER_FIELD backend/infrahub backend/tests`)
 - [X] T040 Run `uv run invoke format`, `uv run invoke lint`, `uv run invoke backend.mypy`, `uv run ty check` and `uv run invoke docs.validate`, and fix every finding without adding a suppression
 - [X] T041 Run the live scenarios 1 to 4 of `dev/specs/ifc-2167-placeholder-automations/quickstart.md` on a local stack built from this branch, and measure SC-005 as described in its "Performance check" section (durations of `display-labels-setup-jinja2` and `hfid-setup` on the previous release and on this branch); record the results in the PR description
-- [ ] T054 Assemble the display label and hfid activation changes and their tests from the combined implementation on the PR F branch. Verify the phase scope above against its base and run the relevant tests.
-- [ ] T047 [Sync: Gap Report] Include a Towncrier fragment explaining that the task manager no longer lists placeholder automations for display labels and HFIDs in PR F: `changelog/+ifc-2167-activation.changed.md`.
+- [X] T054 Assemble the display label and hfid activation changes and their tests from the combined implementation on the PR F branch. Verify the phase scope above against its base and run the relevant tests.
+- [X] T047 [Sync: Gap Report] Include a Towncrier fragment explaining that the task manager no longer lists placeholder automations for display labels and HFIDs in PR F: `changelog/+ifc-2167-activation.changed.md`.
 
 ## Phase 7: PR G — Jinja2 computed attributes
 
