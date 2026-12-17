@@ -39,7 +39,7 @@ Decisions of the implementation (tasks T098 to T104):
 |---|---|---|
 | `ItemChange` | `node_id`, `kind`, `field` (optional), `action` | One node or one field that the user creates, updates or deletes |
 | `LinkChange` | `identifier`, and for each end (`source` and `peer`, each a `LinkEnd`): `node_id`, `kind`, `field` (optional) | One link added or removed, with both ends. `source` is the end that the mutation names |
-| `OwnerChange` | `node_id`, `kind`, `field` (optional) | The owners of the item change. `field` is `node_metadata__target_owners` for the owners that a profile or an object template gives |
+| `OwnerChange` | `node_id`, `kind`, `field` (optional) | The owners of the item change. `field` is `node_metadata__target_owners` for the owners that a profile or an object template gives to its nodes, and `<field>__target_owners` for the owners that it gives to a field of its nodes |
 | `MoveChange` | `node_id`, `kind`, `old_parent_id`, `new_parent_id` | The parent of a node changes |
 | `ChangeSet` | `items`, `links`, `owner_changes`, `moves`, `created_node_ids`, `cascade_node_ids` | All changes of one mutation |
 
