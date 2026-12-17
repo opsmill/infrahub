@@ -184,6 +184,10 @@ class StagedSchemaVersionReader(Protocol):
         ...
 
 
+class BeforeMergeVersionReader(StagedSchemaVersionReader, Protocol):
+    async def get_highest_applied_versions(self, *, branches: Sequence[str]) -> dict[str, int | None]: ...
+
+
 class StagedSchemaChangeWriter(Protocol):
     """Stores the schema change staged on a branch, in place of the one the branch holds."""
 
@@ -270,6 +274,10 @@ class StagedImpactStore(Protocol):
             is no longer stored.
 
         """
+        ...
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        """Store the stage of a running impact and return whether it was written."""
         ...
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
@@ -424,12 +432,14 @@ class MigrationCounter(Protocol):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         """Return, for each migration in the order given, one entry for each kind that has a node it would change.
 
         Args:
             previous_schema: The schema of the branch before the update.
             new_schema: The schema of the branch after the update.
+            scopes: Node IDs in migration order. A missing scope counts every node, an empty scope counts none.
             at: The time at which the nodes are read.
 
         """

@@ -104,6 +104,10 @@ change", without the branch, and its `branch_name` parameter names the branch.
 
 `staging/calculator.py::StagedImpactCalculator.calculate` runs in the flow
 `schema-change-staged-impact-calculate`, and changes neither the schema nor the data of the branch.
+Read `stage` on a running impact to follow its progress. It starts at "Waiting for a worker to start
+the calculation". The calculator updates it as it reads the branch and schema, checks operations,
+plans the change, validates, counts migrations, and stores the impact. Completion and failure clear
+`stage`. A stage update that finds no running impact does not stop the staged calculation.
 
 - One calculation holds the lock of a branch at a time. It holds the lock in the namespace
   `schema-change-staged-impact`, with a time to live of
@@ -151,13 +155,12 @@ change", without the branch, and its `branch_name` parameter names the branch.
 - One step is planned: a `direct` step from the schema of the branch, with no conflict
   resolution. A step that the planner refuses sets the impact to `failed` with the text of the
   refusal.
-- The validations read the branch as it was isolated, and the migrations are counted at
-  `calculated_at`, the time taken before the branch was read. The step is `passes` when every
-  validation passed, and `would_fail` otherwise.
-- How each planned migration is counted, and which migrations are not, is in [The counts of a
-  planned migration](schema-change-recording.md#the-counts-of-a-planned-migration).
+- `PlannedStepValidator` validates the step in the isolated branch view. The step is `passes` when
+  every validation passed, and `would_fail` otherwise.
+- `PlannedStepMigrationCounter` then [counts the planned migrations](schema-change-recording.md#the-counts-of-a-planned-migration)
+  without restricting the node IDs, at `calculated_at`, the time taken before reading the branch.
 - Each migration is counted on a session of its own,
-  `SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
+  `SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY` at a time, so `MigrationImpactCounter` refuses a
   database that is a transaction, whose writes those sessions would not read.
 
 When a stage raises an `Exception`, the calculator logs it with the `infrahub.tasks` logger, so the
@@ -332,6 +335,7 @@ when the positions it reads are not 0 to the number of operations minus 1, in or
   not stored creates no edge. Given invalid operations or a schema error in place of a built impact,
   it stores them and no step.
 - `fail_impact` (`SchemaChangeImpactFailQuery`): sets the impact to `failed` with the error.
+- `set_impact_stage` (`SchemaChangeImpactStageQuery`) writes the current stage.
 - `set_impact_task_id` (`SchemaChangeImpactTaskQuery`): stores the ID of the task that calculates
   the impact as `task_id`.
 - `get_impact` and `get_schema_change_impacts`: one impact by its ID, and the impact of each schema
@@ -349,10 +353,10 @@ the name and the namespace of the node for a rename of a node; for `element_exis
 of the element. The impact stores no schema diff: the response of the staging returns it, and the
 migrations and validations of the impact, with their causes, describe what the change does.
 
-`complete_impact`, `fail_impact`, and `set_impact_task_id` write only to an impact that is `running`
-and still linked to a schema change, and return whether they wrote. Otherwise they write nothing: a
-calculation that ends after its staged schema change or its impact was replaced, or after another
-statement closed the impact, does not change the records.
+`complete_impact`, `fail_impact`, `set_impact_stage`, and `set_impact_task_id` write only to a
+`running` impact still linked to a schema change and return whether they wrote. A calculation that
+ends after its staged schema change or its impact was replaced, or after another statement closed
+the impact, does not change the records.
 
 The statements of `stage_schema_change`, `discard_staged_schema_change`, the two impact
 replacements, `complete_impact`, `fail_impact`, and `set_impact_task_id` first set and remove a

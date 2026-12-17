@@ -84,6 +84,7 @@ class MigrationCounterThatStops(MigrationCounter):
         new_schema: SchemaBranch,
         migrations: Sequence[SchemaUpdateMigrationInfo],
         at: Timestamp,
+        scopes: Sequence[frozenset[str] | None] | None = None,
     ) -> list[tuple[MigrationKindCount, ...]]:
         raise WorkerStoppedError
 

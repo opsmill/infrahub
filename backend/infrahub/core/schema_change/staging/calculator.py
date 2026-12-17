@@ -6,6 +6,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_IMPACT_STAGE_MIGRATION_COUNT,
+    SCHEMA_CHANGE_IMPACT_STAGE_OPERATION_CHECK,
+    SCHEMA_CHANGE_IMPACT_STAGE_PLANNING,
+    SCHEMA_CHANGE_IMPACT_STAGE_READ,
+    SCHEMA_CHANGE_IMPACT_STAGE_STORE,
+    SCHEMA_CHANGE_IMPACT_STAGE_VALIDATION,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_ERROR,
     SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE,
     SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR,
@@ -17,8 +23,9 @@ from infrahub.core.schema_change.constants import (
 )
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeStepDirection
 from infrahub.core.schema_change.impact.impact_builder import (
+    BuiltImpact,
+    BuiltImpactStep,
     ImpactCalculationFacts,
-    ImpactValidationError,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
@@ -26,11 +33,12 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_run_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Coroutine, Generator
+    from typing import Any
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.impact.impact_builder import BuiltImpact, SchemaChangeImpactBuilder
+    from infrahub.core.schema_change.impact.impact_builder import PlannedStepMigrationCounter, PlannedStepValidator
     from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.protocols import (
         BranchSchemaStateReader,
@@ -133,7 +141,8 @@ class StagedImpactCalculator:
         schema_reader: BranchSchemaStateReader,
         operation_checker: StagedOperationFitChecker,
         planner: SchemaChangeStepPlanner,
-        impact_builder: SchemaChangeImpactBuilder,
+        step_validator: PlannedStepValidator,
+        migration_counter: PlannedStepMigrationCounter,
         lock_registry: InfrahubLockRegistry,
         lock_ttl_seconds: int,
         impact_check_interval_seconds: float,
@@ -144,7 +153,8 @@ class StagedImpactCalculator:
         self.schema_reader = schema_reader
         self.operation_checker = operation_checker
         self.planner = planner
-        self.impact_builder = impact_builder
+        self.step_validator = step_validator
+        self.migration_counter = migration_counter
         self.lock_registry = lock_registry
         self.lock_ttl_seconds = lock_ttl_seconds
         self.impact_check_interval_seconds = impact_check_interval_seconds
@@ -207,9 +217,11 @@ class StagedImpactCalculator:
             staged = await self._read_staged(branch_name=branch_name, impact_id=impact_id, task_id=task_id)
             if staged is None:
                 return StagedImpactOutcome(is_stored=False)
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_READ)
             reading = await self._read_branch(branch_name=branch_name)
 
         with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_OPERATION_CHECK_ERROR):
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_OPERATION_CHECK)
             check = self.operation_checker.check(
                 branch_schema=reading.schema,
                 default_branch_schema=reading.default_branch_schema,
@@ -222,49 +234,54 @@ class StagedImpactCalculator:
             )
 
         with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_PLANNING_ERROR):
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_PLANNING)
             step = self._plan(schema=reading.schema, staged=staged)
         if step.refusal is not None:
             with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR):
+                await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_STORE)
                 is_stored = await self.impacts.fail_impact(impact_id=impact_id, error=step.refusal)
             return StagedImpactOutcome(is_stored=is_stored, step=step, error=step.refusal)
 
-        try:
-            built = await self._build_while_running(impact_id=impact_id, step=step, reading=reading)
-        except ImpactValidationError as exc:
-            raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR) from exc
-        # Outside its validations, a build counts the migrations on the database and raises many types.
-        except Exception as exc:
-            raise ImpactStageError(SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR) from exc
-
-        if built is None:
+        built_step = await self._build_while_running(impact_id=impact_id, step=step, reading=reading)
+        if built_step is None:
             return StagedImpactOutcome(is_stored=False)
 
-        is_stored = await self._complete(impact_id=impact_id, built=built, facts=reading.facts, check=check)
-        return StagedImpactOutcome(
-            is_stored=is_stored,
-            validations=tuple(outcome for built_step in built.steps for outcome in built_step.validations),
-            step=step,
+        is_stored = await self._complete(
+            impact_id=impact_id, built=BuiltImpact(steps=(built_step,)), facts=reading.facts, check=check
         )
+        return StagedImpactOutcome(is_stored=is_stored, validations=built_step.validations, step=step)
 
     async def _build_while_running(
         self, impact_id: str, step: PlannedStep, reading: _BranchReading
-    ) -> BuiltImpact | None:
-        """Build the impact of the step, or return none when the impact stops running before the build ends.
-
-        The build runs the validations and counts the migrations, which can take minutes, and a staging, a
-        recalculation or a discard replaces or deletes the impact meanwhile, so the impact is read at an interval and
-        the build is cancelled once it is no longer running.
-
-        Raises:
-            ImpactValidationError: When the validations of the step raise.
-            Exception: The error that the count of the migrations raises.
-
-        """
-        build = asyncio.create_task(
-            self.impact_builder.build(
-                steps=[step], branch=reading.branch, is_isolated=True, at=reading.facts.calculated_at
+    ) -> BuiltImpactStep | None:
+        # Stage writes and the periodic reads share one database session, so only the work runs concurrently.
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_VALIDATION_ERROR):
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_VALIDATION)
+            results = await self._while_running(
+                impact_id=impact_id,
+                work=self.step_validator.validate(steps=[step], branch=reading.branch, is_isolated=True),
             )
+            if results is None:
+                return None
+            (validation,) = results
+        with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_MIGRATION_COUNT_ERROR):
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_MIGRATION_COUNT)
+            counts = await self._while_running(
+                impact_id=impact_id,
+                work=self.migration_counter.count(
+                    steps=[step], branch=reading.branch, at=reading.facts.calculated_at, scopes=None
+                ),
+            )
+            if counts is None:
+                return None
+            (migrations,) = counts
+        return BuiltImpactStep(
+            step=step, status=validation.status, migrations=migrations, validations=validation.validations
         )
+
+    async def _while_running[T](self, *, impact_id: str, work: Coroutine[Any, Any, T]) -> T | None:
+        """Cancel long-running work if a staging, recalculation or discard replaces its impact."""
+        build = asyncio.create_task(work)
         try:
             while True:
                 done, _ = await asyncio.wait({build}, timeout=self.impact_check_interval_seconds)
@@ -341,6 +358,7 @@ class StagedImpactCalculator:
         self, impact_id: str, built: BuiltImpact | None, facts: ImpactCalculationFacts, check: StagedOperationCheck
     ) -> bool:
         with _stage(error=SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR):
+            await self.impacts.set_impact_stage(impact_id=impact_id, stage=SCHEMA_CHANGE_IMPACT_STAGE_STORE)
             return await self.impacts.complete_impact(
                 impact_id=impact_id,
                 built=built,

@@ -4,6 +4,9 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
+)
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeImpactType,
@@ -21,6 +24,7 @@ from infrahub.core.schema_change.queries.impact import (
     SchemaChangeImpactOfSchemaChangeQuery,
     SchemaChangeImpactQuery,
     SchemaChangeImpactReplaceQuery,
+    SchemaChangeImpactStageQuery,
     SchemaChangeImpactTaskQuery,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -52,6 +56,7 @@ def build_running_staged_impact(*, branch: str, at: Timestamp, user_id: str) -> 
         impact_type=SchemaChangeImpactType.STAGED,
         branch=branch,
         status=SchemaChangeImpactStatus.RUNNING,
+        stage=SCHEMA_CHANGE_IMPACT_STAGE_WAITING,
         calculated_at=at.to_string(),
         calculated_by=user_id,
         resolutions_hash=SchemaConflictResolutions().hash(),
@@ -152,7 +157,12 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         """
         query = SchemaChangeImpactTaskQuery(impact_id=impact_id, task_id=task_id)
         await self._write(query=query)
-        return query.get_data()
+        return query.get_data().written
+
+    async def set_impact_stage(self, *, impact_id: str, stage: str) -> bool:
+        query = SchemaChangeImpactStageQuery(impact_id=impact_id, stage=stage)
+        await self._write(query=query)
+        return query.get_data().written
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change.
@@ -257,4 +267,4 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         """
         query = SchemaChangeImpactFailQuery(impact_id=impact_id, error=error)
         await self._write(query=query)
-        return query.get_data()
+        return query.get_data().written
