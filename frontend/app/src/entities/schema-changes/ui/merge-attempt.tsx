@@ -53,6 +53,7 @@ import {
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
 import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
+import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
 
 const STEPS_SHOWN = 8;
@@ -286,21 +287,49 @@ export function BandMergeAttempt({ branchName, mainBranchName }: BandMergeAttemp
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
   const [, setSelectedId] = useSelectedSchemaChangeId();
-  const { data: application } = useGetMergeApplication({ branchName }, { enabled: true });
-  const { data: staged } = useGetStagedSchemaChange({ branchName }, { enabled: true });
+  const lastMerge = useGetMergeApplication({ branchName }, { enabled: true });
+  const stagedQuery = useGetStagedSchemaChange({ branchName }, { enabled: true });
   const changes = useLoadedSchemaChanges();
+  const application = lastMerge.data;
+  const staged = stagedQuery.data;
 
+  const loadErrors = (
+    <>
+      {stagedQuery.error && (
+        <SchemaChangeLoadFailed
+          className="pt-1"
+          message={`Could not load the staged schema of ${branchName}: ${stagedQuery.error.message}`}
+          onRetry={stagedQuery.refetch}
+        />
+      )}
+      {lastMerge.error && (
+        <SchemaChangeLoadFailed
+          className="pt-1"
+          message={`Could not load the last merge into ${mainBranchName}: ${lastMerge.error.message}`}
+          onRetry={lastMerge.refetch}
+        />
+      )}
+    </>
+  );
   const lockLine = staged && (
     <p className="flex items-center gap-1.5 pt-1 text-sm">
       <Icon icon="mdi:lock-outline" aria-hidden="true" className="size-4 shrink-0 text-info" />
       Merging is not available while a schema is staged on this branch. Apply or discard it first.
     </p>
   );
-  if (!isMergeAttemptShown(application)) return lockLine || null;
+  if (!isMergeAttemptShown(application)) {
+    return (
+      <>
+        {lockLine}
+        {loadErrors}
+      </>
+    );
+  }
 
   return (
     <>
       {lockLine}
+      {loadErrors}
       <div className="flex flex-col gap-2 border-t pt-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <AttemptStatusText
@@ -360,11 +389,23 @@ function FailedMigrationLines({ migrations }: { migrations: SchemaChangeMigratio
 export function MergeAttemptSummaryRow({ change }: { change: SchemaChangeDetail }) {
   const defaultBranch = useDefaultBranch();
   const isMergeable = !!defaultBranch && change.branch !== defaultBranch.name;
-  const { data: application } = useGetMergeApplication(
-    { branchName: change.branch },
-    { enabled: isMergeable }
-  );
-  if (!isMergeable || !isMergeAttemptShown(application)) return null;
+  const {
+    data: application,
+    error,
+    refetch,
+  } = useGetMergeApplication({ branchName: change.branch }, { enabled: isMergeable });
+  if (!isMergeable) return null;
+  if (error) {
+    return (
+      <SummaryRow icon="mdi:source-merge" iconClassName="text-foreground-muted">
+        <SchemaChangeLoadFailed
+          message={`Could not load the last merge into ${defaultBranch.name}: ${error.message}`}
+          onRetry={refetch}
+        />
+      </SummaryRow>
+    );
+  }
+  if (!isMergeAttemptShown(application)) return null;
 
   const step = findRevisionMergeStep(application, change, change.branch);
   if (!step) return null;

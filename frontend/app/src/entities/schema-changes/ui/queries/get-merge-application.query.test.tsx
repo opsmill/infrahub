@@ -31,8 +31,9 @@ function wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function mockMerge({ idAfterFirstPage = "merge-1" } = {}) {
+function mockMerge({ idAfterFirstPage = "merge-1", failAfterFirstPage = false } = {}) {
   vi.mocked(getMergeApplicationFromApi).mockImplementation(async ({ stepsOffset, stepsLimit }) => {
+    if (failAfterFirstPage && stepsOffset > 0) throw new Error("The server is unavailable");
     const wire = generateMergeApplicationWire(
       { id: stepsOffset === 0 ? "merge-1" : idAfterFirstPage },
       STEPS.slice(stepsOffset, stepsOffset + stepsLimit)
@@ -80,6 +81,20 @@ describe("useGetMergeApplication", () => {
     // THEN
     await expect.poll(() => getMergeApplicationFromApi).toHaveBeenCalledTimes(3);
     expect(result.current.data?.steps).toMatchObject({ count: STEP_COUNT });
+    expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+  });
+  test("fails the read of the last merge when a later page of its steps fails", async () => {
+    // GIVEN
+    mockMerge({ failAfterFirstPage: true });
+
+    // WHEN
+    const { result } = await renderHook(
+      () => useGetMergeApplication({ branchName: "asset-tag-unique" }, { enabled: true }),
+      { wrapper }
+    );
+
+    // THEN
+    await expect.poll(() => result.current.error?.message).toBe("The server is unavailable");
     expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
   });
 });

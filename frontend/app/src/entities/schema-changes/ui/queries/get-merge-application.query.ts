@@ -58,7 +58,7 @@ export function useGetMergeApplication(
       )
     : [];
 
-  const { data: nextSteps } = useQuery({
+  const next = useQuery({
     queryKey: schemaChangesQueryKeys.mergeApplicationNextSteps({
       branchName,
       applicationId: application?.id,
@@ -79,9 +79,15 @@ export function useGetMergeApplication(
     refetchInterval: getPollInterval(application),
   });
 
-  if (!application || !nextSteps) return query;
+  // A page of steps that fails to load fails the whole read, so no step goes missing unseen.
+  const error = query.error ?? next.error;
+  const refetch = query.error ? query.refetch : next.refetch;
+  const nextSteps = next.data;
+  if (!application || !nextSteps) return { ...query, error, refetch };
   return {
     ...query,
+    error,
+    refetch,
     data: {
       ...application,
       steps: { ...application.steps, items: [...application.steps.items, ...nextSteps] },

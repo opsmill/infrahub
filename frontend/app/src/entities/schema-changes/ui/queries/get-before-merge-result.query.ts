@@ -57,7 +57,7 @@ export function useGetBeforeMergeResult(
       )
     : [];
 
-  const { data: nextSteps } = useQuery({
+  const next = useQuery({
     queryKey: schemaChangesQueryKeys.beforeMergeNextSteps({
       branchName,
       resultId: result?.id,
@@ -73,9 +73,15 @@ export function useGetBeforeMergeResult(
     refetchInterval: getPollInterval(result),
   });
 
-  if (!result || !nextSteps) return query;
+  // A page of steps that fails to load fails the whole read, so no step goes missing unseen.
+  const error = query.error ?? next.error;
+  const refetch = query.error ? query.refetch : next.refetch;
+  const nextSteps = next.data;
+  if (!result || !nextSteps) return { ...query, error, refetch };
   return {
     ...query,
+    error,
+    refetch,
     data: {
       ...result,
       steps: { ...result.steps, items: [...result.steps.items, ...nextSteps] },

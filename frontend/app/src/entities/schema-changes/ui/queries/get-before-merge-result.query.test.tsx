@@ -31,8 +31,9 @@ function wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function mockResult({ resultIdAfterFirstPage = "before-merge-1" } = {}) {
+function mockResult({ resultIdAfterFirstPage = "before-merge-1", failAfterFirstPage = false } = {}) {
   vi.mocked(getBeforeMergeResultFromApi).mockImplementation(async ({ stepsOffset, stepsLimit }) => {
+    if (failAfterFirstPage && stepsOffset > 0) throw new Error("The server is unavailable");
     const wire = generateBeforeMergeResultWire(
       { id: stepsOffset === 0 ? "before-merge-1" : resultIdAfterFirstPage },
       STEPS.slice(stepsOffset, stepsOffset + stepsLimit)
@@ -80,6 +81,20 @@ describe("useGetBeforeMergeResult", () => {
     // THEN
     await expect.poll(() => getBeforeMergeResultFromApi).toHaveBeenCalledTimes(3);
     expect(result.current.data?.steps).toMatchObject({ count: STEP_COUNT });
+    expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
+  });
+  test("fails the read of the result when a later page of its steps fails", async () => {
+    // GIVEN
+    mockResult({ failAfterFirstPage: true });
+
+    // WHEN
+    const { result } = await renderHook(
+      () => useGetBeforeMergeResult({ branchName: "add-serial" }, { enabled: true }),
+      { wrapper }
+    );
+
+    // THEN
+    await expect.poll(() => result.current.error?.message).toBe("The server is unavailable");
     expect(result.current.data?.steps.items).toHaveLength(PAGE_SIZE);
   });
 });

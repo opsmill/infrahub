@@ -414,6 +414,28 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
   });
 
+  test("says that the last merge could not be loaded, in the band and in the card, and reads it again", async () => {
+    // GIVEN
+    mockBranch({ branchName: "asset-tag-unique" });
+    vi.mocked(getMergeApplicationFromApi).mockRejectedValue(new Error("The server is unavailable"));
+
+    // WHEN
+    const screen = await renderBranchTab("asset-tag-unique");
+
+    // THEN
+    const band = screen.getByRole("region", { name: "Merge into main" });
+    const message = "Could not load the last merge into main: The server is unavailable";
+    await expect.element(band.getByText(message)).toBeVisible();
+    await expect.element(screen.getByText(message).nth(1)).toBeVisible();
+
+    // WHEN
+    mockMergeAttempt(null);
+    await band.getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect.element(band.getByText(message)).not.toBeInTheDocument();
+  });
+
   test("shows no attempt when the branch never tried to merge and its staged schema was never applied", async () => {
     mockBranch({ branchName: "asset-tag-unique" });
     mockMergeAttempt(null);
