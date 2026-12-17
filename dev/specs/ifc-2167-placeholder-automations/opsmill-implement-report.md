@@ -179,3 +179,74 @@ No important findings.
 ## Autonomous decisions
 
 - The source of the combined implementation is the branch `claude/friendly-goodall-b7a3eu`, the only branch that contains `decision.py` and `collector.py`.
+
+# Implementation report: PR D — Legacy placeholder reader
+
+- **Status**: DONE
+- **Branch**: `ifc-2167-d`, stacked on `ifc-2167-c`
+- **Base commit**: `87aaa42af9`
+- **Head commit**: `320f8b9c90` before this report
+- **Backend diff**: 6 files, 398 insertions, 6 deletions
+- **Source of the combined implementation**: branch `claude/friendly-goodall-b7a3eu` (`1de29445f0`)
+
+## Chunk-by-chunk ledger
+
+| Chunk | Tasks | ✅ | ⚠️ | ❌ | Commits |
+|-------|-------|----|----|----|---------|
+| Phase 4: PR D — Legacy placeholder reader | 1 (T052) | 1 | 0 | 0 | `336ea9bcf5`, `c6b7121af0`, `320f8b9c90` |
+
+Decisions:
+
+- The recorder `PlaceholderFingerprintRecorder` takes the repository in its constructor. `record_missing` returns the number of records created, read from the result of `insert_missing`, and logs the branches that the repository skipped at debug level.
+- The first parameter of `record_missing` is named `automations` instead of `deleted`, because the global upgrade of PR E passes the live automations. contracts/fingerprint-store.md and task T027 state the new signature.
+- The component test of the combined branch runs through `trigger_configure_all` and the setup flows, which belong to PR E and PR F. A smaller component test replaces it: it builds real display label and HFID automations, runs `record_missing` twice and checks that records are created once, that an existing record is kept and that a peer automation is rejected.
+- The setup flows, `setup_triggers` and `TriggerSetupReport` are not changed. The unit test file differs from the file of the combined branch only by the call of the parser, which takes the branches in scope of each family.
+
+## Changes after the cubic review
+
+- `336ea9bcf5`: the display label and HFID automations write the matched field label and the fingerprint suffix of their description with the constants `FIELD_NAME_LABEL` and `HASH_MARKER` of `infrahub/trigger/constants.py`, which the reader parses.
+- `c6b7121af0`: the recorder computes the branches in scope of each family once, instead of once per automation. Without the per-family scope, the case `[branch-in-scope-of-the-other-family-only]` fails.
+
+## Tasks not completed
+
+None for phase 4.
+
+## Local-pass evidence
+
+Environment: local macOS, Neo4j through testcontainers for the component test.
+
+| Test id | Type | Run command (from `backend/`) | Passed at (UTC) | Verbatim pass line |
+|---------|------|-------------------------------|-----------------|--------------------|
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[other-family-prefix]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[family-prefix-without-separator]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[trigger-on-real-fields]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[trigger-on-placeholder-and-real-field]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[branch-name-with-slash-and-dash]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[different-kinds-around-by]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[no-by-segment]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[no-branch-segment]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[description-without-hash]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[description-with-empty-hash]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[branch-not-in-scope]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[branch-in-scope-of-the-other-family-only]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[display-label-placeholder]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/unit/trigger/test_placeholder_fingerprint_recorder.py::test_parse[hfid-placeholder]` | unit | `uv run pytest tests/unit/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+| `tests/component/trigger/test_placeholder_fingerprint_recorder.py::test_record_missing_creates_missing_records_once` | component | `uv run pytest tests/component/trigger/test_placeholder_fingerprint_recorder.py -v` | 2026-12-17T09:22:21Z | `PASSED` |
+
+Checks that the tests fail when a rule is removed (each broken rule failed only its own case):
+
+- without the check that the kind is the same on both sides of `by`: `[different-kinds-around-by]` fails;
+- when a trigger that also matches a real field is accepted: `[trigger-on-placeholder-and-real-field]` fails;
+- when an empty hash is accepted: `[description-with-empty-hash]` fails;
+- when the recorder inserts only the first record: the component test fails.
+
+## Review findings
+
+Review mode: command (/code-review), at the xhigh level.
+
+No important findings.
+
+## Autonomous decisions
+
+- The branch `ifc-2167-d` starts from `ifc-2167-c`, as the phase base "C" states.
+- The component test of the combined branch is replaced by a test that does not run the setup flows, to keep them out of this pull request.
