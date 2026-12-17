@@ -6,9 +6,14 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
+from infrahub.events.node_action import NodeUpdatedEvent
+from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.profiles.gather import gather_trigger_profile_refresh
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from tests.helpers.graphql import graphql_query
+from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import add_node, create, create_groups, run
 from tests.helpers.schema.ownership import ROUTER_SCHEMA
 
@@ -621,3 +626,73 @@ class TestProfileSources:
         assert sorted(router["tags_sources"]) == sorted(
             template_id if key == "template" else dataset[key] for key in expected
         )
+
+    @pytest.mark.parametrize(
+        ("metadata", "field_name"),
+        [
+            pytest.param({"target_sources": ["dc-emea"]}, "node_metadata__target_sources", id="node"),
+            pytest.param(
+                {"target_field_sources": [("description", ["dc-emea"])]}, "description__target_sources", id="attribute"
+            ),
+            pytest.param({"target_field_sources": [("tags", ["dc-emea"])]}, "tags__target_sources", id="relationship"),
+        ],
+    )
+    async def test_change_of_the_given_sources_matches_the_refresh_trigger(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        metadata: dict[str, Any],
+        field_name: str,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            f"trigger-{field_name.partition('__')[0]}",
+            description="from profile",
+            tags=[{"id": dataset["blue"]}],
+        )
+        if "target_sources" in metadata:
+            variables = {"target_sources": ids(*(dataset[key] for key in metadata["target_sources"]))}
+        else:
+            variables = {
+                "target_field_sources": field_sources(
+                    *((name, [dataset[key] for key in keys]) for name, keys in metadata["target_field_sources"])
+                )
+            }
+        events = MemoryInfrahubEvent()
+        gql_params = await prepare_graphql_params(
+            db=db,
+            branch=branch,
+            account_session=session,
+            service=await InfrahubServices.new(workflow=WorkflowRecorder(), event=events),
+        )
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=UPDATE_PROFILE,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"id": profile_id, "metadata": variables},
+        )
+        assert gql_params.context.background
+        await gql_params.context.background()
+
+        assert result.errors is None
+        trigger = next(
+            trigger for trigger in await gather_trigger_profile_refresh() if trigger.profile_kind == ROUTER_PROFILE
+        )
+        match = trigger.trigger.match_related
+        assert isinstance(match, dict)
+        matched = [
+            related["infrahub.field.name"]
+            for event in events.events
+            if isinstance(event, NodeUpdatedEvent) and event.node_id == profile_id
+            for related in event.get_related()
+            if related.get("prefect.resource.role") in match["prefect.resource.role"]
+            and related.get("infrahub.field.name") in match["infrahub.field.name"]
+        ]
+        assert matched == [field_name]
