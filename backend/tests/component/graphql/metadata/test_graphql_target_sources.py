@@ -318,6 +318,53 @@ class TestTargetSources:
 
         assert message == test_case.expected_message
 
+    @pytest.mark.parametrize(
+        ("giver", "query"),
+        [
+            pytest.param("profile", CREATE_PROFILE, id="profile"),
+            pytest.param("template", CREATE_TEMPLATE, id="template"),
+        ],
+    )
+    @pytest.mark.parametrize("field", [pytest.param(None, id="node"), pytest.param("description", id="attribute")])
+    async def test_given_sources_refuse_a_profile(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        groups: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        giver: str,
+        query: str,
+        field: str | None,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        holder = field or "node"
+        profile_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_PROFILE,
+            kind=ROUTER_PROFILE,
+            session=session,
+            name=f"given-{giver}-{holder}",
+        )
+        if field is None:
+            metadata, path = {"target_sources": [{"id": profile_id}]}, "node_metadata.target_sources"
+        else:
+            metadata = {"target_field_sources": [{"field": field, "sources": [{"id": profile_id}]}]}
+            path = "node_metadata.target_field_sources.sources"
+
+        message = await run_refused(
+            db=db,
+            branch=branch,
+            session=session,
+            query=query,
+            variables={"name": f"no-profile-{giver}-{holder}", "metadata": metadata},
+        )
+
+        assert message == (
+            "Only an account, an account group, a repository, a resource pool or an object template can be a source,"
+            f" not: {profile_id} at {path}"
+        )
+
     async def test_target_field_sources_refuses_a_name_that_is_not_a_field_of_the_nodes(
         self,
         db: InfrahubDatabase,

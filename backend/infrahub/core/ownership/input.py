@@ -77,6 +77,12 @@ NODE_SOURCE_RULE = ReferenceRule(
     a_name="a source",
     allowed="an account, an account group, a repository, a resource pool, a profile or an object template",
 )
+# A node reads an attribute with a profile in its sources as set by a profile, so a given profile would reset the value.
+GIVEN_SOURCE_RULE = replace(
+    NODE_SOURCE_RULE,
+    kinds=SOURCE_KINDS - {InfrahubKind.PROFILE},
+    allowed="an account, an account group, a repository, a resource pool or an object template",
+)
 
 
 class OwnerLookup(Protocol):
@@ -325,7 +331,7 @@ class OwnerInputParser:
                 (
                     NODE_TARGET_SOURCES_HOLDER,
                     self._given_owners(
-                        value=node_metadata[TARGET_SOURCES_KEY], path=TARGET_SOURCES_PATH, rule=NODE_SOURCE_RULE
+                        value=node_metadata[TARGET_SOURCES_KEY], path=TARGET_SOURCES_PATH, rule=GIVEN_SOURCE_RULE
                     ),
                 )
             )
@@ -338,7 +344,7 @@ class OwnerInputParser:
                     {TARGET_FIELD_SOURCES_PATH: f"The sources of {item['field']} are given two times"}
                 )
             path = f"{TARGET_FIELD_SOURCES_PATH}.{SOURCES_KEY}"
-            given.append((holder, self._given_owners(value=item[SOURCES_KEY], path=path, rule=NODE_SOURCE_RULE)))
+            given.append((holder, self._given_owners(value=item[SOURCES_KEY], path=path, rule=GIVEN_SOURCE_RULE)))
         return given
 
     def _given_field_sources_holder(self, schema: MainSchemaTypes, field: Any) -> HolderKey:
