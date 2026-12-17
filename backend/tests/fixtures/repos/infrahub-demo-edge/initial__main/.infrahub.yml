@@ -32,6 +32,15 @@ check_definitions:
     class_name: InfrahubCheckBackboneLinkRedundancy
     file_path: "checks/check_backbone_link_redundancy.py"
 
+  - name: check_device
+    class_name: InfrahubCheckDevice
+    file_path: "checks/check_device.py"
+    targets: core_router
+    parameters:
+      name: "name__value"
+    watch:
+      files: []
+
 python_transforms:
   - name: OCInterfaces
     class_name: OCInterfaces
@@ -77,6 +86,8 @@ queries:
     file_path: "topology/topology_info.gql"
   - name: check_backbone_link_redundancy
     file_path: "checks/check_backbone_link_redundancy.gql"
+  - name: check_device
+    file_path: "checks/check_device.gql"
   - name: oc_bgp_neighbors
     file_path: "transforms/oc_bgp_neighbors.gql"
   - name: oc_interfaces
