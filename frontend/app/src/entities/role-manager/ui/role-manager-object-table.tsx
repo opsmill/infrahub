@@ -130,7 +130,13 @@ function getRoleManagerTableColumns(
       attributes.filter((attribute) => attribute !== decisionAttribute)
     ),
     ...(decisionAttribute && decisionOptions
-      ? [getDecisionColumn(decisionAttribute, decisionOptions)]
+      ? [
+          getDecisionColumn({
+            schema,
+            attributeSchema: decisionAttribute,
+            options: decisionOptions,
+          }),
+        ]
       : []),
     ...getRelationshipColumns(schema, relationships),
   ] as Array<ColumnDef<NodeObject>>;
