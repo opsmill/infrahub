@@ -21,13 +21,13 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
+from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.repository import StagedSchemaVersion
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor
 from infrahub.core.schema_change.staging.apply_gate import StagedApplyGate
 from infrahub.core.schema_change.staging.apply_state import StagedApplyState
-from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvider
 from infrahub.core.schema_change.staging.staged_schema_cache import (

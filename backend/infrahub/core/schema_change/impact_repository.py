@@ -34,6 +34,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.query import Query
+    from infrahub.core.schema_change.impact.impact_builder import (
+        BuiltImpact,
+        BuiltImpactStep,
+        ImpactCalculationFacts,
+        PlannedMigration,
+    )
     from infrahub.core.schema_change.models import StagedOperationProblem
     from infrahub.core.schema_change.record_serializer import (
         MigrationCreateParameter,
@@ -42,12 +48,6 @@ if TYPE_CHECKING:
         ValidationCreateParameter,
     )
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.staging.impact_builder import (
-        BuiltImpact,
-        BuiltImpactStep,
-        ImpactCalculationFacts,
-        PlannedMigration,
-    )
     from infrahub.database import InfrahubDatabase
 
 

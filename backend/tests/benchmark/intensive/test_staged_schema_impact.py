@@ -11,10 +11,10 @@ import pytest
 
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT
+from infrahub.core.schema_change.impact.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator
 from infrahub.core.schema_change.staging.data_change_checker import DATA_CHANGE_EDGE_TYPES
-from infrahub.core.schema_change.staging.migration_counter import MigrationImpactCounter
 from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema_load import store_default_branch_schema
