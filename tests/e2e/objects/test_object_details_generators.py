@@ -136,6 +136,19 @@ class TestObjectDetailsGenerators:
         )
         assert [instance.object.id for instance in instances] == [interface_id]
 
+    async def test_member_item_tooltip_names_its_scope(
+        self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
+    ) -> None:
+        interface_id = await get_interface_id(infrahub_client, MEMBER_INTERFACE, branch)
+        await admin_page.goto(f"/objects/InfraInterfaceL3/{interface_id}?branch={branch}")
+        await open_actions_menu(admin_page)
+
+        await admin_page.get_by_role("menuitem", name=RUN_ITEM).hover()
+        await expect(admin_page.get_by_role("tooltip")).to_have_text(
+            f"Runs {GENERATOR_NAME} for {MEMBER_INTERFACE} only, not for every member of {TARGET_GROUP}"
+        )
+        await admin_page.keyboard.press("Escape")
+
     async def test_section_hidden_for_untargeted_kind(
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
     ) -> None:
