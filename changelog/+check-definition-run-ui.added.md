@@ -1,0 +1,1 @@
+Added a "Run" button to the page of a check definition, which runs the check for all members of its target group or for the members you select, or runs it straight away when the check definition has no target group, and a "Checks" section to the "Actions" menu of an object's page, which runs a check definition for that object only.
