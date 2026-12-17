@@ -14,7 +14,6 @@ export const RUN_KIND_DESCRIPTIONS: Record<ValidatorKind, string> = {
   CoreUserValidator: "Runs all user-defined checks and repository checks again",
   CoreRepositoryValidator: "Runs all repository checks and user-defined checks again",
   CoreDataValidator: "Runs the data integrity check again",
-  CoreSchemaValidator: "Runs the schema integrity check again",
 };
 
 export const runDescriptionOf = (validator: ValidatorItem) => {

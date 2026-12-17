@@ -15,7 +15,6 @@ import { VALIDATION_CONCLUSIONS } from "@/entities/diff/domain/model/check";
 import { isUnresolved } from "@/entities/diff/domain/rules/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity-conflicts";
-import { SchemaIntegrityConflicts } from "@/entities/diff/ui/checks/schema-integrity-conflicts";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 import { GuardedButton, HIT_AREA, type ScopeAction, StateIcon, TEXT_LINK } from "./checks-actions";
@@ -44,12 +43,6 @@ const stateOf = (check: CheckItem, isRunning: boolean, runState?: RunState): Che
   return isUnresolved(check) ? "failed" : "passed";
 };
 
-const conflictsOf = (check: CheckItem) =>
-  (check.__typename === "CoreDataCheck" || check.__typename === "CoreSchemaCheck") &&
-  Array.isArray(check.conflicts?.value)
-    ? check.conflicts.value
-    : [];
-
 interface CheckCardProps {
   check: CheckItem;
   /** Removed from the name of an artifact check, which the card shows under its artifact already. */
@@ -67,7 +60,7 @@ export function CheckCard({ check, isRunning, runState, action, artifactName }: 
   const name = checkNameOf(check);
   const target = targetOf(check, artifactName);
   const message = check.message?.value;
-  const conflicts = conflictsOf(check);
+  const conflicts = check.__typename === "CoreDataCheck" ? check.conflicts?.value : undefined;
   const createdAt = check.created_at?.value;
 
   return (
@@ -149,11 +142,8 @@ export function CheckCard({ check, isRunning, runState, action, artifactName }: 
           )}
         </div>
       )}
-      {check.__typename === "CoreDataCheck" && conflicts.length > 0 && (
+      {Array.isArray(conflicts) && conflicts.length > 0 && (
         <DataIntegrityConflicts conflicts={conflicts} />
-      )}
-      {check.__typename === "CoreSchemaCheck" && conflicts.length > 0 && (
-        <SchemaIntegrityConflicts conflicts={conflicts} />
       )}
     </Col>
   );
