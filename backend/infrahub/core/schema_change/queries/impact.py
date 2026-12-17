@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
 
     from infrahub.core.query import CypherValue
-    from infrahub.core.schema_change.record_serializer import RecordProperties
+    from infrahub.core.schema_change.record_serializer import ImpactStepParameter, RecordProperties
 
 
 class SchemaChangeImpactReplaceQuery(Query):
@@ -183,6 +183,48 @@ class SchemaChangeImpactOfSchemaChangeQuery(Query):
             )
 
 
+def write_impact_steps() -> str:
+    """Write the matched schema changes and planned steps in `found` under `impact`."""
+    return (
+        """
+    CALL (impact, found) {
+        UNWIND found AS item
+        WITH item.source AS schema_change, item.planned AS planned
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            RETURN collect(operation) AS operations
+        }
+        CREATE (step:%(step_label)s)
+        SET step = planned.properties
+        CREATE (impact)-[:%(impact_has_step)s]->(step)
+        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+        WITH step, planned, operations
+        CALL (step, planned, operations) {
+            UNWIND planned.migrations AS migration
+            CREATE (record:%(migration_label)s)
+            SET record = migration.properties
+            CREATE (step)-[:%(step_has_migration)s]->(record)
+            WITH operations, record, migration
+            UNWIND migration.causes AS cause
+            UNWIND [op IN operations WHERE op.position = cause.operation_position] AS source
+            CREATE (source)-[:%(caused_migration)s {cause: cause.cause}]->(record)
+        }
+        CALL (step, planned, operations) {
+            UNWIND planned.validations AS validation
+            CREATE (record:%(validation_label)s)
+            SET record = validation.properties
+            CREATE (step)-[:%(step_has_validation)s]->(record)
+            WITH operations, record, validation
+            UNWIND validation.causes AS cause
+            UNWIND [op IN operations WHERE op.position = cause.operation_position] AS source
+            CREATE (source)-[:%(caused_validation)s {cause: cause.cause}]->(record)
+        }
+    }
+"""
+        % CYPHER_NAMES
+    )
+
+
 class SchemaChangeImpactCompleteQuery(Query):
     """Set a running impact to done, and create its steps with their migration and validation records.
 
@@ -205,7 +247,7 @@ class SchemaChangeImpactCompleteQuery(Query):
         self,
         impact_id: str,
         impact_properties: RecordProperties,
-        steps: Sequence[Mapping[str, object]],
+        steps: Sequence[ImpactStepParameter],
         **kwargs: Any,
     ) -> None:
         """Build the query.
@@ -234,50 +276,13 @@ class SchemaChangeImpactCompleteQuery(Query):
         WITH impact, schema_change
         WHERE impact.status = $running_status
         SET impact += $impact
-        WITH impact, schema_change
-        CALL (schema_change) {
-            MATCH (schema_change)-[:%(has_operation)s]->(stored_operation:%(operation_label)s)
-            RETURN collect(stored_operation) AS operations
-        }
-        CALL (impact, schema_change, operations) {
-            UNWIND $steps AS planned_step
-            CREATE (step:%(step_label)s)
-            SET step = planned_step.properties
-            CREATE (impact)-[:%(impact_has_step)s]->(step)
-            CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
-            WITH operations, step, planned_step
-            CALL (operations, step, planned_step) {
-                UNWIND planned_step.migrations AS migration
-                CREATE (migration_record:%(migration_label)s)
-                SET migration_record = migration.properties
-                CREATE (step)-[:%(step_has_migration)s]->(migration_record)
-                WITH operations, migration_record, migration
-                UNWIND migration.causes AS migration_cause
-                UNWIND [
-                    operation IN operations WHERE operation.position = migration_cause.operation_position
-                ] AS migration_operation
-                CREATE (migration_operation)
-                    -[:%(caused_migration)s {cause: migration_cause.cause}]->(migration_record)
-            }
-            CALL (operations, step, planned_step) {
-                UNWIND planned_step.validations AS validation
-                CREATE (validation_record:%(validation_label)s)
-                SET validation_record = validation.properties
-                CREATE (step)-[:%(step_has_validation)s]->(validation_record)
-                WITH operations, validation_record, validation
-                UNWIND validation.causes AS validation_cause
-                UNWIND [
-                    operation IN operations WHERE operation.position = validation_cause.operation_position
-                ] AS validation_operation
-                CREATE (validation_operation)
-                    -[:%(caused_validation)s {cause: validation_cause.cause}]->(validation_record)
-            }
-        }
-        RETURN impact.uuid AS impact_id
+        WITH impact, [planned IN $steps | {source: schema_change, planned: planned}] AS found
         """
             % CYPHER_NAMES
         )
         self.add_to_query(query)
+        self.add_to_query(write_impact_steps())
+        self.add_to_query("RETURN impact.uuid AS impact_id")
         self.return_labels = ["impact_id"]
 
     def get_data(self) -> bool:
