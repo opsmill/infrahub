@@ -23,8 +23,8 @@ type InfrahubAffectedNode {
 
 `<Kind>` stands for every node kind, profile kind and template kind that has the mutation today. For `<Kind>Update` it also stands for every generic kind with at least one attribute or relationship, because the same payload generator builds the generic update mutation.
 
-| Payload | `action: InfrahubNodeMutationAction` | `affected_nodes: [InfrahubAffectedNode!]` |
-|---------|--------------------------------------|-------------------------------------------|
+| Payload | `action: InfrahubNodeMutationAction` | `affected_nodes: [InfrahubAffectedNode!]!` |
+|---------|--------------------------------------|--------------------------------------------|
 | `<Kind>Create` | always CREATED | yes |
 | `<Kind>Update` | UPDATED or UNCHANGED | yes |
 | `<Kind>Upsert` | CREATED, UPDATED or UNCHANGED | yes |
@@ -33,10 +33,12 @@ type InfrahubAffectedNode {
 | `RelationshipRemove` | UPDATED or UNCHANGED | yes |
 | `UpdateDisplayLabel`, `UpdateHFID`, `UpdateComputedAttribute` | UPDATED or UNCHANGED | no field |
 
-## Null and empty `affected_nodes`
+## Empty `affected_nodes`
 
-- `null`: the request built no events, so it reports no list. This happens only for internal code that runs a mutation without an account session; API and SDK requests always have one.
-- `[]`: the request built its events and changed no node, for example an update that sends values the node already holds.
+`affected_nodes` is never null. It is `[]` in two cases:
+
+- the request built its events and changed no node, for example an update that sends values the node already holds;
+- the request built no events. This happens only for internal code that runs a mutation without an account session; API and SDK requests always have one.
 
 ## Order and size
 

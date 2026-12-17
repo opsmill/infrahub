@@ -39,7 +39,7 @@ class RequestedNodeOutcome(InfrahubStringEnum):
 
 @dataclass(frozen=True)
 class MutationReport:
-    """The values of the report fields of a mutation payload; None for a field the payload leaves null."""
+    """The values of the report fields of a mutation payload; None for a field the request does not select."""
 
     action: RequestedNodeOutcome | None
     affected_nodes: list[AffectedNode] | None
@@ -58,9 +58,16 @@ class MutationReporter:
         events: Sequence[InfrahubEvent] | None,
         known_changelogs: Sequence[NodeChangelog],
     ) -> MutationReport:
-        """Build the report; the affected nodes are only built when selected, because building them costs time."""
+        """Build the report; the affected nodes are only built when selected, because building them costs time.
+
+        A selected `affected_nodes` is the empty list when `events` is None, because the GraphQL field is non-null.
+        """
         action = outcome if selected.action else None
         affected_nodes = None
-        if selected.affected_nodes and events is not None:
-            affected_nodes = self._affected_nodes_source.build(events=events, known_changelogs=known_changelogs)
+        if selected.affected_nodes:
+            affected_nodes = (
+                self._affected_nodes_source.build(events=events, known_changelogs=known_changelogs)
+                if events is not None
+                else []
+            )
         return MutationReport(action=action, affected_nodes=affected_nodes)

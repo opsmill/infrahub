@@ -609,7 +609,7 @@ export type BuiltinIpAddressSubscriber_Of_GroupsArgs = {
 export type BuiltinIpAddressUpdate = {
   __typename: 'BuiltinIPAddressUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -822,7 +822,7 @@ export type BuiltinIpNamespaceSubscriber_Of_GroupsArgs = {
 export type BuiltinIpNamespaceUpdate = {
   __typename: 'BuiltinIPNamespaceUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1198,7 +1198,7 @@ export type BuiltinIpPrefixSubscriber_Of_GroupsArgs = {
 export type BuiltinIpPrefixUpdate = {
   __typename: 'BuiltinIPPrefixUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1330,7 +1330,7 @@ export type BuiltinTagSubscriber_Of_GroupsArgs = {
 export type BuiltinTagCreate = {
   __typename: 'BuiltinTagCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1348,7 +1348,7 @@ export type BuiltinTagCreateInput = {
 /** Standard Tag object to attach to other objects to provide some context. */
 export type BuiltinTagDelete = {
   __typename: 'BuiltinTagDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -1356,7 +1356,7 @@ export type BuiltinTagDelete = {
 export type BuiltinTagUpdate = {
   __typename: 'BuiltinTagUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1376,7 +1376,7 @@ export type BuiltinTagUpdateInput = {
 export type BuiltinTagUpsert = {
   __typename: 'BuiltinTagUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<BuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1591,7 +1591,7 @@ export type CoreAccountSubscriber_Of_GroupsArgs = {
 export type CoreAccountCreate = {
   __typename: 'CoreAccountCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1613,7 +1613,7 @@ export type CoreAccountCreateInput = {
 /** User Account for Infrahub */
 export type CoreAccountDelete = {
   __typename: 'CoreAccountDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -1785,7 +1785,7 @@ export type CoreAccountGroupSubscribersArgs = {
 export type CoreAccountGroupCreate = {
   __typename: 'CoreAccountGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1808,7 +1808,7 @@ export type CoreAccountGroupCreateInput = {
 /** A group of users to manage common permissions */
 export type CoreAccountGroupDelete = {
   __typename: 'CoreAccountGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -1816,7 +1816,7 @@ export type CoreAccountGroupDelete = {
 export type CoreAccountGroupUpdate = {
   __typename: 'CoreAccountGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -1841,7 +1841,7 @@ export type CoreAccountGroupUpdateInput = {
 export type CoreAccountGroupUpsert = {
   __typename: 'CoreAccountGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2006,7 +2006,7 @@ export type CoreAccountRoleSubscriber_Of_GroupsArgs = {
 export type CoreAccountRoleCreate = {
   __typename: 'CoreAccountRoleCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2024,7 +2024,7 @@ export type CoreAccountRoleCreateInput = {
 /** A role defines a set of permissions to grant to a group of accounts */
 export type CoreAccountRoleDelete = {
   __typename: 'CoreAccountRoleDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -2032,7 +2032,7 @@ export type CoreAccountRoleDelete = {
 export type CoreAccountRoleUpdate = {
   __typename: 'CoreAccountRoleUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2052,7 +2052,7 @@ export type CoreAccountRoleUpdateInput = {
 export type CoreAccountRoleUpsert = {
   __typename: 'CoreAccountRoleUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccountRole>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2072,7 +2072,7 @@ export type CoreAccountRoleUpsertInput = {
 export type CoreAccountUpdate = {
   __typename: 'CoreAccountUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2096,7 +2096,7 @@ export type CoreAccountUpdateInput = {
 export type CoreAccountUpsert = {
   __typename: 'CoreAccountUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2235,7 +2235,7 @@ export type CoreActionTriggersArgs = {
 export type CoreActionUpdate = {
   __typename: 'CoreActionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2455,7 +2455,7 @@ export type CoreArtifactCheckSubscriber_Of_GroupsArgs = {
 export type CoreArtifactCheckCreate = {
   __typename: 'CoreArtifactCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2495,7 +2495,7 @@ export type CoreArtifactCheckCreateInput = {
 /** A check related to an artifact */
 export type CoreArtifactCheckDelete = {
   __typename: 'CoreArtifactCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -2503,7 +2503,7 @@ export type CoreArtifactCheckDelete = {
 export type CoreArtifactCheckUpdate = {
   __typename: 'CoreArtifactCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2545,7 +2545,7 @@ export type CoreArtifactCheckUpdateInput = {
 export type CoreArtifactCheckUpsert = {
   __typename: 'CoreArtifactCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2587,7 +2587,7 @@ export type CoreArtifactCheckUpsertInput = {
 export type CoreArtifactCreate = {
   __typename: 'CoreArtifactCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2795,7 +2795,7 @@ export type CoreArtifactDefinitionValidatorsArgs = {
 export type CoreArtifactDefinitionCreate = {
   __typename: 'CoreArtifactDefinitionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2824,7 +2824,7 @@ export type CoreArtifactDefinitionCreateInput = {
 /** Defines how artifacts are generated from a transformation for a group of targets */
 export type CoreArtifactDefinitionDelete = {
   __typename: 'CoreArtifactDefinitionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -2832,7 +2832,7 @@ export type CoreArtifactDefinitionDelete = {
 export type CoreArtifactDefinitionUpdate = {
   __typename: 'CoreArtifactDefinitionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2863,7 +2863,7 @@ export type CoreArtifactDefinitionUpdateInput = {
 export type CoreArtifactDefinitionUpsert = {
   __typename: 'CoreArtifactDefinitionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -2893,7 +2893,7 @@ export type CoreArtifactDefinitionUpsertInput = {
 /** A file generated by a transformation, associated with a specific object */
 export type CoreArtifactDelete = {
   __typename: 'CoreArtifactDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -3027,7 +3027,7 @@ export type CoreArtifactTargetSubscriber_Of_GroupsArgs = {
 export type CoreArtifactTargetUpdate = {
   __typename: 'CoreArtifactTargetUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactTarget>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3152,7 +3152,7 @@ export type CoreArtifactThreadSubscriber_Of_GroupsArgs = {
 export type CoreArtifactThreadCreate = {
   __typename: 'CoreArtifactThreadCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3178,7 +3178,7 @@ export type CoreArtifactThreadCreateInput = {
 /** A thread related to an artifact on a proposed change */
 export type CoreArtifactThreadDelete = {
   __typename: 'CoreArtifactThreadDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -3186,7 +3186,7 @@ export type CoreArtifactThreadDelete = {
 export type CoreArtifactThreadUpdate = {
   __typename: 'CoreArtifactThreadUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3214,7 +3214,7 @@ export type CoreArtifactThreadUpdateInput = {
 export type CoreArtifactThreadUpsert = {
   __typename: 'CoreArtifactThreadUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3242,7 +3242,7 @@ export type CoreArtifactThreadUpsertInput = {
 export type CoreArtifactUpdate = {
   __typename: 'CoreArtifactUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3271,7 +3271,7 @@ export type CoreArtifactUpdateInput = {
 export type CoreArtifactUpsert = {
   __typename: 'CoreArtifactUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifact>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3444,7 +3444,7 @@ export type CoreArtifactValidatorSubscriber_Of_GroupsArgs = {
 export type CoreArtifactValidatorCreate = {
   __typename: 'CoreArtifactValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3471,7 +3471,7 @@ export type CoreArtifactValidatorCreateInput = {
 /** A validator related to the artifacts */
 export type CoreArtifactValidatorDelete = {
   __typename: 'CoreArtifactValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -3479,7 +3479,7 @@ export type CoreArtifactValidatorDelete = {
 export type CoreArtifactValidatorUpdate = {
   __typename: 'CoreArtifactValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3508,7 +3508,7 @@ export type CoreArtifactValidatorUpdateInput = {
 export type CoreArtifactValidatorUpsert = {
   __typename: 'CoreArtifactValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreArtifactValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3636,7 +3636,7 @@ export type CoreBasePermissionSubscriber_Of_GroupsArgs = {
 export type CoreBasePermissionUpdate = {
   __typename: 'CoreBasePermissionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreBasePermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3736,7 +3736,7 @@ export type CoreChangeCommentSubscriber_Of_GroupsArgs = {
 export type CoreChangeCommentCreate = {
   __typename: 'CoreChangeCommentCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3754,7 +3754,7 @@ export type CoreChangeCommentCreateInput = {
 /** A comment on proposed change */
 export type CoreChangeCommentDelete = {
   __typename: 'CoreChangeCommentDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -3762,7 +3762,7 @@ export type CoreChangeCommentDelete = {
 export type CoreChangeCommentUpdate = {
   __typename: 'CoreChangeCommentUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3782,7 +3782,7 @@ export type CoreChangeCommentUpdateInput = {
 export type CoreChangeCommentUpsert = {
   __typename: 'CoreChangeCommentUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3903,7 +3903,7 @@ export type CoreChangeThreadSubscriber_Of_GroupsArgs = {
 export type CoreChangeThreadCreate = {
   __typename: 'CoreChangeThreadCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3923,7 +3923,7 @@ export type CoreChangeThreadCreateInput = {
 /** A thread on proposed change */
 export type CoreChangeThreadDelete = {
   __typename: 'CoreChangeThreadDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -3931,7 +3931,7 @@ export type CoreChangeThreadDelete = {
 export type CoreChangeThreadUpdate = {
   __typename: 'CoreChangeThreadUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -3953,7 +3953,7 @@ export type CoreChangeThreadUpdateInput = {
 export type CoreChangeThreadUpsert = {
   __typename: 'CoreChangeThreadUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreChangeThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4223,7 +4223,7 @@ export type CoreCheckDefinitionValidatorsArgs = {
 export type CoreCheckDefinitionCreate = {
   __typename: 'CoreCheckDefinitionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4253,7 +4253,7 @@ export type CoreCheckDefinitionCreateInput = {
 /** Defines a user-defined check that validates data in a proposed change */
 export type CoreCheckDefinitionDelete = {
   __typename: 'CoreCheckDefinitionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -4261,7 +4261,7 @@ export type CoreCheckDefinitionDelete = {
 export type CoreCheckDefinitionUpdate = {
   __typename: 'CoreCheckDefinitionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4293,7 +4293,7 @@ export type CoreCheckDefinitionUpdateInput = {
 export type CoreCheckDefinitionUpsert = {
   __typename: 'CoreCheckDefinitionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheckDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4325,7 +4325,7 @@ export type CoreCheckDefinitionUpsertInput = {
 export type CoreCheckUpdate = {
   __typename: 'CoreCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4436,7 +4436,7 @@ export type CoreCommentSubscriber_Of_GroupsArgs = {
 export type CoreCommentUpdate = {
   __typename: 'CoreCommentUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4535,7 +4535,7 @@ export type CoreCredentialSubscriber_Of_GroupsArgs = {
 export type CoreCredentialUpdate = {
   __typename: 'CoreCredentialUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4684,7 +4684,7 @@ export type CoreCustomWebhookSubscriber_Of_GroupsArgs = {
 export type CoreCustomWebhookCreate = {
   __typename: 'CoreCustomWebhookCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4718,7 +4718,7 @@ export type CoreCustomWebhookCreateInput = {
 /** A webhook that connects to an external integration */
 export type CoreCustomWebhookDelete = {
   __typename: 'CoreCustomWebhookDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -4726,7 +4726,7 @@ export type CoreCustomWebhookDelete = {
 export type CoreCustomWebhookUpdate = {
   __typename: 'CoreCustomWebhookUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4762,7 +4762,7 @@ export type CoreCustomWebhookUpdateInput = {
 export type CoreCustomWebhookUpsert = {
   __typename: 'CoreCustomWebhookUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreCustomWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4897,7 +4897,7 @@ export type CoreDataCheckSubscriber_Of_GroupsArgs = {
 export type CoreDataCheckCreate = {
   __typename: 'CoreDataCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4933,7 +4933,7 @@ export type CoreDataCheckCreateInput = {
 /** A check related to some Data */
 export type CoreDataCheckDelete = {
   __typename: 'CoreDataCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -4941,7 +4941,7 @@ export type CoreDataCheckDelete = {
 export type CoreDataCheckUpdate = {
   __typename: 'CoreDataCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -4979,7 +4979,7 @@ export type CoreDataCheckUpdateInput = {
 export type CoreDataCheckUpsert = {
   __typename: 'CoreDataCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5160,7 +5160,7 @@ export type CoreDataValidatorSubscriber_Of_GroupsArgs = {
 export type CoreDataValidatorCreate = {
   __typename: 'CoreDataValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5186,7 +5186,7 @@ export type CoreDataValidatorCreateInput = {
 /** A check to validate the data integrity between two branches */
 export type CoreDataValidatorDelete = {
   __typename: 'CoreDataValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -5194,7 +5194,7 @@ export type CoreDataValidatorDelete = {
 export type CoreDataValidatorUpdate = {
   __typename: 'CoreDataValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5222,7 +5222,7 @@ export type CoreDataValidatorUpdateInput = {
 export type CoreDataValidatorUpsert = {
   __typename: 'CoreDataValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreDataValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5336,7 +5336,7 @@ export type CoreEnvKeyValueSubscriber_Of_GroupsArgs = {
 export type CoreEnvKeyValueCreate = {
   __typename: 'CoreEnvKeyValueCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5359,7 +5359,7 @@ export type CoreEnvKeyValueCreateInput = {
 /** A key-value pair whose value is resolved from an environment variable at send time */
 export type CoreEnvKeyValueDelete = {
   __typename: 'CoreEnvKeyValueDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -5367,7 +5367,7 @@ export type CoreEnvKeyValueDelete = {
 export type CoreEnvKeyValueUpdate = {
   __typename: 'CoreEnvKeyValueUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5392,7 +5392,7 @@ export type CoreEnvKeyValueUpdateInput = {
 export type CoreEnvKeyValueUpsert = {
   __typename: 'CoreEnvKeyValueUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreEnvKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5514,7 +5514,7 @@ export type CoreFileCheckSubscriber_Of_GroupsArgs = {
 export type CoreFileCheckCreate = {
   __typename: 'CoreFileCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5548,7 +5548,7 @@ export type CoreFileCheckCreateInput = {
 /** A check related to a file in a Git Repository */
 export type CoreFileCheckDelete = {
   __typename: 'CoreFileCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -5556,7 +5556,7 @@ export type CoreFileCheckDelete = {
 export type CoreFileCheckUpdate = {
   __typename: 'CoreFileCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5592,7 +5592,7 @@ export type CoreFileCheckUpdateInput = {
 export type CoreFileCheckUpsert = {
   __typename: 'CoreFileCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5715,7 +5715,7 @@ export type CoreFileObjectSubscriber_Of_GroupsArgs = {
 export type CoreFileObjectUpdate = {
   __typename: 'CoreFileObjectUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileObject>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5840,7 +5840,7 @@ export type CoreFileThreadSubscriber_Of_GroupsArgs = {
 export type CoreFileThreadCreate = {
   __typename: 'CoreFileThreadCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5867,7 +5867,7 @@ export type CoreFileThreadCreateInput = {
 /** A thread related to a file on a proposed change */
 export type CoreFileThreadDelete = {
   __typename: 'CoreFileThreadDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -5875,7 +5875,7 @@ export type CoreFileThreadDelete = {
 export type CoreFileThreadUpdate = {
   __typename: 'CoreFileThreadUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -5904,7 +5904,7 @@ export type CoreFileThreadUpdateInput = {
 export type CoreFileThreadUpsert = {
   __typename: 'CoreFileThreadUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreFileThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6050,7 +6050,7 @@ export type CoreGeneratorActionTriggersArgs = {
 export type CoreGeneratorActionCreate = {
   __typename: 'CoreGeneratorActionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6073,7 +6073,7 @@ export type CoreGeneratorActionCreateInput = {
 /** An action that runs a generator definition once triggered */
 export type CoreGeneratorActionDelete = {
   __typename: 'CoreGeneratorActionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -6081,7 +6081,7 @@ export type CoreGeneratorActionDelete = {
 export type CoreGeneratorActionUpdate = {
   __typename: 'CoreGeneratorActionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6106,7 +6106,7 @@ export type CoreGeneratorActionUpdateInput = {
 export type CoreGeneratorActionUpsert = {
   __typename: 'CoreGeneratorActionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6273,7 +6273,7 @@ export type CoreGeneratorAwareGroupSubscribersArgs = {
 export type CoreGeneratorAwareGroupCreate = {
   __typename: 'CoreGeneratorAwareGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6295,7 +6295,7 @@ export type CoreGeneratorAwareGroupCreateInput = {
 /** Group of nodes that are created by a generator. (Aware) */
 export type CoreGeneratorAwareGroupDelete = {
   __typename: 'CoreGeneratorAwareGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -6303,7 +6303,7 @@ export type CoreGeneratorAwareGroupDelete = {
 export type CoreGeneratorAwareGroupUpdate = {
   __typename: 'CoreGeneratorAwareGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6327,7 +6327,7 @@ export type CoreGeneratorAwareGroupUpdateInput = {
 export type CoreGeneratorAwareGroupUpsert = {
   __typename: 'CoreGeneratorAwareGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorAwareGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6446,7 +6446,7 @@ export type CoreGeneratorCheckSubscriber_Of_GroupsArgs = {
 export type CoreGeneratorCheckCreate = {
   __typename: 'CoreGeneratorCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6478,7 +6478,7 @@ export type CoreGeneratorCheckCreateInput = {
 /** A check related to a Generator instance */
 export type CoreGeneratorCheckDelete = {
   __typename: 'CoreGeneratorCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -6486,7 +6486,7 @@ export type CoreGeneratorCheckDelete = {
 export type CoreGeneratorCheckUpdate = {
   __typename: 'CoreGeneratorCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6520,7 +6520,7 @@ export type CoreGeneratorCheckUpdateInput = {
 export type CoreGeneratorCheckUpsert = {
   __typename: 'CoreGeneratorCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6720,7 +6720,7 @@ export type CoreGeneratorDefinitionValidatorsArgs = {
 export type CoreGeneratorDefinitionCreate = {
   __typename: 'CoreGeneratorDefinitionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6760,7 +6760,7 @@ export type CoreGeneratorDefinitionCreateInput = {
 /** Defines a generator that creates or updates objects based on a GraphQL query */
 export type CoreGeneratorDefinitionDelete = {
   __typename: 'CoreGeneratorDefinitionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -6768,7 +6768,7 @@ export type CoreGeneratorDefinitionDelete = {
 export type CoreGeneratorDefinitionUpdate = {
   __typename: 'CoreGeneratorDefinitionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6810,7 +6810,7 @@ export type CoreGeneratorDefinitionUpdateInput = {
 export type CoreGeneratorDefinitionUpsert = {
   __typename: 'CoreGeneratorDefinitionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorDefinition>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -6994,7 +6994,7 @@ export type CoreGeneratorGroupSubscribersArgs = {
 export type CoreGeneratorGroupCreate = {
   __typename: 'CoreGeneratorGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7016,7 +7016,7 @@ export type CoreGeneratorGroupCreateInput = {
 /** Group of nodes that are created by a generator. (local) */
 export type CoreGeneratorGroupDelete = {
   __typename: 'CoreGeneratorGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -7024,7 +7024,7 @@ export type CoreGeneratorGroupDelete = {
 export type CoreGeneratorGroupUpdate = {
   __typename: 'CoreGeneratorGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7048,7 +7048,7 @@ export type CoreGeneratorGroupUpdateInput = {
 export type CoreGeneratorGroupUpsert = {
   __typename: 'CoreGeneratorGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7156,7 +7156,7 @@ export type CoreGeneratorInstanceSubscriber_Of_GroupsArgs = {
 export type CoreGeneratorInstanceCreate = {
   __typename: 'CoreGeneratorInstanceCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7175,7 +7175,7 @@ export type CoreGeneratorInstanceCreateInput = {
 /** An instance of a generator execution for a specific object */
 export type CoreGeneratorInstanceDelete = {
   __typename: 'CoreGeneratorInstanceDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -7183,7 +7183,7 @@ export type CoreGeneratorInstanceDelete = {
 export type CoreGeneratorInstanceUpdate = {
   __typename: 'CoreGeneratorInstanceUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7204,7 +7204,7 @@ export type CoreGeneratorInstanceUpdateInput = {
 export type CoreGeneratorInstanceUpsert = {
   __typename: 'CoreGeneratorInstanceUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorInstance>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7369,7 +7369,7 @@ export type CoreGeneratorValidatorSubscriber_Of_GroupsArgs = {
 export type CoreGeneratorValidatorCreate = {
   __typename: 'CoreGeneratorValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7396,7 +7396,7 @@ export type CoreGeneratorValidatorCreateInput = {
 /** A validator related to generators */
 export type CoreGeneratorValidatorDelete = {
   __typename: 'CoreGeneratorValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -7404,7 +7404,7 @@ export type CoreGeneratorValidatorDelete = {
 export type CoreGeneratorValidatorUpdate = {
   __typename: 'CoreGeneratorValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7433,7 +7433,7 @@ export type CoreGeneratorValidatorUpdateInput = {
 export type CoreGeneratorValidatorUpsert = {
   __typename: 'CoreGeneratorValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGeneratorValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7548,7 +7548,7 @@ export type CoreGenericAccountSubscriber_Of_GroupsArgs = {
 export type CoreGenericAccountUpdate = {
   __typename: 'CoreGenericAccountUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGenericAccount>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -7956,7 +7956,7 @@ export type CoreGenericRepositoryTransformationsArgs = {
 export type CoreGenericRepositoryUpdate = {
   __typename: 'CoreGenericRepositoryUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGenericRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8106,7 +8106,7 @@ export type CoreGlobalPermissionSubscriber_Of_GroupsArgs = {
 export type CoreGlobalPermissionCreate = {
   __typename: 'CoreGlobalPermissionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8127,7 +8127,7 @@ export type CoreGlobalPermissionCreateInput = {
 /** A permission that grants global rights to perform actions in Infrahub */
 export type CoreGlobalPermissionDelete = {
   __typename: 'CoreGlobalPermissionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -8135,7 +8135,7 @@ export type CoreGlobalPermissionDelete = {
 export type CoreGlobalPermissionUpdate = {
   __typename: 'CoreGlobalPermissionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8158,7 +8158,7 @@ export type CoreGlobalPermissionUpdateInput = {
 export type CoreGlobalPermissionUpsert = {
   __typename: 'CoreGlobalPermissionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGlobalPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8341,7 +8341,7 @@ export type CoreGraphQlQueryTagsArgs = {
 export type CoreGraphQlQueryCreate = {
   __typename: 'CoreGraphQLQueryCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8365,7 +8365,7 @@ export type CoreGraphQlQueryCreateInput = {
 /** A pre-defined GraphQL Query */
 export type CoreGraphQlQueryDelete = {
   __typename: 'CoreGraphQLQueryDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -8518,7 +8518,7 @@ export type CoreGraphQlQueryGroupSubscribersArgs = {
 export type CoreGraphQlQueryGroupCreate = {
   __typename: 'CoreGraphQLQueryGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8543,7 +8543,7 @@ export type CoreGraphQlQueryGroupCreateInput = {
 /** Group of nodes associated with a given GraphQLQuery. */
 export type CoreGraphQlQueryGroupDelete = {
   __typename: 'CoreGraphQLQueryGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -8551,7 +8551,7 @@ export type CoreGraphQlQueryGroupDelete = {
 export type CoreGraphQlQueryGroupUpdate = {
   __typename: 'CoreGraphQLQueryGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8578,7 +8578,7 @@ export type CoreGraphQlQueryGroupUpdateInput = {
 export type CoreGraphQlQueryGroupUpsert = {
   __typename: 'CoreGraphQLQueryGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQueryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8605,7 +8605,7 @@ export type CoreGraphQlQueryGroupUpsertInput = {
 export type CoreGraphQlQueryUpdate = {
   __typename: 'CoreGraphQLQueryUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8631,7 +8631,7 @@ export type CoreGraphQlQueryUpdateInput = {
 export type CoreGraphQlQueryUpsert = {
   __typename: 'CoreGraphQLQueryUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGraphQlQuery>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8917,7 +8917,7 @@ export type CoreGroupActionTriggersArgs = {
 export type CoreGroupActionCreate = {
   __typename: 'CoreGroupActionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8942,7 +8942,7 @@ export type CoreGroupActionCreateInput = {
 /** A group action that adds or removes members from a group once triggered */
 export type CoreGroupActionDelete = {
   __typename: 'CoreGroupActionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -8950,7 +8950,7 @@ export type CoreGroupActionDelete = {
 export type CoreGroupActionUpdate = {
   __typename: 'CoreGroupActionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -8977,7 +8977,7 @@ export type CoreGroupActionUpdateInput = {
 export type CoreGroupActionUpsert = {
   __typename: 'CoreGroupActionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupAction>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9094,7 +9094,7 @@ export type CoreGroupTriggerRuleSubscriber_Of_GroupsArgs = {
 export type CoreGroupTriggerRuleCreate = {
   __typename: 'CoreGroupTriggerRuleCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9123,7 +9123,7 @@ export type CoreGroupTriggerRuleCreateInput = {
 /** A trigger rule that matches against updates to memberships within groups */
 export type CoreGroupTriggerRuleDelete = {
   __typename: 'CoreGroupTriggerRuleDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -9131,7 +9131,7 @@ export type CoreGroupTriggerRuleDelete = {
 export type CoreGroupTriggerRuleUpdate = {
   __typename: 'CoreGroupTriggerRuleUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9162,7 +9162,7 @@ export type CoreGroupTriggerRuleUpdateInput = {
 export type CoreGroupTriggerRuleUpsert = {
   __typename: 'CoreGroupTriggerRuleUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroupTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9193,7 +9193,7 @@ export type CoreGroupTriggerRuleUpsertInput = {
 export type CoreGroupUpdate = {
   __typename: 'CoreGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9366,7 +9366,7 @@ export type CoreIpAddressPoolSubscriber_Of_GroupsArgs = {
 export type CoreIpAddressPoolCreate = {
   __typename: 'CoreIPAddressPoolCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9389,7 +9389,7 @@ export type CoreIpAddressPoolCreateInput = {
 /** A pool of IP address resources */
 export type CoreIpAddressPoolDelete = {
   __typename: 'CoreIPAddressPoolDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -9397,7 +9397,7 @@ export type CoreIpAddressPoolDelete = {
 export type CoreIpAddressPoolUpdate = {
   __typename: 'CoreIPAddressPoolUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9422,7 +9422,7 @@ export type CoreIpAddressPoolUpdateInput = {
 export type CoreIpAddressPoolUpsert = {
   __typename: 'CoreIPAddressPoolUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpAddressPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9524,7 +9524,7 @@ export type CoreIpPoolSubscriber_Of_GroupsArgs = {
 export type CoreIpPoolUpdate = {
   __typename: 'CoreIPPoolUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9692,7 +9692,7 @@ export type CoreIpPrefixPoolSubscriber_Of_GroupsArgs = {
 export type CoreIpPrefixPoolCreate = {
   __typename: 'CoreIPPrefixPoolCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9717,7 +9717,7 @@ export type CoreIpPrefixPoolCreateInput = {
 /** A pool of IP prefix resources */
 export type CoreIpPrefixPoolDelete = {
   __typename: 'CoreIPPrefixPoolDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -9725,7 +9725,7 @@ export type CoreIpPrefixPoolDelete = {
 export type CoreIpPrefixPoolUpdate = {
   __typename: 'CoreIPPrefixPoolUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9752,7 +9752,7 @@ export type CoreIpPrefixPoolUpdateInput = {
 export type CoreIpPrefixPoolUpsert = {
   __typename: 'CoreIPPrefixPoolUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreIpPrefixPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -9864,7 +9864,7 @@ export type CoreKeyValueSubscriber_Of_GroupsArgs = {
 export type CoreKeyValueUpdate = {
   __typename: 'CoreKeyValueUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10536,7 +10536,7 @@ export type CoreMenuItemSubscriber_Of_GroupsArgs = {
 export type CoreMenuItemCreate = {
   __typename: 'CoreMenuItemCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10572,7 +10572,7 @@ export type CoreMenuItemCreateInput = {
 /** Menu Item */
 export type CoreMenuItemDelete = {
   __typename: 'CoreMenuItemDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -10580,7 +10580,7 @@ export type CoreMenuItemDelete = {
 export type CoreMenuItemUpdate = {
   __typename: 'CoreMenuItemUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10618,7 +10618,7 @@ export type CoreMenuItemUpdateInput = {
 export type CoreMenuItemUpsert = {
   __typename: 'CoreMenuItemUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenuItem>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10656,7 +10656,7 @@ export type CoreMenuItemUpsertInput = {
 export type CoreMenuUpdate = {
   __typename: 'CoreMenuUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreMenu>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10858,7 +10858,7 @@ export type CoreNodeTriggerAttributeMatchSubscriber_Of_GroupsArgs = {
 export type CoreNodeTriggerAttributeMatchCreate = {
   __typename: 'CoreNodeTriggerAttributeMatchCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10883,7 +10883,7 @@ export type CoreNodeTriggerAttributeMatchCreateInput = {
 /** A trigger match that matches against attribute changes on a node */
 export type CoreNodeTriggerAttributeMatchDelete = {
   __typename: 'CoreNodeTriggerAttributeMatchDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -10891,7 +10891,7 @@ export type CoreNodeTriggerAttributeMatchDelete = {
 export type CoreNodeTriggerAttributeMatchUpdate = {
   __typename: 'CoreNodeTriggerAttributeMatchUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -10918,7 +10918,7 @@ export type CoreNodeTriggerAttributeMatchUpdateInput = {
 export type CoreNodeTriggerAttributeMatchUpsert = {
   __typename: 'CoreNodeTriggerAttributeMatchUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerAttributeMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11023,7 +11023,7 @@ export type CoreNodeTriggerMatchSubscriber_Of_GroupsArgs = {
 export type CoreNodeTriggerMatchUpdate = {
   __typename: 'CoreNodeTriggerMatchUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11127,7 +11127,7 @@ export type CoreNodeTriggerRelationshipMatchSubscriber_Of_GroupsArgs = {
 export type CoreNodeTriggerRelationshipMatchCreate = {
   __typename: 'CoreNodeTriggerRelationshipMatchCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11150,7 +11150,7 @@ export type CoreNodeTriggerRelationshipMatchCreateInput = {
 /** A trigger match that matches against relationship changes on a node */
 export type CoreNodeTriggerRelationshipMatchDelete = {
   __typename: 'CoreNodeTriggerRelationshipMatchDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11158,7 +11158,7 @@ export type CoreNodeTriggerRelationshipMatchDelete = {
 export type CoreNodeTriggerRelationshipMatchUpdate = {
   __typename: 'CoreNodeTriggerRelationshipMatchUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11183,7 +11183,7 @@ export type CoreNodeTriggerRelationshipMatchUpdateInput = {
 export type CoreNodeTriggerRelationshipMatchUpsert = {
   __typename: 'CoreNodeTriggerRelationshipMatchUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRelationshipMatch>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11310,7 +11310,7 @@ export type CoreNodeTriggerRuleSubscriber_Of_GroupsArgs = {
 export type CoreNodeTriggerRuleCreate = {
   __typename: 'CoreNodeTriggerRuleCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11341,7 +11341,7 @@ export type CoreNodeTriggerRuleCreateInput = {
 /** A trigger rule that evaluates modifications to nodes within the Infrahub database */
 export type CoreNodeTriggerRuleDelete = {
   __typename: 'CoreNodeTriggerRuleDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11349,7 +11349,7 @@ export type CoreNodeTriggerRuleDelete = {
 export type CoreNodeTriggerRuleUpdate = {
   __typename: 'CoreNodeTriggerRuleUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11382,7 +11382,7 @@ export type CoreNodeTriggerRuleUpdateInput = {
 export type CoreNodeTriggerRuleUpsert = {
   __typename: 'CoreNodeTriggerRuleUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNodeTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11415,7 +11415,7 @@ export type CoreNodeTriggerRuleUpsertInput = {
 export type CoreNodeUpdate = {
   __typename: 'CoreNodeUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11559,7 +11559,7 @@ export type CoreNumberPoolSubscriber_Of_GroupsArgs = {
 export type CoreNumberPoolCreate = {
   __typename: 'CoreNumberPoolCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11593,7 +11593,7 @@ export type CoreNumberPoolCreateInput = {
 /** A pool of number resources */
 export type CoreNumberPoolDelete = {
   __typename: 'CoreNumberPoolDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11686,7 +11686,7 @@ export type CoreNumberPoolRangeSubscriber_Of_GroupsArgs = {
 export type CoreNumberPoolRangeCreate = {
   __typename: 'CoreNumberPoolRangeCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11708,7 +11708,7 @@ export type CoreNumberPoolRangeCreateInput = {
 /** A range of numbers a number pool allocates from */
 export type CoreNumberPoolRangeDelete = {
   __typename: 'CoreNumberPoolRangeDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -11716,7 +11716,7 @@ export type CoreNumberPoolRangeDelete = {
 export type CoreNumberPoolRangeUpdate = {
   __typename: 'CoreNumberPoolRangeUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11740,7 +11740,7 @@ export type CoreNumberPoolRangeUpdateInput = {
 export type CoreNumberPoolRangeUpsert = {
   __typename: 'CoreNumberPoolRangeUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPoolRange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11764,7 +11764,7 @@ export type CoreNumberPoolRangeUpsertInput = {
 export type CoreNumberPoolUpdate = {
   __typename: 'CoreNumberPoolUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11800,7 +11800,7 @@ export type CoreNumberPoolUpdateInput = {
 export type CoreNumberPoolUpsert = {
   __typename: 'CoreNumberPoolUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreNumberPool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -11915,7 +11915,7 @@ export type CoreObjectComponentTemplateSubscriber_Of_GroupsArgs = {
 export type CoreObjectComponentTemplateUpdate = {
   __typename: 'CoreObjectComponentTemplateUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectComponentTemplate>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12044,7 +12044,7 @@ export type CoreObjectPermissionSubscriber_Of_GroupsArgs = {
 export type CoreObjectPermissionCreate = {
   __typename: 'CoreObjectPermissionCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12070,7 +12070,7 @@ export type CoreObjectPermissionCreateInput = {
 /** A permission that grants rights to perform actions on objects */
 export type CoreObjectPermissionDelete = {
   __typename: 'CoreObjectPermissionDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -12078,7 +12078,7 @@ export type CoreObjectPermissionDelete = {
 export type CoreObjectPermissionUpdate = {
   __typename: 'CoreObjectPermissionUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12106,7 +12106,7 @@ export type CoreObjectPermissionUpdateInput = {
 export type CoreObjectPermissionUpsert = {
   __typename: 'CoreObjectPermissionUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectPermission>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12213,7 +12213,7 @@ export type CoreObjectTemplateSubscriber_Of_GroupsArgs = {
 export type CoreObjectTemplateUpdate = {
   __typename: 'CoreObjectTemplateUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectTemplate>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12335,7 +12335,7 @@ export type CoreObjectThreadSubscriber_Of_GroupsArgs = {
 export type CoreObjectThreadCreate = {
   __typename: 'CoreObjectThreadCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12357,7 +12357,7 @@ export type CoreObjectThreadCreateInput = {
 /** A thread related to an object on a proposed change */
 export type CoreObjectThreadDelete = {
   __typename: 'CoreObjectThreadDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -12365,7 +12365,7 @@ export type CoreObjectThreadDelete = {
 export type CoreObjectThreadUpdate = {
   __typename: 'CoreObjectThreadUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12389,7 +12389,7 @@ export type CoreObjectThreadUpdateInput = {
 export type CoreObjectThreadUpsert = {
   __typename: 'CoreObjectThreadUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreObjectThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12498,7 +12498,7 @@ export type CorePasswordCredentialSubscriber_Of_GroupsArgs = {
 export type CorePasswordCredentialCreate = {
   __typename: 'CorePasswordCredentialCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12518,7 +12518,7 @@ export type CorePasswordCredentialCreateInput = {
 /** Username/Password based credential */
 export type CorePasswordCredentialDelete = {
   __typename: 'CorePasswordCredentialDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -12526,7 +12526,7 @@ export type CorePasswordCredentialDelete = {
 export type CorePasswordCredentialUpdate = {
   __typename: 'CorePasswordCredentialUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12548,7 +12548,7 @@ export type CorePasswordCredentialUpdateInput = {
 export type CorePasswordCredentialUpsert = {
   __typename: 'CorePasswordCredentialUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CorePasswordCredential>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12651,7 +12651,7 @@ export type CoreProfileSubscriber_Of_GroupsArgs = {
 export type CoreProfileUpdate = {
   __typename: 'CoreProfileUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProfile>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -12975,7 +12975,7 @@ export type CoreProposedChangeValidationsArgs = {
 export type CoreProposedChangeCreate = {
   __typename: 'CoreProposedChangeCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -13004,7 +13004,7 @@ export type CoreProposedChangeCreateInput = {
 /** Metadata related to a proposed change */
 export type CoreProposedChangeDelete = {
   __typename: 'CoreProposedChangeDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -13012,7 +13012,7 @@ export type CoreProposedChangeDelete = {
 export type CoreProposedChangeUpdate = {
   __typename: 'CoreProposedChangeUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -13043,7 +13043,7 @@ export type CoreProposedChangeUpdateInput = {
 export type CoreProposedChangeUpsert = {
   __typename: 'CoreProposedChangeUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreProposedChange>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -13461,7 +13461,7 @@ export type CoreReadOnlyRepositoryTransformationsArgs = {
 export type CoreReadOnlyRepositoryCreate = {
   __typename: 'CoreReadOnlyRepositoryCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -13507,7 +13507,7 @@ export type CoreReadOnlyRepositoryCreateInput = {
 /** A Git Repository integrated with Infrahub, Git-side will not be updated */
 export type CoreReadOnlyRepositoryDelete = {
   __typename: 'CoreReadOnlyRepositoryDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -13515,7 +13515,7 @@ export type CoreReadOnlyRepositoryDelete = {
 export type CoreReadOnlyRepositoryUpdate = {
   __typename: 'CoreReadOnlyRepositoryUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -13563,7 +13563,7 @@ export type CoreReadOnlyRepositoryUpdateInput = {
 export type CoreReadOnlyRepositoryUpsert = {
   __typename: 'CoreReadOnlyRepositoryUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreReadOnlyRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14016,7 +14016,7 @@ export type CoreRepositoryTransformationsArgs = {
 export type CoreRepositoryCreate = {
   __typename: 'CoreRepositoryCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14062,7 +14062,7 @@ export type CoreRepositoryCreateInput = {
 /** A Git Repository integrated with Infrahub */
 export type CoreRepositoryDelete = {
   __typename: 'CoreRepositoryDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -14215,7 +14215,7 @@ export type CoreRepositoryGroupSubscribersArgs = {
 export type CoreRepositoryGroupCreate = {
   __typename: 'CoreRepositoryGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14240,7 +14240,7 @@ export type CoreRepositoryGroupCreateInput = {
 /** Group of nodes associated with a given repository. */
 export type CoreRepositoryGroupDelete = {
   __typename: 'CoreRepositoryGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -14248,7 +14248,7 @@ export type CoreRepositoryGroupDelete = {
 export type CoreRepositoryGroupUpdate = {
   __typename: 'CoreRepositoryGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14275,7 +14275,7 @@ export type CoreRepositoryGroupUpdateInput = {
 export type CoreRepositoryGroupUpsert = {
   __typename: 'CoreRepositoryGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14302,7 +14302,7 @@ export type CoreRepositoryGroupUpsertInput = {
 export type CoreRepositoryUpdate = {
   __typename: 'CoreRepositoryUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14350,7 +14350,7 @@ export type CoreRepositoryUpdateInput = {
 export type CoreRepositoryUpsert = {
   __typename: 'CoreRepositoryUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepository>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14542,7 +14542,7 @@ export type CoreRepositoryValidatorSubscriber_Of_GroupsArgs = {
 export type CoreRepositoryValidatorCreate = {
   __typename: 'CoreRepositoryValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14569,7 +14569,7 @@ export type CoreRepositoryValidatorCreateInput = {
 /** A Validator related to a specific repository */
 export type CoreRepositoryValidatorDelete = {
   __typename: 'CoreRepositoryValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -14577,7 +14577,7 @@ export type CoreRepositoryValidatorDelete = {
 export type CoreRepositoryValidatorUpdate = {
   __typename: 'CoreRepositoryValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14606,7 +14606,7 @@ export type CoreRepositoryValidatorUpdateInput = {
 export type CoreRepositoryValidatorUpsert = {
   __typename: 'CoreRepositoryValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreRepositoryValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14714,7 +14714,7 @@ export type CoreResourcePoolSubscriber_Of_GroupsArgs = {
 export type CoreResourcePoolUpdate = {
   __typename: 'CoreResourcePoolUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreResourcePool>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14830,7 +14830,7 @@ export type CoreSchemaCheckSubscriber_Of_GroupsArgs = {
 export type CoreSchemaCheckCreate = {
   __typename: 'CoreSchemaCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14864,7 +14864,7 @@ export type CoreSchemaCheckCreateInput = {
 /** A check related to the schema */
 export type CoreSchemaCheckDelete = {
   __typename: 'CoreSchemaCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -14872,7 +14872,7 @@ export type CoreSchemaCheckDelete = {
 export type CoreSchemaCheckUpdate = {
   __typename: 'CoreSchemaCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -14908,7 +14908,7 @@ export type CoreSchemaCheckUpdateInput = {
 export type CoreSchemaCheckUpsert = {
   __typename: 'CoreSchemaCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15087,7 +15087,7 @@ export type CoreSchemaValidatorSubscriber_Of_GroupsArgs = {
 export type CoreSchemaValidatorCreate = {
   __typename: 'CoreSchemaValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15113,7 +15113,7 @@ export type CoreSchemaValidatorCreateInput = {
 /** A validator related to the schema */
 export type CoreSchemaValidatorDelete = {
   __typename: 'CoreSchemaValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -15121,7 +15121,7 @@ export type CoreSchemaValidatorDelete = {
 export type CoreSchemaValidatorUpdate = {
   __typename: 'CoreSchemaValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15149,7 +15149,7 @@ export type CoreSchemaValidatorUpdateInput = {
 export type CoreSchemaValidatorUpsert = {
   __typename: 'CoreSchemaValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreSchemaValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15270,7 +15270,7 @@ export type CoreStandardCheckSubscriber_Of_GroupsArgs = {
 export type CoreStandardCheckCreate = {
   __typename: 'CoreStandardCheckCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15300,7 +15300,7 @@ export type CoreStandardCheckCreateInput = {
 /** A standard check */
 export type CoreStandardCheckDelete = {
   __typename: 'CoreStandardCheckDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -15308,7 +15308,7 @@ export type CoreStandardCheckDelete = {
 export type CoreStandardCheckUpdate = {
   __typename: 'CoreStandardCheckUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15340,7 +15340,7 @@ export type CoreStandardCheckUpdateInput = {
 export type CoreStandardCheckUpsert = {
   __typename: 'CoreStandardCheckUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardCheck>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15514,7 +15514,7 @@ export type CoreStandardGroupSubscribersArgs = {
 export type CoreStandardGroupCreate = {
   __typename: 'CoreStandardGroupCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15536,7 +15536,7 @@ export type CoreStandardGroupCreateInput = {
 /** Group of nodes of any kind. */
 export type CoreStandardGroupDelete = {
   __typename: 'CoreStandardGroupDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -15544,7 +15544,7 @@ export type CoreStandardGroupDelete = {
 export type CoreStandardGroupUpdate = {
   __typename: 'CoreStandardGroupUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15568,7 +15568,7 @@ export type CoreStandardGroupUpdateInput = {
 export type CoreStandardGroupUpsert = {
   __typename: 'CoreStandardGroupUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardGroup>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15720,7 +15720,7 @@ export type CoreStandardWebhookSubscriber_Of_GroupsArgs = {
 export type CoreStandardWebhookCreate = {
   __typename: 'CoreStandardWebhookCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15753,7 +15753,7 @@ export type CoreStandardWebhookCreateInput = {
 /** A webhook that connects to an external integration */
 export type CoreStandardWebhookDelete = {
   __typename: 'CoreStandardWebhookDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -15761,7 +15761,7 @@ export type CoreStandardWebhookDelete = {
 export type CoreStandardWebhookUpdate = {
   __typename: 'CoreStandardWebhookUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15796,7 +15796,7 @@ export type CoreStandardWebhookUpdateInput = {
 export type CoreStandardWebhookUpsert = {
   __typename: 'CoreStandardWebhookUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStandardWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15917,7 +15917,7 @@ export type CoreStaticKeyValueSubscriber_Of_GroupsArgs = {
 export type CoreStaticKeyValueCreate = {
   __typename: 'CoreStaticKeyValueCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15940,7 +15940,7 @@ export type CoreStaticKeyValueCreateInput = {
 /** A key-value pair with a plain-text value */
 export type CoreStaticKeyValueDelete = {
   __typename: 'CoreStaticKeyValueDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -15948,7 +15948,7 @@ export type CoreStaticKeyValueDelete = {
 export type CoreStaticKeyValueUpdate = {
   __typename: 'CoreStaticKeyValueUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -15973,7 +15973,7 @@ export type CoreStaticKeyValueUpdateInput = {
 export type CoreStaticKeyValueUpsert = {
   __typename: 'CoreStaticKeyValueUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreStaticKeyValue>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16075,7 +16075,7 @@ export type CoreTaskTargetSubscriber_Of_GroupsArgs = {
 export type CoreTaskTargetUpdate = {
   __typename: 'CoreTaskTargetUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTaskTarget>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16273,7 +16273,7 @@ export type CoreThreadCommentSubscriber_Of_GroupsArgs = {
 export type CoreThreadCommentCreate = {
   __typename: 'CoreThreadCommentCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16291,7 +16291,7 @@ export type CoreThreadCommentCreateInput = {
 /** A comment on thread within a Proposed Change */
 export type CoreThreadCommentDelete = {
   __typename: 'CoreThreadCommentDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -16299,7 +16299,7 @@ export type CoreThreadCommentDelete = {
 export type CoreThreadCommentUpdate = {
   __typename: 'CoreThreadCommentUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16319,7 +16319,7 @@ export type CoreThreadCommentUpdateInput = {
 export type CoreThreadCommentUpsert = {
   __typename: 'CoreThreadCommentUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThreadComment>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16339,7 +16339,7 @@ export type CoreThreadCommentUpsertInput = {
 export type CoreThreadUpdate = {
   __typename: 'CoreThreadUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreThread>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16522,7 +16522,7 @@ export type CoreTransformJinja2TagsArgs = {
 export type CoreTransformJinja2Create = {
   __typename: 'CoreTransformJinja2Create';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16554,7 +16554,7 @@ export type CoreTransformJinja2CreateInput = {
 /** A file rendered from a Jinja2 template */
 export type CoreTransformJinja2Delete = {
   __typename: 'CoreTransformJinja2Delete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -16562,7 +16562,7 @@ export type CoreTransformJinja2Delete = {
 export type CoreTransformJinja2Update = {
   __typename: 'CoreTransformJinja2Update';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16596,7 +16596,7 @@ export type CoreTransformJinja2UpdateInput = {
 export type CoreTransformJinja2Upsert = {
   __typename: 'CoreTransformJinja2Upsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformJinja2>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16795,7 +16795,7 @@ export type CoreTransformPythonTagsArgs = {
 export type CoreTransformPythonCreate = {
   __typename: 'CoreTransformPythonCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16831,7 +16831,7 @@ export type CoreTransformPythonCreateInput = {
 /** A transform function written in Python */
 export type CoreTransformPythonDelete = {
   __typename: 'CoreTransformPythonDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -16839,7 +16839,7 @@ export type CoreTransformPythonDelete = {
 export type CoreTransformPythonUpdate = {
   __typename: 'CoreTransformPythonUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -16877,7 +16877,7 @@ export type CoreTransformPythonUpdateInput = {
 export type CoreTransformPythonUpsert = {
   __typename: 'CoreTransformPythonUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformPython>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17073,7 +17073,7 @@ export type CoreTransformationTagsArgs = {
 export type CoreTransformationUpdate = {
   __typename: 'CoreTransformationUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTransformation>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17191,7 +17191,7 @@ export type CoreTriggerRuleSubscriber_Of_GroupsArgs = {
 export type CoreTriggerRuleUpdate = {
   __typename: 'CoreTriggerRuleUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreTriggerRule>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17363,7 +17363,7 @@ export type CoreUserValidatorSubscriber_Of_GroupsArgs = {
 export type CoreUserValidatorCreate = {
   __typename: 'CoreUserValidatorCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17391,7 +17391,7 @@ export type CoreUserValidatorCreateInput = {
 /** A Validator related to a user defined checks in a repository */
 export type CoreUserValidatorDelete = {
   __typename: 'CoreUserValidatorDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -17399,7 +17399,7 @@ export type CoreUserValidatorDelete = {
 export type CoreUserValidatorUpdate = {
   __typename: 'CoreUserValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17429,7 +17429,7 @@ export type CoreUserValidatorUpdateInput = {
 export type CoreUserValidatorUpsert = {
   __typename: 'CoreUserValidatorUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreUserValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17601,7 +17601,7 @@ export type CoreValidatorSubscriber_Of_GroupsArgs = {
 export type CoreValidatorUpdate = {
   __typename: 'CoreValidatorUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreValidator>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17754,7 +17754,7 @@ export type CoreWebhookSubscriber_Of_GroupsArgs = {
 export type CoreWebhookUpdate = {
   __typename: 'CoreWebhookUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreWebhook>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -17866,7 +17866,7 @@ export type CoreWeightedPoolResourceSubscriber_Of_GroupsArgs = {
 export type CoreWeightedPoolResourceUpdate = {
   __typename: 'CoreWeightedPoolResourceUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<CoreWeightedPoolResource>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20915,7 +20915,7 @@ export type IpamNamespaceSubscriber_Of_GroupsArgs = {
 export type IpamNamespaceCreate = {
   __typename: 'IpamNamespaceCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20935,7 +20935,7 @@ export type IpamNamespaceCreateInput = {
 /** A namespace that segments IPAM */
 export type IpamNamespaceDelete = {
   __typename: 'IpamNamespaceDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -20943,7 +20943,7 @@ export type IpamNamespaceDelete = {
 export type IpamNamespaceUpdate = {
   __typename: 'IpamNamespaceUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -20965,7 +20965,7 @@ export type IpamNamespaceUpdateInput = {
 export type IpamNamespaceUpsert = {
   __typename: 'IpamNamespaceUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<IpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27462,7 +27462,7 @@ export type ProfileBuiltinIpAddressSubscriber_Of_GroupsArgs = {
 export type ProfileBuiltinIpAddressCreate = {
   __typename: 'ProfileBuiltinIPAddressCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27486,7 +27486,7 @@ export type ProfileBuiltinIpAddressCreateInput = {
 /** Profile for BuiltinIPAddress */
 export type ProfileBuiltinIpAddressDelete = {
   __typename: 'ProfileBuiltinIPAddressDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -27494,7 +27494,7 @@ export type ProfileBuiltinIpAddressDelete = {
 export type ProfileBuiltinIpAddressUpdate = {
   __typename: 'ProfileBuiltinIPAddressUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27520,7 +27520,7 @@ export type ProfileBuiltinIpAddressUpdateInput = {
 export type ProfileBuiltinIpAddressUpsert = {
   __typename: 'ProfileBuiltinIPAddressUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpAddress>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27701,7 +27701,7 @@ export type ProfileBuiltinIpPrefixSubscriber_Of_GroupsArgs = {
 export type ProfileBuiltinIpPrefixCreate = {
   __typename: 'ProfileBuiltinIPPrefixCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27729,7 +27729,7 @@ export type ProfileBuiltinIpPrefixCreateInput = {
 /** Profile for BuiltinIPPrefix */
 export type ProfileBuiltinIpPrefixDelete = {
   __typename: 'ProfileBuiltinIPPrefixDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -27737,7 +27737,7 @@ export type ProfileBuiltinIpPrefixDelete = {
 export type ProfileBuiltinIpPrefixUpdate = {
   __typename: 'ProfileBuiltinIPPrefixUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27767,7 +27767,7 @@ export type ProfileBuiltinIpPrefixUpdateInput = {
 export type ProfileBuiltinIpPrefixUpsert = {
   __typename: 'ProfileBuiltinIPPrefixUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinIpPrefix>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27905,7 +27905,7 @@ export type ProfileBuiltinTagSubscriber_Of_GroupsArgs = {
 export type ProfileBuiltinTagCreate = {
   __typename: 'ProfileBuiltinTagCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27926,7 +27926,7 @@ export type ProfileBuiltinTagCreateInput = {
 /** Profile for BuiltinTag */
 export type ProfileBuiltinTagDelete = {
   __typename: 'ProfileBuiltinTagDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -27934,7 +27934,7 @@ export type ProfileBuiltinTagDelete = {
 export type ProfileBuiltinTagUpdate = {
   __typename: 'ProfileBuiltinTagUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -27957,7 +27957,7 @@ export type ProfileBuiltinTagUpdateInput = {
 export type ProfileBuiltinTagUpsert = {
   __typename: 'ProfileBuiltinTagUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileBuiltinTag>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -28181,7 +28181,7 @@ export type ProfileIpamNamespaceSubscriber_Of_GroupsArgs = {
 export type ProfileIpamNamespaceCreate = {
   __typename: 'ProfileIpamNamespaceCreate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -28204,7 +28204,7 @@ export type ProfileIpamNamespaceCreateInput = {
 /** Profile for IpamNamespace */
 export type ProfileIpamNamespaceDelete = {
   __typename: 'ProfileIpamNamespaceDelete';
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -28212,7 +28212,7 @@ export type ProfileIpamNamespaceDelete = {
 export type ProfileIpamNamespaceUpdate = {
   __typename: 'ProfileIpamNamespaceUpdate';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -28237,7 +28237,7 @@ export type ProfileIpamNamespaceUpdateInput = {
 export type ProfileIpamNamespaceUpsert = {
   __typename: 'ProfileIpamNamespaceUpsert';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   object: Maybe<ProfileIpamNamespace>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
@@ -42423,7 +42423,7 @@ export type Relationship = {
 export type RelationshipAdd = {
   __typename: 'RelationshipAdd';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
@@ -42468,7 +42468,7 @@ export type RelationshipProperty = {
 export type RelationshipRemove = {
   __typename: 'RelationshipRemove';
   action: Maybe<InfrahubNodeMutationAction>;
-  affected_nodes: Maybe<Array<InfrahubAffectedNode>>;
+  affected_nodes: Array<InfrahubAffectedNode>;
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 

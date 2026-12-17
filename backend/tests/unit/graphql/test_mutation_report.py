@@ -175,11 +175,11 @@ REPORT_TEST_CASES: list[ReportTestCase] = [
         expected_calls=[AffectedNodesBuildCall(events=[UPDATED_PERSON], known_changelogs=[])],
     ),
     ReportTestCase(
-        name="affected_nodes_selected_without_built_events_gives_null",
+        name="affected_nodes_selected_without_built_events_gives_an_empty_list",
         selected=SelectedReportFields(action=False, affected_nodes=True),
         outcome=RequestedNodeOutcome.UPDATED,
         events=None,
-        expected=MutationReport(action=None, affected_nodes=None),
+        expected=MutationReport(action=None, affected_nodes=[]),
         expected_calls=[],
     ),
     ReportTestCase(

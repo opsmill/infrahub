@@ -146,8 +146,7 @@ A caller creates or updates a node, or adds or removes a relationship, and recei
 - **FR-010**: With `report_changes=False`, the SDK MUST send the same GraphQL request as today and return `None`.
   - *Test*: compare the generated request with today's.
 - **FR-011**: With `report_changes=True`, `save`, `create` and `update` MUST return a save result holding `outcome` and `affected_nodes`, and `delete` MUST return a delete result holding `affected_nodes`. Both MUST share a base class that holds `affected_nodes`. `save` MUST keep its current steps after the mutation: updating the group context and the client store.
-  - When the server returns null for `affected_nodes`, the SDK MUST first apply the response as it does today (the node's ID, the client store, the group context), and then raise an error whose message says that the mutation was applied. A caller that retries `save` then updates the node instead of creating it again.
-  - *Test*: run the User Story 1 and User Story 2 scenarios through the SDK. A response with `affected_nodes` null raises the error and leaves the node with its ID set.
+  - *Test*: run the User Story 1 and User Story 2 scenarios through the SDK.
 - **FR-012**: With `report_changes=True` against a server older than the minimum version, the SDK MUST send the new fields and raise the GraphQL validation error it receives. The SDK MUST NOT check the server version.
   - *Test*: SC-005.
 - **FR-013**: Batched saves MUST return each node's result through the existing batch API when `report_changes=True` is passed.

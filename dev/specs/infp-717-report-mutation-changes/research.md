@@ -37,7 +37,7 @@ Each section gives what the code does today, then the decision. Code locations n
   - the outcome of the requested node (CREATED, UPDATED, UNCHANGED, or none for delete), which the mutation derives from facts it already holds (R8);
   - the returned events, or `None`;
   - the known changelogs.
-  It returns a `MutationReport` with `action` and `affected_nodes`: `action` is set only when the request selects `action`; the source is called only when the request selects `affected_nodes` and the events were built; `affected_nodes` is null otherwise (FR-007).
+  It returns a `MutationReport` with `action` and `affected_nodes`: `action` is set only when the request selects `action`; the source is called only when the request selects `affected_nodes` and the events were built; `affected_nodes` is `[]` when the request selects it and the events were not built, and null when the request does not select it (FR-007).
 - **Selection**: the mutation reads the selection with `backend/infrahub/graphql/field_extractor.py::extract_graphql_fields(info)`, which `InfrahubMutationMixin.mutate_update_to_graphql` already calls, and passes it to the pure function `selected_report_fields` in `report.py`. `extract_graphql_fields` keys fields by their name, not their alias, and merges inline fragments and named fragments into the enclosing level, so an aliased field or a field inside either kind of fragment counts as selected. `infrahub_sdk.utils.extract_fields_first_node`, which `build_graphql_response` calls, is not used: it ignores named fragments, so a request that selects `affected_nodes` through a named fragment would get null.
 - `AffectedNodesBuilder` (`backend/infrahub/events/affected_nodes.py`) is pure and reads no database. It turns the events into the list of affected nodes.
 - Each mutation builds the reporter once at the top of its `mutate` and copies the `MutationReport` onto the payload instance it returns, through the mapping in `backend/infrahub/graphql/types/mutation_report.py`.
@@ -133,8 +133,8 @@ All three parts are implemented in one run, with one pull request in the SDK rep
 
 **Decision**: `SaveResult` and `DeleteResult` have their final type from the start: `affected_nodes: list[AffectedNode]`.
 
-- The GraphQL field `affected_nodes` stays nullable. Null means the request built no events, which happens only for internal code that runs a mutation without an account session.
-- An API or SDK request always has an account session, so the SDK raises an error when a server returns null for `affected_nodes` with `report_changes=True`, instead of reading it as an empty list. An empty list means "the request changed no other node", and SC-001 counts it.
+- The GraphQL field `affected_nodes` is non-null. When the request built no events, which happens only for internal code that runs a mutation without an account session, the server returns `[]`.
+- Reversed decision: the plan first kept the field nullable, with null for a request that built no events, and had the SDK raise an error on null. The user reversed it: the field is non-null, the server returns `[]`, and the SDK has no special handling.
 - The SDK change targets the SDK branch `infrahub-develop`, which ships with the next Infrahub release. The minimum server version is Infrahub 1.13.0.
 
 **Alternatives considered**, for a delivery in separate pull requests per part, which no longer applies:
