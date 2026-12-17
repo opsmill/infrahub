@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from infrahub_sdk import Config, InfrahubClient
 
+from infrahub.checks.members import CheckMemberLoader
 from infrahub.checks.models import CheckDefinitionModel, CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.merge.selective_regen.definition_selector.check_selector import CheckSelector
 from infrahub.core.merge.selective_regen.fallbacks import repositories_forcing_full_regeneration
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
     from infrahub_sdk.diff import NodeDiff
 
+    from infrahub.checks.members import GroupMember
     from infrahub.core.merge.selective_regen.models import DefinitionModel
 
 TARGET_BRANCH = "main"
@@ -279,3 +281,46 @@ def test_full_regeneration_parameters_carry_the_merge_source() -> None:
         "branch": TARGET_BRANCH,
         "source": CheckDefinitionRunSource.MERGE,
     }
+
+
+class _CheckSelectorWithoutInstances(CheckSelector):
+    """The check selector that reads the group members through the member loader, with no check instance."""
+
+    def __init__(self, *, gate_result: GateResult) -> None:
+        super().__init__(
+            client=InfrahubClient(config=Config(address="http://mock")),
+            gate=_FixedGate(gate_result),
+            impacted_resolver=NoImpactResolver(),
+            log=logging.getLogger("test.check_selector"),
+        )
+
+    async def _map_subscribers_by_member(
+        self, *, definition: CheckDefinitionModel, target_branch: str
+    ) -> dict[str, MemberSubscriber]:
+        return {}
+
+
+async def test_a_selected_definition_whose_target_group_is_gone_logs_it_and_runs_nothing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def no_group(loader: CheckMemberLoader, *, group_ids: Collection[str]) -> dict[str, list[GroupMember]]:
+        return {}
+
+    monkeypatch.setattr(CheckMemberLoader, "load_group_members", no_group)
+    selector = _CheckSelectorWithoutInstances(gate_result=SELECTED_FOR_IMPACTED)
+    definition = _check_definition()
+
+    with caplog.at_level(logging.WARNING, logger="test.check_selector"):
+        requests = await selector.select(
+            loaded_definitions=[LoadedDefinition(definition=definition, group_id=definition.group_id)],
+            forced_repositories={},
+            diff_summary=[],
+            target_branch=TARGET_BRANCH,
+            modified_kinds=[],
+        )
+
+    assert requests == []
+    assert [record.getMessage() for record in caplog.records] == [
+        f"check: the target group {GROUP_ID} does not exist on branch {TARGET_BRANCH}; "
+        "no member of this check definition runs"
+    ]

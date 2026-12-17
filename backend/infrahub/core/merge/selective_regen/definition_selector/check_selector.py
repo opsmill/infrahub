@@ -77,7 +77,14 @@ class CheckSelector(DefinitionSelectorBase[CheckDefinitionModel, RequestCheckDef
         members_by_group = await CheckMemberLoader(client=self.client, branch=target_branch).load_group_members(
             group_ids=[definition.group_id]
         )
-        return [member.member_id for member in members_by_group.get(definition.group_id, [])]
+        if definition.group_id not in members_by_group:
+            # A group deleted since the definitions were loaded fails only this definition, not the whole selection.
+            self.log.warning(
+                f"{definition.definition_name}: the target group {definition.group_id} does not exist on "
+                f"branch {target_branch}; no member of this check definition runs"
+            )
+            return []
+        return [member.member_id for member in members_by_group[definition.group_id]]
 
     def _should_render(
         self, *, subscriber_id: str | None, subscribed: bool, regenerate_all_members: bool, impacted: Collection[str]
