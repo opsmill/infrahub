@@ -454,6 +454,43 @@ async def test_each_node_reports_the_decision_for_its_kind_with_one_report_for_t
     assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG for tag in tags}]
 
 
+async def test_each_node_reports_the_decision_on_the_branch_of_the_request(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    default_permission_backend: None,
+    counting_change_check: CountingChangeCheck,
+) -> None:
+    """The account can update tags on the other branches only."""
+    account = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="tag-editor", password="a-password")
+    await define_permissions(
+        account=account,
+        db=db,
+        object_permissions=[
+            ObjectPermission(
+                namespace="Builtin",
+                name="Tag",
+                action=PermissionAction.UPDATE.value,
+                decision=PermissionDecision.ALLOW_OTHER.value,
+            )
+        ],
+    )
+    tag = await _create_tag(db=db, name="blue")
+    branch = await create_branch(db=db, branch_name=BRANCH_NAME)
+
+    on_default = await _run_as(db=db, branch=default_branch, source=TAG_PERMISSIONS_ONLY, account=account)
+    on_branch = await _run_as(db=db, branch=branch, source=TAG_PERMISSIONS_ONLY, account=account)
+
+    assert [on_default.errors, on_branch.errors] == [None, None]
+    assert on_default.data
+    assert on_branch.data
+    assert [result["BuiltinTag"]["edges"] for result in (on_default.data, on_branch.data)] == [
+        [{"node": {"id": tag.id}, "node_metadata": {"permissions": {"update": "ALLOW_OTHER"}}}],
+        [{"node": {"id": tag.id}, "node_metadata": {"permissions": {"update": "ALLOW"}}}],
+    ]
+    assert counting_change_check.report_calls == [{tag.id: InfrahubKind.TAG}, {tag.id: InfrahubKind.TAG}]
+
+
 async def test_query_without_permissions_makes_no_report(
     db: InfrahubDatabase,
     default_branch: Branch,
