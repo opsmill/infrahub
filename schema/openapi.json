@@ -1648,6 +1648,18 @@
                 ],
                 "parameters": [
                     {
+                        "name": "force",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Load the schema even when a schema change is staged on the branch.",
+                            "default": false,
+                            "title": "Force"
+                        },
+                        "description": "Load the schema even when a schema change is staged on the branch."
+                    },
+                    {
                         "name": "branch",
                         "in": "query",
                         "required": false,
