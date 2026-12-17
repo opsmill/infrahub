@@ -21,7 +21,7 @@ from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import get_lock_names_on_object_mutation, get_pool_lock_names, ip_pool_lock_name
-from infrahub.core.ownership.models import NODE_HOLDER, HolderVertex
+from infrahub.core.ownership.models import NODE_HOLDER, HolderList, HolderVertex
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter, store_owner_states
 from infrahub.core.protocols_base import CoreNode
@@ -674,7 +674,11 @@ def _given_owners(template: StoredNodeOwnership, schema: MainSchemaTypes) -> Tem
     """Return the owners that a template gives to a node of the schema and to its fields, by holder of the node."""
     given: TemplateOwners = {}
     for given_key, state in template.holders.items():
-        if given_key.vertex != HolderVertex.TARGET_SET or state.owner_ids is None:
+        if (
+            given_key.vertex != HolderVertex.TARGET_SET
+            or given_key.holds != HolderList.OWNERS
+            or state.owner_ids is None
+        ):
             continue
         holder = given_key.receiving()
         # A schema change can remove a field that the template gives owners to.

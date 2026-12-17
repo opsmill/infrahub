@@ -36,7 +36,7 @@ class HolderVertex(StrEnum):
     """A `LineageSet` vertex for one relationship of the node."""
 
     TARGET_SET = "target_set"
-    """A `LineageSet` vertex for the owners that a profile or an object template gives to its nodes."""
+    """A `LineageSet` vertex for the owners and the sources that a profile or an object template gives to its nodes."""
 
 
 class HolderList(StrEnum):
@@ -53,10 +53,6 @@ class HolderKey:
     attribute: str | None = None
     identifier: str | None = None
     direction: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.vertex == HolderVertex.TARGET_SET and self.holds == HolderList.SOURCES:
-            raise ValueError("A profile or an object template gives owners to its nodes, not sources")
 
     @classmethod
     def for_field(cls, schema: MainSchemaTypes, field_name: str, given: bool = False) -> HolderKey | None:
@@ -93,21 +89,24 @@ class HolderKey:
         )
 
     def given(self) -> HolderKey:
-        """Return the holder of the owners that a profile or an object template gives to this holder of its nodes."""
+        """Return the holder of the list that a profile or an object template gives to this holder of its nodes."""
         return HolderKey(
             vertex=HolderVertex.TARGET_SET,
+            holds=self.holds,
             attribute=self.attribute,
             identifier=self.identifier,
             direction=self.direction,
         )
 
     def receiving(self) -> HolderKey:
-        """Return the holder of a node that gets the owners that this holder of a profile or an object template gives."""
+        """Return the holder of a node that gets the list that this holder of a profile or an object template gives."""
         if self.attribute is not None:
-            return HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=self.attribute)
+            return HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=self.holds, attribute=self.attribute)
         if self.identifier is not None:
-            return HolderKey(vertex=HolderVertex.FIELD_SET, identifier=self.identifier, direction=self.direction)
-        return NODE_HOLDER
+            return HolderKey(
+                vertex=HolderVertex.FIELD_SET, holds=self.holds, identifier=self.identifier, direction=self.direction
+            )
+        return HolderKey(vertex=HolderVertex.NODE, holds=self.holds)
 
     def sources(self) -> HolderKey:
         """Return the holder of the sources on the same vertex."""
@@ -137,6 +136,9 @@ class HolderKey:
 NODE_HOLDER = HolderKey(vertex=HolderVertex.NODE)
 NODE_TARGET_HOLDER = HolderKey(vertex=HolderVertex.TARGET_SET)
 """The owners that a profile or an object template gives to its nodes."""
+
+NODE_TARGET_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES)
+"""The sources that a profile or an object template gives to its nodes."""
 
 NODE_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.NODE, holds=HolderList.SOURCES)
 """The sources of a node. Its state holds the source IDs in `owner_ids`, and None when the node has no source."""
