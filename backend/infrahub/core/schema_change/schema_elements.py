@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, assert_never
 
+from pydantic import BaseModel
+
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection
@@ -55,6 +57,16 @@ def find_element_by_id(
 
 def split_property_path(property_name: str) -> list[str]:
     return property_name.split(SCHEMA_PROPERTY_PATH_SEPARATOR)
+
+
+def has_property(*, holder: BaseModel, property_name: str) -> bool:
+    """Return whether each level of a dotted property path is a field of the model that the level above holds."""
+    value: object = holder
+    for part in split_property_path(property_name):
+        if not isinstance(value, BaseModel) or part not in type(value).model_fields:
+            return False
+        value = getattr(value, part)
+    return True
 
 
 def read_property(*, holder: object, property_name: str) -> object:

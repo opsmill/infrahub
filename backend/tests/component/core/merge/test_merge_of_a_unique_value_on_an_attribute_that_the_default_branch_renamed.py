@@ -61,7 +61,7 @@ async def test_merge_is_rolled_back_when_the_branch_gives_a_device_the_hostname_
         MergeFailedError,
         match=(
             r"^Failed to merge branch 'device-r1': the final check failed\. The validation "
-            r"node\.uniqueness_constraints\.update of the kind 'TestingDevice' failed for 2 nodes\. The merge was "
+            r"node\.uniqueness_constraints\.update of the kind 'TestingDevice' failed for 2 objects\. The merge was "
             r"rolled back and the default branch is unchanged\. Fix the cause and merge again\.$"
         ),
     ):

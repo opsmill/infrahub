@@ -13,8 +13,13 @@ if TYPE_CHECKING:
         TrackingId,
     )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.migrations.query.selection import MigrationKindCount
+    from infrahub.core.models import SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
+    from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepDirection
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
@@ -26,10 +31,15 @@ if TYPE_CHECKING:
         SchemaChangeMigration,
         StagedOperationProblem,
     )
-    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+    from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import StagedSchemaChangeState
+    from infrahub.core.schema_change.repository import StagedSchemaChange, StagedSchemaChangeState
+    from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
     from infrahub.core.schema_change.staging.impact_builder import BuiltImpact, ImpactCalculationFacts
+    from infrahub.core.schema_change.staging.operation_checker import StagedOperationCheck
+    from infrahub.core.schema_change.staging.stager import StagingCandidate
     from infrahub.core.timestamp import Timestamp
 
 
@@ -151,6 +161,44 @@ class StagedSchemaChangeReader(Protocol):
         ...
 
 
+class StagedSchemaChangeWriter(Protocol):
+    """Stores the schema change staged on a branch, in place of the one the branch holds."""
+
+    async def stage_schema_change(
+        self, *, branch: str, operations: Sequence[SchemaOperation], at: Timestamp, user_id: str
+    ) -> StagedSchemaChange:
+        """Store a staged schema change with its operations and a running impact, and return their IDs."""
+        ...
+
+
+class StagingCandidateReader(Protocol):
+    """Reads a branch that accepts writes and builds the candidate of submitted schema files over its schema."""
+
+    async def read(
+        self,
+        *,
+        branch_name: str,
+        schemas: Sequence[SchemaRoot],
+        clears: SchemaFieldClears,
+        file_clears: Sequence[SchemaFieldClears],
+    ) -> StagingCandidate:
+        """Read the branch as stored and build the candidate of the schema files over the schema of the branch.
+
+        `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
+
+        Raises:
+            ValidationError: When the branch does not accept writes.
+            SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
+                of the branch.
+            SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
+                hold.
+            SchemaOperationsRebuildError: When the operations built from the files cannot be applied, or when the
+                schema they build differs from the files laid over the branch schema.
+
+        """
+        ...
+
+
 class StagedImpactStore(Protocol):
     """Writes and reads the impact of the schema change that is staged on a branch."""
 
@@ -166,6 +214,16 @@ class StagedImpactStore(Protocol):
         ...
 
     async def get_impact(self, *, impact_id: str) -> SchemaChangeImpact | None: ...
+
+    async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        """Store the ID of the task that calculates a running impact.
+
+        Returns:
+            Whether the impact was written; False when it is no longer running, or it or its staged schema change
+            is no longer stored.
+
+        """
+        ...
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change."""
@@ -190,4 +248,129 @@ class StagedImpactStore(Protocol):
 
     async def fail_impact(self, *, impact_id: str, error: str) -> bool:
         """Set a running impact to failed with the error, and return whether it was written."""
+        ...
+
+
+class ImpactRecordKindReader(Protocol):
+    """Reads the kinds that the migration and validation records of impacts name."""
+
+    async def list_impact_record_kinds(self, *, impact_ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        """Return the kinds that the records of each impact name, in alphabetical order, by the ID of the impact."""
+        ...
+
+
+class DataChangeChecker(Protocol):
+    """Tells whether a branch changed a node of some kinds after a time."""
+
+    async def has_changed(self, *, branch: str, kinds: Sequence[str], since: Timestamp) -> bool | None:
+        """Return whether the branch changed a node with one of the kinds as a label after `since`, `None` when not known."""
+        ...
+
+
+class BranchStateReader(Protocol):
+    """Reads a branch as the database holds it."""
+
+    async def get_branch(self, *, name: str) -> Branch:
+        """Return the branch with this name.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
+
+
+class BranchRegistrySchemaReader(Protocol):
+    """Reads the schema of a branch from the registry of this worker, once the registry holds the stored one."""
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch: ...
+
+
+class BranchSchemaStateReader(Protocol):
+    """Reads a branch and its schema as the database holds them, with the hash of the schema."""
+
+    async def read(self, *, branch_name: str) -> BranchSchemaState:
+        """Return the stored branch and its schema, with the hash of that schema.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
+
+
+class StagedOperationFitChecker(Protocol):
+    """Checks whether the operations of a staged schema change still fit the schema of their branch."""
+
+    def check(
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        default_branch_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+    ) -> StagedOperationCheck:
+        """Return the operations that no longer fit `branch_schema`, or the error of the schema they produce."""
+        ...
+
+
+class SchemaChangeStepPlanner(Protocol):
+    """Plans the steps that apply schema changes to a schema; it changes no schema that it receives."""
+
+    def plan_direction(
+        self,
+        *,
+        direction: SchemaChangeStepDirection,
+        saves_schema: bool,
+        base_schema: SchemaBranch,
+        target_schema: SchemaBranch,
+        target_changes: Sequence[StoredSchemaChange],
+        changes: Sequence[StoredSchemaChange],
+        resolutions: SchemaConflictResolutions,
+    ) -> tuple[PlannedStep, ...]:
+        """Return one step for each schema change of `changes`, in version order."""
+        ...
+
+
+class StepValidator(Protocol):
+    """Validates the constraints of a schema validation on the nodes of a branch; it stores nothing."""
+
+    async def run(
+        self,
+        *,
+        branch: Branch,
+        schema: SchemaBranch,
+        validation: SchemaUpdateValidationResult,
+        skip: frozenset[SchemaPath],
+        is_isolated: bool,
+    ) -> list[ValidationOutcome]:
+        """Return the outcome of each constraint of `validation` whose path is not in `skip`.
+
+        Args:
+            schema: The schema that the constraints are checked against.
+            is_isolated: Whether to read the default branch as it was when the branch was created or last rebased.
+
+        """
+        ...
+
+
+class MigrationCounter(Protocol):
+    """Counts what the migrations of a schema update would change on a branch, without a write."""
+
+    async def count(
+        self,
+        *,
+        branch: Branch,
+        previous_schema: SchemaBranch,
+        new_schema: SchemaBranch,
+        migrations: Sequence[SchemaUpdateMigrationInfo],
+        at: Timestamp,
+    ) -> list[tuple[MigrationKindCount, ...]]:
+        """Return, for each migration in the order given, one entry for each kind that has a node it would change.
+
+        Args:
+            previous_schema: The schema of the branch before the update.
+            new_schema: The schema of the branch after the update.
+            at: The time at which the nodes are read.
+
+        """
         ...

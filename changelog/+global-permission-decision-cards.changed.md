@@ -1,0 +1,1 @@
+Changed the Decision field of the global permission form from a dropdown to two cards, "Deny" and "Allow", each with a short description that says a deny overrides any permission that allows the same action.

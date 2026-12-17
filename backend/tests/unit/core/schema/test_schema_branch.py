@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
@@ -732,6 +733,74 @@ def test_inheritance_lists_a_node_added_on_a_duplicate_in_the_generic_used_by() 
         "TestingSensor",
     ]
     assert schema_branch.get_node(name="TestingSensor", duplicate=False).get_attribute(name="name").inherited is True
+
+
+def _stored_labelled_device_branch() -> SchemaBranch:
+    schema_root = _labelled_device_schema(node_attributes=[])
+    schema_root.generate_uuid()
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+    return schema_branch.duplicate()
+
+
+def _set_absent(schema_branch: SchemaBranch, kind: str) -> None:
+    schema = schema_branch.get(name=kind)
+    schema.state = HashableModelState.ABSENT
+    schema_branch.set(name=kind, schema=schema)
+
+
+def test_processing_refuses_a_removed_generic_that_a_node_still_inherits_from() -> None:
+    schema_branch = _stored_labelled_device_branch()
+    _set_absent(schema_branch=schema_branch, kind="TestingLabelled")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^'TestingLabelled' has been removed but is still referenced in 'TestingDevice\.inherit_from'; keep it or "
+        r"remove the inherit_from reference$",
+    ):
+        schema_branch.process()
+
+
+def _stop_inheriting(schema_branch: SchemaBranch) -> None:
+    device = schema_branch.get_node(name="TestingDevice")
+    device.inherit_from = []
+    schema_branch.set(name="TestingDevice", schema=device)
+
+
+def _remove_device(schema_branch: SchemaBranch) -> None:
+    _set_absent(schema_branch=schema_branch, kind="TestingDevice")
+
+
+@dataclass
+class RemovedGenericTestCase:
+    name: str
+    change_device: Callable[[SchemaBranch], None]
+    device_inherit_from: list[str]
+
+
+REMOVED_GENERIC_TEST_CASES: list[RemovedGenericTestCase] = [
+    RemovedGenericTestCase(
+        name="the_node_no_longer_inherits_from_it", change_device=_stop_inheriting, device_inherit_from=[]
+    ),
+    RemovedGenericTestCase(
+        name="the_node_is_removed_too", change_device=_remove_device, device_inherit_from=["TestingLabelled"]
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REMOVED_GENERIC_TEST_CASES])
+def test_processing_accepts_a_removed_generic_that_no_present_node_inherits_from(
+    test_case: RemovedGenericTestCase,
+) -> None:
+    schema_branch = _stored_labelled_device_branch()
+    _set_absent(schema_branch=schema_branch, kind="TestingLabelled")
+    test_case.change_device(schema_branch)
+
+    schema_branch.process()
+
+    assert schema_branch.get(name="TestingLabelled", duplicate=False).state == HashableModelState.ABSENT
+    assert schema_branch.get_node(name="TestingDevice", duplicate=False).inherit_from == test_case.device_inherit_from
 
 
 def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:

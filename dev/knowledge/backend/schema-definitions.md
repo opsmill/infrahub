@@ -228,9 +228,9 @@ A node, generic, attribute or relationship lists its previous names in `migrate`
 (`backend/infrahub/core/schema/migrate_entry.py`: `KindMigrateEntry` with an optional `name` and
 `namespace` for nodes and generics, `ElementMigrateEntry` with a required `name` for fields). The
 property is defined with `UpdateSupport.ALLOWED`, so changing it runs no migration and no
-constraint check. `api/schema.py::build_candidate_from_submitted_schemas` turns the entries into
-the stored `id` of each renamed element before `SubmittedSchemaIdResolver` runs, so the merge, the
-operations and the save see a rename by `id`:
+constraint check. `core/schema_change/submitted_candidate.py::build_candidate_from_submitted_schemas`
+turns the entries into the stored `id` of each renamed element before `SubmittedSchemaIdResolver`
+runs, so the merge, the operations and the save see a rename by `id`:
 
 1. `core/schema/renames/file_checker.py::SchemaRenameFileChecker` refuses the blocks that no
    lookup can make valid, such as `id` and a `migrate` list with entries on one element, two

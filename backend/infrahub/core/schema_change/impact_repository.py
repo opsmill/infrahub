@@ -24,6 +24,7 @@ from infrahub.core.schema_change.queries.impact import (
     SchemaChangeImpactOfSchemaChangeQuery,
     SchemaChangeImpactQuery,
     SchemaChangeImpactReplaceQuery,
+    SchemaChangeImpactTaskQuery,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.timestamp import Timestamp
@@ -120,6 +121,18 @@ class SchemaChangeImpactRepository(StagedImpactStore):
         if properties is None:
             return None
         return self.serializer.impact_from_properties(properties=properties)
+
+    async def set_impact_task_id(self, *, impact_id: str, task_id: str) -> bool:
+        """Store the ID of the task that calculates a running impact.
+
+        Returns:
+            Whether the impact was written; False when the impact is not stored, is no longer running, or its staged
+            schema change is not stored.
+
+        """
+        query = SchemaChangeImpactTaskQuery(impact_id=impact_id, task_id=task_id)
+        await self._write(query=query)
+        return query.get_data()
 
     async def get_schema_change_impacts(self, *, schema_change_ids: Sequence[str]) -> dict[str, SchemaChangeImpact]:
         """Return the impact of each schema change that has one, by the ID of the schema change.
@@ -234,7 +247,8 @@ class SchemaChangeImpactRepository(StagedImpactStore):
             field_name=path.field_name,
             property_name=path.property_name,
             status=SchemaChangeMigrationStatus.PLANNED,
-            kind_counts=planned.kind_counts,
+            kind_counts=() if planned.kind_counts is None else planned.kind_counts,
+            kind_counts_unknown_reason=planned.kind_counts_unknown_reason,
             created_at=created_at,
             updated_at=created_at,
         )

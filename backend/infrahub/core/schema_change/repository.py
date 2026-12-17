@@ -46,6 +46,7 @@ from infrahub.core.schema_change.queries.rebase import (
     SchemaChangeOperationNamesUpdateQuery,
 )
 from infrahub.core.schema_change.queries.staged import (
+    SchemaChangeStagedDiscardQuery,
     SchemaChangeStagedQuery,
     SchemaChangeStageQuery,
 )
@@ -119,7 +120,7 @@ OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
 
 
 class SchemaChangeRepository:
-    """The writes of a load, a rebase and a staging, the reads of the applied and staged schema changes, and the deletion of a branch's records.
+    """The writes of a load, a rebase, a staging and a discard, the reads of the applied and staged schema changes, and the deletion by branch.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -286,6 +287,20 @@ class SchemaChangeRepository:
             if stored.running_apply_at is not None
             else None,
         )
+
+    async def discard_staged_schema_change(self, *, branch: str) -> str | None:
+        """Delete the staged schema change of a branch with its operations and its impact, in one statement.
+
+        The applications of an apply of the staged schema change are deleted too, with their steps and records.
+
+        Returns:
+            The ID of the staged schema change that was deleted; None when the branch holds none, or when an apply of
+            it is running, and then nothing is deleted.
+
+        """
+        query = SchemaChangeStagedDiscardQuery(branch_name=branch)
+        await self._write(query=query)
+        return query.get_data()
 
     async def mark_applied(
         self,

@@ -11,11 +11,11 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | Value | Meaning | Mutations allowed |
 |-------|---------|-------------------|
 | `OPEN` | Active, writable | All |
-| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
+| `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate`, `SchemaChangeStagedDiscard` |
 | `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
-| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches) |
-| `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches) |
+| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
+| `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches), `SchemaChangeStagedDiscard` |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
 
 `NEED_UPGRADE_REBASE` is not checked by `BranchStatusChecker` or the middleware, so writes are allowed. The `BranchMerge` mutation refuses it (`Cannot merge branch '<name>' with status 'NEED_UPGRADE_REBASE'`), the update of a proposed change to `MERGED` refuses it (`The branch must be upgraded and rebased prior to merging the proposed change`), and the merge flow skips a branch that is not `OPEN`.
@@ -75,12 +75,18 @@ The mutation checks before it submits the workflow, and `BranchCreator.create` c
 The primary gate. Intercepts every incoming mutation before it reaches the resolver.
 
 ```python
-ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = ["BranchRebase", "BranchDelete", "BranchCreate", "ProposedChangeCreate"]
+ALLOWED_MUTATIONS_ON_NEED_REBASE_BRANCH = [
+    "BranchRebase",
+    "BranchDelete",
+    "BranchCreate",
+    "ProposedChangeCreate",
+    "SchemaChangeStagedDiscard",
+]
 ALLOWED_MUTATIONS_ON_MERGED_BRANCH = ["BranchDelete"]
-ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete"]
+ALLOWED_MUTATIONS_DURING_MERGE = ["BranchCreate", "BranchDelete", "SchemaChangeStagedDiscard"]
 ```
 
-`raise_on_mutation_for_branch_status` checks the allowlists on every top-level mutation field (the merge-protection cache key is read once per mutation, not once per resolved field). Add new mutations to the appropriate allowlist if they must be permitted on restricted branches. `BranchDelete` is allowed during a merge but verifies itself that it is not deleting the merging branch.
+`raise_on_mutation_for_branch_status` checks the allowlists on every top-level mutation field (the merge-protection cache key is read once per mutation, not once per resolved field). Add new mutations to the appropriate allowlist if they must be permitted on restricted branches. `BranchDelete` is allowed during a merge but verifies itself that it is not deleting the merging branch. `SchemaChangeStagedDiscard` is in two lists because it deletes only the records of a staged schema change ([Staged Schema Changes](schema-change-staging.md#discarding)).
 
 ### 2. Per-Mutation Guards (defence-in-depth)
 
