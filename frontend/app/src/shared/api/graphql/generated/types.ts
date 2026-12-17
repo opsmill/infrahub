@@ -20865,6 +20865,8 @@ export type Mutation = {
   RelationshipAdd: Maybe<RelationshipAdd>;
   RelationshipRemove: Maybe<RelationshipRemove>;
   ResolveDiffConflict: Maybe<ResolveDiffConflict>;
+  /** Apply the staged schema change of the branch of the request. Returns the task of the apply. */
+  SchemaChangeStagedApply: Maybe<SchemaChangeStagedTaskResult>;
   /** Delete the staged schema change of the branch of the request and its impact. */
   SchemaChangeStagedDiscard: Maybe<SchemaChangeStagedDiscardResult>;
   /** Calculate again the impact of the staged schema change of the branch of the request. Returns the task of the calculation. */
@@ -22718,8 +22720,15 @@ export type MutationResolveDiffConflictArgs = {
 };
 
 
+export type MutationSchemaChangeStagedApplyArgs = {
+  context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
+};
+
+
 export type MutationSchemaChangeStagedDiscardArgs = {
   context?: InputMaybe<ContextInput>;
+  schema_change_id: Scalars['String']['input'];
 };
 
 

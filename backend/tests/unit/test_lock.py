@@ -1,3 +1,4 @@
+import contextvars
 import operator
 import re
 from asyncio import CancelledError, Event, create_task, gather, sleep, wait, wait_for
@@ -536,6 +537,25 @@ async def test_reentrant_lock_allows_nested_acquisitions() -> None:
         "outer released",
         "waiter acquired",
     ]
+
+
+async def test_lock_is_held_by_the_task_that_holds_it_and_the_tasks_that_copy_its_context() -> None:
+    registry = InfrahubLockRegistry(local_only=True)
+    held = registry.get(name="schema-change-staged-apply.device-serials")
+
+    async def is_held() -> bool:
+        return held.is_held_by_current_task()
+
+    before = held.is_held_by_current_task()
+    async with held:
+        while_held = (
+            held.is_held_by_current_task(),
+            await create_task(is_held()),
+            await create_task(is_held(), context=contextvars.Context()),
+        )
+    after = held.is_held_by_current_task()
+
+    assert (before, while_held, after) == (False, (True, True, False), False)
 
 
 BOUNDS_PROBE_LABELS = {"lock": "bucket_bounds_probe", "type": "local"}

@@ -46,8 +46,11 @@ SCHEMA_CHANGE_STAGED_IMPACT_COUNT_CONCURRENCY = 4
 SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT = 200_000
 """How many edges that changed after the calculation of an impact, of every branch, the check for data changes reads at most."""
 
+SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE = "schema-change-staged-apply"
+"""The namespace of the lock that the apply of a staged schema change holds on its branch until it ends."""
+
 SCHEMA_CHANGE_STAGED_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Discard it with "
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard, or retry with force set to true."
 )
 """The refusal of a schema load or a dropdown or enum change of a branch that holds a staged schema change.
@@ -56,16 +59,69 @@ It names no detail of the staged schema change, which the refused user may not b
 """
 
 SCHEMA_CHANGE_STAGED_BRANCH_MERGE_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Discard it with "
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard before you merge the branch."
 )
 """The refusal of a merge of a branch that holds a staged schema change."""
 
 SCHEMA_CHANGE_STAGED_PROPOSED_CHANGE_MERGE_REFUSED_ERROR = (
-    "A schema change is staged on branch '{branch}'. Discard it with "
+    "A schema change is staged on branch '{branch}'. Apply it with SchemaChangeStagedApply or discard it with "
     "SchemaChangeStagedDiscard before you merge the proposed change."
 )
 """The refusal of a merge of a proposed change whose source branch holds a staged schema change."""
+
+SCHEMA_CHANGE_STAGED_APPLY_ENDED_DURING_REQUEST_ERROR = (
+    "An apply of the schema change staged on branch '{branch}' was running when this request ran, and has ended since. "
+    "Retry the request."
+)
+"""The refusal of a request whose write found a running apply of the staged schema change that no longer runs."""
+
+SCHEMA_CHANGE_STAGED_APPLY_STOPPED_ERROR = "The worker that ran the apply stopped before the apply ended."
+SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME = "Apply schema migrations"
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_MIGRATION_UNFINISHED_ERROR = (
+    "A migration of the apply is recorded as waiting or running. "
+    f"Wait in the task list until every task '{SCHEMA_APPLY_MIGRATIONS_FLOW_RUN_NAME}' of the branch is "
+    "COMPLETED, FAILED, CANCELLED or CRASHED, then run the recovery again with --force. "
+    "A task that stays SCHEDULED or PENDING waits for a task worker: start a task worker, or cancel the task with "
+    "'prefect flow-run cancel <task ID>' on the Infrahub server."
+)
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_LOCK_ABSENT_ERROR = (
+    "No worker holds the lock of the apply, so the apply may still run. "
+    "Recover the apply with --force once no worker runs it."
+)
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_STEP_FAILED_ERROR = (
+    'The {step} failed with the error "{error}". Review the logs, then run the recovery again.'
+)
+"""The error of a recovery step that runs before the locks of the apply are cleared, so a run without --force finds the
+apply again."""
+
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_RECORDS_FAILED_ERROR = (
+    'The {step} failed with the error "{error}" after the locks of the apply were cleared. '
+    "Review the logs, then run the recovery again with --force."
+)
+"""The error of the last recovery step, after which a run without --force finds no lock of the apply and refuses."""
+
+SCHEMA_CHANGE_STAGED_APPLY_RECOVERY_ALREADY_ENDED_ERROR = (
+    "The apply had already ended when the recovery set it to failed, so its records were not changed. "
+    "The writes of the apply on the branch were rolled back. Read the status of the schema change: when it is "
+    "APPLIED, its writes are no longer on the branch, so stage its schema files again and apply them."
+)
+SCHEMA_CHANGE_STAGED_APPLY_CANCELLED_ERROR = (
+    "The apply was cancelled before it changed the schema of the branch. Apply again when you are ready."
+)
+SCHEMA_CHANGE_STAGED_APPLY_NOT_CALCULATED_ERROR = (
+    "The impact of the staged schema change could not be calculated. Read the error in the task log, then apply again."
+)
+SCHEMA_CHANGE_STAGED_APPLY_REPLACED_ERROR = (
+    "The schema change staged on branch '{branch}' was replaced after the apply was requested. "
+    "Read the staged schema change of the branch again, and review it before you apply it."
+)
+"""The refusal of an apply whose branch holds another staged schema change than the one the request named."""
+
+SCHEMA_CHANGE_STAGED_APPLY_ENDED_ERROR = (
+    "The records of the apply were ended or deleted before its update started, so the schema of the branch was not "
+    "changed. Read the staged schema change of the branch again, then apply it if it is still staged."
+)
 
 SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS = 5
 """How long a calculation runs its validations and counts between two reads of whether its impact is still running."""

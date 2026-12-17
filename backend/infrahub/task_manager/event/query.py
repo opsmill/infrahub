@@ -15,7 +15,11 @@ from infrahub.events.group_action import (
     GroupAutoCreatedEvent,
     GroupAutoCreateRejectedEvent,
 )
-from infrahub.events.schema_change_action import SchemaChangeDiscardedEvent, SchemaChangeStagedEvent
+from infrahub.events.schema_change_action import (
+    SchemaChangeAppliedEvent,
+    SchemaChangeDiscardedEvent,
+    SchemaChangeStagedEvent,
+)
 from infrahub.exceptions import ServiceUnavailableError
 from infrahub.log import get_logger
 from infrahub.utils import get_nested_dict
@@ -362,7 +366,11 @@ class PrefectEventData(PrefectEventModel):
                 | "infrahub.proposed_change.merged"
             ):
                 event_specifics = self._return_proposed_change_event()
-            case SchemaChangeStagedEvent.event_name | SchemaChangeDiscardedEvent.event_name:
+            case (
+                SchemaChangeStagedEvent.event_name
+                | SchemaChangeDiscardedEvent.event_name
+                | SchemaChangeAppliedEvent.event_name
+            ):
                 event_specifics = self._return_schema_change_event()
             case "infrahub.account.logged_in":
                 event_specifics = self._return_account_logged_in()

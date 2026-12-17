@@ -14,13 +14,10 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_STAGED_IMPACT_LOCK_NAMESPACE
 from infrahub.core.schema_change.enums import (
     SchemaChangeImpactStatus,
     SchemaChangeInvalidOperationReason,
-    SchemaChangeSource,
-    SchemaChangeStatus,
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
@@ -29,16 +26,11 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.impact_repository import build_running_staged_impact
-from infrahub.core.schema_change.models import SchemaChange, StagedOperationProblem
+from infrahub.core.schema_change.models import StagedOperationProblem
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-from infrahub.core.schema_change.repository import StagedSchemaChangeState
-from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.staging.branch_schema_reader import BranchSchemaState
 from infrahub.core.schema_change.staging.calculator import StagedImpactCalculator, StagedImpactOutcome
-from infrahub.core.schema_change.staging.impact_builder import SchemaChangeImpactBuilder
-from infrahub.core.schema_change.staging.migration_dependency import MigrationCountDependencyDetector
-from infrahub.core.schema_change.staging.operation_checker import StagedOperationChecker
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import InfrahubLock, InfrahubLockRegistry
 from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
@@ -47,9 +39,17 @@ from tests.helpers.lock import wait_until_waiting
 from tests.unit.core.schema_change.helpers import schema_content_hashes, stated
 from tests.unit.core.schema_change.replay.helpers import add_element, set_element_property, set_kind_property
 from tests.unit.core.schema_change.staging.helpers import (
+    BRANCH_NAME,
+    DEFAULT_BRANCH_NAME,
+    IMPACT_CHECK_INTERVAL_SECONDS,
+    LOCK_TTL_SECONDS,
     READ_SCHEMA,
+    SCHEMA_CHANGE_ID,
+    STAGED_AT,
     STORE_TASK_ID,
+    USER_ID,
     AcquireFailingLockRegistry,
+    CalculatorCollaborators,
     CandidateDroppingStepPlanner,
     FixedBranchSchemaReader,
     FixedStagedSchemaChangeReader,
@@ -61,6 +61,8 @@ from tests.unit.core.schema_change.staging.helpers import (
     RecordingImpactStore,
     RecordingMigrationCounter,
     RecordingStepValidator,
+    build_staged,
+    build_staged_impact_calculator,
 )
 
 if TYPE_CHECKING:
@@ -76,19 +78,12 @@ if TYPE_CHECKING:
     )
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
-DEFAULT_BRANCH_NAME = "main"
-BRANCH_NAME = "device-serials"
 BRANCHED_FROM = "2026-03-01T08:00:00.000000Z"
-STAGED_AT = "2026-03-02T09:00:00.000000Z"
-USER_ID = "a1b2c3d4-0000-4000-8000-000000000001"
-SCHEMA_CHANGE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 MISSING_IMPACT_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 TASK_ID = "0d9f6c1e-3333-4b7a-8e21-6f5a4c3b2a10"
 BRANCH_SCHEMA_HASH = "8f2b6d0c41a9e7355be1c0d47a96f213"
 DEFAULT_BRANCH_SCHEMA_HASH = "1c7e9a03d5b84f62a0e3b9d81f47c256"
-LOCK_TTL_SECONDS = 60
 WAIT_TIMEOUT_SECONDS = 30
-IMPACT_CHECK_INTERVAL_SECONDS = 0.01
 CALCULATION_LOCK_NAME = "schema-change-staged-impact.device-serials"
 ATTRIBUTE_ADD = "node.attribute.add"
 OPTIONAL_UPDATE = "attribute.optional.update"
@@ -137,25 +132,6 @@ PART_NUMBER_FAILED = ValidationOutcome(
     causes=(stated(position=1),),
 )
 NOT_STORED = StagedImpactOutcome(is_stored=False)
-
-
-def build_staged(operations: Sequence[SchemaOperation]) -> StagedSchemaChangeState:
-    return StagedSchemaChangeState(
-        schema_change=SchemaChange(
-            uuid=SCHEMA_CHANGE_ID,
-            branch=BRANCH_NAME,
-            status=SchemaChangeStatus.STAGED,
-            source=SchemaChangeSource.USER,
-            summary="Add the serial of a device",
-            format_version=1,
-            created_at=STAGED_AT,
-            created_by=USER_ID,
-            updated_at=STAGED_AT,
-            updated_by=USER_ID,
-        ),
-        operations=tuple(operations),
-        running_apply_started_at=None,
-    )
 
 
 @dataclass
@@ -222,17 +198,11 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
     )
     validator = RecordingStepValidator() if setup.validator is None else setup.validator
     counter = RecordingMigrationCounter() if setup.counter is None else setup.counter
-    operation_checker = (
-        StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
-        if setup.operation_checker is None
-        else setup.operation_checker
-    )
-    planner = build_schema_replay_planner() if setup.planner is None else setup.planner
     lock_registry = InfrahubLockRegistry(local_only=True) if setup.lock_registry is None else setup.lock_registry
-    calculator = StagedImpactCalculator(
+    calculator = build_staged_impact_calculator(
         impacts=store,
         schema_changes=FixedStagedSchemaChangeReader(
-            staged={} if setup.operations is None else {BRANCH_NAME: build_staged(setup.operations)},
+            staged={} if setup.operations is None else {BRANCH_NAME: build_staged(operations=setup.operations)},
             error=setup.staged_read_error,
         )
         if setup.schema_changes is None
@@ -247,17 +217,10 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
             journal=journal,
             error=setup.branch_read_error,
         ),
-        operation_checker=operation_checker,
-        planner=planner,
-        impact_builder=SchemaChangeImpactBuilder(
-            dependency_detector=MigrationCountDependencyDetector(),
-            validation_runner=validator,
-            migration_counter=counter,
-        ),
         lock_registry=lock_registry,
-        lock_ttl_seconds=LOCK_TTL_SECONDS,
-        impact_check_interval_seconds=IMPACT_CHECK_INTERVAL_SECONDS,
-        default_branch_name=DEFAULT_BRANCH_NAME,
+        collaborators=CalculatorCollaborators(
+            operation_checker=setup.operation_checker, planner=setup.planner, validator=validator, counter=counter
+        ),
     )
     return Calculation(
         calculator=calculator,

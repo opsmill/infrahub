@@ -81,6 +81,7 @@ class EventType(InfrahubStringEnum):
     SCHEMA_UPDATED = f"{EVENT_NAMESPACE}.schema.updated"
     SCHEMA_CHANGE_STAGED = f"{EVENT_NAMESPACE}.schema_change.staged"
     SCHEMA_CHANGE_DISCARDED = f"{EVENT_NAMESPACE}.schema_change.discarded"
+    SCHEMA_CHANGE_APPLIED = f"{EVENT_NAMESPACE}.schema_change.applied"
 
     NODE_CREATED = f"{EVENT_NAMESPACE}.node.created"
     NODE_UPDATED = f"{EVENT_NAMESPACE}.node.updated"

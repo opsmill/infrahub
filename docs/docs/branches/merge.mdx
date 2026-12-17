@@ -21,11 +21,13 @@ When a merge starts, Infrahub blocks writes to the branch and to the default bra
 
 A refused merge returns the branch to `OPEN`. The schema and the data of both branches are unchanged.
 
+While an apply of a staged schema change runs, on any branch, the merge waits before it takes the global graph lock, and writes to the branch and to the default branch stay blocked while it waits. See [Apply the staged schema change](../schema/stage-a-schema-change.mdx#apply-the-staged-schema-change).
+
 A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, or cannot be rolled back, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
 
 ## Schema changes at merge
 
-Infrahub records each schema load, and each change to the choices of a dropdown or enum attribute, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
+Infrahub records each schema load, each change to the choices of a dropdown or enum attribute, and each apply of a staged schema change, as a schema change with a version number. When the branch or the default branch changed the schema since the branch was created or last rebased, the merge applies each of those schema changes on its own, in the order of their versions. Changes that the two branches made to the same part of the schema can therefore both be applied to the default branch. For example, the default branch renames the attribute `description` of `InfraInterface` to `comment`, and the branch changes the label of `description`: after the merge, `comment` has the label that the branch set.
 
 After it writes the data changes of the branch to the default branch, Infrahub:
 
@@ -322,7 +324,7 @@ By default, recovery acts only on a merge whose worker is confirmed dead. A merg
 - [Branches](./overview.mdx) — branch lifecycle and concepts
 - [Proposed Changes](../proposed-changes/overview.mdx) — the recommended path for merging
 - [Resolve conflicts](./resolve-conflicts.mdx) — handle conflicts before or during merge
-- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx) — CLI reference for recovering a failed merge
+- [`infrahub recover`](../reference/infrahub-cli/infrahub-recover.mdx) — CLI reference for recovering a failed merge or a stopped apply of a staged schema change
 - [Error catalogue](../reference/error-catalogue.mdx) — the full `MERGE_IN_PROGRESS` and `MERGE_RECOVERY_REQUIRED` contracts
 - [Rebase a branch](./rebase.mdx) — keep your branch up-to-date before merging
 - [Delete a branch](./delete.mdx) — what happens after merging

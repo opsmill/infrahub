@@ -6,8 +6,9 @@ A staged schema change is a `SchemaChange` with the status `staged`: its operati
 nothing is applied to the schema or the data of the branch. Its impact is a `SchemaChangeImpact` of
 type `staged`, linked to it by `SCHEMA_IMPACT_HAS_SCHEMA_CHANGE`, which holds what the operations
 would migrate and which constraints would fail. A branch holds at most one staged schema change. The
-records are described in [Schema Changes](schema-changes.md#the-records-and-their-edges). The code is
-in `backend/infrahub/core/schema_change/staging/`.
+records are described in [Schema Changes](schema-changes.md#the-records-and-their-edges), and the
+apply in [Applying a Staged Schema Change](schema-change-apply.md). The code is in
+`backend/infrahub/core/schema_change/staging/`.
 
 ## Staging
 
@@ -27,6 +28,13 @@ the lock, it sends the event and submits the calculation.
   of the schema of the branch are refused with the error of a load, and the stored operations are
   the ones a load would store. The request runs no validation and no migration: the calculation
   does.
+- Staging is refused while an apply of the staged schema change runs, and after one stopped
+  ([refusals](schema-change-apply.md#refusals-while-an-apply-runs-or-after-it-stopped)), before the
+  global schema lock, which an apply holds until it ends, and again under it, after the branch is
+  read again and before the candidate of the files is built. So an apply that starts while the
+  request waits for the lock refuses the request even when the files are invalid. When the
+  statement that stages finds a `running` apply, it writes nothing, and the request refuses with
+  the state of the apply that it reads again.
 - The same branches are refused as for a load. `BranchStatusChecker.check` runs before the
   global schema lock and again under it, on the branch read from the database, because the branch
   can change while the request waits for the lock. The request needs `manage_schema`, and
@@ -60,7 +68,9 @@ branch that needs a rebase, a merged branch, and while a merge runs or waits for
 the messages of `BranchStatusChecker`; the mutation runs no branch check of its own. It needs
 `manage_schema`, and `edit_default_branch` on the default branch (`DefaultBranchPermissionChecker`
 refuses every mutation there without it), and raises `StagedSchemaChangeNotFoundError` (404) when
-the branch holds no staged schema change.
+the branch holds no staged schema change. It is refused while an apply runs and after one stopped;
+when the statement that replaces the impact finds a `running` apply, it writes nothing, and the
+mutation reads the state of the apply again.
 
 Both requests submit the flow through
 `staging/calculation_submitter.py::StagedImpactCalculationSubmitter`, so that a `running` impact
@@ -237,22 +247,32 @@ changes of one branch. Both read nothing for a `running` or `failed` impact, and
 
 ## Discarding
 
-The mutation `SchemaChangeStagedDiscard` deletes the staged schema change of the branch and its
-impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`), and raises
-`StagedSchemaChangeNotFoundError` when the statement deleted nothing.
+The mutation `SchemaChangeStagedDiscard` takes `schema_change_id`, the ID of the staged schema
+change that the user reviewed, and calls
+`staging/discarder.py::StagedSchemaChangeDiscarder.discard`. It deletes that schema change and its
+impact in one statement (`SchemaChangeRepository.discard_staged_schema_change`) when it is still the
+staged one of the branch. When the statement deleted nothing, the discarder reads the staged schema
+change of the branch again to choose the error: `StagedSchemaChangeNotFoundError` when the branch
+stages none, `StagedSchemaChangeReplacedError` (409) when it stages another one, and the refusal of
+a running apply when it still stages the same one, because then an apply of it was `running` when
+the statement ran and ended, refused or failed, before the second read.
 
 - It is allowed on a branch that needs a rebase, and while a merge runs or waits for its
   recovery, through the allowlists of
   [the GraphQL middleware](branch-status.md#1-graphql-middleware-catch-all), because it writes
   only the records and changes neither the schema nor the data of the branch. It is refused on a
   merged branch, which accepts no change.
-- It needs `manage_schema`, and `edit_default_branch` on the default branch, as the two other
+- It needs `manage_schema`, and `edit_default_branch` on the default branch, as the other
   requests do.
-- `SchemaChangeDiscardedEvent` holds the ID that the statement returns, which is the schema
-  change that it deleted. An ID read before the statement could name another schema change,
-  because a staging can replace the staged schema change between the read and the statement.
-  When the event cannot be sent, the error is logged and the mutation still returns `ok`,
-  because the discard is written and a retry would raise `StagedSchemaChangeNotFoundError`.
+- It is refused while an apply runs and after one stopped, from a read of the state of the apply
+  before the statement, which deletes nothing while an apply is `running`.
+- The statement, not a read before it, checks that the schema change is the staged one of the
+  branch, because a staging can replace it between the read and the statement. Without the ID, a
+  discard could delete a schema change that its user did not review.
+- `SchemaChangeDiscardedEvent` holds the ID of the request, which is the schema change that the
+  statement deleted. When the event cannot be sent, the error is logged and the mutation still
+  returns `ok`, because the discard is written and a retry would raise
+  `StagedSchemaChangeNotFoundError`.
 - A calculation that still runs stores nothing, because its writes match a `running` impact
   that is still linked to its schema change.
 
@@ -268,8 +288,9 @@ Change](schema-change-apply.md#the-records-of-an-apply).
   operations of the replaced schema change, its impact with the step and records of the impact, and
   each `apply` application that holds a step of it, with the steps of that application and their
   records. The applied schema changes of the branch and the staged schema change of another branch
-  are not matched. It returns the IDs of the new schema change and of the new impact. The statement
-  locks nothing when the branch holds no staged schema change, so two stagings of one branch that
+  are not matched. It returns the IDs of the new schema change and of the new impact, or `None`,
+  with no write, when a `running` `apply` application holds a step of the one it would replace. The
+  statement locks nothing when the branch holds no staged schema change, so two stagings of one branch that
   run at the same time would each create one: the caller does not stage on one branch twice at the
   same time.
 - `get_staged_schema_change` (`SchemaChangeStagedQuery`): the staged schema change of a branch with
@@ -280,12 +301,10 @@ Change](schema-change-apply.md#the-records-of-an-apply).
   finds the staged schema changes of the branch, and no index on `created_at` is needed to order
   them.
 - `discard_staged_schema_change` (`SchemaChangeStagedDiscardQuery`): in one statement, deletes the
-  staged schema change of the branch with what a new staging deletes, and returns the ID of the
-  schema change it deleted, or `None`. It deletes nothing when the branch holds no staged schema
-  change, or when a `running` `apply` application holds a step of it.
-
-No code writes an `apply` application yet: these statements already handle the applications that
-applying a staged schema change will write.
+  schema change of the ID given with what a new staging deletes, when it is the staged schema change
+  of the branch, and returns whether it deleted it. It starts from the `uuid` of the schema change,
+  and deletes nothing when the schema change is not `staged` on that branch, or when a `running`
+  `apply` application holds a step of it.
 
 The query orders the operations by `position` in Cypher, and the serializer raises `ValueError`
 when the positions it reads are not 0 to the number of operations minus 1, in order.

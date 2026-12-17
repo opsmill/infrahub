@@ -36,15 +36,30 @@ class StoredBranchStagingCandidateReader:
         self.branch_status_checker = branch_status_checker
         self.default_branch_name = default_branch_name
 
-    async def read(
+    async def read_branch(self, *, branch_name: str) -> Branch:
+        """Read the branch as stored, once it accepts writes.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+            ValidationError: When the branch does not accept writes.
+
+        """
+        branch = await Branch.get_by_name(db=self.db, name=branch_name)
+        try:
+            await self.branch_status_checker.check(branch=branch)
+        except BranchStatusError as err:
+            raise ValidationError(input_value=str(err)) from err
+        return branch
+
+    async def build_candidate(
         self,
         *,
-        branch_name: str,
+        branch: Branch,
         schemas: Sequence[SchemaRoot],
         clears: SchemaFieldClears,
         file_clears: Sequence[SchemaFieldClears],
     ) -> StagingCandidate:
-        """Read the branch as stored and build the candidate of the schema files over the stored schema of the branch.
+        """Build the candidate of the schema files over the stored schema of the branch.
 
         `clears` is what the files state together and `file_clears` what each file states, in the order of `schemas`.
 
@@ -54,7 +69,6 @@ class StoredBranchStagingCandidateReader:
 
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
-            ValidationError: When the branch does not accept writes.
             SchemaNotValidError: When a `migrate` block refuses the files, or they are not a valid update of the schema
                 of the branch.
             SchemaNotFoundError: When a file gives a kind of the branch schema an ID that the branch schema does not
@@ -63,11 +77,6 @@ class StoredBranchStagingCandidateReader:
                 schema they build differs from the files laid over the branch schema.
 
         """
-        branch = await Branch.get_by_name(db=self.db, name=branch_name)
-        try:
-            await self.branch_status_checker.check(branch=branch)
-        except BranchStatusError as err:
-            raise ValidationError(input_value=str(err)) from err
         submitted = await build_candidate_from_submitted_schemas(
             db=self.db,
             candidate_builder=self.candidate_builder,

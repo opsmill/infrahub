@@ -460,7 +460,8 @@ because a calculation holds it and then waits for the local schema lock, so an a
 schema lock and waited for the calculation lock would never end:
 
 1. It reads the branch and runs `BranchStatusChecker.check`, and reads the branch's schema through
-   `BranchSchemaReader` (R5), under the schema lock, so no load changes it before the apply ends.
+   `BranchSchemaReader.refresh_registry` (R5), which makes no copy, under the schema lock, so no load
+   changes it before the apply ends.
 2. It reads the staged change again; none, or a staged change other than the one named, is a
    refusal, and so is a `running` application, which under the apply lock is one that an earlier
    apply left (R19).
@@ -496,10 +497,11 @@ schema lock and waited for the calculation lock would never end:
    `schema/load_applier.py::SchemaLoadApplier` does, then sends `SchemaChangeAppliedEvent`, then
    `SchemaUpdatedEvent` as its child (R20).
 
-The calculation lock has a time to live (R5). On Redis, an apply that runs for longer loses it: a
-calculation submitted before the apply can then take it, but stores nothing because the apply
-replaced its impact, and staging and recalculation are refused while the apply runs. The release of
-the expired lock logs a warning.
+The apply takes the calculation lock with the same time to live and renewal as a calculation (R5),
+because the lock registry refuses one lock asked for with two settings
+(`core/schema_change/staging/apply_locks.py::StagedApplyLocks`). The lock is renewed while the
+apply runs, so on Redis the apply keeps it however long it runs. A calculation submitted before the
+apply waits until the apply ends, then stores nothing because the apply replaced its impact.
 
 The update is shielded from cancellation as `SchemaChangeApplicationRunner` shields a load, so a
 cancelled apply ends `applied` or rolled back. A worker that stops is not covered by the shield or
@@ -570,40 +572,41 @@ would itself need a freshness rule.
 
 ## R11. Refusing a merge, a schema load and the dropdown and enum mutations
 
-**Decision**: `core/schema_change/staging/guard.py::StagedSchemaChangeGuard.refuse_unless_forced`
-reads whether the branch has a staged change with `SchemaChangeRepository.get_staged_schema_change`
-(R2), and raises `StagedSchemaChangeRefusedError` (a `ValidationError`) unless
-`force` is true. It is called:
+**Decision**: `core/schema_change/staging/guard.py::StagedSchemaChangeGuard` reads whether the
+branch has a staged change with `SchemaChangeRepository.get_staged_schema_change` (R2), and raises
+`StagedSchemaChangeRefusedError` (a `ValidationError`). A merge of a branch with a staged change is
+always refused: no merge path takes `force`, and the user applies or discards the change before
+merging (owner, 2026-12-15). `refuse_branch_merge` and `refuse_proposed_change_merge` refuse a
+merge; `refuse_unless_forced` refuses a schema load and the dropdown and enum mutations unless
+`force` is true. The guard is called:
 
-- in `graphql/mutations/branch.py::BranchMerge.mutate`, with a new argument `force: Boolean`,
-  before the workflow is submitted;
-- in `graphql/mutations/proposed_change.py::ProposedChangeMerge.mutate`, with a new argument
-  `force: Boolean`, before the proposed change is set to merging (`:479-481`);
-- in `graphql/mutations/proposed_change.py::InfrahubProposedChangeMutation.mutate_update`, when the
-  update sets the state to `merged`, next to the refusals of a draft proposed change and of a branch
-  that needs an upgrade (`:179-196`), before the state is set to merging (`:198-201`). This is
-  the update `CoreProposedChangeUpdate` that the merge button of the web interface sends
-  (`frontend/app/src/entities/proposed-changes/ui/action-button/pc-merge-button.tsx:24`). The
-  generic update gets no `force` argument: it calls
-  `StagedSchemaChangeGuard.refuse_proposed_change_update_to_merged`, whose refusal says to merge
-  with `CoreProposedChangeMerge(force: true)` (the GraphQL name of `ProposedChangeMerge`) or
-  `BranchMerge(force: true)`, and it passes `force=False` to the merge flow;
-- in the merge flow `core/branch/tasks.py::merge_branch`, under the global merge lock, after the
-  check that the branch is `OPEN` and before the merge sets `MERGING` or the write protection,
-  unless the flow's parameter `force` is true. `BranchMerge` passes `force` to
-  `merge_branch_mutation`, which passes it to `BRANCH_MERGE`; `ProposedChangeMerge` and the update
-  pass it to `PROPOSED_CHANGE_MERGE` (`proposed_change/tasks.py::merge_proposed_change`), which
-  passes it to `merge_branch`. The proposed change flow returns the refusal as its failure and sets
-  the proposed change back to `open`, as for its other refusals;
-- in `api/schema.py::load_schema`, with a new query parameter `force: bool = False`, under the
-  schema lock, after the early return of a load whose diff is empty and before the validation, the
-  migrations and any write, so a load that changes nothing is accepted;
-- in `graphql/mutations/schema.py::apply_attribute_property_change`, with a new argument
-  `force: Boolean` on `SchemaDropdownAdd`, `SchemaDropdownRemove`, `SchemaEnumAdd` and
-  `SchemaEnumRemove`, under the schema lock.
+- in `graphql/mutations/branch.py::BranchMerge.mutate`, with `refuse_branch_merge`, before the
+  workflow is submitted;
+- in `graphql/mutations/proposed_change.py::ProposedChangeMerge.mutate`, with
+  `refuse_proposed_change_merge`, before the proposed change is set to merging (`:479-481`);
+- in `graphql/mutations/proposed_change.py::InfrahubProposedChangeMutation.mutate_update`, with
+  `refuse_proposed_change_merge`, when the update sets the state to `merged`, next to the refusals
+  of a draft proposed change and of a branch that needs an upgrade (`:179-196`), before the state
+  is set to merging (`:198-201`). This is the update `CoreProposedChangeUpdate` that the merge
+  button of the web interface sends
+  (`frontend/app/src/entities/proposed-changes/ui/action-button/pc-merge-button.tsx:24`);
+- in the merge flow `core/branch/tasks.py::merge_branch`, with `refuse_branch_merge`, under the
+  global merge lock, after the check that the branch is `OPEN` and before the merge sets `MERGING`
+  or the write protection. `BranchMerge` reaches it through `merge_branch_mutation` and
+  `BRANCH_MERGE`; `ProposedChangeMerge` and the update reach it through `PROPOSED_CHANGE_MERGE`
+  (`proposed_change/tasks.py::merge_proposed_change`). The proposed change flow returns the
+  refusal as its failure and sets the proposed change back to `open`, as for its other refusals;
+- in `api/schema.py::load_schema`, with `refuse_unless_forced` and a new query parameter
+  `force: bool = False`, under the schema lock, after the early return of a load whose diff is
+  empty and before the validation, the migrations and any write, so a load that changes nothing is
+  accepted;
+- in `graphql/mutations/schema.py::apply_attribute_property_change`, with `refuse_unless_forced`
+  and a new argument `force: Boolean` on `SchemaDropdownAdd`, `SchemaDropdownRemove`,
+  `SchemaEnumAdd` and `SchemaEnumRemove`, under the schema lock.
 
-`force` needs no permission other than that of the action. A forced action leaves the staged change
-staged. A merge into the branch, a rebase and an upgrade call no guard (spec FR-017).
+`force` needs no permission other than that of the action. A forced load or mutation leaves the
+staged change staged. A merge into the branch, a rebase and an upgrade call no guard (spec
+FR-017).
 
 **Every merge path calls the same guard** (owner, 2026-12-12): a branch is merged through
 `BranchMerge`, `ProposedChangeMerge` and the update of a proposed change to `merged`. The three
@@ -620,7 +623,7 @@ calls no guard.
 **The merge flow checks again** (owner, 2026-12-14): the mutation reads the staged change once,
 outside any lock, so a staging accepted while the merge waits in the queue
 (`BranchMerge(wait_until_completion: false)`, or any merge whose flow starts later) would let the
-merge run without `force`. The mutation keeps its check for the immediate refusal, which leaves
+merge run. The mutation keeps its check for the immediate refusal, which leaves
 the proposed change `open` and returns in the response; the flow checks again, under the global
 merge lock and before it writes anything, for a staging accepted in between. Its refusal leaves the
 branch `OPEN` and reaches a caller that waits for the merge as the error of the request.
@@ -637,9 +640,11 @@ while a change is staged.
 - The guard on `BranchMerge` only, as the spec first listed, or on the two merge mutations only, as
   this plan first listed. The merge button of the web interface would merge a branch with a staged
   change and no refusal.
+- A `force` argument on `BranchMerge`, `CoreProposedChangeMerge` and the merge flow, which would
+  merge the branch and leave the change staged. A merged branch accepts no change, so the staged
+  change could be neither applied nor discarded until the branch is deleted (owner, 2026-12-15).
 - A `force` argument on `CoreProposedChangeUpdate` and `CoreProposedChangeUpsert`. These mutations
-  are generated for every kind, and the web interface could not send the argument before the
-  front-end project.
+  are generated for every kind.
 
 **Git repository sync** (spec FR-016): `git/integrator.py::import_schema_files` passes `force=True`
 to the SDK's `schema.load`. The SDK gets the argument in a separate pull request on
@@ -649,12 +654,24 @@ to the SDK's `schema.load`. The SDK gets the argument in a separate pull request
 it to `schema.load` (owner, 2026-12-12). The submodule pointer moves here after that pull request
 merges.
 
-**The refusal message** (owner, 2026-12-12): every refusal of the guard gives the same message,
-which names the branch only: "A schema change is staged on branch '<branch>'. Apply it with
-SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard, or retry with force set to
-true.", whose force sentence holds for the query parameter and the GraphQL argument. It gives no ID, author or time of the staged change, because the user who is
-refused may not have the permission to view the staged change, which needs an authenticated account
-(R13). The docs guide explains how to find the staged change and how to force each action.
+**The refusal messages** (owner, 2026-12-12 and 2026-12-15): each refusal of the guard names the
+branch only:
+
+- a schema load and the dropdown and enum mutations: "A schema change is staged on branch
+  '<branch>'. Apply it with SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard,
+  or retry with force set to true.", whose force sentence holds for the query parameter and the
+  GraphQL argument;
+- `BranchMerge` and the merge flow: "A schema change is staged on branch '<branch>'. Apply it with
+  SchemaChangeStagedApply or discard it with SchemaChangeStagedDiscard before you merge the
+  branch.";
+- `ProposedChangeMerge` and the update of a proposed change to `merged`: "A schema change is staged
+  on branch '<branch>'. Apply it with SchemaChangeStagedApply or discard it with
+  SchemaChangeStagedDiscard before you merge the proposed change."
+
+No refusal gives the ID, author or time of the staged change, because the user who is refused may
+not have the permission to view the staged change, which needs an authenticated account (R13). The
+docs guide explains how to find the staged change, how to force a load or a dropdown or enum
+mutation, and that a merge waits until the change is applied or discarded.
 
 ## R12. Discarding, permissions and the branch status rules of the new mutations
 
@@ -808,7 +825,7 @@ anonymous sessions are accepted when anonymous read access is on (`api/dependenc
 | Unit (`tests/unit/core/schema_change/staging/`, `tests/unit/core/schema/`) | `StagedSchemaProvider` with doubles of its readers and the real checker: the cached entry, a build again after a replaced change or a changed default branch hash, two processes, the refusals that keep the earlier entry, and an entry that keeps only the node schemas of its kinds; a copy with its own cache still reads every kind after the original cache is purged |
 | Component (`tests/component/core/schema_change/`) | `BranchSchemaReader` refreshes a branch whose registry hash differs from the stored hash, and only then; the staging, impact, apply and discard queries of the repositories; the deletion of a branch with a staged change and its impact (spec FR-019); `StagedDataChangeChecker` for a change on the branch, on the global branch, an inheriting kind, a kind the schema does not hold, a change on main for a user branch, a relationship removed on main, and the node limit; the edges that each change writes |
 | Component (`tests/component/core/migrations/schema/`) | `count_changes` of each migration equals what its write changes, extending `selection_dataset.py::assert_count_matches_write` with the deleted counts |
-| Component (`tests/component/graphql/`) | the three mutations: permissions, branch statuses, refusals; the `impact` and `expected_version` fields; pages and the constraint filter; failing nodes for two viewers; anonymous refusal; `force` on the merge, proposed change merge, dropdown and enum mutations; the update of a proposed change to `merged` refused, and the proposed change left `open` |
+| Component (`tests/component/graphql/`) | the three mutations: permissions, branch statuses, refusals; the `impact` and `expected_version` fields; pages and the constraint filter; failing nodes for two viewers; anonymous refusal; the three merge paths refused with no `force` argument; `force` on the dropdown and enum mutations; each refused merge of a proposed change leaves it `open` |
 | Functional (`tests/functional/schema_change/`) | the acceptance scenarios of the three user stories through the REST and GraphQL APIs, with the flows run in process; SC-002 (the apply changes the counts the impact lists); a recalculation replaced during its run (FR-010) |
 | Component (`tests/component/git/`) | a Git sync with `force` loads the schema of a branch with a staged change, which stays staged, and its impact reads `out_of_date` (FR-016) |
 | Component (`tests/component/core/schema_change/`) | the recovery of a stopped apply (R19): a `running` apply application with no live lock holder is rolled back at its timestamp, the branch's schema metadata is restored, the application and step are `failed`, the change stays `staged`; a second run changes nothing; a `running` migration record refuses without `--force` |
@@ -1083,7 +1100,8 @@ applies, as for every validation record.
 - `dev/knowledge/backend/schema-change-staging.md` describes the apply lock, the detection of a
   stopped apply and its recovery (R19), and links to `merge-failure-recovery.md` for the shared
   components.
-- A changelog fragment of type `added`, and one for `force` on the merge and schema load.
+- A changelog fragment of type `added`, and one for the refusal of a merge of a branch with a
+  staged change and `force` on the schema load.
 - The note required by spec FR-020 in `dev/specs/ifc-3623-replay-migrations-on-merge/tasks.md`.
 
 ## R19. Recovering an apply whose worker stopped
@@ -1124,9 +1142,9 @@ because it has no time to live (`lock.py:61-66`), as it does after a load whose 
   Stage, recalculate, apply and discard are refused for a stopped apply with a message that names
   `infrahub recover apply <branch>`, and `--force` when the lock is absent
   (`staging/apply_state.py::describe_unfinished_apply`, raised by
-  `staging/apply_gate.py::StagedApplyGate`). The refusal of a merge,
-  a schema load and the dropdown and enum mutations (R11) does not change: the change is still
-  staged, and `force` is accepted.
+  `staging/apply_gate.py::StagedApplyGate`). The refusals of R11
+  do not change: the change is still staged, so a merge of the branch is refused, and a schema load
+  and the dropdown and enum mutations are accepted with `force`.
 - **The command.** A second subcommand of the existing `recover` group, `infrahub recover apply
   [branch]`, in `cli/recover.py` next to `infrahub recover merge`, with the same options: `--yes`
   skips the confirmation, and `--force` recovers an apply whose lock is absent and skips the check

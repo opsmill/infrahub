@@ -15,7 +15,7 @@ from infrahub.core.constants import GlobalPermissions, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.protocols import CoreProposedChange
-from infrahub.core.schema_change.factory import build_staged_schema_change_guard
+from infrahub.core.schema_change.factory import build_staged_apply_gate, build_staged_schema_change_guard
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError, MergeRecoveryRequiredError, ValidationError
 from infrahub.graphql.context import apply_external_context
@@ -187,6 +187,12 @@ class BranchDelete(Mutation):
         await BranchStatusChecker(db=graphql_context.db, merge_write_blocker=merge_write_blocker).check_merging_status(
             branch=obj
         )
+
+        # Deleting the branch would delete the only record of an unfinished apply, which its recovery needs.
+        service = graphql_context.active_service
+        await build_staged_apply_gate(
+            db=graphql_context.db, cache=service.cache, worker_liveness=service.component
+        ).refuse_unfinished_apply(branch_name=obj.name)
 
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
