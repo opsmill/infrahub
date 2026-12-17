@@ -20,8 +20,8 @@ conclusion, severity, message and `last_run_at`. The relationship `definition` i
   rebase.
 - `CoreStandardCheck.check_instance_id` links a proposed change result to its instance. It is a Text
   attribute, not a relationship, because the result is `AGNOSTIC` and a relationship to a `LOCAL` node
-  would be `LOCAL` too. `run_user_check` finds a result by `check_instance_id` first, then by name
-  among the results with no `check_instance_id`.
+  would be `LOCAL` too. `run_user_check` finds the earlier result by `check_instance_id` only. Before
+  the checks of a proposed change run, Infrahub deletes each result without a `check_instance_id`.
 - The check's query registers the instance as a subscriber of the query group:
   `execute_python_check` (`git/integrator.py`) sets `InfrahubCheck.check_instance` to the instance ID,
   and the SDK's `collect_data` sends `update_group` and `subscribers`. The flag is set after the check
@@ -115,7 +115,9 @@ without an artifact; check definitions do.
   cascades to its validators.
 - In a definition that runs, `select_result_deletions` keeps one result per running instance and
   deletes every other result: of a member not selected, of a member that left the target group, a
-  second result for the same instance, and a result without `check_instance_id`. A member run finds
+  second result for the same instance, and a result without `check_instance_id`. A selected member
+  whose node cannot be loaded, because it was deleted after the target group was read, does not run,
+  so its result is deleted too. A member run finds
   its result by `check_instance_id` only (`git/graphql_queries.py::StoredUserCheckQuery`), so two
   members with the same display label never update the same result.
 - A proposed change never deletes a check instance. Only a run over every member through
@@ -189,8 +191,10 @@ import after the upgrade.
 `infrahub upgrade` writes the new core schema on the default branch only, and no code handles a branch
 that is not rebased. Until it is rebased, a branch keeps the schema of its branch point, without
 `CoreCheckInstance` and the new check definition attributes, so its user checks and its imports fail.
-The first proposed change run after the upgrade runs every member, because no member has a check
-instance yet, and deletes the results stored before the upgrade, which have no `check_instance_id`.
+The first proposed change run after the upgrade deletes the results stored before the upgrade, which
+have no `check_instance_id`, so a member that it does not select has no result until a later run
+selects it. On a branch rebased after the first import on the default branch, that run selects
+members as usual, because the branch has the check instances of the default branch.
 
 A branch rebased before the first import on the default branch after the upgrade sees no
 fingerprints and no check instances from the default branch, so its proposed changes run every member

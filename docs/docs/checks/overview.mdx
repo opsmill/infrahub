@@ -78,7 +78,7 @@ The task log of the proposed change records each decision:
 
 Infrahub runs checks on the default branch to create and update the check instances that Infrahub compares against in proposed changes. These runs update check instances only: they create no validator and no result in a proposed change. Each branch has its own check instances: a merge does not copy the check instances of the branch to the default branch.
 
-- **After a repository import on the default branch**, Infrahub runs every member of each check definition that the import created, or whose query, check definition, dependency files or fingerprint changed. Infrahub therefore runs each check definition once after the first import of a repository, including the first import after an upgrade to a release with selective checks. Infrahub starts no check run after an import on any other branch.
+- **After a repository import on the default branch**, Infrahub runs every member of each check definition that has a query and that the import created, or whose query, check definition, dependency files or fingerprint changed. Infrahub therefore runs each check definition once after the first import of a repository, including the first import after an upgrade to a release with selective checks. Infrahub starts no check run after an import on any other branch.
 
 ## Declare the files a check depends on
 
