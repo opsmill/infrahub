@@ -408,6 +408,7 @@ class MergeApplicationCloseQuery(Query):
         self.params["cancelled_migration_status"] = SchemaChangeMigrationStatus.CANCELLED.value
         self.params["failed_migration_status"] = SchemaChangeMigrationStatus.FAILED.value
         self.params["rolled_back_migration_status"] = SchemaChangeMigrationStatus.ROLLED_BACK.value
+        # The steps are locked before their migration records, as in every statement that ends a step.
         query = (
             """
         MATCH (application:%(application_label)s {uuid: $application_id})
@@ -416,6 +417,18 @@ class MergeApplicationCloseQuery(Query):
             application.updated_at = $updated_at,
             application.updated_by = $updated_by
         WITH application
+        CALL (application) {
+            MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
+            WHERE step.status IN $closed_step_statuses
+            WITH step, step.status = $running_step_status AS was_running
+            SET step.status = CASE step.status
+                    WHEN $waiting_step_status THEN $not_reached_step_status
+                    WHEN $running_step_status THEN $failed_step_status
+                    ELSE $rolled_back_step_status
+                END,
+                step.error = CASE WHEN was_running THEN $error ELSE step.error END,
+                step.updated_at = $updated_at
+        }
         CALL (application) {
             MATCH (application)-[:%(application_has_step)s]->(:%(step_label)s)
                 -[:%(step_has_migration)s]->(record:%(migration_label)s)
@@ -428,18 +441,6 @@ class MergeApplicationCloseQuery(Query):
                 END,
                 record.errors = CASE WHEN was_running THEN coalesce(record.errors, []) + $error ELSE record.errors END,
                 record.updated_at = $updated_at
-        }
-        CALL (application) {
-            MATCH (application)-[:%(application_has_step)s]->(step:%(step_label)s)
-            WHERE step.status IN $closed_step_statuses
-            WITH step, step.status = $running_step_status AS was_running
-            SET step.status = CASE step.status
-                    WHEN $waiting_step_status THEN $not_reached_step_status
-                    WHEN $running_step_status THEN $failed_step_status
-                    ELSE $rolled_back_step_status
-                END,
-                step.error = CASE WHEN was_running THEN $error ELSE step.error END,
-                step.updated_at = $updated_at
         }
         RETURN application.uuid AS application_id
         """
