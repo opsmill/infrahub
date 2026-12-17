@@ -1,0 +1,29 @@
+backend/infrahub/core/migrations/query/merge_view.py
+  s_3faa8049e4532d::t_38605a0cb76477 1-44
+backend/infrahub/core/migrations/schema/attribute_kind_update.py
+  s_3faa8049e4532d::t_8bd16b5db6ee96 252-256
+backend/infrahub/core/migrations/schema/node_scope.py
+  s_3faa8049e4532d::t_2c79ba716be139 8-13,23,118-131,167-188,190,192,194,196-201,203
+backend/infrahub/core/schema_change/impact/migration_dependency.py
+  s_3faa8049e4532d::t_af5817daa70fa5 3,7-8,61-68,83,90,106-113,116-124,181,193-198,225-265
+backend/tests/component/core/migrations/schema/test_attribute_kind_update.py
+  s_3faa8049e4532d::t_1f5153f1987c86 127,134
+backend/tests/unit/core/migrations/schema/test_node_scope.py
+  s_3faa8049e4532d::t_25e275c709da2a 21,296-305
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "325c5e82db7c73fbd8917d541c77794e0992909c",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
