@@ -1,11 +1,11 @@
 import { Button, type ButtonProps, Menu, MenuItem } from "@infrahub/ui";
-import { PlayIcon } from "lucide-react";
-import { useState } from "react";
+import React from "react";
 import { Text } from "react-aria-components";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 
 import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
+import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
 import { TargetGroupMemberSelectionForm } from "@/entities/groups/ui/target-group-member-selection-form";
 
 export interface TargetGroupRunButtonCopy {
@@ -36,8 +36,8 @@ export function TargetGroupRunButton({
   size,
   variant = "active",
 }: TargetGroupRunButtonProps) {
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const [showTargetForm, setShowTargetForm] = useState(false);
+  const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
+  const [showTargetForm, setShowTargetForm] = React.useState(false);
 
   const handlePopoverOpenChange = (open: boolean) => {
     setIsPopoverOpen(open);
@@ -62,8 +62,7 @@ export function TargetGroupRunButton({
           isPending={isPending}
           isDisabled={isPending || isDisabled}
         >
-          {!isPending && <PlayIcon className="size-4" />}
-          Run
+          <RunButtonLabel isPending={isPending} />
         </Button>
       </PopoverTrigger>
 

@@ -1,13 +1,12 @@
 import { Button, type ButtonProps } from "@infrahub/ui";
-import { PlayIcon } from "lucide-react";
 import { toast } from "react-toastify";
 
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-
+import { CheckNotStartedAlert } from "@/entities/checks/ui/check-not-started-alert";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
-import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/definition-run-started-alert";
 import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
+import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
+import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
 import {
   TargetGroupRunButton,
   type TargetGroupRunButtonCopy,
@@ -25,7 +24,6 @@ export interface CheckDefinitionRunButtonProps {
   checkDefinitionLabel: string;
   groupId?: string;
   size?: ButtonProps["size"];
-  variant?: ButtonProps["variant"];
 }
 
 export function CheckDefinitionRunButton({
@@ -33,7 +31,6 @@ export function CheckDefinitionRunButton({
   checkDefinitionLabel,
   groupId,
   size,
-  variant = "active",
 }: CheckDefinitionRunButtonProps) {
   const permission = useCanRunCheckDefinitions();
   const showRunStartedAlert = useShowDefinitionRunStartedAlert();
@@ -42,12 +39,7 @@ export function CheckDefinitionRunButton({
       showRunStartedAlert(`Check ${checkDefinitionLabel} started.`, taskId);
     },
     onError: (error) => {
-      toast(
-        <Alert
-          type={ALERT_TYPES.ERROR}
-          message={`Could not start check ${checkDefinitionLabel}: ${error.message}`}
-        />
-      );
+      toast(<CheckNotStartedAlert checkLabel={checkDefinitionLabel} reason={error.message} />);
     },
   });
 
@@ -65,25 +57,23 @@ export function CheckDefinitionRunButton({
         disabledReason={permission.isAllowed ? undefined : permission.message}
         onRun={handleRun}
         size={size}
-        variant={variant}
       />
     );
   }
 
   if (!permission.isAllowed) {
-    return <DisabledRunButton reason={permission.message} size={size} variant={variant} />;
+    return <DisabledRunButton reason={permission.message} size={size} variant="active" />;
   }
 
   return (
     <Button
-      variant={variant}
+      variant="active"
       size={size}
       isPending={isPending}
       isDisabled={isPending}
       onPress={() => handleRun()}
     >
-      {!isPending && <PlayIcon className="size-4" />}
-      Run
+      <RunButtonLabel isPending={isPending} />
     </Button>
   );
 }

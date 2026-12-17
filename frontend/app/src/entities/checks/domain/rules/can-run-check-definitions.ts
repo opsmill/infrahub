@@ -1,15 +1,12 @@
-import type { PermissionDenialReason } from "@/entities/permission/domain/model/permission";
-
-interface PermissionDecisionInput {
-  isAllowed: boolean;
-  message?: string;
-  reason?: PermissionDenialReason;
-}
+import type {
+  PermissionDecision,
+  PermissionDenialReason,
+} from "@/entities/permission/domain/model/permission";
 
 export interface CanRunCheckDefinitionsParams {
   isAuthenticated: boolean;
-  create: PermissionDecisionInput | undefined;
-  update: PermissionDecisionInput | undefined;
+  create: PermissionDecision | undefined;
+  update: PermissionDecision | undefined;
   isDefaultBranch: boolean;
   hasEditDefaultBranch: boolean | undefined;
 }
@@ -18,7 +15,6 @@ export type CheckRunPermission = { isAllowed: true } | { isAllowed: false; messa
 
 const SIGNED_OUT = "Sign in to run checks";
 const LOADING = "Loading permissions...";
-const DENIED = "You don't have permission to run checks";
 const DEFAULT_BRANCH_EDIT_DENIED =
   "You need permission to edit the default branch to run checks on it";
 
@@ -30,9 +26,12 @@ const DENIAL_REASON_MESSAGES: Record<PermissionDenialReason, string> = {
 
 const denied = (message: string): CheckRunPermission => ({ isAllowed: false, message });
 
-const getDenialMessage = ({ message, reason }: PermissionDecisionInput): string => {
+const getDenialMessage = ({
+  message,
+  reason,
+}: Extract<PermissionDecision, { isAllowed: false }>): string => {
   if (reason) return DENIAL_REASON_MESSAGES[reason];
-  return message ?? DENIED;
+  return message;
 };
 
 // Mirrors the backend, which needs create and update on check instances and, on the default branch,

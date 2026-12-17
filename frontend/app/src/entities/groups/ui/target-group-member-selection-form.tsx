@@ -1,6 +1,7 @@
 import { Button } from "@infrahub/ui";
-import { useState } from "react";
+import React from "react";
 
+import { Col, Row } from "@/shared/components/container";
 import { Badge } from "@/shared/components/ui/badge";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
@@ -22,7 +23,7 @@ export function TargetGroupMemberSelectionForm({
   onSubmit,
   onCancel,
 }: TargetGroupMemberSelectionFormProps) {
-  const [selectedTargetNodes, setSelectedTargetNodes] = useState<RelationshipNode[]>([]);
+  const [selectedTargetNodes, setSelectedTargetNodes] = React.useState<RelationshipNode[]>([]);
 
   const handleRemoveTarget = (nodeId: string) => {
     setSelectedTargetNodes((prev) => prev.filter((node) => node.id !== nodeId));
@@ -37,8 +38,8 @@ export function TargetGroupMemberSelectionForm({
   };
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="mb-1 flex items-center justify-between">
+    <Col className="gap-1">
+      <Row className="mb-1 justify-between">
         <h3 className="font-medium text-sm">Select target nodes</h3>
         <Button
           variant="ghost"
@@ -48,11 +49,11 @@ export function TargetGroupMemberSelectionForm({
         >
           Back
         </Button>
-      </div>
+      </Row>
 
       <div className="rounded-sm border p-2">
         {selectedTargetNodes.length > 0 ? (
-          <div className="flex flex-wrap gap-1">
+          <Row className="flex-wrap gap-1">
             {selectedTargetNodes.map((node) => {
               const label = getNodeLabel(node);
 
@@ -73,7 +74,7 @@ export function TargetGroupMemberSelectionForm({
                 </Badge>
               );
             })}
-          </div>
+          </Row>
         ) : (
           <span className="text-subtle-muted">No targets selected</span>
         )}
@@ -93,6 +94,6 @@ export function TargetGroupMemberSelectionForm({
       <Button isDisabled={selectedTargetNodes.length === 0} variant="active" onPress={handleSubmit}>
         {submitLabel}
       </Button>
-    </div>
+    </Col>
   );
 }

@@ -2,7 +2,7 @@ import type { ButtonProps } from "@infrahub/ui";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
-import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/definition-run-started-alert";
+import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
 import {
   TargetGroupRunButton,
   type TargetGroupRunButtonCopy,

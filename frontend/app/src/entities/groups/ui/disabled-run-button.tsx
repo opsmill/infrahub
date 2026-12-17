@@ -1,5 +1,6 @@
 import { Button, type ButtonProps, Tooltip } from "@infrahub/ui";
-import { PlayIcon } from "lucide-react";
+
+import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
 
 interface DisabledRunButtonProps {
   reason: string;
@@ -11,8 +12,7 @@ export function DisabledRunButton({ reason, size, variant }: DisabledRunButtonPr
   return (
     <Tooltip message={reason}>
       <Button variant={variant} size={size} isDisabledAndFocusable>
-        <PlayIcon className="size-4" />
-        Run
+        <RunButtonLabel />
       </Button>
     </Tooltip>
   );

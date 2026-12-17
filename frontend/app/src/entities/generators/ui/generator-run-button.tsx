@@ -1,9 +1,9 @@
 import { Button, type ButtonProps } from "@infrahub/ui";
-import { PlayIcon } from "lucide-react";
 import type React from "react";
 
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
-import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/definition-run-started-alert";
+import { RunButtonLabel } from "@/entities/groups/ui/run-button-label";
+import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/run-started-alert";
 
 export interface GeneratorRunButtonProps extends ButtonProps {
   generatorId: string;
@@ -40,8 +40,7 @@ export function GeneratorRunButton({
       onPress={handleRunGenerator}
       {...props}
     >
-      {!isPending && <PlayIcon className="size-4" />}
-      {children ?? "Run"}
+      <RunButtonLabel isPending={isPending}>{children}</RunButtonLabel>
     </Button>
   );
 }

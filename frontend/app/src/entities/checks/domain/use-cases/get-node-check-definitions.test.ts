@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { getCheckDefinitionsTargetingNodeFromApi } from "@/entities/checks/api/get-check-definitions-targeting-node-from-api";
 import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
-import { getDefinitionsTargetingNodeFromApi } from "@/entities/groups/api/get-definitions-targeting-node-from-api";
 import { getTargetGroupKindCountsFromApi } from "@/entities/groups/api/get-target-group-kind-counts-from-api";
 
 import {
-  type GetDefinitionsTargetingNodeParams,
-  getDefinitionsTargetingNode,
-} from "./get-definitions-targeting-node";
+  type GetNodeCheckDefinitionsParams,
+  getNodeCheckDefinitions,
+} from "./get-node-check-definitions";
 
-vi.mock("@/entities/groups/api/get-definitions-targeting-node-from-api");
+vi.mock("@/entities/checks/api/get-check-definitions-targeting-node-from-api");
 vi.mock("@/entities/groups/api/get-target-group-kind-counts-from-api", async (importOriginal) => ({
   ...(await importOriginal()),
   getTargetGroupKindCountsFromApi: vi.fn(),
@@ -32,17 +32,16 @@ const checkDefinition = (name: string, group: { name: string; memberCount: numbe
 });
 
 const mockCheckDefinitions = (edges: ReturnType<typeof checkDefinition>[]) =>
-  vi.mocked(getDefinitionsTargetingNodeFromApi).mockResolvedValue({ edges } as any);
+  vi.mocked(getCheckDefinitionsTargetingNodeFromApi).mockResolvedValue({ edges } as any);
 
-const params: GetDefinitionsTargetingNodeParams = {
-  definitionKind: CHECK_DEFINITION_KIND,
+const params: GetNodeCheckDefinitionsParams = {
   nodeId: "router-a",
   nodeKind: "InfraDevice",
   branchName: "branch-1",
   atDate: null,
 };
 
-describe("getDefinitionsTargetingNode for check definitions", () => {
+describe("getNodeCheckDefinitions", () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -58,7 +57,7 @@ describe("getDefinitionsTargetingNode for check definitions", () => {
     } as any);
 
     // WHEN
-    const result = await getDefinitionsTargetingNode(params);
+    const result = await getNodeCheckDefinitions(params);
 
     // THEN
     expect(result).toEqual([
@@ -70,8 +69,7 @@ describe("getDefinitionsTargetingNode for check definitions", () => {
         isMember: true,
       },
     ]);
-    expect(getDefinitionsTargetingNodeFromApi).toHaveBeenCalledWith({
-      definitionKind: CHECK_DEFINITION_KIND,
+    expect(getCheckDefinitionsTargetingNodeFromApi).toHaveBeenCalledWith({
       nodeId: "router-a",
       branchName: "branch-1",
       atDate: null,
@@ -90,7 +88,7 @@ describe("getDefinitionsTargetingNode for check definitions", () => {
     mockCheckDefinitions([checkDefinition("backbone_link_redundancy", null)]);
 
     // WHEN
-    const result = await getDefinitionsTargetingNode(params);
+    const result = await getNodeCheckDefinitions(params);
 
     // THEN
     expect(result).toEqual([]);

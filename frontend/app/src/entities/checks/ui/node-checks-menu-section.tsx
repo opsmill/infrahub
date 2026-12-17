@@ -1,14 +1,15 @@
 import { MenuSection } from "@infrahub/ui";
+import { useIsMutating } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-
+import { CheckNotStartedAlert } from "@/entities/checks/ui/check-not-started-alert";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
+import { checksMutationKeys } from "@/entities/checks/ui/queries/check.query-keys";
 import { useGetNodeCheckDefinitions } from "@/entities/checks/ui/queries/get-node-check-definitions.query";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
 import { RunForNodeMenuItem } from "@/entities/groups/ui/run-for-node-menu-item";
-import { RunForNodeStartedAlert } from "@/entities/groups/ui/run-for-node-started-alert";
+import { showRunForNodeStartedAlert } from "@/entities/groups/ui/run-started-alert";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
@@ -42,26 +43,22 @@ interface RunCheckMenuItemProps {
 function RunCheckMenuItem({ definition, node }: RunCheckMenuItemProps) {
   const nodeLabel = getNodeLabel(node);
 
-  // Callbacks are hook options, not `mutate` options, because selecting the item closes the menu
-  // and unmounts it before the request returns.
-  const { mutate, isPending } = useRunCheckDefinitionMutation({
+  // Selecting the item closes the menu and unmounts it before the request returns, so the callbacks
+  // are hook options and the pending state is read from the mutation cache.
+  const mutationKey = checksMutationKeys.runForNode({
+    checkDefinitionId: definition.id,
+    nodeId: node.id,
+  });
+  const { mutate } = useRunCheckDefinitionMutation({
+    mutationKey,
     onSuccess: ({ taskId }) => {
-      toast(
-        <RunForNodeStartedAlert
-          message={`Check ${definition.label} started for ${nodeLabel}.`}
-          taskId={taskId}
-        />
-      );
+      showRunForNodeStartedAlert(`Check ${definition.label} started for ${nodeLabel}.`, taskId);
     },
     onError: (error) => {
-      toast(
-        <Alert
-          type={ALERT_TYPES.ERROR}
-          message={`Could not start check ${definition.label}: ${error.message}`}
-        />
-      );
+      toast(<CheckNotStartedAlert checkLabel={definition.label} reason={error.message} />);
     },
   });
+  const isPending = useIsMutating({ mutationKey }) > 0;
 
   return (
     <RunForNodeMenuItem

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
+import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 
 import {
@@ -9,7 +10,7 @@ import {
   canRunCheckDefinitions,
 } from "./can-run-check-definitions";
 
-const ALLOWED = { isAllowed: true };
+const ALLOWED: PermissionDecision = { isAllowed: true };
 const DENIED_CREATE = {
   isAllowed: false,
   message: "You don't have permission to create this object.",
@@ -32,7 +33,10 @@ const UPDATE_OFF_DEFAULT_BRANCH_ONLY = {
     "This action is not allowed on the default branch. Please switch to a different branch to update this object.",
   reason: "ALLOW_OTHER",
 } as const;
-const DENIED_WITHOUT_REASON = { isAllowed: false, message: "Permission data is missing" };
+const DENIED_WITHOUT_REASON: PermissionDecision = {
+  isAllowed: false,
+  message: "Permission data is missing",
+};
 
 const MISSING_CHECK_INSTANCE_PERMISSION =
   "You need permission to create and update Check Instance objects to run checks";

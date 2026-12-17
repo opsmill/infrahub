@@ -1,27 +1,24 @@
 import type { ContextParams } from "@/shared/api/types";
 
-import { getDefinitionsTargetingNodeFromApi } from "@/entities/groups/api/get-definitions-targeting-node-from-api";
 import {
   getTargetGroupKindCountsFromApi,
   TARGET_GROUP_ALIAS_PREFIX,
 } from "@/entities/groups/api/get-target-group-kind-counts-from-api";
-import type {
-  NodeTargetingDefinition,
-  TargetingDefinitionKind,
-} from "@/entities/groups/domain/model/node-targeting-definition";
-import { selectDefinitionsTargetingNode } from "@/entities/groups/domain/rules/select-definitions-targeting-node";
+import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
+import {
+  type DefinitionTargetData,
+  selectDefinitionsTargetingNode,
+} from "@/entities/groups/domain/rules/select-definitions-targeting-node";
 
-export interface GetDefinitionsTargetingNodeParams extends ContextParams {
-  definitionKind: TargetingDefinitionKind;
-  nodeId: string;
+export interface FilterDefinitionsTargetingNodeParams extends ContextParams {
+  definitions: DefinitionTargetData[];
+  definitionKind: string;
   nodeKind: string;
 }
 
-export type GetDefinitionsTargetingNodeResult = NodeTargetingDefinition[];
-
-export type GetDefinitionsTargetingNode = (
-  params: GetDefinitionsTargetingNodeParams
-) => Promise<GetDefinitionsTargetingNodeResult>;
+export type FilterDefinitionsTargetingNode = (
+  params: FilterDefinitionsTargetingNodeParams
+) => Promise<NodeTargetingDefinition[]>;
 
 const isCountField = (value: unknown): value is { count: number } =>
   typeof value === "object" &&
@@ -29,21 +26,13 @@ const isCountField = (value: unknown): value is { count: number } =>
   "count" in value &&
   typeof value.count === "number";
 
-export const getDefinitionsTargetingNode: GetDefinitionsTargetingNode = async ({
+export const filterDefinitionsTargetingNode: FilterDefinitionsTargetingNode = async ({
+  definitions,
   definitionKind,
-  nodeId,
   nodeKind,
   branchName,
   atDate,
 }) => {
-  const { edges } = await getDefinitionsTargetingNodeFromApi({
-    definitionKind,
-    nodeId,
-    branchName,
-    atDate,
-  });
-
-  const definitions = edges.flatMap(({ node }) => (node ? [node] : []));
   const groupIds = [
     ...new Set(definitions.flatMap(({ targets }) => (targets.node?.id ? [targets.node.id] : []))),
   ];

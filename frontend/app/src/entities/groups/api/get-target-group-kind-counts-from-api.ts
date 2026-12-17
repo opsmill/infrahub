@@ -3,12 +3,10 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
-import type { TargetingDefinitionKind } from "@/entities/groups/domain/model/node-targeting-definition";
-
 export const TARGET_GROUP_ALIAS_PREFIX = "group";
 
 export interface GetTargetGroupKindCountsFromApiParams extends ContextParams {
-  definitionKind: TargetingDefinitionKind;
+  definitionKind: string;
   nodeKind: string;
   groupIds: string[];
 }

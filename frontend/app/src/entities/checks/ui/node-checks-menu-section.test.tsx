@@ -7,17 +7,13 @@ import { store } from "@/shared/stores";
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
-import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
+import { getCheckDefinitionsTargetingNodeFromApi } from "@/entities/checks/api/get-check-definitions-targeting-node-from-api";
+import { getNodeCheckDefinitions } from "@/entities/checks/domain/use-cases/get-node-check-definitions";
 import { runCheckDefinition } from "@/entities/checks/domain/use-cases/run-check-definition";
-import { GENERATOR_DEFINITION_KIND } from "@/entities/generators/domain/model/generator";
+import { getNodeGeneratorDefinitions } from "@/entities/generators/domain/use-cases/get-node-generator-definitions";
 import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
-import { getDefinitionsTargetingNodeFromApi } from "@/entities/groups/api/get-definitions-targeting-node-from-api";
 import { getTargetGroupKindCountsFromApi } from "@/entities/groups/api/get-target-group-kind-counts-from-api";
 import type { NodeTargetingDefinition } from "@/entities/groups/domain/model/node-targeting-definition";
-import {
-  type GetDefinitionsTargetingNodeParams,
-  getDefinitionsTargetingNode,
-} from "@/entities/groups/domain/use-cases/get-definitions-targeting-node";
 import { PERMISSION_ALLOW_ALL } from "@/entities/permission/domain/model/permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
@@ -30,8 +26,9 @@ import { generateNodeSchema } from "../../../../tests/fake/schema";
 import { NodeChecksMenuSection } from "./node-checks-menu-section";
 
 vi.mock("@/entities/checks/domain/use-cases/run-check-definition");
-vi.mock("@/entities/groups/domain/use-cases/get-definitions-targeting-node");
-vi.mock("@/entities/groups/api/get-definitions-targeting-node-from-api");
+vi.mock("@/entities/checks/domain/use-cases/get-node-check-definitions");
+vi.mock("@/entities/checks/api/get-check-definitions-targeting-node-from-api");
+vi.mock("@/entities/generators/domain/use-cases/get-node-generator-definitions");
 vi.mock("@/entities/groups/api/get-target-group-kind-counts-from-api", async (importOriginal) => ({
   ...(await importOriginal()),
   getTargetGroupKindCountsFromApi: vi.fn(),
@@ -65,43 +62,33 @@ const definition = (
   ...overrides,
 });
 
-const mockDefinitionsByKind = (
-  definitionsByKind: Partial<Record<string, NodeTargetingDefinition[]>>
-) =>
-  vi
-    .mocked(getDefinitionsTargetingNode)
-    .mockImplementation(async ({ definitionKind }: GetDefinitionsTargetingNodeParams) => {
-      return definitionsByKind[definitionKind] ?? [];
-    });
-
 const mockCheckDefinitions = (definitions: NodeTargetingDefinition[]) =>
-  mockDefinitionsByKind({ [CHECK_DEFINITION_KIND]: definitions });
+  vi.mocked(getNodeCheckDefinitions).mockResolvedValue(definitions);
 
-const checkDefinitionRequests = () =>
-  vi
-    .mocked(getDefinitionsTargetingNode)
-    .mock.calls.filter(([{ definitionKind }]) => definitionKind === CHECK_DEFINITION_KIND);
+const checkDefinitionRequests = () => vi.mocked(getNodeCheckDefinitions).mock.calls;
 
 const defaultBranch = generateBranch({ name: "trunk", is_default: true });
 
-const renderSection = ({
+const checksMenu = ({
   auth = signedIn,
   branch = generateBranch(),
 }: {
   auth?: AuthContextType;
   branch?: BranchListItem;
-} = {}) =>
-  render(
-    <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
-      <AuthContext value={auth}>
-        <Menu aria-label="Node actions">
-          <NodeChecksMenuSection
-            node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
-          />
-        </Menu>
-      </AuthContext>
-    </BranchContext>
-  );
+} = {}) => (
+  <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+    <AuthContext value={auth}>
+      <Menu aria-label="Node actions">
+        <NodeChecksMenuSection
+          node={{ id: "router-a", __typename: "InfraDevice", display_label: "atl1-core1" }}
+        />
+      </Menu>
+    </AuthContext>
+  </BranchContext>
+);
+
+const renderSection = (options: Parameters<typeof checksMenu>[0] = {}) =>
+  render(checksMenu(options));
 
 describe("NodeChecksMenuSection", () => {
   beforeEach(() => {
@@ -133,12 +120,11 @@ describe("NodeChecksMenuSection", () => {
 
     test("leaves out a global check", async () => {
       // GIVEN
-      const { getDefinitionsTargetingNode: realGetDefinitionsTargetingNode } =
-        await vi.importActual<
-          typeof import("@/entities/groups/domain/use-cases/get-definitions-targeting-node")
-        >("@/entities/groups/domain/use-cases/get-definitions-targeting-node");
-      vi.mocked(getDefinitionsTargetingNode).mockImplementation(realGetDefinitionsTargetingNode);
-      vi.mocked(getDefinitionsTargetingNodeFromApi).mockResolvedValue({
+      const { getNodeCheckDefinitions: realGetNodeCheckDefinitions } = await vi.importActual<
+        typeof import("@/entities/checks/domain/use-cases/get-node-check-definitions")
+      >("@/entities/checks/domain/use-cases/get-node-check-definitions");
+      vi.mocked(getNodeCheckDefinitions).mockImplementation(realGetNodeCheckDefinitions);
+      vi.mocked(getCheckDefinitionsTargetingNodeFromApi).mockResolvedValue({
         edges: [
           {
             node: {
@@ -244,6 +230,24 @@ describe("NodeChecksMenuSection", () => {
         .not.toHaveAttribute("aria-disabled", "true");
     });
 
+    test("keeps the check disabled when the menu reopens before the run has started", async () => {
+      // GIVEN
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(runCheckDefinition).mockReturnValue(new Promise(() => {}));
+      const component = await renderSection();
+      await component.getByRole("menuitem", { name: "Run check_device" }).click();
+
+      // WHEN
+      await component.rerender(<></>);
+      await component.rerender(checksMenu());
+
+      // THEN
+      await expect
+        .element(component.getByRole("menuitem", { name: "Run check_device" }))
+        .toHaveAttribute("aria-disabled", "true");
+      expect(runCheckDefinition).toHaveBeenCalledTimes(1);
+    });
+
     test("says on hover that the run covers this node only", async () => {
       // GIVEN
       mockCheckDefinitions([definition("check_device")]);
@@ -299,7 +303,7 @@ describe("NodeChecksMenuSection", () => {
 
       // THEN
       expect(component.getByText("Checks").query()).toBeNull();
-      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
+      expect(getNodeCheckDefinitions).not.toHaveBeenCalled();
     });
 
     test("stays hidden on the default branch for a user who may not edit it", async () => {
@@ -313,7 +317,7 @@ describe("NodeChecksMenuSection", () => {
       // THEN
       await expect.poll(() => vi.mocked(hasGlobalPermission).mock.calls.length).toBe(1);
       expect(component.getByText("Checks").query()).toBeNull();
-      expect(getDefinitionsTargetingNode).not.toHaveBeenCalled();
+      expect(getNodeCheckDefinitions).not.toHaveBeenCalled();
     });
 
     test("shows on the default branch for a user who may edit it", async () => {
@@ -344,10 +348,8 @@ describe("NodeChecksMenuSection", () => {
 
     test("stays hidden on a branch where check instances are denied, while Generators shows", async () => {
       // GIVEN
-      mockDefinitionsByKind({
-        [CHECK_DEFINITION_KIND]: [definition("check_device")],
-        [GENERATOR_DEFINITION_KIND]: [definition("generate_config")],
-      });
+      mockCheckDefinitions([definition("check_device")]);
+      vi.mocked(getNodeGeneratorDefinitions).mockResolvedValue([definition("generate_config")]);
       vi.mocked(getObjectPermissions).mockResolvedValue({
         ...PERMISSION_ALLOW_ALL,
         create: { isAllowed: false, message: "You don't have permission to create this object." },
