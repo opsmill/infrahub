@@ -240,7 +240,9 @@ type NodeAttributeProps = {
     | { edges: Array<{ node: NodeCore }> };
 };
 
-const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
+const isEmptyValue = (value: unknown) => value === null || value === undefined || value === "";
+
+export const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
   const { formatDate } = useFormatDate();
 
   const formatValue = (): string | number | boolean | React.ReactElement | null => {
@@ -252,12 +254,14 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       return value.edges.map(({ node }) => (node ? getNodeLabel(node) : "")).join(", ");
     }
 
-    if ("value" in value && value.value) {
+    if ("value" in value && !isEmptyValue(value.value)) {
       switch (kind) {
         case ATTRIBUTE_KIND.BOOLEAN:
           return (
             <Icon
               icon={value.value ? "mdi:check" : "mdi:remove"}
+              role="img"
+              aria-label={value.value ? "True" : "False"}
               className="align-middle text-sm"
             />
           );
@@ -308,7 +312,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
             : undefined
         }
       >
-        {formattedValue || "-"}
+        {isEmptyValue(formattedValue) ? "-" : formattedValue}
       </span>
     </div>
   );
