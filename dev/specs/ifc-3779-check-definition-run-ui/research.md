@@ -118,9 +118,9 @@ below was checked against the code on this branch.
   - `core_router`, because `tests/e2e/objects/test_artifact_definition.py` adds a device to `edge_router`.
   - The import runs the check on main asynchronously; a branch created before every member has a check instance
     starts with members that have none (`MEMBERS_WITHOUT_CHECK_INSTANCE`), which selects the check at random.
-- **Not known yet**: whether the import's run creates instances with the subscription that
-  `MEMBERS_WITHOUT_SUBSCRIPTION` reads. Verify in the first local run with `--pdb`; if not, the assertion must also
-  accept `check_device`.
+- **Verified in a local run with `--pdb`**: the import's run creates every `check_device` instance with one query
+  group subscription, so a proposed change does not select `check_device`. The only user validator of
+  `test_proposed_changes_checks.py` is `backbone_link_redundancy`, and its assertion stays unchanged.
 - **Alternatives**: `edge_router` (rejected, see above); a separate fixture repository (rejected: heavier, and the
   developer demo data would not show the feature).
 

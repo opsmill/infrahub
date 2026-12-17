@@ -166,3 +166,24 @@ class BranchAPI:
 
     async def delete(self, name: str) -> bool:
         return await self._client.branch.delete(branch_name=name)
+
+
+async def get_group_member_ids(client: InfrahubClient, group_name: str, branch: str) -> dict[str, str]:
+    """Return the ID of each device in a standard group, keyed by device name."""
+    group = await client.get(kind="CoreStandardGroup", name__value=group_name, branch=branch)
+    devices = await client.filters(kind="InfraDevice", member_of_groups__ids=[group.id], branch=branch)
+    return {device.name.value: device.id for device in devices}
+
+
+async def get_check_last_runs(
+    client: InfrahubClient, definition_name: str, branch: str
+) -> dict[str | None, str | None]:
+    """Return when each check instance of a check definition last ran, keyed by the ID of the node it checks.
+
+    The instance of a global check checks no node, so its key is None.
+    """
+    definition = await client.get(kind="CoreCheckDefinition", name__value=definition_name, branch=branch)
+    instances = await client.filters(
+        kind="CoreCheckInstance", definition__ids=[definition.id], include=["object"], branch=branch
+    )
+    return {instance.object.id: instance.last_run_at.value for instance in instances}

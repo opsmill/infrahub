@@ -9,7 +9,9 @@ creates and the class-scoped `checks_branch` it is opened against. They live in
 one class and the chain relies on pytest's default definition-order collection
 (see the README's serial-specs gotcha). The checks (repository / data / schema /
 artifact / generator / user validators) come from the demo-edge repository and
-the demo dataset behind it, hence the `demo_edge_repo` dependency.
+the demo dataset behind it. The branch is cut once the import has run the
+targeted `check_device` check for every member, so the proposed change does not
+run it (the `check_device_instances` dependency).
 
 Once the repository import has run the check on main, a proposed change runs it
 again only for a reason such as a change to data that the check's query reads.
@@ -46,7 +48,7 @@ USER_CHECK_DEFINITION = "backbone_link_redundancy"
 
 class TestProposedChangesChecks:
     @pytest.fixture(scope="class")
-    async def checks_branch(self, infrahub_client: InfrahubClient, demo_edge_repo: None) -> AsyncGenerator[str]:
+    async def checks_branch(self, infrahub_client: InfrahubClient, check_device_instances: None) -> AsyncGenerator[str]:
         name = generate_random_branch_name("pc-checks-")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         circuits = await infrahub_client.filters(kind="InfraCircuit", role__value="backbone", branch=name, limit=1)
