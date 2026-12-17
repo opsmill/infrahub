@@ -1,0 +1,88 @@
+# Data model: Owners and sources in the node metadata popover
+
+The feature reads data. It stores nothing and changes no schema. The types below are frontend types in
+`frontend/app/src/entities/nodes/object/domain/model/`. The names follow the API where the meaning is the same.
+
+## Types that the API generates
+
+| Type | Fields that the popover reads |
+| --- | --- |
+| `InfrahubNodeMetadata` | `created_at`, `created_by`, `updated_at`, `updated_by`, `ownership`, `sources` |
+| `InfrahubOwnership` | `origin`, `origin_node`, `owners`. `state` is not read ([research.md](research.md), R4) |
+| `InfrahubMetadataNode` | `id`, `kind`, `display_label`, `hfid`, `is_deleted` |
+| `OwnerOrigin` | `SELF`, `PROFILE`, `TEMPLATE`, `PARENT`. `OBJECT` is refused for a node (R4) |
+
+## Types that this feature adds
+
+```ts
+/** What applies to the node after inheritance, which the API's `state` does not say. */
+type Ownership =
+  | { status: "not-set" }
+  | { status: "no-owner"; origin: OwnershipOrigin }
+  | { status: "owners"; origin: OwnershipOrigin; owners: MetadataNodes };
+
+/** `node` is null when that profile, template or parent was deleted. */
+type OwnershipOrigin =
+  | { from: "self" }
+  | { from: "profile" | "template" | "parent"; node: NodeCore | null };
+
+/** Owners or sources, without the deleted ones, which come with their ID only. */
+interface MetadataNodes {
+  nodes: NodeCore[];
+  deletedCount: number;
+}
+
+/** `ownership` is null for a node that cannot have owners or sources, such as a branch. */
+interface NodeMetadataWithOwners extends NodeMetadata {
+  ownership: Ownership | null;
+  sources: MetadataNodes;
+}
+```
+
+| Type | File | Change |
+| --- | --- | --- |
+| `MetadataNodes`, `Ownership`, `OwnershipOrigin`, `NodeMetadataWithOwners` | `ownership.ts` | New. `NodeMetadataWithOwners` extends `NodeMetadata` of `node.ts`, so the import goes one way |
+| `NodeMetadata` | `node.ts` | Unchanged. The diff of proposed changes uses it, and its queries do not read owners |
+| `SYSTEM_ACCOUNT_ID` | `entities/role-manager/domain/model/account.ts`, after the account kinds | New constant, `"__system__"`, moved out of the popover |
+
+## Mapping rules
+
+| API | Domain |
+| --- | --- |
+| `origin` null | `{ status: "not-set" }` |
+| `origin` set, no owner at all | `{ status: "no-owner", origin }` |
+| `origin` set, at least one owner, deleted or not | `{ status: "owners", origin, owners }` |
+| `origin` `SELF` | `{ from: "self" }`. `origin_node` is the node itself and is dropped |
+| `origin` `PROFILE`, `TEMPLATE`, `PARENT` | `{ from, node }`, with `node` null when `origin_node.is_deleted` |
+| `origin` `OBJECT` | Error |
+| Metadata node with `is_deleted` false and a `kind` | `NodeCore` with `__typename: kind` |
+| Metadata node with `is_deleted` true | Counted in `deletedCount` of the owners or of the sources |
+| `ownership` null | `ownership: null`. `sources` is mapped as usual, and is empty |
+
+The mapper sorts `owners` and `sources` by `display_label`, then by ID ([research.md](research.md), R7).
+
+## What the rows show
+
+The total is the number of owners or sources that exist, plus the deleted ones.
+
+| Owners | Row | Card |
+| --- | --- | --- |
+| `not-set` | "-" | None |
+| `no-owner` | "No owner" | Origin only |
+| `owners`, total 1, existing | Icon and name of the owner | Origin, then the owner |
+| `owners`, total 1, deleted | "Deleted owner", muted | Origin, then "1 deleted owner" |
+| `owners`, total 2 or more | "N owners" | Origin, the owners, then "N deleted owners" when some were deleted |
+
+| Origin | Card heading |
+| --- | --- |
+| `self` | Set on this object |
+| `profile`, `template` | Inherited from, with the badge of the profile or the template |
+| `parent` | Inherited from parent, with a link to the parent |
+| `profile`, `template`, `parent` with `node` null | Inherited from a deleted profile, template or parent |
+
+| Sources | Row | Card |
+| --- | --- | --- |
+| Total 0 | "-" | None |
+| Total 1, existing | Icon and linked name, or the badge of a profile or a template | None |
+| Total 1, deleted | "Deleted source", muted | None |
+| Total 2 or more | "N sources" | The sources, then "N deleted sources" when some were deleted. No origin |

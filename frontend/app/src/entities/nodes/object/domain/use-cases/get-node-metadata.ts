@@ -2,11 +2,12 @@ import {
   type GetNodeMetadataFromApiParams,
   getNodeMetadataFromApi,
 } from "@/entities/nodes/object/api/get-node-metadata-from-api";
-import type { NodeMetadata } from "@/entities/nodes/object/domain/model/node";
+import { mapToNodeMetadataWithOwners } from "@/entities/nodes/object/api/node-metadata.mappers";
+import type { NodeMetadataWithOwners } from "@/entities/nodes/object/domain/model/ownership";
 
 export type GetNodeMetadataParams = GetNodeMetadataFromApiParams;
 
-export type GetNodeMetadata = (params: GetNodeMetadataParams) => Promise<NodeMetadata>;
+export type GetNodeMetadata = (params: GetNodeMetadataParams) => Promise<NodeMetadataWithOwners>;
 
 export const getNodeMetadata: GetNodeMetadata = async ({
   objectId,
@@ -31,5 +32,5 @@ export const getNodeMetadata: GetNodeMetadata = async ({
     throw new Error("Node metadata not found");
   }
 
-  return nodeMetadata;
+  return mapToNodeMetadataWithOwners(nodeMetadata);
 };

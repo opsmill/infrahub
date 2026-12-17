@@ -162,10 +162,8 @@ class TestBranchDetailsNonDefaultBranch:
 
         await admin_page.get_by_role("button", name="View node metadata").click()
 
-        await expect(admin_page.get_by_text("Created at")).to_be_visible()
-        await expect(admin_page.get_by_text("Created by")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated at")).to_be_visible()
-        await expect(admin_page.get_by_text("Updated by")).to_be_visible()
+        await expect(admin_page.get_by_text("Created", exact=True)).to_be_visible()
+        await expect(admin_page.get_by_text("Updated", exact=True)).to_be_visible()
 
 
 class TestBranchDetailsTasks:

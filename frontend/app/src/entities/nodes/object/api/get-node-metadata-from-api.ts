@@ -2,14 +2,33 @@ import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeMetadataFragment } from "@/shared/api/graphql/fragments";
+import type { InfrahubMetadataNode, InfrahubOwnership } from "@/shared/api/graphql/generated/types";
 import type { ContextParams } from "@/shared/api/types";
 
-export interface GetNodeMetadataQueryParams {
-  objectId: string;
+import type { NodeMetadata } from "@/entities/nodes/object/domain/model/node";
+
+export type MetadataNodeResponse = Omit<InfrahubMetadataNode, "__typename">;
+
+export interface OwnershipResponse extends Pick<InfrahubOwnership, "origin"> {
+  origin_node: MetadataNodeResponse | null;
+  owners: MetadataNodeResponse[];
+}
+
+export interface NodeMetadataResponse extends NodeMetadata {
+  ownership: OwnershipResponse | null;
+  sources: MetadataNodeResponse[];
+}
+
+type GetNodeMetadataResponse = Record<
+  string,
+  { edges: Array<{ node_metadata: NodeMetadataResponse }> } | undefined
+>;
+
+interface GetNodeMetadataQueryParams {
   objectKind: string;
 }
 
-const getNodeMetadataQuery = ({ objectKind }: Omit<GetNodeMetadataQueryParams, "objectId">) => {
+const getNodeMetadataQuery = ({ objectKind }: GetNodeMetadataQueryParams) => {
   const query = {
     query: {
       __name: `GetNodeMetadata${objectKind}`,
@@ -28,9 +47,8 @@ const getNodeMetadataQuery = ({ objectKind }: Omit<GetNodeMetadataQueryParams, "
   return graphql(jsonToGraphQLQuery(query));
 };
 
-export interface GetNodeMetadataFromApiParams extends ContextParams {
+export interface GetNodeMetadataFromApiParams extends ContextParams, GetNodeMetadataQueryParams {
   objectId: string;
-  objectKind: string;
 }
 
 export const getNodeMetadataFromApi = async ({
@@ -39,7 +57,7 @@ export const getNodeMetadataFromApi = async ({
   branchName,
   atDate,
 }: GetNodeMetadataFromApiParams) => {
-  return graphqlClient.query({
+  return graphqlClient.query<GetNodeMetadataResponse>({
     query: getNodeMetadataQuery({ objectKind }),
     variables: { ids: [objectId] },
     context: {
