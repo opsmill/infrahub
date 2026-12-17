@@ -11,8 +11,16 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { sortByName, sortByOrderWeight } from "@/shared/utils/common";
 
 import { useIsEnterprise } from "@/entities/config/ui/hooks/use-is-enterprise";
-import { OBJECT_PERMISSION_OBJECT } from "@/entities/permission/domain/model/permission";
+import {
+  GLOBAL_PERMISSION_OBJECT,
+  OBJECT_PERMISSION_OBJECT,
+} from "@/entities/permission/domain/model/permission";
 import { APPLIES_TO_ATTRIBUTE } from "@/entities/role-manager/domain/model/applies-to";
+import {
+  ACTION_ATTRIBUTE,
+  HAND_OVER_ACTION,
+  MANAGE_OWNERSHIP_ACTION,
+} from "@/entities/role-manager/domain/model/enterprise-actions";
 import {
   genericSchemasAtom,
   namespacesAtom,
@@ -57,7 +65,24 @@ export const SchemaProvider = ({ children }: { children?: React.ReactNode }) => 
       nodeSchemas.forEach((s) => {
         s.attributes = sortByOrderWeight(s.attributes || []);
         if (s.kind === OBJECT_PERMISSION_OBJECT && !isEnterprise) {
-          s.attributes = s.attributes.filter(({ name }) => name !== APPLIES_TO_ATTRIBUTE);
+          s.attributes = s.attributes
+            .filter(({ name }) => name !== APPLIES_TO_ATTRIBUTE)
+            .map((attribute) => {
+              if (attribute.name !== ACTION_ATTRIBUTE) return attribute;
+              return {
+                ...attribute,
+                enum: attribute.enum?.filter((action) => action !== HAND_OVER_ACTION),
+              };
+            });
+        }
+        if (s.kind === GLOBAL_PERMISSION_OBJECT && !isEnterprise) {
+          s.attributes = s.attributes.map((attribute) => {
+            if (attribute.name !== ACTION_ATTRIBUTE) return attribute;
+            return {
+              ...attribute,
+              choices: attribute.choices?.filter(({ name }) => name !== MANAGE_OWNERSHIP_ACTION),
+            };
+          });
         }
         s.relationships = sortByOrderWeight(s.relationships || []);
       });
