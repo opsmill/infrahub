@@ -1,0 +1,21 @@
+backend/infrahub/core/template_fingerprint/planner.py
+  s_ae03038a2f95ca::t_047161b985e0ee 13-25
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_ae03038a2f95ca::t_cca4dc877c62d6 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b68a39a3103059cdfd25f7da50c303c28c2f5b3",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

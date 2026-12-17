@@ -1,0 +1,22 @@
+backend/tests/unit/core/template_fingerprint/test_decision.py
+  s_ae03038a2f95ca::t_26a65c24c856c5 3-7,24-25,28-35,38,40-51,59-64,69-79,83-88,92-107,111-119,123-128,132-137,141-146,150-154,156-166,168-169
+backend/infrahub/core/template_fingerprint/decision.py
+  s_ae03038a2f95ca::t_26a65c24c856c5 26,28-29
+  s_ae03038a2f95ca::t_fec2c859900f53 12-25,27,30-53,55-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2038794c2510a364b7a2173d3478219f5f9472d3",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

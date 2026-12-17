@@ -1,0 +1,67 @@
+backend/infrahub/core/query/template_fingerprint.py
+  s_768c87ba8b21e9::t_9daf912394e59b 38,43,47-59,73-141
+  s_768c87ba8b21e9::t_6db075e34dffc6 14,46
+  s_768c87ba8b21e9::t_a5c4fca33ef879 1-13,15-37,39-42,44-45
+  s_768c87ba8b21e9::t_ff448d006aca69 142-174
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_768c87ba8b21e9::t_82fe3ad49f0214 8-22,25-35,48-92,113-158,274-297,332-337,339-342
+  s_768c87ba8b21e9::t_01c71c73173902 1-2,5-7
+  s_768c87ba8b21e9::t_465c59893f7d80 298-313,315-325,327-331,338
+backend/infrahub/core/template_fingerprint/repository.py
+  s_768c87ba8b21e9::t_9daf912394e59b 13-19,61-79
+  s_768c87ba8b21e9::t_1a6a96d3a5d638 1-7,10-12,20-40,45-60
+  s_768c87ba8b21e9::t_2b16932e40953a 8-9,80-86,88-90
+backend/infrahub/core/template_fingerprint/models.py
+  s_768c87ba8b21e9::t_9daf912394e59b 18,25,29-30,47-50
+  s_768c87ba8b21e9::t_95edc5b27ca32a 1-17,19-24,26-28
+  s_ae03038a2f95ca::t_0d256ec9aa951b 31-46
+backend/infrahub/core/template_fingerprint/constants.py
+  s_768c87ba8b21e9::t_69be984a012a96 1
+backend/infrahub/core/graph/index.py
+  s_768c87ba8b21e9::t_8a7925624f565b 53-55
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_768c87ba8b21e9::t_9b32bde1870e59 38
+  s_768c87ba8b21e9::t_51420c7d4d2d2c 7,11
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_768c87ba8b21e9::t_7ce4cdd40b9e88 13
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_768c87ba8b21e9::t_3914672a89ed1f 43,59
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_768c87ba8b21e9::t_02eb4aa4f81579 22,44,50,88-89
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_768c87ba8b21e9::t_1d256a07dadf26 30,32-34,36
+dev/specs/ifc-2167-placeholder-automations/opsmill-implement-report.md
+  s_768c87ba8b21e9::t_9a0811eff0b108 1-20,22-41,42-81
+  s_ae03038a2f95ca::t_95db17c48669d3 108,110
+backend/infrahub/core/template_fingerprint/decision.py
+  s_ae03038a2f95ca::t_859af6f0765f00 1-25,27-28,30-48,50-56
+  s_ae03038a2f95ca::t_f7a066a84b5f35 29
+  s_ae03038a2f95ca::t_82b56139c399bd 26
+  s_ae03038a2f95ca::t_e1c617c7506784 49
+backend/tests/unit/core/template_fingerprint/test_decision.py
+  s_ae03038a2f95ca::t_a4171d527f2592 1-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9dabb526923fd6ea69b5267ee4666fdf495167b",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    },
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
