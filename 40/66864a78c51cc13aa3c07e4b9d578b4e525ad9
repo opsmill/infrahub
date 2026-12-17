@@ -1,0 +1,27 @@
+backend/infrahub/graphql/queries/schema_change.py
+  s_d1e356ad94ea33::t_8ef6870939e13a 28,141-142
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_d1e356ad94ea33::t_10b830336a620b 24-31,33,330-344,665-676,886-905
+backend/infrahub/graphql/types/schema_change.py
+  s_d1e356ad94ea33::t_56313039a9246f 55,64,675,908
+backend/tests/component/core/merge/test_merge_final_check.py
+  s_d1e356ad94ea33::t_efbccc9df882d9 12,14,19,179-201
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_d1e356ad94ea33::t_d707c2bbf6c93a 18,23-28,44,99,197-244,246,354-399,408-411,418-482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4066864a78c51cc13aa3c07e4b9d578b4e525ad9",
+  "prompts": {},
+  "sessions": {
+    "s_d1e356ad94ea33": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28343-a1f5-7681-a2d4-817044d985f6",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
