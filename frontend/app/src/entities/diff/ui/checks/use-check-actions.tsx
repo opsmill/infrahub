@@ -32,8 +32,8 @@ import {
   NOT_REFRESHED,
   nameOf,
   plural,
-  RUN_KIND_DESCRIPTIONS,
-  runDescriptionOf,
+  RUN_TEXTS,
+  rowRunTextOf,
   targetOf,
 } from "./checks-text";
 import { type RunScope, useRunTracker } from "./use-run-tracker";
@@ -48,11 +48,6 @@ const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
 const RETRIES_ARTIFACTS_ONLY = `${RENDERS_FAILED}. To run other checks again, use Run all.`;
-const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
-  artifacts: RUN_KIND_DESCRIPTIONS.CoreArtifactValidator,
-  user: RUN_KIND_DESCRIPTIONS.CoreUserValidator,
-  system: "Runs all system checks and user-defined checks again",
-};
 
 const NO_VALIDATORS: ValidatorItem[] = [];
 
@@ -219,7 +214,7 @@ export function useCheckActions({
         {
           key: "run",
           label: "Run all",
-          description: runDescriptionOf(v),
+          description: rowRunTextOf(v)?.description,
           reason: reasonFor(runKey, unavailable),
           onPress: () =>
             send({
@@ -265,7 +260,7 @@ export function useCheckActions({
     const run: ScopeAction = {
       key: "run",
       label: "Run all",
-      description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
+      description: RUN_TEXTS[`group:${category.id}`].description,
       reason: reasonFor(runKey, validators.some(isRunBy(checkTypes)) ? WAIT_FOR_RUN : undefined),
       onPress: () =>
         send({
