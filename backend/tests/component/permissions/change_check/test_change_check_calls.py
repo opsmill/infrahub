@@ -123,6 +123,18 @@ mutation($id: String!, $members: [RelatedNodeInput]) {
 }
 """
 
+CREATE_GRAPHQL_QUERY = """
+mutation($name: String!, $query: String!) {
+    CoreGraphQLQueryCreate(data: {name: {value: $name}, query: {value: $query}}) { ok object { id } }
+}
+"""
+
+UPDATE_GRAPHQL_QUERY = """
+mutation($id: String!, $query: String!) {
+    CoreGraphQLQueryUpdate(data: {id: $id, query: {value: $query}}) { ok }
+}
+"""
+
 RELATIONSHIP_CHANGE = """
 mutation($id: String!, $group: String!) {
     %(mutation)s(data: {id: $id, name: "member_of_groups", nodes: [{id: $group}]}) { ok }
@@ -640,6 +652,41 @@ class TestChangeCheckCalls:
             )
         ]
 
+    async def test_values_that_the_mutation_derives_from_the_input_are_not_checked(
+        self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
+    ) -> None:
+        """The analysis of the query of a GraphQL query sets its models, depth, height, operations and variables."""
+        query_kind = InfrahubKind.GRAPHQLQUERY
+        created = await _run(
+            db, dataset, CREATE_GRAPHQL_QUERY, {"name": "devices", "query": "query { TestingDevice { count } }"}
+        )
+        assert created.errors is None
+        assert created.data
+        query_id = created.data["CoreGraphQLQueryCreate"]["object"]["id"]
+        updated = await _run(
+            db,
+            dataset,
+            UPDATE_GRAPHQL_QUERY,
+            {"id": query_id, "query": "query($name: String) { TestingDevice(name__value: $name) { count } }"},
+        )
+
+        assert updated.errors is None
+        stored = await NodeManager.get_one(db=db, branch=dataset.branch, id=query_id, raise_on_error=True)
+        assert stored.get_attribute("variables").value == [
+            {"name": "name", "type": "String", "required": False, "default_value": None}
+        ]
+        create_set, update_set = recording_change_check.change_sets
+        assert set(create_set.items) == {
+            ItemChange(node_id=query_id, kind=query_kind, action=PermissionAction.CREATE),
+            ItemChange(node_id=query_id, kind=query_kind, action=PermissionAction.CREATE, field="name"),
+            ItemChange(node_id=query_id, kind=query_kind, action=PermissionAction.CREATE, field="query"),
+        }
+        assert len(create_set.items) == 3
+        assert (create_set.links, create_set.created_node_ids) == ((), (query_id,))
+        assert update_set == ChangeSet(
+            items=(ItemChange(node_id=query_id, kind=query_kind, action=PermissionAction.UPDATE, field="query"),)
+        )
+
     async def test_owners_that_the_user_sends_give_owner_changes(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
     ) -> None:
@@ -863,11 +910,20 @@ async def test_ipam_mutations_call_the_check(
     ]
     assert still_active == {prefix_id, address_id}
     create_prefix, create_address, update_address, refused_delete, delete_prefix = recording_change_check.calls
-    assert create_prefix.change_set.items[0] == ItemChange(
-        node_id=prefix_id, kind="IpamIPPrefix", action=PermissionAction.CREATE
+    # The default namespace that the create sets is not in the set, because the user did not send it.
+    assert create_prefix.change_set == ChangeSet(
+        items=(
+            ItemChange(node_id=prefix_id, kind="IpamIPPrefix", action=PermissionAction.CREATE),
+            ItemChange(node_id=prefix_id, kind="IpamIPPrefix", action=PermissionAction.CREATE, field="prefix"),
+        ),
+        created_node_ids=(prefix_id,),
     )
-    assert create_address.change_set.items[0] == ItemChange(
-        node_id=address_id, kind="IpamIPAddress", action=PermissionAction.CREATE
+    assert create_address.change_set == ChangeSet(
+        items=(
+            ItemChange(node_id=address_id, kind="IpamIPAddress", action=PermissionAction.CREATE),
+            ItemChange(node_id=address_id, kind="IpamIPAddress", action=PermissionAction.CREATE, field="address"),
+        ),
+        created_node_ids=(address_id,),
     )
     assert update_address.change_set == ChangeSet(
         items=(

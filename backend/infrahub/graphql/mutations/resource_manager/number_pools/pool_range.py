@@ -25,6 +25,8 @@ from .common import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from graphene import InputObjectType
     from graphql import GraphQLResolveInfo
 
@@ -99,6 +101,7 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         graphql_context: GraphqlContext = info.context
         pool = await cls._get_editable_pool(db=db, range_node=obj)
@@ -118,7 +121,13 @@ class InfrahubNumberPoolRangeMutation(InfrahubMutation):
             )
             stored_bounds = (obj.get_attribute("start").value, obj.get_attribute("end").value)
             range_node, result = await super()._call_mutate_update(
-                info=info, data=data, branch=branch, db=dbt, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                info=info,
+                data=data,
+                branch=branch,
+                db=dbt,
+                obj=obj,
+                skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
             if await cls._get_pool_id(db=dbt, range_node=range_node) != pool_id:
                 raise ValidationError(input_value="The field 'pool' can't be changed.")

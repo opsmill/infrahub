@@ -51,7 +51,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from graphene import InputObjectType
     from graphql import GraphQLResolveInfo
@@ -408,13 +408,20 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         db: InfrahubDatabase,
         obj: Node,
         skip_uniqueness_check: bool = False,
+        sent_fields: Collection[str] | None = None,
     ) -> tuple[Node, Self]:
         cls._refuse_scope_change(data=data, pool=obj)
         shorthand_supplied = "start_range" in data.keys() or "end_range" in data.keys()
         ranges_supplied = "ranges" in data.keys()
         if not shorthand_supplied and not ranges_supplied:
             return await super()._call_mutate_update(
-                info=info, data=data, branch=branch, db=db, obj=obj, skip_uniqueness_check=skip_uniqueness_check
+                info=info,
+                data=data,
+                branch=branch,
+                db=db,
+                obj=obj,
+                skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
 
         cls._refuse_unsupported_writes(pool=obj, shorthand_supplied=shorthand_supplied, ranges_supplied=ranges_supplied)
@@ -439,6 +446,7 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
                 db=dbt,
                 obj=obj,
                 skip_uniqueness_check=skip_uniqueness_check,
+                sent_fields=sent_fields,
             )
 
             repository = NumberPoolRepository(db=dbt)
