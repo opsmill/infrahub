@@ -20,6 +20,8 @@ export const PERMISSION_DECISION = {
   ALLOW_ALL: 6,
 } as const;
 
+export const PERMISSION_WILDCARD = "*";
+
 /** A single account-wide permission edge: an action paired with its resolved decision. */
 export interface GlobalPermission {
   action: string;
