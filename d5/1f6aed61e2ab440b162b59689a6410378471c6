@@ -1,0 +1,23 @@
+backend/tests/component/core/merge/helpers.py
+  s_e5a963c521bd2f::t_7622f42eb1834e 317-342,361-362,364
+backend/tests/component/core/merge/test_before_merge_result.py
+  s_e5a963c521bd2f::t_43a62843df42d1 1-417
+backend/tests/functional/schema_change/test_before_merge_result.py
+  s_e5a963c521bd2f::t_fe13a518bc0141 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d51f6aed61e2ab440b162b59689a6410378471c6",
+  "prompts": {},
+  "sessions": {
+    "s_e5a963c521bd2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28335-d67a-7782-98a0-4026006334ea",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
