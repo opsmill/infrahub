@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from infrahub import lock
 from infrahub.auth.session import AccountSession
@@ -15,12 +15,19 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
+from infrahub.core.schema_change.before_merge.protocols import BeforeMergeCounter
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.lock import GLOBAL_GRAPH_LOCK
 from tests.adapters.lock.timeline import LockAction
 
-from .helpers import build_branch_with_two_schema_changes, components_of_a_merge, orchestrator_with, step_applier_with
+from .helpers import (
+    build_branch_with_two_schema_changes,
+    components_of_a_merge,
+    merge_and_compare,
+    orchestrator_with,
+    step_applier_with,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,6 +37,11 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.before_merge.models import (
+        BeforeMergeMigrationCounts,
+        BeforeMergeReading,
+        BeforeMergeValidation,
+    )
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
@@ -38,7 +50,21 @@ if TYPE_CHECKING:
 BRANCH_NAME = "widget-finish"
 USER_ID = "merge-user"
 STEP_ENDED = "step ended"
+COUNTING_MIGRATIONS = "counting migrations"
 REBASE_HOLDS_THE_GRAPH_LOCK = "rebase holds the graph lock"
+
+
+class RecordingMigrationCounter(BeforeMergeCounter):
+    def __init__(self, *, counter: BeforeMergeCounter, timeline: LockTimeline) -> None:
+        self.counter = counter
+        self.timeline = timeline
+
+    @override
+    async def count(
+        self, *, reading: BeforeMergeReading, validation: BeforeMergeValidation
+    ) -> BeforeMergeMigrationCounts:
+        self.timeline.checkpoint(COUNTING_MIGRATIONS)
+        return await self.counter.count(reading=reading, validation=validation)
 
 
 class ExecutorStartingARebase:
@@ -129,10 +155,15 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
                 ),
             ),
         )
-        await orchestrator.merge(
+        gate = orchestrator.graph_merger.schema_gate
+        gate.migration_counter = RecordingMigrationCounter(
+            counter=gate.migration_counter, timeline=recording_lock_timeline
+        )
+        await merge_and_compare(
+            orchestrator=orchestrator,
             context=InfrahubContext.init(
                 branch=default_branch, account=AccountSession(account_id=USER_ID, auth_type=AuthType.NONE)
-            )
+            ),
         )
         assert executor.rebase is not None
         await asyncio.wait_for(executor.rebase, timeout=30)
@@ -146,6 +177,7 @@ async def test_rebase_that_starts_during_a_step_takes_the_graph_lock_after_the_m
     assert graph_lock_events == [
         LockAction.WAIT.value,
         LockAction.ACQUIRE.value,
+        COUNTING_MIGRATIONS,
         LockAction.WAIT.value,
         STEP_ENDED,
         STEP_ENDED,

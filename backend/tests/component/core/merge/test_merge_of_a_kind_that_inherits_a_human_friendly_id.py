@@ -29,6 +29,7 @@ DUPLICATE_NAME = "s1"
 NAME_ATTRIBUTE = {"name": "name", "kind": "Text"}
 
 
+@pytest.mark.usefixtures("pinned_merge_failure_grace_period")
 async def test_merge_is_refused_when_the_inherited_human_friendly_id_is_not_unique_on_the_nodes_of_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -50,6 +51,7 @@ async def test_merge_is_refused_when_the_inherited_human_friendly_id_is_not_uniq
 
     with pytest.raises(MergeConstraintsViolatedError) as refusal:
         await merge_with_the_components_of_a_merge(
+            compare_before_merge=True,
             db=db,
             branch=branch,
             default_branch=default_branch,
