@@ -64,6 +64,23 @@ class TestSubmissionWindow(TestWorkerInfrahubAsync):
 
         await self.wait_for_completion(prefect_client=prefect_client, flow_run_ids=[high_id, *low_ids])
 
+    async def test_poll_returns_only_the_highest_priority_runs_up_to_its_limit(
+        self,
+        dummy_deployment_in_priority_queues: None,
+        prefect_client: PrefectClient,
+        prefect_worker: InfrahubWorkerAsync,
+    ) -> None:
+        service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
+        low_ids = [await self.submit_dummy(service=service, priority=WorkflowPriority.LOW) for _ in range(100)]
+        high_id = await self.submit_dummy(service=service, priority=WorkflowPriority.HIGH)
+        try:
+            polled = await prefect_worker._get_scheduled_flow_runs()
+
+            assert [entry.flow_run.id for entry in polled] == [high_id, *low_ids[:99]]
+        finally:
+            for flow_run_id in [high_id, *low_ids]:
+                await prefect_client.delete_flow_run(flow_run_id=flow_run_id)
+
     async def test_poll_with_unreachable_reservations_leaves_its_runs_scheduled_for_the_next_poll(
         self,
         dummy_deployment_in_priority_queues: None,

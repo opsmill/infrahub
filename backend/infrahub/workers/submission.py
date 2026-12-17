@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 # Prefect 3.9.8 fixes that pool at 16 connections, with no setting to change it:
 # https://github.com/PrefectHQ/prefect/blob/3.9.8/src/prefect/client/orchestration/__init__.py#L388-L399
 SUBMISSION_WINDOW_CAPACITY = 8
+# Half of the task manager's default of 200: a smaller poll left a worker that starts many runs waiting for the next poll.
+SCHEDULED_FLOW_RUNS_PER_POLL = 100
 
 
 class FlowRunReservations(Protocol):

@@ -23,8 +23,9 @@ same default in `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync
 
 A worker polls the work pool every `worker_polling_interval` seconds (default 2). Each poll asks the
 Prefect server for runs due within the next 10 seconds (Prefect's prefetch window) across every queue
-in the pool, and gets back up to 200 of them, ordered by queue precedence and then by scheduled time.
-A poll changes nothing on the server: a run stays `SCHEDULED` until a worker claims it.
+in the pool, and gets back at most 100 of them, ordered by queue precedence and then by scheduled time
+(see [Poll size](#poll-size)). A poll changes nothing on the server: a run stays `SCHEDULED` until a
+worker claims it.
 
 Claiming and starting one run takes eight sequential calls to the Prefect API in seven steps (step 3
 makes two). All of them except the `Running` report in step 6 go through the worker's own Prefect
@@ -67,6 +68,20 @@ scheduled on the server for the next poll.
 The window bounds runs being claimed, not runs executing: a worker runs any number of flows at once.
 Prefect's `--limit` caps executing flows instead, and a high-priority run then waits for a running
 flow to finish, since nothing preempts a flow that has started.
+
+## Poll size
+
+The worker asks each poll for at most 100 runs. Prefect's client sends no limit, so the task manager
+would return up to its default of 200, and the worker overrides Prefect's private
+`_get_scheduled_flow_runs` to send one; a Prefect upgrade can rename it.
+
+The window takes runs only from the head of the latest poll, and the next poll replaces the rest, so
+most of a 200-run poll is never used while the task manager still reads and serializes it: a poll of
+200 runs cost the task manager about 36–42 ms of CPU and a poll of 25 runs about 13 ms. A poll smaller
+than the number of runs a worker starts between two polls leaves that worker waiting for the next
+poll: with two workers and a task manager that had CPU to spare, 50 runs per poll cleared a backlog
+23% slower than 200 runs, and 25 runs 52% slower. A poll of 100 runs did not clear a backlog more
+slowly than 200 in any configuration measured.
 
 ## Awaited child runs
 

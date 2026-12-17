@@ -1,10 +1,12 @@
 import contextlib
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import Any, Self
 
+import httpx
 import typer
 from anyio.abc import TaskStatus
 from infrahub_sdk import Config, InfrahubClient
@@ -12,6 +14,7 @@ from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
 from prefect.client.schemas.objects import FlowRun
+from prefect.client.schemas.responses import WorkerFlowRunResponse
 from prefect.context import AsyncClientContext
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
@@ -49,13 +52,10 @@ from infrahub.workers.dependencies import (
 )
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
-from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.submission import SCHEDULED_FLOW_RUNS_PER_POLL, SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
-
-if TYPE_CHECKING:
-    from prefect.client.schemas.responses import WorkerFlowRunResponse
 
 WORKER_QUERY_SECONDS = "2"
 WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
@@ -263,7 +263,36 @@ class InfrahubWorkerAsync(BaseWorker):
 
         return InfrahubWorkerAsyncResult(status_code=0, identifier=str(flow_run.id))
 
-    async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
+    async def _get_scheduled_flow_runs(self) -> list[WorkerFlowRunResponse]:
+        """Read the head of the work pool's scheduled flow runs, in queue priority order.
+
+        Prefect 3.9.8's client sends no limit for this poll, so the server would return up to its default of 200 runs.
+
+        Raises:
+            httpx.HTTPStatusError: When the task manager answers the poll with an error other than a missing work pool.
+
+        """
+        body: dict[str, Any] = {
+            "scheduled_before": (datetime.now(UTC) + timedelta(seconds=self._prefetch_seconds)).isoformat(),
+            "limit": SCHEDULED_FLOW_RUNS_PER_POLL,
+        }
+        if self._work_queues:
+            body["work_queue_names"] = sorted(self._work_queues)
+        try:
+            response = await self.client.request(
+                "POST",
+                "/work_pools/{name}/get_scheduled_flow_runs",
+                path_params={"name": self._work_pool_name},
+                json=body,
+            )
+        except httpx.HTTPStatusError as exc:
+            # A missing work pool is created by the next heartbeat, as in Prefect's own poll.
+            if exc.response.status_code == HTTPStatus.NOT_FOUND:
+                return []
+            raise
+        return WorkerFlowRunResponse.model_validate_list(response.json())
+
+    async def _submit_scheduled_flow_runs(self, flow_run_response: list[WorkerFlowRunResponse]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.
         self._submission_window.replace_candidates(entries=flow_run_response)
         return await self._fill_submission_window()
