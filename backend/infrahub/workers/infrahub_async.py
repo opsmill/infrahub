@@ -52,7 +52,7 @@ from infrahub.workers.dependencies import (
 )
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
-from infrahub.workers.submission import SCHEDULED_FLOW_RUNS_PER_POLL, SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
+from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow, scheduled_flow_runs_per_poll
 from infrahub.workers.suspension import skip_flow_run_suspension_observer
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
@@ -128,6 +128,7 @@ class InfrahubWorkerAsync(BaseWorker):
     component_type = ComponentType.GIT_AGENT
     _submission_window: SubmissionWindow
     _startup_completed: bool = False
+    _poll_limit: int | None = None
 
     async def setup(
         self,
@@ -186,6 +187,9 @@ class InfrahubWorkerAsync(BaseWorker):
             )
         )
         await super().setup(**kwargs)
+        self._poll_limit = scheduled_flow_runs_per_poll(
+            polling_interval_seconds=config.SETTINGS.workflow.worker_polling_interval
+        )
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -267,15 +271,19 @@ class InfrahubWorkerAsync(BaseWorker):
         """Read the head of the work pool's scheduled flow runs, in queue priority order.
 
         Prefect 3.9.8's client sends no limit for this poll, so the server would return up to its default of 200 runs.
+        A task manager whose `PREFECT_SERVER_API_DEFAULT_LIMIT` is below the worker's limit refuses it, and the
+        worker then polls without a limit.
 
         Raises:
-            httpx.HTTPStatusError: When the task manager answers the poll with an error other than a missing work pool.
+            httpx.HTTPStatusError: When the task manager answers the poll with an error other than a missing work pool
+                or a refused limit.
 
         """
         body: dict[str, Any] = {
-            "scheduled_before": (datetime.now(UTC) + timedelta(seconds=self._prefetch_seconds)).isoformat(),
-            "limit": SCHEDULED_FLOW_RUNS_PER_POLL,
+            "scheduled_before": (datetime.now(UTC) + timedelta(seconds=self._prefetch_seconds)).isoformat()
         }
+        if self._poll_limit is not None:
+            body["limit"] = self._poll_limit
         if self._work_queues:
             body["work_queue_names"] = sorted(self._work_queues)
         try:
@@ -289,8 +297,17 @@ class InfrahubWorkerAsync(BaseWorker):
             # A missing work pool is created by the next heartbeat, as in Prefect's own poll.
             if exc.response.status_code == HTTPStatus.NOT_FOUND:
                 return []
+            # Prefect's poll loop stops on any error below 500, so a refused limit must not reach it.
+            if exc.response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY and self._poll_limit is not None:
+                self._logger.warning(
+                    f"The task manager refused a poll limit of {self._poll_limit}, polling without a limit"
+                )
+                self._poll_limit = None
+                return await self._get_scheduled_flow_runs()
             raise
-        return WorkerFlowRunResponse.model_validate_list(response.json())
+        scheduled_flow_runs = WorkerFlowRunResponse.model_validate_list(response.json())
+        self._logger.debug(f"Discovered {len(scheduled_flow_runs)} scheduled flow runs")
+        return scheduled_flow_runs
 
     async def _submit_scheduled_flow_runs(self, flow_run_response: list[WorkerFlowRunResponse]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.

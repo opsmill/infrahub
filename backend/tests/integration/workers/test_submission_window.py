@@ -35,6 +35,16 @@ class TestSubmissionWindow(TestWorkerInfrahubAsync):
         return workflow_info.id
 
     @classmethod
+    async def delete_flow_runs(cls, prefect_client: PrefectClient, flow_run_ids: list[UUID]) -> None:
+        # A failed delete must not leave the other runs scheduled for the tests that follow.
+        results = await asyncio.gather(
+            *(prefect_client.delete_flow_run(flow_run_id=flow_run_id) for flow_run_id in flow_run_ids),
+            return_exceptions=True,
+        )
+        if errors := [result for result in results if isinstance(result, Exception)]:
+            raise ExceptionGroup("Unable to delete the flow runs of the test", errors)
+
+    @classmethod
     async def wait_for_completion(cls, prefect_client: PrefectClient, flow_run_ids: list[UUID]) -> None:
         async with asyncio.timeout(60):
             while True:
@@ -71,15 +81,40 @@ class TestSubmissionWindow(TestWorkerInfrahubAsync):
         prefect_worker: InfrahubWorkerAsync,
     ) -> None:
         service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
-        low_ids = [await self.submit_dummy(service=service, priority=WorkflowPriority.LOW) for _ in range(100)]
-        high_id = await self.submit_dummy(service=service, priority=WorkflowPriority.HIGH)
+        low_ids: list[UUID] = []
+        high_ids: list[UUID] = []
         try:
+            for _ in range(100):
+                low_ids.append(await self.submit_dummy(service=service, priority=WorkflowPriority.LOW))
+            high_ids.append(await self.submit_dummy(service=service, priority=WorkflowPriority.HIGH))
+
             polled = await prefect_worker._get_scheduled_flow_runs()
 
-            assert [entry.flow_run.id for entry in polled] == [high_id, *low_ids[:99]]
+            assert [entry.flow_run.id for entry in polled] == [*high_ids, *low_ids[:99]]
         finally:
-            for flow_run_id in [high_id, *low_ids]:
-                await prefect_client.delete_flow_run(flow_run_id=flow_run_id)
+            await self.delete_flow_runs(prefect_client=prefect_client, flow_run_ids=[*high_ids, *low_ids])
+
+    async def test_poll_refused_its_limit_polls_without_a_limit_from_then_on(
+        self,
+        dummy_deployment_in_priority_queues: None,
+        prefect_client: PrefectClient,
+        prefect_worker: InfrahubWorkerAsync,
+    ) -> None:
+        service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
+        run_ids: list[UUID] = []
+        poll_limit = prefect_worker._poll_limit
+        # The task manager refuses a limit above its default API limit of 200.
+        prefect_worker._poll_limit = 201
+        try:
+            run_ids.append(await self.submit_dummy(service=service, priority=WorkflowPriority.LOW))
+
+            polled = await prefect_worker._get_scheduled_flow_runs()
+
+            assert [entry.flow_run.id for entry in polled] == run_ids
+            assert prefect_worker._poll_limit is None
+        finally:
+            prefect_worker._poll_limit = poll_limit
+            await self.delete_flow_runs(prefect_client=prefect_client, flow_run_ids=run_ids)
 
     async def test_poll_with_unreachable_reservations_leaves_its_runs_scheduled_for_the_next_poll(
         self,
