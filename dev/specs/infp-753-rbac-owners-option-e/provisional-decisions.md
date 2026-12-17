@@ -405,3 +405,15 @@ The maintainer decided this on 2026-12-11. It replaces the point of the decision
 - The object files (T139 to T143) become pull request 5. The decisions of 2026-12-07 moved them out of pull request 3 and gave them the number 4.
 - Reason: the work of FR-054 has a release target, and its backend part needs nothing outside this repository. The object files wait for the pull request on the SDK repository and for the open tasks T163 and T164, in the pull request of the relationship input since 2026-12-14.
 - The pull request and the release of FR-055 stay not decided.
+
+## Decisions of 2026-12-17: pull request 4
+
+The maintainer decided these points on 2026-12-17, during pull request 4. spec.md ("Session 2026-12-17") records the first two as clarifications.
+
+- A `sources` list that a user gives to an attribute and that holds a profile is accepted only when that profile sets the value of the attribute in the same write, and the list is the list that the profile gives: its given sources, then the profile. Otherwise Infrahub refuses the mutation. This answers the question of T187 for PD-12 and PD-18:
+  - The rule applies to the create, to an update that sends a value, and to a profile that the node does not have.
+  - A list without a profile takes the value over from the profile.
+  - The deprecated `source` does not change.
+  - The check reads the labels of the IDs with one query on a write that sends the sources of an attribute.
+- A relationship whose peers a profile or an object template sets gets the list (the given sources, then the profile or the template) only when the profile or the template gives sources to it. Without given sources, its list stays empty, as before, and each link that a profile adds keeps the profile as `source`. This makes PD-12 and PD-14 exact for relationships. An attribute keeps the profile or the template alone, as before.
+- The SDK part of T171 goes into a new pull request on the SDK repository, on top of [opsmill/infrahub-sdk-python#1621](https://github.com/opsmill/infrahub-sdk-python/pull/1621), because it extends the object file code for `node_metadata` of that pull request. [opsmill/infrahub-sdk-python#1626](https://github.com/opsmill/infrahub-sdk-python/pull/1626) holds only `applies_to`, so that pull request 3 does not wait for the SDK work of pull request 4 or of the object files.
