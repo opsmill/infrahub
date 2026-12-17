@@ -186,6 +186,7 @@ class RequestRecorder:
         self.state = state
         self.merge_task_id = merge_task_id
         self.concurrent_result = concurrent_result
+        self.set_task_error: Exception | None = None
         self.writes: list[tuple[str, ...]] = []
         self.merge_branches: list[str] = []
 
@@ -212,6 +213,8 @@ class RequestRecorder:
 
     async def set_task(self, *, impact_id: str, task_id: str) -> bool:
         self.writes.append(("set_task", impact_id, task_id))
+        if self.set_task_error is not None:
+            raise self.set_task_error
         return True
 
     async def fail(self, *, impact_id: str, error: str) -> bool:
@@ -280,6 +283,12 @@ class CalculationRecorder:
         self._record("complete")
         self.completed.append((impact_id, records))
         return True
+
+    async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
+        self._record(f"refresh {branch_name}")
+        schema = self.reading.plan.plan.final_schema
+        assert schema is not None
+        return schema
 
     async def update_branch_diff(self, *, base_branch: Branch, diff_branch: Branch) -> None:
         self._record(f"update {diff_branch.name} on {base_branch.name}")

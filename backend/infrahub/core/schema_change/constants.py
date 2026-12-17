@@ -1,3 +1,5 @@
+from infrahub.core.branch.enums import BranchStatus
+
 SCHEMA_OPERATION_FORMAT_VERSION = 1
 SCHEMA_CHANGE_NAME_VERSION_DIGITS = 5
 
@@ -152,6 +154,11 @@ SCHEMA_CHANGE_STAGED_IMPACT_STORE_ERROR = (
     "The calculation failed while storing the impact. The log of its task holds the details."
 )
 
+BEFORE_MERGE_CALCULATION_BRANCH_STATUSES = (
+    BranchStatus.OPEN,
+    BranchStatus.NEED_REBASE,
+    BranchStatus.NEED_UPGRADE_REBASE,
+)
 SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_NAMESPACE = "schema-change-before-merge-result"
 SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS = 60
 """How long the calculation lock survives without renewal after its worker stops."""

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
+from neo4j.exceptions import SessionExpired
 from structlog.testing import capture_logs
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
@@ -725,13 +726,20 @@ async def test_refused_step_precedes_a_rename_and_a_data_conflict_and_keeps_the_
     assert harness.order == [*CALCULATION_ORDER, CREATE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION]
 
 
-async def test_failure_to_store_the_result_preserves_the_refusal(equivalence_base_schema: SchemaBranch) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [DatabaseError(message="Failed to store the result"), SessionExpired("Session expired")],
+    ids=["database", "session-expired"],
+)
+async def test_failure_to_store_the_result_preserves_the_refusal(
+    equivalence_base_schema: SchemaBranch, error: Exception
+) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[MAKE_PART_NUMBER_UNIQUE]])
     harness = build_harness(
         plan,
         outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]},
     )
-    harness.result_store.error = DatabaseError(message="Failed to store the result")
+    harness.result_store.error = error
 
     with capture_logs() as logs, pytest.raises(MergeSchemaChangesRefusedError) as raised:
         await harness.check()
@@ -741,10 +749,17 @@ async def test_failure_to_store_the_result_preserves_the_refusal(equivalence_bas
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=FAILED_VALIDATION_REFUSAL)
 
 
-async def test_failure_to_store_the_result_allows_an_accepted_merge(equivalence_base_schema: SchemaBranch) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("The branch or a schema change is missing"), SessionExpired("Session expired")],
+    ids=["missing", "session-expired"],
+)
+async def test_failure_to_store_the_result_allows_an_accepted_merge(
+    equivalence_base_schema: SchemaBranch, error: Exception
+) -> None:
     plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=[[LABEL_HEIGHT]])
     harness = build_harness(plan)
-    harness.result_store.error = ValueError("The branch or a schema change is missing")
+    harness.result_store.error = error
 
     with capture_logs() as logs:
         result = await harness.check()

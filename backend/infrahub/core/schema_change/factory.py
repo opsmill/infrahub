@@ -3,6 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub import config, lock
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
@@ -15,10 +18,14 @@ from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.before_merge.merge_task_finder import PrefectBranchMergeTaskFinder
 from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.out_of_date_reader import BeforeMergeOutOfDateReader
 from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
+from infrahub.core.schema_change.before_merge.record_builder import BeforeMergeRecordBuilder
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
+from infrahub.core.schema_change.before_merge.requester import BeforeMergeResultRequester
+from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
 from infrahub.core.schema_change.before_merge.selection_hash import SchemaConflictSelectionReader
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationStateReader
 from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeStepValidator
@@ -26,6 +33,7 @@ from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
     SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     SCHEMA_CHANGE_STAGED_DATA_CHANGE_EDGE_LIMIT,
     SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
@@ -91,11 +99,15 @@ from infrahub.core.validators.constraint_merge import build_constraint_info_merg
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.locks.cleaner import StaleLockCleaner
+from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
+from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 
 if TYPE_CHECKING:
+    from prefect.client.orchestration import PrefectClient
+
     from infrahub.branch.status_checker import BranchStatusChecker
+    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
-    from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.merge.before_merge_check import BeforeMergeCheck
     from infrahub.core.merge.schema_plan_builder import CurrentSchemaReader
     from infrahub.core.schema.manager import SchemaManager
@@ -116,6 +128,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.staging.staged_schema_cache import StagedSchemaCache
     from infrahub.database import InfrahubDatabase
+    from infrahub.dependencies.component.registry import ComponentDependencyRegistry
     from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.cache import InfrahubCache
     from infrahub.services.adapters.event import InfrahubEventService
@@ -229,6 +242,55 @@ def build_merge_constraint_validator(
     )
 
 
+async def build_before_merge_calculation_runner(
+    *,
+    db: InfrahubDatabase,
+    source_branch: Branch,
+    destination_branch: Branch,
+    component_registry: ComponentDependencyRegistry,
+    migration_counter: MigrationCounter,
+    registry_reloader: BranchRegistryReloader,
+) -> BeforeMergeCalculationRunner:
+    diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
+    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=source_branch)
+    schema_reader = await component_registry.get_component(DatabaseStoredSchemaReader, db=db, branch=source_branch)
+    current_schemas = build_branch_schema_reader(
+        db=db, schema_manager=registry.schema, lock_registry=lock.registry, registry_reloader=registry_reloader
+    )
+    plan_builder = build_merge_schema_plan_builder(
+        db=db,
+        schema_reader=schema_reader,
+        current_schemas=current_schemas,
+    )
+    constraint_validator = build_merge_constraint_validator(
+        db=db, source_branch=source_branch, diff_repository=diff_repository
+    )
+    return BeforeMergeCalculationRunner(
+        repository=build_before_merge_result_repository(db=db),
+        lock_registry=lock.registry,
+        lock_ttl_seconds=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
+        current_schemas=current_schemas,
+        diff_coordinator=diff_coordinator,
+        diff_locker=DiffLocker(),
+        source_branch=source_branch,
+        destination_branch=destination_branch,
+        reader=build_before_merge_reader(
+            db=db,
+            diff_repository=diff_repository,
+            plan_builder=plan_builder,
+            default_branch_name=destination_branch.name,
+            constraint_reader=constraint_validator,
+        ),
+        step_validator=build_before_merge_step_validator(
+            before_merge_check=build_unstored_before_merge_check(), constraint_validator=constraint_validator
+        ),
+        migration_counter=build_before_merge_migration_counter(migration_counter=migration_counter),
+        record_builder=BeforeMergeRecordBuilder(),
+        grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+        clock=Timestamp,
+    )
+
+
 def build_before_merge_reader(
     *,
     db: InfrahubDatabase,
@@ -284,6 +346,23 @@ def build_before_merge_calculation_state_reader() -> BeforeMergeCalculationState
 
 def build_before_merge_result_repository(db: InfrahubDatabase) -> BeforeMergeResultRepository:
     return BeforeMergeResultRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_before_merge_result_requester(
+    *, db: InfrahubDatabase, workflow: InfrahubWorkflow, prefect_client: PrefectClient, context: InfrahubContext
+) -> BeforeMergeResultRequester:
+    """Build a requester with the caller's workflow context and task manager connection."""
+    return BeforeMergeResultRequester(
+        branch_reader=build_stored_branch_reader(db=db),
+        merge_task_finder=PrefectBranchMergeTaskFinder(
+            client=PrefectClientAdapter(client=prefect_client), filter_builder=FlowRunFilterBuilder()
+        ),
+        state_reader=build_before_merge_calculation_state_reader(),
+        repository=build_before_merge_result_repository(db=db),
+        workflow=workflow,
+        context=context,
+        clock=Timestamp,
+    )
 
 
 def build_schema_change_impact_repository(db: InfrahubDatabase) -> SchemaChangeImpactRepository:

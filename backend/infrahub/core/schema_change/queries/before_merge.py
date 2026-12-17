@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.query import Query, QueryType
+from infrahub.core.schema_change.constants import BEFORE_MERGE_CALCULATION_BRANCH_STATUSES
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeImpactType
 from infrahub.core.schema_change.queries.impact import (
@@ -120,11 +121,11 @@ class BeforeMergeStartQuery(_BeforeMergeReplaceQuery):
 
     def __init__(self, *, branch_name: str, impact: RecordProperties, expected_impact_id: str | None) -> None:
         super().__init__(branch_name=branch_name, impact=impact)
-        self.params["merging_status"] = BranchStatus.MERGING.value
+        self.params["allowed_statuses"] = [status.value for status in BEFORE_MERGE_CALCULATION_BRANCH_STATUSES]
         self.params["expected_impact_id"] = expected_impact_id
         self.add_to_query(
             """
-            AND branch.status <> $merging_status
+            AND branch.status IN $allowed_statuses
             OPTIONAL MATCH (current:%(impact_label)s {branch: branch.name, impact_type: $impact_type})
             WITH branch, current
             WHERE current.uuid = $expected_impact_id OR (current IS NULL AND $expected_impact_id IS NULL)

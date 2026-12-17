@@ -298,14 +298,15 @@ class TestBeforeMergeResultRepository:
         before = await read_schema_change_records(db=db)
         assert before[impact_id].edges == ()
 
-        branch.status = BranchStatus.MERGING
-        await branch.save(db=db)
-        assert (
-            await repository.start(
-                branch=branch.name, at=Timestamp(), user_id=STAGING_USER_ID, expected_impact_id=impact_id
+        for status in (BranchStatus.MERGING, BranchStatus.MERGE_FAILED, BranchStatus.MERGED):
+            branch.status = status
+            await branch.save(db=db)
+            assert (
+                await repository.start(
+                    branch=branch.name, at=Timestamp(), user_id=STAGING_USER_ID, expected_impact_id=impact_id
+                )
+                is None
             )
-            is None
-        )
         assert await read_schema_change_records(db=db) == before
 
         completing = replace(records, impact=replace(records.impact, branch=branch.name))
