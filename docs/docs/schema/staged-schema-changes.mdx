@@ -6,7 +6,7 @@ title: Staged schema changes
 
 A staged schema change is a set of changes to the schema of a branch that Infrahub stores without applying them, with an impact that Infrahub calculates from the branch: the migrations that the changes would run, the number of objects each migration would change, and the objects that would fail a validation. Infrahub calculates the impact once, and the branch can change afterwards, so the numbers of an impact describe the branch at the time of the calculation.
 
-To stage a schema file, view its impact, recalculate it, apply it or discard it, follow [Stage a schema change](./stage-a-schema-change.mdx).
+To stage a schema file, view its impact, view the schema it would produce, recalculate the impact, apply it or discard it, follow [Stage a schema change](./stage-a-schema-change.mdx).
 
 ## When an impact is no longer current
 
@@ -57,7 +57,7 @@ A branch holds one staged schema change. To add a change to a staged schema chan
 
 ## Related concepts
 
-- [Stage a schema change](./stage-a-schema-change.mdx): how to stage a schema file, read its impact, recalculate the impact, apply the staged schema change, and discard it
+- [Stage a schema change](./stage-a-schema-change.mdx): how to stage a schema file, read its impact, read the schema that it would produce, recalculate the impact, apply the staged schema change, and discard it
 - [Schema migration](./migration): the validations and migrations that a change to the schema runs
 - [Rebase a branch](../branches/rebase.mdx): what a rebase changes in the schema changes of a branch
 - [Branch-agnostic data](../branches/branch-agnostic-data.mdx): the attributes and relationships whose values every branch shares
