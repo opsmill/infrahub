@@ -18,9 +18,9 @@ agree. A removed attribute leaves the branch's value edge hanging from nothing, 
 resolution in favor of the branch cannot save it. A conflict on an owner list or a source list is
 attribute-level in the diff, so the same rule applies to it. These lists are the owners of a node
 (`node_metadata__owners`), of an attribute (the `HAS_OWNER` property of the attribute) and of a
-relationship field, the owners that a profile or an object template gives, and the sources of a
-node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the attribute) and
-of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
+relationship field, the owners and the sources that a profile or an object template gives, and
+the sources of a node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the
+attribute) and of a relationship (`<relationship>__sources`). Each list is a set of edges, so after the rebase the
 branch would also read the owners or the sources that the default branch added. So, in the
 transaction that moves the branch, the rebase first reads the list that the branch stores for each
 of these conflicts, with the mark of a copy from an object template. After the move, it writes that

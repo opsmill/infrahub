@@ -3,8 +3,8 @@
 > Part of: `dev/knowledge/backend/` | Related: [Owners and Sources of Nodes](ownership.md), [Owners and Sources in GraphQL](ownership-graphql.md), [Object Templates](templates.md)
 
 A profile or an object template can give sources to its nodes, to their attributes and to their relationships. A
-holder that takes them holds the given sources, then the profile or the template. This page says where Infrahub
-stores the given sources and when a node takes them. The inputs and the reads are in
+holder that takes them holds the given sources and the profile or the template. A list of sources has no order. This
+page says where Infrahub stores the given sources and when a node takes them. The inputs and the reads are in
 [Owners and Sources in GraphQL](ownership-graphql.md).
 
 ## Storage
@@ -13,9 +13,10 @@ stores the given sources and when a node takes them. The inputs and the reads ar
   `LineageSet` vertices as the given owners (see [Holders](ownership.md#holders)). `NODE_TARGET_SOURCES_HOLDER` holds
   the sources for the node. A holder with `attribute`, or with `identifier` and `direction`, holds the sources for one
   field.
-- A node takes the given owners and the given sources in two different ways. The resolver reads the given owners
-  through the profile or the template at each read. The given sources are written to each node as its own list. So a
-  change of the given sources reaches a node only through a write of that node.
+- A node takes the given owners and the given sources in two different ways. The resolver reads the given owners of
+  a profile through the profile at each read, and a node created from a template gets a copy of the given owners of
+  the template. The given sources are written to each node as its own list. So a change of the given sources reaches
+  a node only through a write of that node.
 - A list of sources has no template mark (`HAS_OWNER_SOURCE`), because the template in the list shows where the list
   comes from. A write of sources takes no `template_id`.
 - The diff, the merge and the rebase treat these edges as the given owners. The reserved names are in
@@ -29,9 +30,9 @@ with one more query for the profiles that it did not read before.
 
 | Holder | List when a profile sets its value or peers | When the profile gives no source to it |
 |---|---|---|
-| Attribute | The given sources of the profile that wins the value, then that profile | The profile alone, as the single `source` |
-| Relationship | The given sources, then the profile | No list. Each link keeps the profile as its `source` |
-| Node | The given sources of the profile of highest priority that gives node sources, then that profile | No change |
+| Attribute | The given sources of the profile that wins the value, and that profile | The profile alone, as the single `source` |
+| Relationship | The given sources and the profile | No list. Each link keeps the profile as its `source` |
+| Node | The given sources of the profile of highest priority that gives node sources, and that profile | No change |
 
 - The applier compares the whole planned list with the stored list, not the single `source`.
 - The node takes a planned list only when it stores no list or its list holds a profile, so a list that a user set
@@ -61,7 +62,7 @@ At the creation of a node from a template, `copy_template_owners` and `create_co
 write the lists after the save:
 
 - The node gets the list when the template gives node sources.
-- An attribute whose value the template copies gets the given sources, then the template. When the template gives
+- An attribute whose value the template copies gets the given sources and the template. When the template gives
   no source to it, the attribute keeps the template as its single `source`.
 - A relationship whose peers the template copies gets the list only when the template gives sources to it.
 - A holder that the create set keeps its sources: a user list, a user value or user peers, or the list of a profile

@@ -29,6 +29,19 @@ can name a field only once. How the nodes take these sources is in
 - A source in a `sources` input, of a node or of an attribute, is an account, an account group, a repository, a
   resource pool, a profile or an object template (`NODE_SOURCE_RULE`). The deprecated `source` property of an
   attribute can be a node of any kind, but it must be active (`SOURCE_RULE`).
+- A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
+  any active source edge to a profile as that mark (`is_from_profile`). A list of the node that holds a profile
+  belongs to that profile, so the next apply of the profiles replaces it. So the create and the update refuse a
+  `sources` list of an attribute or of the node that holds a profile, unless the list is the list that this profile
+  gives in the same write: its given sources and itself (`check_sent_sources` in `profiles/node_applier.py`). For an
+  attribute, that profile must set the value. For the node, it must be the profile of highest priority that gives
+  sources to the node. The error is a `ValidationError` at `<attribute>.sources` or at `node_metadata.sources`. To
+  find a profile among the IDs that are not a profile which gives a list in this write, the check reads their labels
+  with one query. A list without a profile stays: for an attribute, it takes the value over from the profile. The
+  deprecated `source` input has no such check: a profile there marks the value, and if no profile of the node sets
+  the attribute, the profile applier of the next update resets the value to its default.
+- `target_sources` and `target_field_sources` refuse a profile (`GIVEN_SOURCE_RULE`). A given profile in the list of
+  an attribute would mark its value as set by a profile that does not set it.
 - The create and the update of a node check the `owner` property of each attribute before the first write
   (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
   also checks the `source` property of each attribute before the first write. The update checks only an owner or a
@@ -81,18 +94,6 @@ is not a stored source: the read of the node gives it from the `IS_RESERVED` edg
 stored sources, so they do not show the pool. A client that writes back the `sources` it read stores the pool as a
 source. The pool code does not clear that source, so it stays after the pool releases the number. While the pool
 tracks the value, `sources` lists it once.
-
-A profile in the `sources` of an attribute also marks its value as set by that profile: the read of the node takes
-any active source edge to a profile as that mark (`is_from_profile`). A list of the node that holds a profile belongs
-to that profile, so the next apply of the profiles replaces it. So the create and the update refuse a `sources` list
-of an attribute or of the node that holds a profile, unless the list is the list that this profile gives in the same
-write: its given sources and itself (`check_sent_sources` in `profiles/node_applier.py`). For an attribute, that
-profile must set the value. For the node, it must be the profile of highest priority that gives sources to the node.
-The error is a `ValidationError` at `<attribute>.sources` or at `node_metadata.sources`. To find a profile among the
-IDs that are not a profile which gives a list in this write, the check reads their labels with one query. A list
-without a profile stays: for an attribute, it takes the value over from the profile. The deprecated `source` input has no such check: a profile
-there marks the value, and if no profile of the node sets the attribute, the profile applier of the next update
-resets the value to its default.
 
 The read of the `owner` property (`NodeListGetAttributeQuery`) gives the own owner of the attribute when it has
 exactly one. It gives nothing when the attribute has several owners, no owner, or a copy from an object template: a
