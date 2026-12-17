@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 1. License model, service and setting | T001–T008 | 8 ✅ | `741b796324` |
 | 2. License object on `GET /api/info` | T009–T011 | 3 ✅ | `cfb3c24003` |
-| 3. Evaluation start on the Root node | T012–T015 | 4 ✅ | `624ce0c137` |
+| 3. Evaluation storage (superseded) | T012–T015 | 4 ✅ | `624ce0c137` |
 | 4. Startup step | T016–T018 | 3 ✅ | `7be6cca388` |
 | 5. Upgrade output and telemetry | T019–T023 | 5 ✅ | `9e7a3f7505` |
 | 6. Compose and test containers | T024–T026 | 3 ✅ | `a6dc1b8193` |
@@ -52,7 +52,7 @@ Review mode: command (/code-review)
 | Severity | File | Summary | Outcome |
 |---|---|---|---|
 | low | `python_testcontainers/infrahub_testcontainers/container.py` | A license value set for one stack carried over to later stacks of the process | fixed |
-| low | `backend/infrahub/core/query/standard_node.py` | Root saves no longer remove undeclared properties | documented in `database-schema.md` |
+| low | `backend/infrahub/core/query/standard_node.py` | Root saves kept undeclared properties | restored the standard update query |
 | low | `backend/tests/helpers/log.py` | Unused log capture helper | fixed |
 | low | `backend/infrahub/api/internal.py` | `/api/info` reads the state on every call | documented for replacing services in `licensing.md` |
 
@@ -60,20 +60,20 @@ Review mode: command (/code-review)
 
 - The state `unknown` reports a failed license service; the design lists four states.
 - The start question is split in `may_start` (no side effect) and `on_startup`, so `infrahub upgrade` never writes the evaluation start.
-- The 30-day arithmetic and the Root record are Community helpers; a replacing service decides when to call them.
-- Root updates use `SET n += $node_prop` and never write the evaluation start, so a stale whole-node save cannot clear it.
+- The replacing edition owns the evaluation period and the storage of the evaluation start. Root uses
+  the standard update query.
 - The startup error names the variable and has no link: which agreement it links is not decided.
 
 ## Suggested next steps
 
 Push, update draft #10872, review it with `reviewing-pull-requests`, watch CI. The private repository's CI has to set `INFRAHUB_TESTING_LICENSE_AGREEMENT` before its submodule moves to this change.
 
-## Erratum (2026-12-08)
+## Changes since the initial implementation
 
-- On 2026-12-07 the 30-day arithmetic, the Root record, the accepted values, the banner rule and the
-  startup log line moved to the replacing edition, and the license object became generic. See
-  [plan.md](plan.md) for the current design.
+- On 2026-12-07 the evaluation period, the evaluation record, the accepted values, the banner rule and
+  the startup log line moved to the replacing edition, and the license object became generic.
+- The replacing edition records the start on its own node and tests that Root saves preserve it.
+  The Community tests for merging undeclared properties into Root no longer apply.
 - These tests in the evidence table are no longer on the branch: `tests/unit/license/test_status.py` and
-  `tests/component/license/test_evaluation_start.py`. The Root save part of the latter is now
-  `backend/tests/component/core/test_root.py`. The other listed files were rewritten for the generic
+  `tests/component/license/test_evaluation_start.py`. The other listed files were rewritten for the generic
   license object, so their counts differ.

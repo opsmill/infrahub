@@ -7,16 +7,12 @@
 Reduce the license-key draft on this branch to the stage 1 hook: the license statuses `not_required`, `valid`, `invalid` and `unknown`, a
 replaceable license service with a side-effect-free start check, a startup step, and a status query, the
 `INFRAHUB_LICENSE_AGREEMENT` setting as text Community never reads, the license object on `/api/info`, the
-upgrade lines, the telemetry block, a Root save that keeps properties the model does not declare, Compose
-entries and the test-container mapping. The stage 2 code (license content, failure reasons, notice modes,
-response header, `INFRAHUB_LICENSE_KEY`) is deleted; it stays in the branch history at `63ba372f2f`.
+upgrade lines, the telemetry block, Compose entries and the test-container mapping.
+The stage 2 code (license content, failure reasons, notice modes, response header,
+`INFRAHUB_LICENSE_KEY`) stays in the branch history at `63ba372f2f`.
 
-**Design change of 2026-12-07**: the accepted values (`AcceptedValue` and every `accepted` field), the
-30-day arithmetic (`status.py`), the record of the evaluation start (`evaluation.py`,
-`Root.evaluation_started_at`), the banner rule (`banner_for`) and the per-state startup log line moved to
-the replacing edition. The same day the license object became generic (`status`, `kind`, `label`, dates,
-banner with its text), so that the replacing edition supplies all wording. The sections below describe the
-design after both changes.
+The replacing edition owns the accepted values, the evaluation period and start date, the banner rule
+and the startup log message. The license object carries the status, kind, label, dates and banner.
 
 ## Technical context
 
@@ -107,14 +103,11 @@ whole `license` section from the environment (the section still reads its own pr
 Community ignores the value. The generated reference `docs/docs/reference/configuration.mdx` is
 regenerated (`uv run invoke docs.generate`).
 
-### Root save
+### Evaluation storage
 
-- Root updates use a new `RootNodeUpdateQuery` with `SET n += $node_prop`, chosen through a `_update_query`
-  class attribute on `StandardNode` (default `StandardNodeUpdateQuery`). A save of the Root node, such as
-  the one the upgrade runs after each migration, therefore keeps a property the Root model does not
-  declare, and `StandardNode.from_db` skips such a property on load. A replacing edition stores its own
-  properties on the Root node, such as the evaluation start, with its own queries.
-- The Root model declares no license property. No migration and no `GRAPH_VERSION` change.
+The replacing edition stores the evaluation start on its own node. Root uses
+`StandardNodeUpdateQuery`, which replaces the properties of the node. Community needs no migration or
+`GRAPH_VERSION` change.
 
 ### Dependencies and startup
 
@@ -178,9 +171,8 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
 
 ### Documentation
 
-`dev/knowledge/backend/licensing.md` (rewrite for stage 1), the Root save in
-`dev/knowledge/backend/database-schema.md`, the `backend/AGENTS.md` line about licensing (no
-`INFRAHUB_LICENSE_KEY`), a towncrier fragment (`added`) through the `creating-changelog-entries` skill.
+Update `dev/knowledge/backend/licensing.md` and the licensing entry in `backend/AGENTS.md`.
+Add a towncrier fragment through the `creating-changelog-entries` skill.
 
 ## Tests
 
@@ -188,13 +180,12 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
   helpers (an error or a non-boolean start answer counts as allowed; raising status → `unknown`), start
   check (no → error naming the variable), settings (prefix, blank → None, `LICENSE=MIT`), reporting lines
   and telemetry block per case, upgrade output per case with exit code zero, test-container check.
-- Component (real database): a Root save keeps a property the model does not declare, also from a Root
-  loaded before the property was written, and loading skips it; `/api/info` per status with a replaced
-  service, anonymous access on and off; `/api/config` has no `license`; the API server refuses to start
-  with a "no" service and otherwise runs the startup step once without reading the status; the task worker
-  does the same; telemetry gatherer with a replaced service.
-- The evaluation arithmetic, the record of the evaluation start and its concurrency are tested in the
-  replacing edition.
+- Component tests with a real database cover `/api/info` for each status with anonymous access on and off,
+  the absence of `license` from `/api/config`, and telemetry with a replaced service. The API server and
+  task worker tests verify that each process honors a refusal and otherwise runs the startup step once
+  without reading the status.
+- The replacing edition tests the evaluation period and verifies that concurrent starts and Root
+  saves preserve the first evaluation date.
 - Telemetry: `TelemetryData.license` is left out of the dump when it is `None` (`exclude_if` on the field),
   because the checksum covers the dumped dictionary.
 
@@ -203,7 +194,7 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
 `dev/constitution.md` (linked from `.specify/memory/constitution.md`): III — the REST contract
 (`LicenseInfoAPI`) is defined in this plan before code and regenerated into the OpenAPI schema and frontend
 types; query results go through a repository and query classes. IV — unit tests for pure logic, component
-tests with a real database for the Root save and the endpoint. V — no new query. VI —
+tests with a real database for the endpoint. V — no new query. VI —
 `/api/config` stays free of licensing; `/api/info` exposes only the status, the kind, the label, the dates and the banner. VII — the
 stage 2 code is deleted rather than kept unused. No violation.
 

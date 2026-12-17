@@ -93,10 +93,9 @@ status through the reader on `app.state`. Task worker setup, `infrahub upgrade` 
 run also resolve the service. Community caches its service per process. An overriding builder can
 choose whether to reuse its instance.
 
-A replacing service that keeps data on the Root node writes and reads it with its own queries. A save of
-the Root node merges properties (`SET n += $node_prop`), so a save such as the one `infrahub upgrade`
-runs after each migration leaves a property the Root model does not declare in place, and loading the
-Root node skips it.
+Keep any persistent license state on a separate node owned by the replacing edition. Saving Root
+replaces its properties, so a save during an upgrade can remove a property the model does not declare.
+Only the startup step may record license state. Concurrent starts must agree on the same value.
 
 ## The license agreement setting
 

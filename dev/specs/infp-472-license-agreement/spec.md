@@ -2,7 +2,7 @@
 
 **Feature directory**: `dev/specs/infp-472-license-agreement`
 **Created**: 2026-12-03
-**Status**: Implemented; design changed on 2026-12-07
+**Status**: Implemented
 **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) (design doc, INFP-472), stage 1 only
 **Ticket**: [INFP-472](https://opsmill.atlassian.net/browse/INFP-472)
 
@@ -17,14 +17,9 @@ status the service gives (`GET /api/info`, the upgrade output, the telemetry blo
 the evaluation period, the record of the evaluation start and the banner rule live in the edition that
 replaces the service and are out of scope here.
 
-**Design change of 2026-12-07**: the first version of this change also held the accepted values, the
-30-day evaluation arithmetic, the record of the evaluation start on the Root node, the banner rule and a
-per-state startup log line. They moved to the replacing edition, so that no accepted value is public and
-a license key can later use the same variable without a Community change. Community keeps the Root save
-that merges properties, so the replacing edition can store its own properties on the Root node. The same
-day the license object became generic: a `status` (`not_required`, `valid`, `invalid`, `unknown`) and a
-`kind`, a `label` and a banner text that the replacing service sets, so a new licensing situation needs no
-Community change.
+A replacing edition owns its storage. Community saves Root in the same way as other standard nodes.
+The license object carries a status, a kind, a label, dates and a banner, so the replacing service can
+report a new licensing situation without a Community change.
 
 ## User Scenarios & Testing
 
@@ -66,16 +61,17 @@ access is on.
 5. Given a service whose status query raises an error, then `GET /api/info` still answers, with the status
    `unknown` and no banner.
 
-### User Story 3 - A Root save keeps the properties of a replacing edition (P1)
+### User Story 3 - An edition manages its own evaluation state (P1)
 
-A replacing edition can keep its own properties on the Root node, such as the start of an evaluation,
-and write and read them with its own queries.
+An edition that records an evaluation start keeps it on a separate node. Community supplies the
+database session to the service and leaves storage to that edition.
 
 #### Acceptance scenarios
 
-1. Given a Root node with a property the Root model does not declare, when the upgrade saves the Root node
-   whole, then the property is kept.
-2. Given such a property, when the Root node is loaded, then loading succeeds and skips it.
+1. Given a replacing service that allows startup, when the API server or task worker starts, then it
+   calls the service's startup step once without reading the status.
+2. Given a recorded evaluation start, when an upgrade saves Root, then the date stays the same.
+   The replacing edition tests this with its own storage.
 
 ### User Story 4 - Operators and OpsMill learn the status (P2)
 
@@ -102,9 +98,6 @@ starts any container when the value is missing or empty.
 
 ### Edge cases
 
-- A whole-node save of the Root node (the upgrade saves it after each migration) never removes a property
-  the Root model does not declare, so a Root node loaded before a replacing edition wrote its property
-  cannot clear it.
 - The `all_users` banner audience includes visitors who are not signed in when anonymous access is on.
   The UI builds the banner from `banner` alone.
 - A status the API cannot show is rejected inside the service call, so the status reads `unknown`: an end
@@ -203,30 +196,19 @@ database can already be migrated when the processes of the new release stop.
     the clock of the API server that answers, so API servers with different clocks can disagree around
     day 30.
   - The operator views: the start and end dates in the License dialog, and the banner on the wrong day.
-  - Recovery: Infrahub has no command that changes or clears the recorded start; a change needs a direct
-    edit of the Root node in the database, which this specification does not define.
+  - Recovery: Infrahub has no command to change or clear the recorded start.
   - Test: none for a wrong clock; the evaluation arithmetic is tested in the replacing edition.
 - The database is lost, reset, or restored from a backup taken before the first start with `eval`.
-  - Infrahub: the evaluation start lives on the Root node, so the new or restored database has none. The
-    next start with `eval` records a new start, and the 30 days count again. A process that keeps running
-    through the restore can keep reporting the start it read before, until it restarts.
+  - Infrahub: the database has no recorded start. The next start with `eval` records a new start,
+    and the 30 days count again.
   - The operator views: an evaluation with 30 days left.
   - Recovery: none needed. A backup taken after the first start keeps the start.
   - Test: in the replacing edition, which records the start.
 - A downgrade to a release before 1.13, then an upgrade again.
-  - Infrahub: releases 1.10.12, 1.11.15 and 1.12.5 save the Root node with `SET n = $node_prop`, which
-    removes the evaluation start, but only in two places: when they create the Root node of a new
-    database, and in `infrahub upgrade` after each graph migration they apply. On a database that a 1.13
-    release used, they apply no migration: at the same graph version none is left, and at a newer graph
-    version their upgrade stops with the "ahead of the application version" error. Their API server reads
-    the Root node and skips the property it does not declare. So the evaluation start is kept, and after the
-    upgrade again the evaluation continues from the first start. The start is removed only when an earlier
-    release applies a migration, which needs a database restored from before the 1.13 upgrade; the case
-    above then applies anyway. Read from the code of those release tags on 2026-12-04.
-  - The operator views: no change in the evaluation dates.
-  - Recovery: none needed.
-  - Test: none; no test runs an earlier release. `backend/tests/component/core/test_root.py` covers the
-    merge save of this release.
+  - Saving Root cannot clear the evaluation date because the replacing edition stores it separately.
+    Restoring a backup taken before the first evaluation start has the effect described above.
+  - The replacing edition tests a Root save with a Root loaded before the evaluation began. No test
+    runs an earlier release.
 - The clock of the viewer's browser is wrong.
   - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days in the License
     dialog are wrong. The banner is right, because it follows `banner.audience` from the API server.
@@ -261,8 +243,8 @@ database can already be migrated when the processes of the new release stop.
 - **FR-007**: The API server and the task worker stop with an error naming the variable when the service
   says no, and otherwise run the service's startup step. Community logs only a failing service. No
   `infrahub` command stops because of licensing.
-- **FR-008**: A save of the Root node merges properties (`SET n += $node_prop`), so it keeps properties the
-  Root model does not declare. The Root model declares no license property.
+- **FR-008**: The replacing edition owns the evaluation record. Root declares no license property and
+  uses the standard update query.
 - **FR-009**: `GET /api/info` returns a `license` object: `status`, `kind`, `label`, `starts_at`, `ends_at`,
   `banner` (`audience`, `message`, `link` with `label` and `href`); also for an anonymous caller when
   anonymous access is on. The OpenAPI schema and frontend REST types are regenerated.
@@ -276,7 +258,7 @@ database can already be migrated when the processes of the new release stop.
 - **FR-013**: The test-container mapping and the Enterprise-mode stop of User Story 5.
 - **FR-014**: The stage 2 code is removed: license content, failure reasons, release notice rule, response
   header middleware and `INFRAHUB_LICENSE_KEY`.
-- **FR-015**: `dev/knowledge/backend/licensing.md`, the Root save in `database-schema.md`, a changelog
+- **FR-015**: Document the service contract in `dev/knowledge/backend/licensing.md` and add a changelog
   fragment.
 - **FR-016**: No public file names an accepted value other than `eval`.
 
@@ -287,8 +269,8 @@ database can already be migrated when the processes of the new release stop.
 
 ## Success criteria
 
-- **SC-001**: Each acceptance scenario above has a passing automated test, against a real database for
-  User Story 3.
+- **SC-001**: Each acceptance scenario has a passing automated test. The replacing edition tests
+  persistence against a real database.
 - **SC-002**: The frontend can read the status, the label and the banner from the generated REST types on
   this branch.
 - **SC-003**: Infrahub Community behaves as before apart from the new `license` field on `/api/info`.
