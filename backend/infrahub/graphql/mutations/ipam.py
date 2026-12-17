@@ -323,7 +323,9 @@ class InfrahubIPAddressMutation(InfrahubMutationMixin, Mutation):
         graphql_context: GraphqlContext = info.context
         db = database or graphql_context.db
 
-        await validate_namespace(db=db, branch=branch, data=data)
+        # The create sets the default namespace in its own copy and an update keeps the stored one, so here a copy only
+        # refuses a namespace that is not valid.
+        await validate_namespace(db=db, branch=branch, data=type(data)(data))
         return await super().mutate_upsert(
             info=info,
             data=data,
@@ -503,7 +505,9 @@ class InfrahubIPPrefixMutation(InfrahubMutationMixin, Mutation):
         graphql_context: GraphqlContext = info.context
         db = database or graphql_context.db
 
-        await validate_namespace(db=db, branch=branch, data=data)
+        # The create sets the default namespace in its own copy and an update keeps the stored one, so here a copy only
+        # refuses a namespace that is not valid.
+        await validate_namespace(db=db, branch=branch, data=type(data)(data))
         return await super().mutate_upsert(
             info=info,
             data=data,
