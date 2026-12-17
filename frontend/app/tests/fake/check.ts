@@ -78,6 +78,18 @@ export function generateGeneratorCheck(overrides: Partial<ArtifactCheck> = {}): 
   };
 }
 
+export function generateUserCheck(overrides: Partial<ArtifactCheck> = {}): CheckItem {
+  return {
+    ...generateArtifactCheck({
+      id: "user-check",
+      name: { value: "naming: leaf-01" },
+      kind: { value: "CheckDefinition" },
+      ...overrides,
+    }),
+    __typename: "CoreStandardCheck",
+  };
+}
+
 export function generateValidatorDetails({
   validatorId,
   checks,

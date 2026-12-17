@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { runCheckDefinitionFromApi } from "@/entities/checks/api/run-check-definition-from-api";
 import { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
 import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-api";
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
@@ -17,6 +18,7 @@ import {
   generateArtifactValidator,
   generateGeneratorCheck,
   generateOtherValidator,
+  generateUserCheck,
   generateValidatorDetails,
 } from "../../../../../tests/fake/check";
 import { Checks } from "./checks";
@@ -24,6 +26,7 @@ import { Checks } from "./checks";
 vi.mock("@/entities/diff/api/get-validators-from-api");
 vi.mock("@/entities/diff/api/get-validator-details-from-api");
 vi.mock("@/entities/diff/api/run-check-from-api");
+vi.mock("@/entities/checks/api/run-check-definition-from-api");
 // The factory's implementation survives the reset after each test, for renders that finish after it.
 vi.mock("@/entities/authentication/ui/auth-provider", () => ({
   useAuth: vi.fn(() => ({ isAuthenticated: true })),
@@ -199,7 +202,7 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
   });
 
-  test("offers only Run all for a failed check type other than artifacts", async () => {
+  test("offers only Run all generator checks in the menu of failed generators", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreGeneratorValidator", {
@@ -215,7 +218,9 @@ describe("CI Pipeline tab", () => {
     await component.getByRole("button", { name: "Actions for Generators" }).click();
 
     // THEN
-    await expect.element(component.getByRole("menuitem", { name: /^Run all/ })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Run all generator checks/ }))
+      .toBeVisible();
     expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
     expect(
       component
@@ -225,7 +230,7 @@ describe("CI Pipeline tab", () => {
     ).toBeNull();
   });
 
-  test("offers only Run all in the menu of a failed validator other than an artifact definition", async () => {
+  test("offers no retry for a failed user-defined check and no action on its checks", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreUserValidator", {
@@ -235,14 +240,109 @@ describe("CI Pipeline tab", () => {
         failed_checks: { count: 1 },
       }),
     ]);
+    givenChecks([generateUserCheck({ conclusion: { value: "failure" } })]);
     const component = await renderChecks();
+    await expect.element(component.getByText("naming: leaf-01")).toBeVisible();
 
     // WHEN
     await component.getByRole("button", { name: "Actions for naming" }).first().click();
 
     // THEN
-    await expect.element(component.getByRole("menuitem", { name: /^Run all/ })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Run all user-defined checks/ }))
+      .toBeVisible();
     expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
+    expect(component.getByRole("button", { name: /^(Retry|Render) naming/ }).query()).toBeNull();
+  });
+
+  test("runs all user-defined checks from the menu of one of them, as one request of that type", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", { id: "user-1", display_label: "Check: naming" }),
+    ]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
+    const run = component.getByRole("menuitem", { name: /^Run all user-defined checks/ });
+    await expect
+      .element(
+        run.getByText(
+          "Runs every user-defined check that this branch affects, not only this one, and can remove the results of checks that it no longer selects"
+        )
+      )
+      .toBeVisible();
+
+    // WHEN
+    await run.click();
+
+    // THEN
+    await expect
+      .poll(sentRequests)
+      .toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "USER" }]);
+    await expect
+      .element(component.getByText("Running all user-defined checks again."))
+      .toBeVisible();
+    expect(runCheckDefinitionFromApi).not.toHaveBeenCalled();
+  });
+
+  test("names the action that runs again a user-defined check that failed to run", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 0 },
+      }),
+    ]);
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    await expect
+      .element(
+        component.getByText(
+          "This check failed without recording a result. Run all user-defined checks in its menu runs it again."
+        )
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        component
+          .getByTestId("checks-summary")
+          .getByText("Run all user-defined checks in its menu runs it again")
+      )
+      .toBeVisible();
+  });
+
+  test("keeps Run all system checks available while a user-defined check runs", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreUserValidator", {
+        id: "user-1",
+        display_label: "Check: naming",
+        state: { value: "in_progress" },
+      }),
+      generateOtherValidator("CoreRepositoryValidator", {
+        id: "repository-1",
+        display_label: "Repository Validator: infra-repo",
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for System checks" }).click();
+
+    // THEN
+    const run = component.getByRole("menuitem", { name: /^Run all system checks/ });
+    await expect
+      .element(
+        run.getByText(
+          "Runs the data integrity, schema integrity and repository checks again, and the repository tests that this group lists"
+        )
+      )
+      .toBeVisible();
+    await expect.element(run).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("runs every check type of System checks from the category menu", async () => {
@@ -255,7 +355,7 @@ describe("CI Pipeline tab", () => {
     await component.getByRole("button", { name: "Actions for System checks" }).click();
 
     // WHEN
-    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("menuitem", { name: /^Run all system checks/ }).click();
 
     // THEN
     await expect.poll(sentRequests).toEqual([
@@ -280,7 +380,7 @@ describe("CI Pipeline tab", () => {
       .click();
 
     // WHEN
-    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("menuitem", { name: /^Run all repository tests/ }).click();
 
     // THEN
     await expect
@@ -301,7 +401,7 @@ describe("CI Pipeline tab", () => {
     await component.getByRole("button", { name: "Actions for System checks" }).click();
 
     // WHEN
-    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("menuitem", { name: /^Run all system checks/ }).click();
 
     // THEN
     await expect.poll(sentRequests).toEqual([
@@ -695,7 +795,7 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(
         component
-          .getByRole("menuitem", { name: /^Run all/ })
+          .getByRole("menuitem", { name: /^Run all artifact checks/ })
           .getByText("Wait for the current run to finish")
       )
       .toBeVisible();
@@ -723,7 +823,7 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(
         component
-          .getByRole("menuitem", { name: /^Run all/ })
+          .getByRole("menuitem", { name: /^Run all generator checks/ })
           .getByText("Wait for the current run to finish")
       )
       .toBeVisible();
