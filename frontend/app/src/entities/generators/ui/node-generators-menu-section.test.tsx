@@ -272,8 +272,12 @@ describe("NodeGeneratorsMenuSection", () => {
         .toBeVisible();
       await userEvent.unhover(component.getByRole("menuitem", { name: "Run gen-a" }));
     });
+  });
 
-    test("shows no tooltip for a member", async () => {
+  describe("node in the target group", () => {
+    const SCOPE_MESSAGE = "Runs gen-a for Fabric-E only, not for every member of fabrics";
+
+    test("says on hover that the run covers this node only", async () => {
       // GIVEN
       vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([definition("gen-a")]);
       const component = await renderSection();
@@ -286,8 +290,33 @@ describe("NodeGeneratorsMenuSection", () => {
       await expect
         .element(component.getByRole("menuitem", { name: "Run gen-a" }))
         .not.toHaveAttribute("aria-disabled", "true");
-      expect(component.getByRole("tooltip").query()).toBeNull();
+      await expect.element(component.getByRole("tooltip", { name: SCOPE_MESSAGE })).toBeVisible();
       await userEvent.unhover(component.getByRole("menuitem", { name: "Run gen-a" }));
+    });
+
+    test("says on keyboard focus that the run covers this node only", async () => {
+      // GIVEN
+      vi.mocked(getDefinitionsTargetingNode).mockResolvedValue([
+        definition("gen-a"),
+        definition("gen-b"),
+      ]);
+      const component = await renderSection();
+      const firstItem = component.getByRole("menuitem", { name: "Run gen-a" });
+      await expect.element(firstItem).toBeVisible();
+      firstItem.element().focus();
+
+      // WHEN
+      await userEvent.keyboard("{ArrowDown}");
+
+      // THEN
+      await expect.element(component.getByRole("menuitem", { name: "Run gen-b" })).toHaveFocus();
+      await expect
+        .element(
+          component.getByRole("tooltip", {
+            name: "Runs gen-b for Fabric-E only, not for every member of fabrics",
+          })
+        )
+        .toBeVisible();
     });
   });
 });

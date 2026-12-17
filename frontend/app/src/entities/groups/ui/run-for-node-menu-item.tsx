@@ -20,8 +20,8 @@ export function RunForNodeMenuItem({
   isPending,
   onRun,
 }: RunForNodeMenuItemProps) {
-  const notMemberMessage = isMember
-    ? undefined
+  const tooltip = isMember
+    ? `Runs ${definitionLabel} for ${nodeLabel} only, not for every member of ${groupLabel}`
     : `${nodeLabel} is not a member of the target group ${groupLabel}`;
 
   return (
@@ -29,7 +29,8 @@ export function RunForNodeMenuItem({
       id={id}
       textValue={`Run ${definitionLabel}`}
       isDisabled={!isMember || isPending}
-      tooltip={notMemberMessage}
+      tooltip={tooltip}
+      showTooltipWhenEnabled={isMember}
       onAction={onRun}
     >
       <PlayIcon />
