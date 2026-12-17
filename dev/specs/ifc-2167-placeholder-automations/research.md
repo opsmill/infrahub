@@ -84,7 +84,7 @@ The [local benchmark](./performance.md) recommends a non-unique RANGE index on `
 
 ## Decision 9: First start records the current fingerprints without a recompute
 
-- **Decision**: on initial setup, after `workflows/initialization.py::setup_task_manager_identifiers`, the workflow worker calls `workflows/initialization.py::seed_template_fingerprints`, which records the schema fingerprints of every branch in scope for both families, inserting only missing records, and submits nothing. Both run under the two family locks.
+- **Decision**: on initial setup (the database has no `Root` node yet), the API server startup in `server.py` reaches `WorkflowWorkerExecution.initialize` through `InfrahubServices.initialize_workflow` when the workflow adapter of the server is `WorkflowWorkerExecution`. After `workflows/initialization.py::setup_task_manager_identifiers`, that method calls `workflows/initialization.py::seed_template_fingerprints`, which records the schema fingerprints of every branch in scope for both families, inserting only missing records, and submits nothing. Both run under the two family locks.
 - **Rationale**: Today this path creates the placeholder automations with the current hashes and submits no recompute, so the first schema update afterwards submits nothing for unchanged templates. Without the seed, that first update would recompute every kind with a display label or an HFID (SC-002).
 
 ## Decision 10: Branch deletion removes the records directly

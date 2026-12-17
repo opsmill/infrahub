@@ -44,9 +44,9 @@ Callers:
 
 | Caller | When |
 |---|---|
-| `trigger/tasks.py::trigger_configure_all` | Under the two family locks, gather live automations, commit missing records for both families in one `insert_missing` call, then call `setup_triggers` to remove placeholders. On failure before cleanup, retry the same sequence. |
+| `trigger/tasks.py::trigger_configure_all` | Under the two family locks, build the collector output, gather the display label and HFID trigger definitions and the live automations, commit missing records for both families in one `insert_missing` call, then call `setup_triggers` to remove placeholders. On failure before cleanup, retry the same sequence. |
 | Display label and HFID setup flows | Copy from `report.deleted` before the recompute decision, as in step 2 of [recompute-decision.md](./recompute-decision.md) |
 
 ## First-start seed
 
-`workflows/initialization.py::seed_template_fingerprints(db)` calls `insert_missing` with the collector output of both families for every branch in scope. On initial setup, the workflow worker runs `setup_task_manager_identifiers` and then the seed, both under the two family locks. No recompute is submitted (research Decision 9).
+`workflows/initialization.py::seed_template_fingerprints(db)` calls `insert_missing` with the collector output of both families for every branch in scope. On initial setup (the database has no `Root` node yet), the API server startup in `server.py` calls `InfrahubServices.initialize_workflow`, which calls `WorkflowWorkerExecution.initialize` when the workflow adapter of the server is `WorkflowWorkerExecution`; that method runs `setup_task_manager_identifiers` and then the seed, both under the two family locks. No recompute is submitted (research Decision 9).
