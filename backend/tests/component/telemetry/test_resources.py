@@ -27,6 +27,7 @@ from infrahub.telemetry.tasks import build_anonymous_telemetry_gatherer
 from infrahub.workers.dependencies import (
     build_component,
     clear_singletons,
+    get_database,
     set_component_type,
 )
 from tests.adapters.cache import MemoryCache
@@ -141,7 +142,7 @@ async def test_gather_reports_one_container_for_each_component(
     # A process that stopped recently, known only by its presence key.
     cache.storage["workers:worker:exited"] = Timestamp().to_string()
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     with caplog.at_level(logging.WARNING):
         data = await gatherer.gather()
 
@@ -190,7 +191,7 @@ async def test_database_reports_the_memory_settings_it_was_started_with(
     if neo4j is None:
         pytest.skip("The test session did not start the database, so its memory settings are not known")
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     data = await gatherer.gather()
 
     assert data.database.system_info is not None
@@ -221,7 +222,7 @@ async def test_corrupted_reading_is_dropped(resource_environment: MemoryCache) -
         '"memory_total": 8000000000, "memory_available": 6000000000}'
     )
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     data = await gatherer.gather()
 
     # Both workers are still counted...
@@ -255,7 +256,7 @@ async def test_a_stopped_workers_reading_is_ignored(resource_environment: Memory
         WorkerResourceReading(processes_per_container=4, processor_available=6, memory_total=8_000_000_000),
     )
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     data = await gatherer.gather()
 
     # The stopped worker is still counted, the way `workers` counts it, but not as active.
@@ -265,7 +266,7 @@ async def test_a_stopped_workers_reading_is_ignored(resource_environment: Memory
 
 async def test_payload_keeps_every_prior_key(resource_environment: MemoryCache) -> None:
     """No prior key is renamed or removed, and the new keys sit only in the new blocks and fields."""
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     data = await gatherer.gather()
     dumped = data.model_dump(mode="json")
 
@@ -318,12 +319,12 @@ async def test_database_settings_read_failure_nulls_only_that_field(
     returning the natural unset-is-null. Only that field degrades; the other settings
     figures, the JMX-derived figures and the whole snapshot are still produced.
     """
-    healthy = await (await build_anonymous_telemetry_gatherer()).gather()
+    healthy = await (await build_anonymous_telemetry_gatherer(await get_database())).gather()
     assert healthy.database.system_info is not None
 
     monkeypatch.setattr(telemetry_database, case.setting_constant, object())
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     with caplog.at_level(logging.WARNING, logger="infrahub.tasks"):
         data = await gatherer.gather()
 
@@ -369,7 +370,7 @@ async def test_a_worker_that_does_not_report_is_still_counted(resource_environme
     # A second active worker that never wrote a resources key.
     _seed_active(cache, "git_agent", "w2")
 
-    gatherer = await build_anonymous_telemetry_gatherer()
+    gatherer = await build_anonymous_telemetry_gatherer(await get_database())
     data = await gatherer.gather()
 
     assert (data.task_workers.total, data.task_workers.active) == (2, 2)

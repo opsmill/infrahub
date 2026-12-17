@@ -1,12 +1,16 @@
 import asyncio
-from typing import TYPE_CHECKING
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from types import FrameType
 
 import pytest
 from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas import StateType
-from prefect.client.schemas.objects import WorkPool
+from prefect.client.schemas.objects import FlowRun, WorkPool
 from prefect.deployments import run_deployment
+from prefect.deployments.flow_runs import arun_deployment
 from pydantic import ValidationError
 
 from infrahub import __version__ as infrahub_version
@@ -20,8 +24,31 @@ from infrahub.workers.infrahub_async import (
 )
 from tests.helpers.test_worker import TestWorkerInfrahubAsync
 
-if TYPE_CHECKING:
-    from prefect.client.schemas.objects import FlowRun
+# The entry points of a suspension observer in Prefect 3.9; the engine's own checks of the suspension request do not count.
+SUSPENSION_OBSERVER_ENTRY_POINTS = {
+    ("prefect._flow_run_suspension", "_start_flow_run_suspension_observer"),
+    ("prefect._flow_run_suspension", "observe_flow_run_suspension"),
+    ("prefect._flow_run_suspension", "observe_flow_run_suspension_async"),
+    ("prefect._internal.observers", "FlowRunSuspendingObserver.__init__"),
+}
+
+
+@contextmanager
+def record_suspension_observer_calls() -> Iterator[list[str]]:
+    """Record every call, in any thread, to an entry point of a suspension observer while the context is open."""
+    calls: list[str] = []
+
+    def profile(frame: FrameType, event: str, arg: object) -> None:
+        location = (frame.f_globals.get("__name__"), frame.f_code.co_qualname)
+        if event == "call" and location in SUSPENSION_OBSERVER_ENTRY_POINTS:
+            calls.append(".".join(str(part) for part in location))
+
+    previous = threading.getprofile()
+    threading.setprofile_all_threads(profile)
+    try:
+        yield calls
+    finally:
+        threading.setprofile_all_threads(previous)
 
 
 class TestWorker(TestWorkerInfrahubAsync):
@@ -116,6 +143,29 @@ class TestWorker(TestWorkerInfrahubAsync):
             await flow_after.state.result(raise_on_failure=True)
 
         assert "validation error for DummyOutput" in str(exc.value)
+
+    async def test_flow_run_starts_no_suspension_observer(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        prefect_client: PrefectClient,
+        prefect_worker: InfrahubWorkerAsync,
+        dummy_flows_deployment: None,
+        client: InfrahubClient,
+    ) -> None:
+        flow = await arun_deployment(
+            name=DUMMY_FLOW.full_name, parameters={"data": DummyInput(firstname="John", lastname="Doe")}, timeout=0
+        )
+        assert flow.deployment_id
+
+        with record_suspension_observer_calls() as calls:
+            result_worker = await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=flow)
+
+        assert result_worker.status_code == 0
+        flow_after = await prefect_client.read_flow_run(flow_run_id=flow.id)
+        assert flow_after.state
+        assert flow_after.state.type == StateType.COMPLETED
+        assert calls == []
 
     async def _run_git_command(self, *args: str) -> str | None:
         proc = await asyncio.create_subprocess_exec(
