@@ -55,13 +55,14 @@ function SchemaChangesHistory({
 
   // A history without the staged schema change never lists it, however far it loads.
   const isSelectionLeftOut = !includeStaged && selected.data?.status === SchemaChangeStatus.STAGED;
-  // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it.
+  // A link can select a schema change that the loaded pages do not reach yet; the list loads on to show it, until a page fails.
   const isSelectionToLoad =
     !!schemaChangeId &&
     !isSelectedListed &&
     !isSelectionLeftOut &&
     selected.isSuccess &&
-    hasNextPage;
+    hasNextPage &&
+    !error;
   useEffect(() => {
     if (isSelectionToLoad && !isFetchingNextPage) fetchNextPage();
   }, [isSelectionToLoad, isFetchingNextPage, fetchNextPage]);

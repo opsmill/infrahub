@@ -106,6 +106,12 @@ const OLDEST = generateSummaryWire({
 
 const HISTORY_PAGE_SIZE = 50;
 
+// A read that takes a moment, so the page renders while it loads, as over a network.
+const PAGE_READ_DELAY_MS = 50;
+
+// Long enough for several reads of a page, had the history kept loading after a failure.
+const HISTORY_RETRY_WAIT_MS = 500;
+
 /** A history of three schema changes; with `isPaged`, the oldest comes on a second page. */
 function mockThreeChanges({ isPaged = false }: { isPaged?: boolean } = {}) {
   mockHistory();
@@ -1023,6 +1029,32 @@ describe("SchemaMigrationsPage", () => {
     expect(listApiMock).toHaveBeenCalledWith(
       expect.objectContaining({ limit: HISTORY_PAGE_SIZE, offset: HISTORY_PAGE_SIZE })
     );
+  });
+
+  test("stops loading the history when a page fails while it looks for a linked schema change", async () => {
+    // GIVEN
+    mockThreeChanges({ isPaged: true });
+    listApiMock.mockImplementation(async ({ offset }) => {
+      if (offset === 0) {
+        return generateSchemaChangesApiResult([NEWEST, FAILED], HISTORY_PAGE_SIZE + 1);
+      }
+      await new Promise((resolve) => setTimeout(resolve, PAGE_READ_DELAY_MS));
+      return { ...generateSchemaChangesApiResult([]), errors: [{ message: "The server stopped" }] };
+    });
+    window.history.replaceState(null, "", "?schema_change=change-0");
+
+    // WHEN
+    const component = await render(<SchemaMigrationsPage />);
+
+    // THEN
+    await expect
+      .element(component.getByText("Could not load the schema changes: The server stopped"))
+      .toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, HISTORY_RETRY_WAIT_MS));
+    const nextPageReads = listApiMock.mock.calls.filter(
+      ([{ offset }]) => offset === HISTORY_PAGE_SIZE
+    );
+    expect(nextPageReads).toHaveLength(1);
   });
 
   test("keeps the labels and the places of the buttons when it moves", async () => {
