@@ -93,7 +93,7 @@ backend/infrahub/
 ├── core/query/template_fingerprint.py      # NEW: get, upsert, insert-missing, delete, delete-branch queries
 ├── core/branch/data_deleter.py             # BranchDataDeleter: delete the branch's records
 ├── trigger/
-│   ├── placeholder_carry_over.py           # NEW: parse eligible placeholder automations into records
+│   ├── placeholder_fingerprint_recorder.py # NEW: parse eligible placeholder automations into records
 │   ├── constants.py                        # TRIGGER_PLACEHOLDER_FIELD kept: the carry-over matches on it
 │   └── tasks.py                            # trigger_configure_all: commit both families from live automations before setup_triggers
 ├── workflows/initialization.py             # setup_task_manager_identifiers: first-start seed
@@ -109,12 +109,12 @@ backend/infrahub/
 
 backend/tests/
 ├── unit/core/template_fingerprint/         # NEW: decision table, collector on schema fixtures
-├── unit/trigger/test_placeholder_carry_over.py   # NEW: name and description parsing
+├── unit/trigger/test_placeholder_fingerprint_recorder.py # NEW: name and description parsing
 ├── component/core/template_fingerprint/    # NEW: repository queries on Neo4j
 ├── component/display_labels/               # update test_gather.py; NEW setup-flow test with WorkflowRecorder
 ├── component/hfid/                         # NEW: setup-flow test with WorkflowRecorder
 ├── component/computed_attribute/           # update test_scoped_recompute_jinja2.py and test_gather.py; branch skip test
-├── component/trigger/                      # NEW: carry-over through trigger_configure_all on the Prefect test server
+├── component/trigger/                      # NEW: placeholder fingerprint recording on Neo4j; the upgrade sequence on the Prefect test server (PR E)
 ├── component/branch/                       # NEW: branch deletion removes the records; no record is written for a deleted branch
 └── functional/computed_attributes/test_local_computation.py   # replace the placeholder-field assertions
 

@@ -24,7 +24,7 @@ Every writer, including callers of `insert_missing`, holds the family lock from 
 
 ## Carry-over
 
-`carry_over_placeholder_fingerprints(automations: list[Automation], schema: SchemaFingerprints per family, repository) -> int`
+`PlaceholderFingerprintRecorder(repository, parser)` with `record_missing(automations: Sequence[Automation], schemas: Sequence[SchemaFingerprints]) -> int`. It computes the branches in scope of each family once from `schemas`, and passes them to `PlaceholderAutomationParser.parse(automation, in_scope) -> RecordedFingerprint | None` for each automation.
 
 The global upgrade passes the live automation list. Schema-event workers pass the deleted automations from their setup report.
 
@@ -36,7 +36,9 @@ An automation is carried over when all of these hold:
 4. Its description ends with `| hash:<value>` and `<value>` is not empty.
 5. `<branch>` is in scope for the family.
 
-Each matching automation becomes one record passed to `insert_missing`. An automation that fails a check is skipped and logged at debug level. The function is idempotent: running it twice creates no extra record and overwrites none.
+The display label and HFID trigger definitions write the matched field label and the description suffix with `FIELD_NAME_LABEL` and `HASH_MARKER` from `infrahub/trigger/constants.py`, and the reader parses them with the same constants.
+
+Each matching automation becomes one record passed to `insert_missing`. An automation that fails a check is skipped and logged at debug level. The branches that `insert_missing` skips are logged at debug level, and the function returns `InsertMissingResult.created`. The function is idempotent: running it twice creates no extra record and overwrites none.
 
 Callers:
 
