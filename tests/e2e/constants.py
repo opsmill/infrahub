@@ -32,6 +32,6 @@ AUTHENTICATED_MENU_TRIGGER = "authenticated-menu-trigger"
 _MODELS_BASE_DIR = Path(__file__).resolve().parents[2] / "models" / "base"
 BASE_SCHEMA_FILES = tuple(sorted(path.name for path in _MODELS_BASE_DIR.glob("*.yml")))
 
-# The targeted check of the demo-edge repository and the device group it runs on.
 CHECK_DEVICE_DEFINITION = "check_device"
 CHECK_DEVICE_TARGET_GROUP = "core_router"
+BACKBONE_LINK_REDUNDANCY_DEFINITION = "backbone_link_redundancy"

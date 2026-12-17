@@ -63,7 +63,7 @@ from constants import (
     READ_ONLY_CREDENTIALS,
     READ_WRITE_CREDENTIALS,
 )
-from helpers import BranchAPI, Deadline, get_check_last_runs, get_group_member_ids, login
+from helpers import BranchAPI, get_group_member_ids, login, wait_for_new_runs
 
 # Composable demo-dataset slices built on the async SDK (tests/e2e/data/).
 pytest_plugins = [
@@ -424,13 +424,9 @@ async def check_device_instances(infrahub_client: InfrahubClient, demo_edge_repo
     The import runs the check asynchronously. A branch cut before every member has a check instance starts with
     members that have none, and a proposed change then runs the check for them.
     """
-    member_ids = (await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, "main")).values()
-    deadline = Deadline(f"a run of {CHECK_DEVICE_DEFINITION} for every member of {CHECK_DEVICE_TARGET_GROUP} on main")
-    while True:
-        last_runs = await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, "main")
-        if all(last_runs.get(member_id) for member_id in member_ids):
-            return
-        await deadline.tick(pause=2)
+    member_ids = tuple((await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, "main")).values())
+    assert member_ids, f"The group {CHECK_DEVICE_TARGET_GROUP} has no member on main"
+    await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, "main", {}, member_ids)
 
 
 @pytest.fixture(scope="session")

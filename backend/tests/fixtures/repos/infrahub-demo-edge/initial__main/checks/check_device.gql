@@ -6,9 +6,6 @@ query check_device($name: String!) {
         name {
           value
         }
-        role {
-          value
-        }
         platform {
           node {
             id

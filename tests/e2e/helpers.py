@@ -19,8 +19,10 @@ from constants import AUTHENTICATED_MENU_TRIGGER
 from playwright.async_api import expect
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Locator, Page
+    from playwright.async_api import Locator, Page, Response
 
 # docs/docs/media relative to the repo root (helpers.py is tests/e2e/helpers.py).
 _DOCS_MEDIA_DIR = Path(__file__).resolve().parents[2] / "docs" / "docs" / "media"
@@ -86,6 +88,30 @@ async def save_screenshot_for_docs(page: Page, filename: str) -> None:
     await page.wait_for_load_state("networkidle")
     await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     await page.screenshot(path=str(_DOCS_MEDIA_DIR / f"{filename}.png"), animations="disabled")
+
+
+def graphql_operation(name: str) -> Callable[[Response], bool]:
+    """Match the response of the GraphQL request that names the operation."""
+
+    def matches(response: Response) -> bool:
+        return "/graphql" in response.url and name in (response.request.post_data or "")
+
+    return matches
+
+
+async def open_actions_menu(page: Page, after_operation: str | None = None) -> None:
+    """Open a node's Actions menu, waiting for the named GraphQL operation the menu sends when given.
+
+    Waiting for the request that decides whether a section of the menu renders keeps an absence check
+    from passing before the section had a chance to render.
+    """
+    menu_button = page.get_by_test_id("object-details-menu")
+    if after_operation is None:
+        await menu_button.click()
+    else:
+        async with page.expect_response(graphql_operation(after_operation)):
+            await menu_button.click()
+    await expect(page.get_by_role("menuitem", name="Copy ID")).to_be_visible()
 
 
 def get_data_table_row(page: Page, name: str) -> Locator:
@@ -187,3 +213,22 @@ async def get_check_last_runs(
         kind="CoreCheckInstance", definition__ids=[definition.id], include=["object"], branch=branch
     )
     return {instance.object.id: instance.last_run_at.value for instance in instances}
+
+
+async def wait_for_new_runs(
+    client: InfrahubClient,
+    definition_name: str,
+    branch: str,
+    before: dict[str | None, str | None],
+    keys: tuple[str | None, ...],
+) -> dict[str | None, str | None]:
+    """Wait until the check instance of each key has a `last_run_at` that differs from the one in `before`.
+
+    Return the `last_run_at` of every check instance of the definition once they all have.
+    """
+    deadline = Deadline(f"a new run of {definition_name} for {sorted(map(str, keys))} on {branch}")
+    while True:
+        after = await get_check_last_runs(client, definition_name, branch)
+        if all(after.get(key) and after.get(key) != before.get(key) for key in keys):
+            return after
+        await deadline.tick(pause=2)

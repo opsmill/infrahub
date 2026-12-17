@@ -13,53 +13,36 @@ import contextlib
 from typing import TYPE_CHECKING
 
 import pytest
-from constants import CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
-from helpers import Deadline, generate_random_branch_name, get_check_last_runs, get_group_member_ids
+from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION, CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
+from helpers import (
+    generate_random_branch_name,
+    get_check_last_runs,
+    get_group_member_ids,
+    open_actions_menu,
+    wait_for_new_runs,
+)
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator
 
     from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Page, Response
+    from playwright.async_api import Page
 
 MEMBER_DEVICE = "atl1-core1"
 NON_MEMBER_DEVICE = "atl1-edge1"
 RUN_ITEM = f"Run {CHECK_DEVICE_DEFINITION}"
-GLOBAL_CHECK_DEFINITION = "backbone_link_redundancy"
 GENERATOR_TARGET_GROUP = "upstream_interfaces"
 GENERATOR_RUN_ITEM = "Run update_upstream_interfaces_description"
-
-
-def graphql_operation(name: str) -> Callable[[Response], bool]:
-    def matches(response: Response) -> bool:
-        return "/graphql" in response.url and name in (response.request.post_data or "")
-
-    return matches
 
 
 async def open_device(page: Page, client: InfrahubClient, name: str, branch: str) -> str:
     device = await client.get(kind="InfraDevice", name__value=name, branch=branch)
     await page.goto(f"/objects/InfraDevice/{device.id}?branch={branch}")
     return device.id
-
-
-async def open_actions_menu(page: Page, after_operation: str | None = None) -> None:
-    """Open the Actions menu, waiting for the named GraphQL operation the menu sends when given.
-
-    Waiting for the request that decides the Checks section keeps an absence check from passing
-    before the section had a chance to render.
-    """
-    menu_button = page.get_by_test_id("object-details-menu")
-    if after_operation is None:
-        await menu_button.click()
-    else:
-        async with page.expect_response(graphql_operation(after_operation)):
-            await menu_button.click()
-    await expect(page.get_by_role("menuitem", name="Copy ID")).to_be_visible()
 
 
 @pytest.mark.usefixtures("check_device_instances")
@@ -91,11 +74,7 @@ class TestObjectDetailsChecks:
         await expect(
             admin_page.get_by_text(f"Check {CHECK_DEVICE_DEFINITION} started for {MEMBER_DEVICE}.")
         ).to_be_visible()
-        deadline = Deadline(f"a new run of {CHECK_DEVICE_DEFINITION} for {MEMBER_DEVICE} on {branch}")
-        while (after := await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch)).get(
-            device_id
-        ) == before.get(device_id):
-            await deadline.tick(pause=2)
+        after = await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch, before, (device_id,))
         other_ids = set(member_ids.values()) - {device_id}
         assert {member_id: after.get(member_id) for member_id in other_ids} == {
             member_id: before.get(member_id) for member_id in other_ids
@@ -122,7 +101,9 @@ class TestObjectDetailsChecks:
         await open_actions_menu(admin_page)
 
         await expect(admin_page.get_by_role("menuitem", name=RUN_ITEM)).to_be_visible()
-        await expect(admin_page.get_by_role("menuitem", name=f"Run {GLOBAL_CHECK_DEFINITION}")).to_have_count(0)
+        await expect(
+            admin_page.get_by_role("menuitem", name=f"Run {BACKBONE_LINK_REDUNDANCY_DEFINITION}")
+        ).to_have_count(0)
 
     async def test_section_hidden_for_read_only_account_while_generators_stay(
         self, read_only_page: Page, infrahub_client: InfrahubClient, branch: str

@@ -13,41 +13,25 @@ import contextlib
 from typing import TYPE_CHECKING
 
 import pytest
-from constants import CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
-from helpers import Deadline, generate_random_branch_name, get_check_last_runs, get_group_member_ids
+from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION, CHECK_DEVICE_DEFINITION, CHECK_DEVICE_TARGET_GROUP
+from helpers import generate_random_branch_name, get_check_last_runs, get_group_member_ids, wait_for_new_runs
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Collection
+    from collections.abc import AsyncGenerator
 
     from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
     from playwright.async_api import Page
 
-GLOBAL_CHECK_DEFINITION = "backbone_link_redundancy"
 SELECTED_MEMBERS = ("atl1-core1", "ord1-core1")
 
 
 async def open_check_definition(page: Page, client: InfrahubClient, name: str, branch: str) -> None:
     definition = await client.get(kind="CoreCheckDefinition", name__value=name, branch=branch)
     await page.goto(f"/objects/CoreCheckDefinition/{definition.id}?branch={branch}")
-
-
-async def wait_for_new_runs(
-    client: InfrahubClient,
-    definition_name: str,
-    branch: str,
-    before: dict[str | None, str | None],
-    keys: Collection[str | None],
-) -> dict[str | None, str | None]:
-    deadline = Deadline(f"a new run of {definition_name} for {sorted(map(str, keys))} on {branch}")
-    while True:
-        after = await get_check_last_runs(client, definition_name, branch)
-        if all(after.get(key) and after.get(key) != before.get(key) for key in keys):
-            return after
-        await deadline.tick(pause=2)
 
 
 @pytest.mark.usefixtures("check_device_instances")
@@ -61,7 +45,8 @@ class TestCheckDefinitionRun:
             await branch_api.delete(name)
 
     async def test_run_for_all_targets(self, admin_page: Page, infrahub_client: InfrahubClient, branch: str) -> None:
-        member_ids = (await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, branch)).values()
+        member_ids = tuple((await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, branch)).values())
+        assert member_ids, f"The group {CHECK_DEVICE_TARGET_GROUP} has no member on {branch}"
         before = await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch)
         await open_check_definition(admin_page, infrahub_client, CHECK_DEVICE_DEFINITION, branch)
 
@@ -76,7 +61,7 @@ class TestCheckDefinitionRun:
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
     ) -> None:
         member_ids = await get_group_member_ids(infrahub_client, CHECK_DEVICE_TARGET_GROUP, branch)
-        selected_ids = {member_ids[name] for name in SELECTED_MEMBERS}
+        selected_ids = tuple(member_ids[name] for name in SELECTED_MEMBERS)
         before = await get_check_last_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch)
         await open_check_definition(admin_page, infrahub_client, CHECK_DEVICE_DEFINITION, branch)
 
@@ -89,7 +74,7 @@ class TestCheckDefinitionRun:
 
         await expect(admin_page.get_by_text(f"Check {CHECK_DEVICE_DEFINITION} started.")).to_be_visible()
         after = await wait_for_new_runs(infrahub_client, CHECK_DEVICE_DEFINITION, branch, before, selected_ids)
-        unselected_ids = set(member_ids.values()) - selected_ids
+        unselected_ids = set(member_ids.values()) - set(selected_ids)
         assert {member_id: after.get(member_id) for member_id in unselected_ids} == {
             member_id: before.get(member_id) for member_id in unselected_ids
         }
@@ -97,14 +82,14 @@ class TestCheckDefinitionRun:
     async def test_run_global_check_without_options(
         self, admin_page: Page, infrahub_client: InfrahubClient, branch: str
     ) -> None:
-        before = await get_check_last_runs(infrahub_client, GLOBAL_CHECK_DEFINITION, branch)
-        await open_check_definition(admin_page, infrahub_client, GLOBAL_CHECK_DEFINITION, branch)
+        before = await get_check_last_runs(infrahub_client, BACKBONE_LINK_REDUNDANCY_DEFINITION, branch)
+        await open_check_definition(admin_page, infrahub_client, BACKBONE_LINK_REDUNDANCY_DEFINITION, branch)
 
         await admin_page.get_by_role("button", name="Run", exact=True).click()
 
-        await expect(admin_page.get_by_text(f"Check {GLOBAL_CHECK_DEFINITION} started.")).to_be_visible()
+        await expect(admin_page.get_by_text(f"Check {BACKBONE_LINK_REDUNDANCY_DEFINITION} started.")).to_be_visible()
         await expect(admin_page.get_by_role("menuitem", name="All targets")).to_have_count(0)
-        await wait_for_new_runs(infrahub_client, GLOBAL_CHECK_DEFINITION, branch, before, [None])
+        await wait_for_new_runs(infrahub_client, BACKBONE_LINK_REDUNDANCY_DEFINITION, branch, before, (None,))
 
     async def test_run_disabled_for_read_only_account(
         self, read_only_page: Page, infrahub_client: InfrahubClient, branch: str

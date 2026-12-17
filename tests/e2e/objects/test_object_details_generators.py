@@ -15,17 +15,17 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import Deadline, generate_random_branch_name
+from helpers import Deadline, generate_random_branch_name, open_actions_menu
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator
 
     from helpers import BranchAPI
     from infrahub_sdk import InfrahubClient
-    from playwright.async_api import Page, Response
+    from playwright.async_api import Page
 
 DEVICE_NAME = "atl1-edge1"
 MEMBER_INTERFACE = "Ethernet5"
@@ -69,28 +69,6 @@ async def get_interface_id(client: InfrahubClient, name: str, branch: str) -> st
     device = await client.get(kind="InfraDevice", name__value=DEVICE_NAME, branch=branch)
     interface = await client.get(kind="InfraInterfaceL3", device__ids=[device.id], name__value=name, branch=branch)
     return interface.id
-
-
-def graphql_operation(name: str) -> Callable[[Response], bool]:
-    def matches(response: Response) -> bool:
-        return "/graphql" in response.url and name in (response.request.post_data or "")
-
-    return matches
-
-
-async def open_actions_menu(page: Page, after_operation: str | None = None) -> None:
-    """Open the Actions menu, waiting for the named GraphQL operation the menu sends when given.
-
-    Waiting for the request that decides the Generators section keeps an absence check from passing
-    before the section had a chance to render.
-    """
-    menu_button = page.get_by_test_id("object-details-menu")
-    if after_operation is None:
-        await menu_button.click()
-    else:
-        async with page.expect_response(graphql_operation(after_operation)):
-            await menu_button.click()
-    await expect(page.get_by_role("menuitem", name="Copy ID")).to_be_visible()
 
 
 async def expect_no_generators_section(page: Page) -> None:

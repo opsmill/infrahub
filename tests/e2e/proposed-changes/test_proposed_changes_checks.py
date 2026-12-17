@@ -11,7 +11,7 @@ one class and the chain relies on pytest's default definition-order collection
 artifact / generator / user validators) come from the demo-edge repository and
 the demo dataset behind it. The branch is cut once the import has run the
 targeted `check_device` check for every member, so the proposed change does not
-run it (the `check_device_instances` dependency).
+run it; the branch fixture waits for those runs.
 
 Once the repository import has run the check on main, a proposed change runs it
 again only for a reason such as a change to data that the check's query reads.
@@ -31,6 +31,7 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
+from constants import BACKBONE_LINK_REDUNDANCY_DEFINITION
 from helpers import Deadline, generate_random_branch_name, save_screenshot_for_docs
 from playwright.async_api import expect
 
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
     from playwright.async_api import Page
 
 PROPOSED_CHANGE_NAME = "pc-checks"
-USER_CHECK_DEFINITION = "backbone_link_redundancy"
 
 
 class TestProposedChangesChecks:
@@ -81,7 +81,9 @@ class TestProposedChangesChecks:
             )
         ) or any(validator.state.value != "completed" for validator in validators):
             await deadline.tick(pause=2)
-        assert [validator.check_definition.peer.name.value for validator in validators] == [USER_CHECK_DEFINITION]
+        assert [validator.check_definition.peer.name.value for validator in validators] == [
+            BACKBONE_LINK_REDUNDANCY_DEFINITION
+        ]
 
         await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
         if os.environ.get("UPDATE_DOCS_SCREENSHOTS"):
