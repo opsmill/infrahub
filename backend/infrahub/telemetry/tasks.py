@@ -284,7 +284,7 @@ async def post_telemetry_data(url: str, payload: dict[str, Any]) -> None:
 @flow(name="anonymous_telemetry_send", flow_run_name="Send anonymous telemetry")
 async def send_telemetry_push() -> None:
     # The worker's shared database object keeps a single session that concurrent runs must not share.
-    async with (await get_database()).start_session() as database:
+    async with (await get_database()).start_session(read_only=True) as database:
         await _send_telemetry_push(database)
 
 
