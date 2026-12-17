@@ -372,6 +372,7 @@ class TestCheckDefinitionRun(TestInfrahubApp):
                 "message": "previous run",
                 "conclusion": ValidatorConclusion.FAILURE.value,
                 "severity": "critical",
+                "check_instance_id": john_instance.id,
             },
         )
         await previous.save()
