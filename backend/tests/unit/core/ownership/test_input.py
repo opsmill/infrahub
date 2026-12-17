@@ -8,6 +8,7 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
     HolderKey,
     HolderList,
     HolderVertex,
@@ -38,7 +39,11 @@ SCHEMA = SchemaRoot(
             name="AccountGroup", namespace="Core", human_friendly_id=["name__value"], attributes=[NAME_ATTRIBUTE]
         ),
         NodeSchema(name="Tag", namespace="Builtin", human_friendly_id=["name__value"], attributes=[NAME_ATTRIBUTE]),
-        NodeSchema(name="Device", namespace="Test", attributes=[NAME_ATTRIBUTE]),
+        NodeSchema(
+            name="Device",
+            namespace="Test",
+            attributes=[NAME_ATTRIBUTE, AttributeSchema(name="description", kind="Text", optional=True)],
+        ),
     ],
 )
 
@@ -46,6 +51,7 @@ SCHEMA = SchemaRoot(
 OBJECT_TEMPLATE = TemplateSchema(name="TestDevice", namespace="Template")
 NAME_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
 NAME_OWNERS_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+GIVEN_DESCRIPTION_SOURCES = HolderKey(vertex=HolderVertex.TARGET_SET, holds=HolderList.SOURCES, attribute="description")
 
 
 def _schema(parser: OwnerInputParser, kind: str) -> MainSchemaTypes:
@@ -199,6 +205,44 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         name="target_field_owners_entry_without_owners_gives_no_state",
         kind="TemplateTestDevice",
         node_metadata={"target_field_owners": [{"field": "name"}]},
+        expected={},
+    ),
+    AcceptedInputTestCase(
+        name="target_sources_list_gives_each_source_one_time",
+        kind="ProfileTestDevice",
+        node_metadata={
+            "target_sources": [{"id": GROUP_ID}, {"kind": "ProfileTestDevice", "hfid": ["base"]}, {"id": GROUP_ID}]
+        },
+        expected={NODE_TARGET_SOURCES_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID, PROFILE_ID))},
+    ),
+    AcceptedInputTestCase(
+        name="target_sources_null_gives_no_source",
+        kind="ProfileTestDevice",
+        node_metadata={"target_sources": None},
+        expected={NODE_TARGET_SOURCES_HOLDER: StoredOwnerState(owner_ids=None)},
+    ),
+    AcceptedInputTestCase(
+        name="target_sources_empty_list_gives_no_source",
+        kind="ProfileTestDevice",
+        node_metadata={"target_sources": []},
+        expected={NODE_TARGET_SOURCES_HOLDER: StoredOwnerState(owner_ids=None)},
+    ),
+    AcceptedInputTestCase(
+        name="target_field_sources_of_an_attribute_that_the_profile_sets",
+        kind="ProfileTestDevice",
+        node_metadata={"target_field_sources": [{"field": "description", "sources": [{"id": GROUP_ID}]}]},
+        expected={GIVEN_DESCRIPTION_SOURCES: StoredOwnerState(owner_ids=(GROUP_ID,))},
+    ),
+    AcceptedInputTestCase(
+        name="target_field_sources_null_gives_no_source",
+        kind="ProfileTestDevice",
+        node_metadata={"target_field_sources": [{"field": "description", "sources": None}]},
+        expected={GIVEN_DESCRIPTION_SOURCES: StoredOwnerState(owner_ids=None)},
+    ),
+    AcceptedInputTestCase(
+        name="target_field_sources_entry_without_sources_gives_no_state",
+        kind="ProfileTestDevice",
+        node_metadata={"target_field_sources": [{"field": "description"}]},
         expected={},
     ),
     AcceptedInputTestCase(
@@ -379,6 +423,51 @@ REFUSED_INPUT_TEST_CASES: list[RefusedInputTestCase] = [
         expected_message="unknown is not an attribute or a relationship of BuiltinTag at node_metadata.field_owners",
     ),
     RefusedInputTestCase(
+        name="sources_given_by_a_kind_that_is_not_a_profile_or_an_object_template",
+        key="target_sources",
+        owners=[{"id": GROUP_ID}],
+        expected_message=(
+            "Only a profile or an object template gives sources to its nodes, "
+            "not: BuiltinTag at node_metadata.target_sources"
+        ),
+    ),
+    RefusedInputTestCase(
+        name="field_sources_given_by_a_kind_that_is_not_a_profile_or_an_object_template",
+        key="target_field_sources",
+        owners=[],
+        expected_message=(
+            "Only a profile or an object template gives sources to its nodes, "
+            "not: BuiltinTag at node_metadata.target_field_sources"
+        ),
+    ),
+    RefusedInputTestCase(
+        name="profile_gives_a_source_of_another_kind",
+        key="target_sources",
+        kind="ProfileTestDevice",
+        owners=[{"id": TAG_ID}],
+        expected_message=(
+            "Only an account, an account group, a repository, a resource pool, a profile or an object template can be"
+            f" a source, not: {TAG_ID} at node_metadata.target_sources"
+        ),
+    ),
+    *(
+        RefusedInputTestCase(
+            name=f"profile_gives_sources_to_{name}",
+            key="target_field_sources",
+            kind="ProfileTestDevice",
+            owners=[{"field": field, "sources": [{"id": GROUP_ID}]}],
+            expected_message=(
+                f"{field} is not an attribute or a relationship that ProfileTestDevice sets"
+                " at node_metadata.target_field_sources"
+            ),
+        )
+        for name, field in (
+            ("an_attribute_of_the_profile", "profile_name"),
+            ("a_unique_attribute_that_the_profile_does_not_set", "name"),
+            ("an_unknown_field", "unknown"),
+        )
+    ),
+    RefusedInputTestCase(
         name="profile_gives_an_owner_of_another_kind",
         key="target_owners",
         kind="ProfileTestDevice",
@@ -461,6 +550,17 @@ OWNERS_GIVEN_TWO_TIMES_TEST_CASES: list[OwnersGivenTwoTimesTestCase] = [
             ]
         },
         expected_message="The owners of name are given two times at node_metadata.target_field_owners",
+    ),
+    OwnersGivenTwoTimesTestCase(
+        name="two_target_field_sources_entries",
+        kind="ProfileTestDevice",
+        node_metadata={
+            "target_field_sources": [
+                {"field": "description", "sources": [{"id": GROUP_ID}]},
+                {"field": "description", "sources": []},
+            ]
+        },
+        expected_message="The sources of description are given two times at node_metadata.target_field_sources",
     ),
 ]
 

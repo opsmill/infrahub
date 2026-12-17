@@ -9363,6 +9363,17 @@ input FieldOwnersInput {
   owners: [MetadataNodeInput!]
 }
 
+input FieldSourcesInput {
+  """
+  Name of an attribute or a relationship that the profile or the object template sets
+  """
+  field: String!
+  """
+  Left out: no change. null or []: gives no source. List: the given sources
+  """
+  sources: [MetadataNodeInput!]
+}
+
 type FieldsMapping {
   mapping: GenericScalar!
 }
@@ -9880,6 +9891,11 @@ type InfrahubFieldPermission {
   update: BranchRelativePermissionDecision!
 }
 
+type InfrahubFieldSources {
+  field: String!
+  sources: [InfrahubMetadataNode!]!
+}
+
 input InfrahubHFIDUpdateInput {
   id: String!
   kind: String!
@@ -9927,8 +9943,14 @@ type InfrahubNodeMetadata {
   Profiles and object templates only: the owners given to fields of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused
   """
   target_field_ownership(fields: [String!]): [InfrahubFieldOwnership!]
+  """
+  Profiles and object templates only: the sources given to attributes and relationships of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused
+  """
+  target_field_sources(fields: [String!]): [InfrahubFieldSources!]
   """Profiles and object templates only: the owners given to their nodes"""
   target_ownership: InfrahubOwnership
+  """Profiles and object templates only: the sources given to their nodes"""
+  target_sources: [InfrahubMetadataNode!]!
   updated_at: DateTime
   updated_by: CoreGenericAccount
 }
@@ -14671,9 +14693,17 @@ input NodeMetadataInput {
   """
   target_field_owners: [FieldOwnersInput!]
   """
+  Profiles and object templates only: the sources given to one attribute or relationship of their nodes
+  """
+  target_field_sources: [FieldSourcesInput!]
+  """
   Profiles and object templates only: the owners given to their nodes. null: gives nothing
   """
   target_owners: [MetadataNodeInput!]
+  """
+  Profiles and object templates only: the sources given to their nodes. null or []: gives no source
+  """
+  target_sources: [MetadataNodeInput!]
 }
 
 type NodeMutatedEvent implements EventNodeInterface {

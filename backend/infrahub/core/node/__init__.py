@@ -27,6 +27,7 @@ from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.ownership.input import PROFILE_SOURCE_RULE, SOURCE_RULE, check_field_owner_kinds
+from infrahub.core.ownership.models import NODE_TARGET_SOURCES_HOLDER
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
@@ -1693,11 +1694,13 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             if meta_field == "permissions":
                 data[meta_field] = {"node_id": self.get_id(), "kind": self.get_kind()}
 
-            if meta_field in {"target_ownership", "target_field_ownership"} and (
-                self.get_schema().is_profile_schema or self.get_schema().is_template_schema
-            ):
-                # A profile or an object template gives owners to the nodes of the kind that its schema names.
+            if not (self.get_schema().is_profile_schema or self.get_schema().is_template_schema):
+                continue
+            if meta_field in {"target_ownership", "target_field_ownership", "target_field_sources"}:
+                # The nodes of a profile or an object template are of the kind that its schema names.
                 data[meta_field] = {"node_id": self.get_id(), "target_kind": self.get_schema().name}
+            if meta_field == "target_sources":
+                data[meta_field] = {"node_id": self.get_id(), "holder": NODE_TARGET_SOURCES_HOLDER}
         return data
 
     async def from_graphql(

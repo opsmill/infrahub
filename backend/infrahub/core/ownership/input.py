@@ -14,6 +14,7 @@ from .models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
+    NODE_TARGET_SOURCES_HOLDER,
     HolderKey,
     HolderList,
     HolderVertex,
@@ -33,6 +34,10 @@ FIELD_OWNERS_KEY = "field_owners"
 TARGET_FIELD_OWNERS_KEY = "target_field_owners"
 SOURCES_KEY = "sources"
 SOURCES_PATH = f"node_metadata.{SOURCES_KEY}"
+TARGET_SOURCES_KEY = "target_sources"
+TARGET_SOURCES_PATH = f"node_metadata.{TARGET_SOURCES_KEY}"
+TARGET_FIELD_SOURCES_KEY = "target_field_sources"
+TARGET_FIELD_SOURCES_PATH = f"node_metadata.{TARGET_FIELD_SOURCES_KEY}"
 OWNER_KINDS = frozenset({InfrahubKind.GENERICACCOUNT, InfrahubKind.ACCOUNTGROUP})
 SOURCE_KINDS = OWNER_KINDS | {
     InfrahubKind.GENERICREPOSITORY,
@@ -194,9 +199,10 @@ class OwnerInputParser:
         Raises:
             ValidationError: When an owner is not found, is not an account or an account group, has an unknown
                 kind, has neither an ID nor a kind with an HFID, or has an HFID of the wrong length. The same
-                checks apply to a source, with the kinds that can be a source. Also when the input gives owners to
-                the nodes of a kind that is not a profile or an object template, or names a field that the kind
-                does not have. Also when an attribute gives `sources: null`.
+                checks apply to a source, with the kinds that can be a source. Also when the input gives owners or
+                sources to the nodes of a kind that is not a profile or an object template, names a field that the
+                kind does not have, or gives sources to a field that the profile or the template does not set. Also
+                when an attribute gives `sources: null`.
 
         """
         given: list[tuple[HolderKey, GivenOwners | None]] = []
@@ -209,12 +215,17 @@ class OwnerInputParser:
                     self._given_owners(value=node_metadata[SOURCES_KEY], path=SOURCES_PATH, rule=NODE_SOURCE_RULE),
                 )
             )
-        gives = [key for key in (TARGET_OWNERS_KEY, TARGET_FIELD_OWNERS_KEY) if key in node_metadata]
+        gives = [
+            key
+            for key in (TARGET_OWNERS_KEY, TARGET_FIELD_OWNERS_KEY, TARGET_SOURCES_KEY, TARGET_FIELD_SOURCES_KEY)
+            if key in node_metadata
+        ]
         if gives and not (schema.is_profile_schema or schema.is_template_schema):
+            lists = "sources" if gives[0] in {TARGET_SOURCES_KEY, TARGET_FIELD_SOURCES_KEY} else "owners"
             raise ValidationError(
                 {
                     f"node_metadata.{gives[0]}": (
-                        f"Only a profile or an object template gives owners to its nodes, not: {schema.kind}"
+                        f"Only a profile or an object template gives {lists} to its nodes, not: {schema.kind}"
                     )
                 }
             )
@@ -225,6 +236,7 @@ class OwnerInputParser:
                     self._given_owners(value=node_metadata[TARGET_OWNERS_KEY], path=TARGET_OWNERS_PATH),
                 )
             )
+        given.extend(self._given_target_sources(node_metadata=node_metadata, schema=schema))
         for name, value in (data or {}).items():
             if name not in schema.attribute_names or not isinstance(value, Mapping):
                 continue
@@ -297,6 +309,66 @@ class OwnerInputParser:
         if OWNERS_KEY not in value:
             return None
         return holder, self._given_owners(value=value.get(OWNERS_KEY), path=f"{path}.{OWNERS_KEY}")
+
+    def _given_target_sources(
+        self, node_metadata: Mapping[str, Any], schema: MainSchemaTypes
+    ) -> list[tuple[HolderKey, GivenOwners | None]]:
+        """Return the sources that a profile or an object template gives to its nodes and to the fields of its nodes.
+
+        Raises:
+            ValidationError: When the profile or the template does not set a field, or gives it sources two times.
+
+        """
+        given: list[tuple[HolderKey, GivenOwners | None]] = []
+        if TARGET_SOURCES_KEY in node_metadata:
+            given.append(
+                (
+                    NODE_TARGET_SOURCES_HOLDER,
+                    self._given_owners(
+                        value=node_metadata[TARGET_SOURCES_KEY], path=TARGET_SOURCES_PATH, rule=NODE_SOURCE_RULE
+                    ),
+                )
+            )
+        for item in node_metadata.get(TARGET_FIELD_SOURCES_KEY) or []:
+            holder = self._given_field_sources_holder(schema=schema, field=item.get("field"))
+            if SOURCES_KEY not in item:
+                continue
+            if any(known == holder for known, _ in given):
+                raise ValidationError(
+                    {TARGET_FIELD_SOURCES_PATH: f"The sources of {item['field']} are given two times"}
+                )
+            path = f"{TARGET_FIELD_SOURCES_PATH}.{SOURCES_KEY}"
+            given.append((holder, self._given_owners(value=item[SOURCES_KEY], path=path, rule=NODE_SOURCE_RULE)))
+        return given
+
+    def _given_field_sources_holder(self, schema: MainSchemaTypes, field: Any) -> HolderKey:
+        """Return the holder of the sources that a profile or an object template gives to one field of its nodes.
+
+        The given sources apply only with the value or the peers that the profile or the template sets, so the field
+        must be one that its schema holds.
+
+        Raises:
+            ValidationError: When the profile or the template does not set the field.
+
+        """
+        target = self.schema_branch.get(name=schema.name, duplicate=False)
+        holder = None
+        if isinstance(field, str) and field in {*schema.attribute_names, *schema.relationship_names}:
+            # The holder follows the relationship of the kind of the nodes, not the one of the profile or the template.
+            holder = HolderKey.for_field(schema=target, field_name=field, given=True)
+        if (
+            holder is not None
+            and schema.is_profile_schema
+            and field in target.relationship_names
+            and not target.get_relationship(name=field).support_profiles
+        ):
+            # The group relationships of a profile are its own, as a profile sets only those that support profiles.
+            holder = None
+        if holder is None:
+            raise ValidationError(
+                {TARGET_FIELD_SOURCES_PATH: f"{field} is not an attribute or a relationship that {schema.kind} sets"}
+            )
+        return holder.sources()
 
     def _given_sources(self, holder: HolderKey, value: Any, path: str) -> tuple[HolderKey, GivenOwners | None]:
         # Null is refused, so that it stays free for an inherit state of the sources, if one comes later.

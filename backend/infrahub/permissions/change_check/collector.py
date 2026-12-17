@@ -9,12 +9,10 @@ from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.ownership.fields import (
     ATTRIBUTE_OWNERS_PROPERTY,
     FIELD_OWNERS_SUFFIX,
-    NODE_SOURCES_FIELD,
     stored_holder_field_name,
 )
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
-    NODE_SOURCES_HOLDER,
     HolderKey,
     HolderList,
     HolderVertex,
@@ -56,8 +54,8 @@ class ChangeSetCollector:
             changelog: What the write changed on the node.
             fields: The names of the input of the node that the user sent.
             action: The create action or the update action.
-            owner_holders: The holders that the user sent owners or sources for. A change of the sources of a node
-                is an update of the node.
+            owner_holders: The holders that the user sent owners or sources for. A change of the sources of a node,
+                or of the sources that a profile or an object template gives, is an update of the node.
             peer_kinds: The kind of each peer that the caller read, by node ID. The changelog gives the peer kind of
                 the relationship, which can be a generic, for a peer that the write did not read.
 
@@ -65,7 +63,14 @@ class ChangeSetCollector:
         node_id, kind = changelog.node_id, changelog.node_kind
         created = action == PermissionAction.CREATE
         owner_holders = list(owner_holders)
-        changes_sources = NODE_SOURCES_HOLDER in owner_holders and NODE_SOURCES_FIELD in changelog.attributes
+        schema = self.schema_branch.get(name=kind, duplicate=False)
+        changes_sources = any(
+            holder.holds == HolderList.SOURCES
+            and holder.vertex in {HolderVertex.NODE, HolderVertex.TARGET_SET}
+            and stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
+            in changelog.attributes
+            for holder in owner_holders
+        )
         items = [ItemChange(node_id=node_id, kind=kind, action=action)] if created or changes_sources else []
         items += [
             ItemChange(node_id=node_id, kind=kind, action=action, field=name)

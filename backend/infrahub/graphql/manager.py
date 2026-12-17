@@ -60,6 +60,7 @@ from .resolvers.ownership import (
     ownership_resolver,
     sources_resolver,
     target_field_ownership_resolver,
+    target_field_sources_resolver,
     target_ownership_resolver,
 )
 from .resolvers.prefix_utilization import prefix_utilization_resolver
@@ -94,6 +95,7 @@ from .types.event import EVENT_TYPES
 from .types.node import InfrahubObjectWithoutMeta
 from .types.ownership import (
     InfrahubFieldOwnership,
+    InfrahubFieldSources,
     InfrahubMetadataNode,
     InfrahubNodePermissions,
     InfrahubOwnership,
@@ -867,6 +869,20 @@ class GraphQLSchemaManager:
                 description=(
                     "Profiles and object templates only: the owners given to fields of their nodes. "
                     "Without `fields`, all attributes and relationships of the nodes. "
+                    "A name in `fields` that is not an attribute or a relationship of the nodes is refused"
+                ),
+            ),
+            "target_sources": sources_field(
+                description="Profiles and object templates only: the sources given to their nodes"
+            ),
+            "target_field_sources": graphene.Field(
+                graphene.List(graphene.NonNull(InfrahubFieldSources)),
+                required=False,
+                fields=graphene.List(graphene.NonNull(graphene.String)),
+                resolver=target_field_sources_resolver,
+                description=(
+                    "Profiles and object templates only: the sources given to attributes and relationships of their "
+                    "nodes. Without `fields`, all attributes and relationships of the nodes. "
                     "A name in `fields` that is not an attribute or a relationship of the nodes is refused"
                 ),
             ),

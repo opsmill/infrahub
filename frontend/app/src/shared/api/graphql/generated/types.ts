@@ -18397,6 +18397,13 @@ export type FieldOwnersInput = {
   owners?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
+export type FieldSourcesInput = {
+  /** Name of an attribute or a relationship that the profile or the object template sets */
+  field: Scalars['String']['input'];
+  /** Left out: no change. null or []: gives no source. List: the given sources */
+  sources?: InputMaybe<Array<MetadataNodeInput>>;
+};
+
 export type FieldsMapping = {
   __typename: 'FieldsMapping';
   mapping: Scalars['GenericScalar']['output'];
@@ -18910,6 +18917,12 @@ export type InfrahubFieldPermission = {
   update: BranchRelativePermissionDecision;
 };
 
+export type InfrahubFieldSources = {
+  __typename: 'InfrahubFieldSources';
+  field: Scalars['String']['output'];
+  sources: Array<InfrahubMetadataNode>;
+};
+
 export type InfrahubHfidUpdateInput = {
   id: Scalars['String']['input'];
   kind: Scalars['String']['input'];
@@ -18955,8 +18968,12 @@ export type InfrahubNodeMetadata = {
   sources: Array<InfrahubMetadataNode>;
   /** Profiles and object templates only: the owners given to fields of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
   target_field_ownership: Maybe<Array<InfrahubFieldOwnership>>;
+  /** Profiles and object templates only: the sources given to attributes and relationships of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
+  target_field_sources: Maybe<Array<InfrahubFieldSources>>;
   /** Profiles and object templates only: the owners given to their nodes */
   target_ownership: Maybe<InfrahubOwnership>;
+  /** Profiles and object templates only: the sources given to their nodes */
+  target_sources: Array<InfrahubMetadataNode>;
   updated_at: Maybe<Scalars['DateTime']['output']>;
   updated_by: Maybe<CoreGenericAccount>;
 };
@@ -18964,6 +18981,12 @@ export type InfrahubNodeMetadata = {
 
 /** Defines node metadata information */
 export type InfrahubNodeMetadataTarget_Field_OwnershipArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+
+/** Defines node metadata information */
+export type InfrahubNodeMetadataTarget_Field_SourcesArgs = {
   fields?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -25572,8 +25595,12 @@ export type NodeMetadataInput = {
   sources?: InputMaybe<Array<MetadataNodeInput>>;
   /** Profiles and object templates only: the owners given to one field of their nodes */
   target_field_owners?: InputMaybe<Array<FieldOwnersInput>>;
+  /** Profiles and object templates only: the sources given to one attribute or relationship of their nodes */
+  target_field_sources?: InputMaybe<Array<FieldSourcesInput>>;
   /** Profiles and object templates only: the owners given to their nodes. null: gives nothing */
   target_owners?: InputMaybe<Array<MetadataNodeInput>>;
+  /** Profiles and object templates only: the sources given to their nodes. null or []: gives no source */
+  target_sources?: InputMaybe<Array<MetadataNodeInput>>;
 };
 
 export type NodeMutatedEvent = EventNodeInterface & {

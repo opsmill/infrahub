@@ -290,24 +290,41 @@ class OwnershipGraphqlResolver:
         reference = parent.get(info.field_name)
         if not reference:
             return None
-        context: GraphqlContext = info.context
-        schema = context.db.schema.get_schema_branch(name=context.branch.name).get(
-            name=reference["target_kind"], duplicate=False
-        )
-        names = fields if fields is not None else [*schema.attribute_names, *schema.relationship_names]
-        holders: list[tuple[str, HolderKey]] = []
-        for name in names:
-            holder = HolderKey.for_field(schema=schema, field_name=name)
-            if holder is None:
-                raise ValidationError(
-                    {f"{info.field_name}.fields": f"{name} is not an attribute or a relationship of {schema.kind}"}
-                )
-            holders.append((name, holder))
-        stored = await self._stored_loader(context=context).load(reference["node_id"])
+        holders = _target_field_holders(info=info, target_kind=reference["target_kind"], fields=fields)
+        stored = await self._stored_loader(context=info.context).load(reference["node_id"])
         if stored is None:
             return None
         return [
             {"field": name, "ownership": _to_graphql(resolved=resolve_target_ownership(node=stored, holder=holder))}
+            for name, holder in holders
+        ]
+
+    async def resolve_target_field_sources(
+        self, parent: dict[str, Any], info: GraphQLResolveInfo, fields: list[str] | None
+    ) -> list[dict[str, Any]] | None:
+        """Resolve the sources that a profile or an object template gives to the fields of its nodes.
+
+        Args:
+            parent: The node metadata, with the `{"node_id": ..., "target_kind": ...}` reference under the field name.
+            info: The GraphQL execution info.
+            fields: The names of the fields to return. None gives all attributes and relationships of the nodes.
+
+        Raises:
+            ValidationError: When a name in `fields` is not an attribute or a relationship of the nodes.
+
+        """
+        reference = parent.get(info.field_name)
+        if not reference:
+            return None
+        holders = _target_field_holders(info=info, target_kind=reference["target_kind"], fields=fields)
+        stored = await self._stored_loader(context=info.context).load(reference["node_id"])
+        if stored is None:
+            return None
+        return [
+            {
+                "field": name,
+                "sources": [{"id": source_id} for source_id in stored.get(holder.sources().given()).owner_ids or ()],
+            }
             for name, holder in holders
         ]
 
@@ -359,6 +376,29 @@ class OwnershipGraphqlResolver:
                 raise ValueError(f"A node that metadata refers to has no field {info.field_name}")
 
 
+def _target_field_holders(
+    info: GraphQLResolveInfo, target_kind: str, fields: list[str] | None
+) -> list[tuple[str, HolderKey]]:
+    """Return each named field of the nodes of a profile or an object template, with its holder on the nodes.
+
+    Raises:
+        ValidationError: When a name in `fields` is not an attribute or a relationship of the nodes.
+
+    """
+    context: GraphqlContext = info.context
+    schema = context.db.schema.get_schema_branch(name=context.branch.name).get(name=target_kind, duplicate=False)
+    names = fields if fields is not None else [*schema.attribute_names, *schema.relationship_names]
+    holders: list[tuple[str, HolderKey]] = []
+    for name in names:
+        holder = HolderKey.for_field(schema=schema, field_name=name)
+        if holder is None:
+            raise ValidationError(
+                {f"{info.field_name}.fields": f"{name} is not an attribute or a relationship of {schema.kind}"}
+            )
+        holders.append((name, holder))
+    return holders
+
+
 @retry_db_transaction(name="ownership_resolver")
 async def ownership_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
     graphql_context: GraphqlContext = info.context
@@ -375,6 +415,16 @@ async def sources_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> 
 async def target_ownership_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
     graphql_context: GraphqlContext = info.context
     return await graphql_context.ownership_resolver.resolve_target_ownership(parent=parent, info=info)
+
+
+@retry_db_transaction(name="target_field_sources_resolver")
+async def target_field_sources_resolver(
+    parent: dict[str, Any], info: GraphQLResolveInfo, fields: list[str] | None = None
+) -> list[dict[str, Any]] | None:
+    graphql_context: GraphqlContext = info.context
+    return await graphql_context.ownership_resolver.resolve_target_field_sources(
+        parent=parent, info=info, fields=fields
+    )
 
 
 @retry_db_transaction(name="target_field_ownership_resolver")
