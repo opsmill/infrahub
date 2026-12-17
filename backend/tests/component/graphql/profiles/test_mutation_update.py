@@ -223,6 +223,7 @@ async def test_profile_update_refreshes_the_added_and_removed_peers(
             call["parameters"]["branch_name"],
             call["parameters"]["node_ids"],
             call["parameters"]["context"],
+            call["parameters"]["profile_id"],
             call["tags"],
         )
         for call in workflow.submit_calls
@@ -232,6 +233,7 @@ async def test_profile_update_refreshes_the_added_and_removed_peers(
             default_branch.name,
             sorted([peers[1].id, peers[2].id]),
             event_context,
+            profile.id,
             [
                 WorkflowTag.BRANCH.render(identifier=default_branch.name),
                 WorkflowTag.RELATED_NODE.render(identifier=profile.id),

@@ -48,6 +48,8 @@ from tests.helpers.regeneration_barrier import regeneration_barrier
 from tests.helpers.schema import load_schema
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -282,6 +284,51 @@ async def test_refresh_gives_the_sources_of_the_profile_and_clears_those_that_it
     assert await refresh_and_read() == (set(), {dataset.profile_id})
 
 
+@pytest.mark.parametrize(
+    "profile_deleted", [pytest.param(False, id="profile_drops_the_node"), pytest.param(True, id="profile_deleted")]
+)
+async def test_refresh_clears_the_sources_of_the_profile_that_starts_it(
+    db: InfrahubDatabase, default_branch: Branch, server_schema: None, profile_deleted: bool
+) -> None:
+    """The profile sets no relationship, so no link of the server names the profile that the server loses."""
+    dataset = await _create_servers(db=db, count=1, profile_sets_room=False)
+    server_id, source_id = dataset.server_ids[0], dataset.room_id
+    repository = OwnershipRepository(db=db, branch=default_branch, at=None)
+    await repository.write(
+        node_id=dataset.profile_id,
+        holder=NODE_TARGET_SOURCES_HOLDER,
+        state=StoredOwnerState(owner_ids=(source_id,)),
+        write_branch=default_branch,
+        at=Timestamp(),
+        user_id="account-1",
+    )
+
+    async def refresh_and_read(known_profile_ids: list[str]) -> set[str]:
+        doubles = _refresher(db=db, branch=default_branch)
+        assert (
+            await doubles.refresher.refresh(
+                branch=default_branch,
+                node_ids=[server_id],
+                context=_context(branch=default_branch),
+                known_profile_ids=known_profile_ids,
+            )
+            == []
+        )
+        stored = (await repository.read(node_ids=[server_id]))[server_id]
+        return set(stored.get(NODE_SOURCES_HOLDER).owner_ids or ())
+
+    assert await refresh_and_read(known_profile_ids=[]) == {source_id, dataset.profile_id}
+
+    profile = await NodeManager.get_one(db=db, id=dataset.profile_id, branch=default_branch, raise_on_error=True)
+    if profile_deleted:
+        await profile.delete(db=db)
+    else:
+        await profile.get_relationship(name="related_nodes").update(db=db, data=[])
+        await profile.save(db=db)
+
+    assert await refresh_and_read(known_profile_ids=[dataset.profile_id]) == set()
+
+
 async def test_refresh_of_unchanged_nodes_sends_no_event_and_no_recompute(
     db: InfrahubDatabase, default_branch: Branch, server_schema: None
 ) -> None:
@@ -410,10 +457,17 @@ def _failing_applier(failing_node_id: str, error: Exception) -> type[NodeProfile
         """Raises for one node, after its profile values and relationships are written."""
 
         async def apply_profiles(
-            self, node: Node, check_sources: bool = False, profiles_changed: bool = False
+            self,
+            node: Node,
+            check_sources: bool = False,
+            profiles_changed: bool = False,
+            known_profile_ids: Collection[str] = (),
         ) -> list[str]:
             fields = await super().apply_profiles(
-                node=node, check_sources=check_sources, profiles_changed=profiles_changed
+                node=node,
+                check_sources=check_sources,
+                profiles_changed=profiles_changed,
+                known_profile_ids=known_profile_ids,
             )
             if node.get_id() == failing_node_id:
                 raise error
@@ -473,10 +527,17 @@ async def test_refresh_does_not_retry_each_node_after_a_chunk_exhausts_its_retri
 
     class TransientFailingProfilesApplier(NodeProfilesApplier):
         async def apply_profiles(
-            self, node: Node, check_sources: bool = False, profiles_changed: bool = False
+            self,
+            node: Node,
+            check_sources: bool = False,
+            profiles_changed: bool = False,
+            known_profile_ids: Collection[str] = (),
         ) -> list[str]:
             fields = await super().apply_profiles(
-                node=node, check_sources=check_sources, profiles_changed=profiles_changed
+                node=node,
+                check_sources=check_sources,
+                profiles_changed=profiles_changed,
+                known_profile_ids=known_profile_ids,
             )
             if node.get_id() == failing_node_id:
                 raised_for.append(failing_node_id)

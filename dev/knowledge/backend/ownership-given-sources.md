@@ -39,9 +39,11 @@ with one more query for the profiles that it did not read before.
 - A list goes away with its value or its peers: when a user changes them, or when no profile of the node sets them.
   The clear of the `source` property closes the list of an attribute.
 - The applier clears the list of a relationship or of the node that a profile no longer gives only when the write
-  checks the sources: the profile refresh, and a write that changes the profiles of the node. Only a write that
-  changes the profiles reads the labels of the stored IDs, so only that write finds a profile that the node lost
-  before.
+  checks the sources: the profile refresh, and a write that changes the profiles of the node. A write that changes
+  the profiles, and the `InfrahubProfilesRefresh` mutation, read the labels of the stored IDs, so they find a profile
+  that the node lost before. When a change of a profile starts the batch refresh, the refresh gets the ID of that
+  profile (`profile_id` of `objects-profiles-refresh-multiple`). So it clears the lists of that profile on the nodes
+  that the profile dropped, also when the profile is deleted.
 - A `sources` list that a user sends for an attribute or for the node must not hold a profile, unless it is the list
   of that profile.
   The check is in [Owners and Sources in GraphQL](ownership-graphql.md#input-checks).

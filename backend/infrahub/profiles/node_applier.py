@@ -23,7 +23,7 @@ from infrahub.core.relationship.model import Relationship
 from infrahub.exceptions import ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
 
     from infrahub.core.attribute import BaseAttribute
     from infrahub.core.branch import Branch
@@ -310,7 +310,11 @@ class NodeProfilesApplier:
         return all(rel.is_from_profile for rel in await node_rel.get_relationships(db=self.db))
 
     async def apply_profiles(
-        self, node: Node, check_sources: bool = False, profiles_changed: bool = False
+        self,
+        node: Node,
+        check_sources: bool = False,
+        profiles_changed: bool = False,
+        known_profile_ids: Collection[str] = (),
     ) -> list[str]:
         """Reconcile a node's profile-sourced attributes and relationships with its assigned profiles.
 
@@ -328,6 +332,8 @@ class NodeProfilesApplier:
                 of the node no longer gives are then cleared, which reads the stored lists of the node.
             profiles_changed: True when the write changes the profiles of the node. It checks the sources as
                 `check_sources` does, and also clears the list of the node that holds a profile that the node lost.
+            known_profile_ids: Profiles that the node can have lost before this write, such as the profile whose change
+                starts a refresh. A stored list that holds one of them belongs to the profiles, also when it is deleted.
 
         Returns:
             The names of the attributes and relationships that this method modified, and the reserved name of each
@@ -362,7 +368,7 @@ class NodeProfilesApplier:
             schema=self._given_schema(schema=node.get_schema()),
             states=await self.profile_data_reader.read_given_sources(profile_ids=profile_ids),
         )
-        plan = _SourcesPlan(profile_ids=set(profile_ids))
+        plan = _SourcesPlan(profile_ids={*profile_ids, *known_profile_ids})
 
         # set attribute values/is_default/is_from_profile on nodes
         updated_field_names = self._apply_attributes(
