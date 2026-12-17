@@ -3,18 +3,25 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub import config, lock
+from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
+from infrahub.core.merge.constraints import MergeConstraintValidator
+from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
+from infrahub.core.migrations.schema.node_scope import MigrationNodeScopeResolver, MigrationScopeSelector
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.before_merge.migration_counter import BeforeMergeMigrationCounter
 from infrahub.core.schema_change.before_merge.out_of_date_reader import BeforeMergeOutOfDateReader
+from infrahub.core.schema_change.before_merge.reader import BeforeMergeReader
 from infrahub.core.schema_change.before_merge.repository import BeforeMergeResultRepository
 from infrahub.core.schema_change.before_merge.selection_hash import SchemaConflictSelectionReader
 from infrahub.core.schema_change.before_merge.state_reader import BeforeMergeCalculationStateReader
+from infrahub.core.schema_change.before_merge.step_validator import BeforeMergeStepValidator
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
@@ -56,6 +63,7 @@ from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReade
 from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
+from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SavedSchemaProcessor, SchemaBranchProcessor
 from infrahub.core.schema_change.staging.applier import StagedSchemaChangeApplier
@@ -79,18 +87,27 @@ from infrahub.core.schema_change.staging.staged_schema import StagedSchemaProvid
 from infrahub.core.schema_change.staging.stager import SchemaChangeStager
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
+from infrahub.core.validators.constraint_merge import build_constraint_info_merger
+from infrahub.core.validators.determiner import build_constraint_validator_determiner
+from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
     from infrahub.branch.status_checker import BranchStatusChecker
+    from infrahub.core.branch import Branch
+    from infrahub.core.diff.repository.repository import DiffRepository
+    from infrahub.core.merge.before_merge_check import BeforeMergeCheck
+    from infrahub.core.merge.schema_plan_builder import CurrentSchemaReader
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
+    from infrahub.core.schema_change.before_merge.protocols import DataConstraintValidator, MergeConstraintReader
     from infrahub.core.schema_change.impact.branch_schema_reader import BranchRegistryReloader
     from infrahub.core.schema_change.protocols import (
         BranchDiffReader,
         BranchRegistrySchemaReader,
         BranchWriteChecker,
+        MergeSchemaPlanSource,
         MigrationCounter,
         StagedApplyAnnouncer,
         StepValidator,
@@ -177,6 +194,72 @@ def build_schema_replay_step_runner(
 
 def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeRepository:
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_merge_schema_plan_builder(
+    *, db: InfrahubDatabase, schema_reader: StoredSchemaReader, current_schemas: CurrentSchemaReader
+) -> MergeSchemaPlanBuilder:
+    return MergeSchemaPlanBuilder(
+        current_schemas=current_schemas,
+        schema_reader=schema_reader,
+        records=build_schema_change_repository(db=db),
+        selection_reader=SchemaConflictSelectionReader(db=db),
+        planner=build_schema_replay_planner(),
+    )
+
+
+def build_unstored_before_merge_check() -> UnstoredBeforeMergeCheck:
+    return UnstoredBeforeMergeCheck(
+        step_validator=PlannedStepValidator(
+            validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator())
+        )
+    )
+
+
+def build_merge_constraint_validator(
+    *, db: InfrahubDatabase, source_branch: Branch, diff_repository: DiffRepository
+) -> MergeConstraintValidator:
+    return MergeConstraintValidator(
+        branch=source_branch,
+        diff_repository=diff_repository,
+        determiner=build_constraint_validator_determiner(db=db, branch=source_branch),
+        constraint_info_merger=build_constraint_info_merger(),
+        migration_validator=schema_validate_migrations,
+        kind_renames=build_planned_kind_renames(),
+    )
+
+
+def build_before_merge_reader(
+    *,
+    db: InfrahubDatabase,
+    diff_repository: DiffRepository,
+    plan_builder: MergeSchemaPlanSource,
+    default_branch_name: str,
+    constraint_reader: MergeConstraintReader,
+) -> BeforeMergeReader:
+    return BeforeMergeReader(
+        plan_builder=plan_builder,
+        renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
+        renamed_kind_detector=build_renamed_kind_node_change_detector(db=db, default_branch_name=default_branch_name),
+        schema_changes=build_schema_change_repository(db=db),
+        constraint_reader=constraint_reader,
+        scope_resolver=MigrationNodeScopeResolver(db=db, diff_repository=diff_repository),
+        scope_selector=MigrationScopeSelector(),
+        clock=Timestamp,
+    )
+
+
+def build_before_merge_step_validator(
+    *, before_merge_check: BeforeMergeCheck, constraint_validator: DataConstraintValidator
+) -> BeforeMergeStepValidator:
+    return BeforeMergeStepValidator(before_merge_check=before_merge_check, constraint_validator=constraint_validator)
+
+
+def build_before_merge_migration_counter(migration_counter: MigrationCounter) -> BeforeMergeMigrationCounter:
+    return BeforeMergeMigrationCounter(
+        step_counter=build_planned_step_migration_counter(migration_counter=migration_counter),
+        scope_selector=MigrationScopeSelector(),
+    )
 
 
 def build_before_merge_out_of_date_reader(

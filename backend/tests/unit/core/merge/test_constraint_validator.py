@@ -5,14 +5,16 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import DiffAction, SchemaPathType
 from infrahub.core.diff.model.diff import SchemaConflict
-from infrahub.core.diff.model.path import NodeDiffFieldSummary
-from infrahub.core.merge.constraints import MergeConstraintValidationResult, MergeConstraintValidator
+from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary
+from infrahub.core.merge.constraints import ConflictedField, MergeConstraintValidationResult, MergeConstraintValidator
 from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.factory import build_planned_kind_renames
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import (
@@ -107,7 +109,10 @@ async def test_diff_nodes_of_the_schema_kinds_give_no_constraint(
         kind_renames=build_planned_kind_renames(),
     )
 
-    result = await validator.validate(plan=plan_without_a_step(equivalence_base_schema))
+    constraints, conflicted_fields = await validator.read_constraints(plan=plan_without_a_step(equivalence_base_schema))
+    result = await validator.validate(
+        constraints=constraints, conflicted_fields=conflicted_fields, schema=equivalence_base_schema
+    )
 
     assert determiner.requests == [
         DataDiffConstraintRequest(schema_branch=equivalence_base_schema, kinds=[DEVICE_KIND])
@@ -136,7 +141,12 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
         kind_renames=build_planned_kind_renames(),
     )
 
-    result = await validator.validate(plan=plan_without_a_step(equivalence_base_schema))
+    constraints, conflicted_fields = await validator.read_constraints(plan=plan_without_a_step(equivalence_base_schema))
+    assert constraints == (NAME_REGEX_CONSTRAINT,)
+    assert conflicted_fields == frozenset()
+    result = await validator.validate(
+        constraints=constraints, conflicted_fields=conflicted_fields, schema=equivalence_base_schema
+    )
 
     assert len(migration_validation.messages) == 1
     message = migration_validation.messages[0]
@@ -158,6 +168,109 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
     ]
 
 
+async def test_duplicate_names_on_nodes_created_on_different_branches_give_one_failed_validation(
+    equivalence_base_schema: SchemaBranch, source_branch: Branch
+) -> None:
+    path = SchemaPath(
+        path_type=SchemaPathType.ATTRIBUTE, schema_kind=DEVICE_KIND, field_name="name", property_name="unique"
+    )
+    constraint = SchemaUpdateConstraintInfo(path=path, constraint_name="attribute.unique.update")
+    violations = [
+        SchemaViolation(
+            node_id=node_id,
+            node_kind=DEVICE_KIND,
+            display_label="edge-01",
+            full_display_label="edge-01",
+            detail="The name 'edge-01' is not unique.",
+        )
+        for node_id in ("branch-device", "main-device")
+    ]
+    validator = MergeConstraintValidator(
+        branch=source_branch,
+        diff_repository=FakeBranchDiffReader(
+            field_summaries=[NodeDiffFieldSummary(kind=DEVICE_KIND, attribute_node_uuids={"name": {"branch-device"}})]
+        ),
+        determiner=RecordingConstraintDeterminer(constraints=[constraint]),
+        constraint_info_merger=build_constraint_info_merger(),
+        migration_validator=RecordingMigrationValidation(
+            responses=[
+                SchemaValidatorPathResponseData(
+                    constraint_name="attribute.unique.update", schema_path=path, violations=violations
+                )
+            ]
+        ),
+        kind_renames=build_planned_kind_renames(),
+    )
+
+    constraints, conflicted_fields = await validator.read_constraints(plan=plan_without_a_step(equivalence_base_schema))
+    result = await validator.validate(
+        constraints=constraints, conflicted_fields=conflicted_fields, schema=equivalence_base_schema
+    )
+
+    assert result.violations == violations
+    assert result.validations == (
+        ValidationOutcome(
+            constraint_name="attribute.unique.update",
+            schema_path=path,
+            result=SchemaChangeValidationResult.FAILED,
+            error=None,
+            failing_nodes_total=2,
+            failing_node_ids=("branch-device", "main-device"),
+            failing_node_details=("The name 'edge-01' is not unique.", "The name 'edge-01' is not unique."),
+            causes=(),
+        ),
+    )
+
+
+async def test_only_violation_on_a_conflicted_field_gives_a_passing_validation(
+    equivalence_base_schema: SchemaBranch, source_branch: Branch
+) -> None:
+    conflict = EnrichedDiffConflict(
+        uuid="name-conflict",
+        base_branch_action=DiffAction.UPDATED,
+        base_branch_value="edge-01",
+        diff_branch_action=DiffAction.UPDATED,
+        diff_branch_value="atlanta",
+    )
+    validator = MergeConstraintValidator(
+        branch=source_branch,
+        diff_repository=FakeBranchDiffReader(
+            conflicts=[(f"data/{ATLANTA_ID}/name/value", conflict)], field_summaries=[field_summary(DEVICE_KIND)]
+        ),
+        determiner=RecordingConstraintDeterminer(constraints=[NAME_REGEX_CONSTRAINT]),
+        constraint_info_merger=build_constraint_info_merger(),
+        migration_validator=RecordingMigrationValidation(
+            responses=[
+                SchemaValidatorPathResponseData(
+                    constraint_name=REGEX_CONSTRAINT, schema_path=NAME_REGEX_PATH, violations=[ATLANTA_VIOLATION]
+                )
+            ]
+        ),
+        kind_renames=build_planned_kind_renames(),
+    )
+
+    constraints, conflicted_fields = await validator.read_constraints(plan=plan_without_a_step(equivalence_base_schema))
+    assert conflicted_fields == frozenset({ConflictedField(node_id=ATLANTA_ID, field_name="name")})
+    result = await validator.validate(
+        constraints=constraints, conflicted_fields=conflicted_fields, schema=equivalence_base_schema
+    )
+
+    assert result.violations == []
+    assert result.schema_conflicts == []
+    assert result.validations == (
+        ValidationOutcome(
+            constraint_name=REGEX_CONSTRAINT,
+            schema_path=NAME_REGEX_PATH,
+            result=SchemaChangeValidationResult.PASSED,
+            error=None,
+            failing_nodes_total=0,
+            failing_node_ids=(),
+            failing_node_details=(),
+            causes=(),
+        ),
+    )
+
+
 async def test_diff_nodes_of_a_kind_that_the_default_branch_renamed_are_checked_under_the_name_that_the_plan_gives(
     equivalence_base_schema: SchemaBranch, source_branch: Branch
 ) -> None:
@@ -168,7 +281,7 @@ async def test_diff_nodes_of_a_kind_that_the_default_branch_renamed_are_checked_
     determiner = RecordingConstraintDeterminer()
     validator = build_validator(source_branch=source_branch, determiner=determiner, kinds=[DEVICE_KIND, TAG_KIND])
 
-    await validator.validate(plan=plan)
+    await validator.read_constraints(plan=plan)
 
     assert plan.final_schema is not None
     assert determiner.requests == [
@@ -186,6 +299,6 @@ async def test_plan_without_a_schema_for_the_default_branch_is_not_validated(
     with pytest.raises(
         ValueError, match=r"^The plan of a merge that its checks accepted holds no schema for the default branch$"
     ):
-        await validator.validate(plan=plan_without_a_step(None))
+        await validator.read_constraints(plan=plan_without_a_step(None))
 
     assert determiner.requests == []

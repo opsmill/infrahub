@@ -17,6 +17,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
+from infrahub.core.merge.constraints import MergeConstraintValidationResult
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler
@@ -108,12 +109,16 @@ def gate_result_without_a_step(
                 final_schema=registry.schema.get_schema_branch(name=destination_branch.name),
             ),
             resolutions=SchemaConflictResolutions(),
+            schema_hash=registry.schema.get_schema_branch(name=source_branch.name).get_hash(),
+            default_branch_schema_hash=registry.schema.get_schema_branch(name=destination_branch.name).get_hash(),
+            resolutions_hash=SchemaConflictResolutions().hash(),
             ancestor_schema=None,
             branch_version=None,
             default_branch_version=None,
             branched_from=source_branch.get_branched_from(),
         ),
         application_id=application_id,
+        constraint_result=MergeConstraintValidationResult(),
         step_ids=(),
     )
 
@@ -547,6 +552,7 @@ def step_applier_with(
     return MergeSchemaStepApplier(
         step_runner=step_runner or applier.step_runner,
         validation_runner=validation_runner or applier.validation_runner,
+        scope_resolver=applier.scope_resolver,
         records=records or applier.records,
         metadata_store=applier.metadata_store,
         version_resolver=applier.version_resolver,
@@ -577,7 +583,6 @@ def fail_in_the_graph_merge(
             ),
             diff_locker=graph_merger.diff_locker,
             schema_gate=graph_merger.schema_gate,
-            constraint_validator=graph_merger.constraint_validator,
         ),
     )
 

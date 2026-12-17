@@ -21,17 +21,14 @@ from infrahub.core.merge.builder import (
     build_unstored_before_merge_check,
 )
 from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
-from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.graph_merger import GraphMerger
+from infrahub.core.merge.schema_plan_builder import MergeRegistrySchemaReader
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
+from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.factory import build_planned_kind_renames, build_renamed_field_change_detector
 from infrahub.core.timestamp import Timestamp
-from infrahub.core.validators.constraint_merge import build_constraint_info_merger
-from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 
@@ -111,25 +108,17 @@ class TestDiffCoordinatorLocks:
                 schema_gate=build_merge_schema_gate(
                     db=session_db,
                     plan_builder=build_merge_schema_plan_builder(
+                        current_schemas=MergeRegistrySchemaReader(schema_source=registry.schema),
                         db=session_db,
-                        diff_repository=diff_repository,
                         schema_reader=await get_component_registry().get_component(
                             DatabaseStoredSchemaReader, db=session_db, branch=diff_branch
                         ),
                     ),
-                    renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
+                    diff_repository=diff_repository,
                     conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
                     before_merge_check=build_unstored_before_merge_check(),
                     source_branch=diff_branch,
                     destination_branch=default_branch,
-                ),
-                constraint_validator=MergeConstraintValidator(
-                    branch=diff_branch,
-                    diff_repository=diff_repository,
-                    determiner=build_constraint_validator_determiner(db=session_db, branch=diff_branch),
-                    constraint_info_merger=build_constraint_info_merger(),
-                    migration_validator=schema_validate_migrations,
-                    kind_renames=build_planned_kind_renames(),
                 ),
             )
 

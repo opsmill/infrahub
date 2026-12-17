@@ -97,6 +97,9 @@ class BranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, Br
             copy = schema.duplicate_with_own_cache(name=branch_name)
             return BranchSchemaState(branch=stored_branch, schema=copy, schema_hash=copy.get_hash())
 
+    async def read_schema(self, *, branch_name: str) -> SchemaBranch:
+        return (await self.read(branch_name=branch_name)).schema
+
     async def refresh_registry(self, *, branch_name: str) -> SchemaBranch:
         """Return the schema of the branch in the registry, after reloading it when its hash differs from the stored one.
 
