@@ -150,7 +150,11 @@ class TestProfileSources:
         default_branch_scope_class.update_schema_hash()
         groups = await create_groups(db=db)
         tags = {name: (await add_node(db=db, kind=InfrahubKind.TAG, name=name)).id for name in ("blue", "red")}
-        return {**groups, **tags}
+        sync = await add_node(db=db, kind=InfrahubKind.ACCOUNT, name="cmdb-sync", password="a-password")
+        repository = await add_node(
+            db=db, kind=InfrahubKind.REPOSITORY, name="infra-data", location="git@example.com:infra-data.git"
+        )
+        return {**groups, **tags, "cmdb-sync": sync.id, "infra-data": repository.id}
 
     async def create_profile(
         self, db: InfrahubDatabase, branch: Branch, session: AccountSession, name: str, **variables: Any
@@ -626,6 +630,68 @@ class TestProfileSources:
         assert sorted(router["tags_sources"]) == sorted(
             template_id if key == "template" else dataset[key] for key in expected
         )
+
+    async def test_device_holds_the_sources_of_its_profile_until_the_profile_goes_away(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        profile_id = await self.create_profile(
+            db,
+            branch,
+            session,
+            "synced-description",
+            description="managed by sync",
+            metadata={
+                "target_field_sources": field_sources(("description", [dataset["cmdb-sync"], dataset["infra-data"]]))
+            },
+        )
+        router_id = await self.create_router(db, branch, session, "router-synced-description", profile_id)
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] == "managed by sync"
+        assert sorted(router["description_sources"]) == sorted(
+            [dataset["cmdb-sync"], dataset["infra-data"], profile_id]
+        )
+
+        await self.update_router(db, branch, session, router_id, profiles=[])
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert router["description"] is None
+        assert router["description_sources"] == []
+
+    async def test_device_created_from_a_template_holds_its_sources_and_the_template(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        template_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_TEMPLATE,
+            kind="TemplateTestRouter",
+            session=session,
+            name="template-synced",
+            metadata={"target_sources": ids(dataset["cmdb-sync"])},
+        )
+        router_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_ROUTER_FROM_TEMPLATE % NO_TAGS_INPUT,
+            kind=ROUTER,
+            session=session,
+            name="router-from-template-synced",
+            template=template_id,
+        )
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["sources"]) == sorted([dataset["cmdb-sync"], template_id])
 
     @pytest.mark.parametrize(
         ("metadata", "field_name"),
