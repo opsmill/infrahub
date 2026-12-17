@@ -47,7 +47,6 @@ export function SearchResultNodeContent({ node, schema }: SearchResultNodeConten
   return <SearchResultNodeSummary schema={schema} object={object} />;
 }
 
-// Every row splits its attributes into this many equal columns, so each column lines up across rows of different kinds.
 const MAX_ATTRIBUTES = 7;
 
 interface SearchResultNodeSummaryProps {
@@ -81,11 +80,8 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
           <SearchResultNodeKind schema={schema} />
         </Row>
 
-        {/* A fixed height keeps loaded rows as high as the loading rows. */}
-        <div
-          className="mt-1 grid h-7 gap-x-5 overflow-hidden text-foreground-muted"
-          style={{ gridTemplateColumns: `repeat(${MAX_ATTRIBUTES}, minmax(0, 1fr))` }}
-        >
+        {/* One equal column per attribute the row can show lines each column up across kinds, and a fixed height keeps loaded rows as high as the loading rows. */}
+        <div className="mt-1 grid h-7 grid-cols-7 gap-x-5 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
