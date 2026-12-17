@@ -54,8 +54,13 @@ mutation ($id: String!, $applies_to: String!) {
 }
 """
 CREATE_GLOBAL_PERMISSION = """
-mutation {
-    CoreGlobalPermissionCreate(data: { action: { value: "manage_ownership" }, decision: { value: 6 } }) { ok }
+mutation ($action: String!) {
+    CoreGlobalPermissionCreate(data: { action: { value: $action }, decision: { value: 6 } }) { ok }
+}
+"""
+UPDATE_OBJECT_PERMISSION_DESCRIPTION = """
+mutation ($id: String!, $description: String!) {
+    CoreObjectPermissionUpdate(data: { id: $id, description: { value: $description } }) { ok }
 }
 """
 UPDATE_TAG = """
@@ -217,7 +222,7 @@ async def test_community_refuses_to_save_a_permission_with_an_enterprise_value(
     results = [
         await _run(db, default_branch, CREATE_OBJECT_PERMISSION, action="update", applies_to="owned_objects"),
         await _run(db, default_branch, CREATE_OBJECT_PERMISSION, action="hand_over", applies_to="all_objects"),
-        await _run(db, default_branch, CREATE_GLOBAL_PERMISSION),
+        await _run(db, default_branch, CREATE_GLOBAL_PERMISSION, action="manage_ownership"),
         await _run(db, default_branch, UPDATE_OBJECT_PERMISSION, id=existing.id, applies_to="objects_without_owners"),
     ]
     accepted = await _run(db, default_branch, CREATE_OBJECT_PERMISSION, action="update", applies_to="all_objects")
@@ -234,6 +239,54 @@ async def test_community_refuses_to_save_a_permission_with_an_enterprise_value(
         (permission.action.value.value, permission.applies_to.value.value) for permission in object_permissions
     ) == [("update", "all_objects"), ("view", "all_objects")]
     assert await NodeManager.count(db=db, schema=InfrahubKind.GLOBALPERMISSION, branch=default_branch) == 0
+
+
+async def test_save_check_reads_the_values_that_the_node_holds(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    permission_node_classes: None,
+) -> None:
+    """A schema from before `applies_to` reads all nodes, and the update of another field checks the stored values."""
+    # A plain node skips the check, as a permission stored by Infrahub Enterprise does.
+    stored = await Node.init(db=db, schema=InfrahubKind.OBJECTPERMISSION)
+    await stored.new(
+        db=db,
+        namespace="Builtin",
+        name="Tag",
+        action=PermissionAction.UPDATE.value,
+        decision=ALLOW_ALL,
+        applies_to=PermissionAppliesTo.OWNED_OBJECTS.value,
+    )
+    await stored.save(db=db)
+    old_schema = registry.schema.get_node_schema(
+        name=InfrahubKind.OBJECTPERMISSION, branch=default_branch, duplicate=True
+    )
+    old_schema.attributes = [attribute for attribute in old_schema.attributes if attribute.name != "applies_to"]
+    old_schema.human_friendly_id = ["namespace__value", "name__value", "action__value", "decision__value"]
+    old_schema.uniqueness_constraints = [old_schema.human_friendly_id]
+    old_schema.display_label = "object:{{ namespace__value }}:{{ name__value }}"
+
+    refused = await _run(db, default_branch, UPDATE_OBJECT_PERMISSION_DESCRIPTION, id=stored.id, description="new")
+    accepted = await _run(db, default_branch, CREATE_GLOBAL_PERMISSION, action="edit_default_branch")
+    old_schema_permission = await ObjectPermissionNode.init(db=db, schema=old_schema, branch=default_branch)
+    await old_schema_permission.new(
+        db=db, namespace="Builtin", name="Device", action=PermissionAction.VIEW.value, decision=ALLOW_ALL
+    )
+    await old_schema_permission.save(db=db)
+
+    assert [error.message for error in refused.errors or []] == [
+        "The value 'owned_objects' of applies_to needs Infrahub Enterprise"
+    ]
+    assert accepted.errors is None
+    reloaded = await NodeManager.get_one(
+        db=db, kind=CoreObjectPermission, id=stored.id, branch=default_branch, raise_on_error=True
+    )
+    assert reloaded.description.value is None
+    global_permissions = await NodeManager.query(db=db, schema=InfrahubKind.GLOBALPERMISSION, branch=default_branch)
+    assert [permission.get_attribute("action").value for permission in global_permissions] == ["edit_default_branch"]
+    object_permissions = await NodeManager.query(db=db, schema=CoreObjectPermission, branch=default_branch)
+    assert sorted(permission.name.value for permission in object_permissions) == ["Device", "Tag"]
 
 
 async def test_stored_enterprise_value_gives_no_right(
