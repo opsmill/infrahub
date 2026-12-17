@@ -52,6 +52,7 @@ import type {
 import { getRelationshipLabel } from "@/entities/schema/domain/rules/get-relationship-label";
 import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 import { FieldSchemaIcon } from "@/entities/schema/ui/field-schema-icon";
+import { useFieldLabel } from "@/entities/schema/ui/hooks/use-field-label";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface TableColumnHeaderProps {
@@ -304,11 +305,7 @@ function ColumnHeaderMenu({
   const [showFilterForm, setShowFilterForm] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const currentColumnFilters = filters.find((f) => isFieldFiltered(f, columnSchema.name));
-  const isRelationship = isRelationshipSchema(columnSchema);
-  const { schema: peerSchema } = useSchema(isRelationship ? columnSchema.peer : undefined);
-  const label = isRelationship
-    ? getRelationshipLabel(columnSchema, peerSchema)
-    : (columnSchema.label ?? columnSchema.name);
+  const label = useFieldLabel(columnSchema);
 
   const canFilter = isFilterableField(columnSchema);
 

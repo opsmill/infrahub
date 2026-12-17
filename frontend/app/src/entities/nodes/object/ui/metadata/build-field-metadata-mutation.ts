@@ -1,86 +1,34 @@
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
+import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
+import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
-const metadataFields = ["source", "owner", "is_protected"];
+interface BuildFieldMetadataMutationParams {
+  objectData: NodeObjectWithMetadata;
+  fieldSchema: AttributeSchema | RelationshipSchema;
+  formValues: Record<string, unknown>;
+}
 
-const isValueValid = (value: any) => {
-  if (value === undefined) {
-    // Value should not be undefined
-    return false;
-  }
+export function buildFieldMetadataMutation({
+  objectData,
+  fieldSchema,
+  formValues,
+}: BuildFieldMetadataMutationParams) {
+  const isRelationship = isRelationshipSchema(fieldSchema);
+  const metadata = Object.fromEntries(
+    Object.entries(formValues)
+      .map(([name, value]) => [isRelationship ? `_relation__${name}` : name, getIdOrValue(value)])
+      .filter(([, value]) => value !== undefined && value !== "")
+  );
 
-  if (typeof value === "string") {
-    // Verify empty string
-    return !!value;
-  }
+  if (!isRelationship) return { id: objectData.id, [fieldSchema.name]: metadata };
 
-  // Verify number
-  return !isNaN(value);
-};
+  const relationship = objectData[fieldSchema.name];
+  const peerId = isNodeRelationshipOne(relationship) ? relationship.node?.id : undefined;
 
-const buildFieldMetadataMutation = (
-  schema: ModelSchema,
-  data: any,
-  row: any,
-  type: "attribute" | "relationship",
-  attributeOrRelationshipName: string,
-  attributeOrRelationshipToEdit: any
-) => {
-  const cleanedData = Object.entries(data).reduce((acc, [key, value]: [string, any]) => {
-    if (!isValueValid(value?.id || value) || !metadataFields.includes(key)) {
-      return acc;
-    }
+  return { id: objectData.id, [fieldSchema.name]: { id: peerId, ...metadata } };
+}
 
-    if (type === "relationship") {
-      return {
-        ...acc,
-        [`_relation__${key}`]: value?.id || value,
-      };
-    }
-
-    return {
-      ...acc,
-      [key]: value?.id || value,
-    };
-  }, {});
-
-  if (type === "relationship") {
-    const relationshipSchema = schema.relationships?.find(
-      (s) => s.name === attributeOrRelationshipName
-    );
-
-    if (relationshipSchema?.cardinality === "many") {
-      const newRelationshipList = row[attributeOrRelationshipName].map((item: any) => {
-        if (item?.node?.id === attributeOrRelationshipToEdit.id) {
-          return {
-            ...cleanedData,
-            id: item.node?.id,
-          };
-        }
-
-        return {
-          id: item.node?.id,
-        };
-      });
-
-      return {
-        id: row.id,
-        [attributeOrRelationshipName]: newRelationshipList,
-      };
-    }
-
-    return {
-      id: row.id,
-      [attributeOrRelationshipName]: {
-        id: row[attributeOrRelationshipName]?.node?.id ?? row[attributeOrRelationshipName]?.id,
-        ...cleanedData,
-      },
-    };
-  }
-
-  return {
-    id: row.id,
-    [attributeOrRelationshipName]: cleanedData,
-  };
-};
-
-export default buildFieldMetadataMutation;
+function getIdOrValue(value: unknown) {
+  return typeof value === "object" && value !== null && "id" in value ? value.id : value;
+}
