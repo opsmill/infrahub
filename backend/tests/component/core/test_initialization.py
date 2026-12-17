@@ -1,15 +1,16 @@
 from uuid import UUID
 
 import pytest
+from fast_depends import Provider
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.initialization import first_time_initialization, get_root_node, reset_deployment_id
 from infrahub.core.preferences.repository import PreferenceRepository
+from infrahub.core.protocols import CoreAccount
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.template_fingerprint.models import TemplateFamily
-from infrahub.core.template_fingerprint.planner import TemplateFingerprintPlanner
 from infrahub.database import InfrahubDatabase
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from tests.helpers.task_manager import setup_task_manager_once
@@ -96,7 +97,12 @@ SEEDED_TEST_KINDS = {
 
 class TestFirstStartTemplateFingerprints(TemplateFingerprintTestBase):
     async def test_first_start_records_every_template_and_next_update_recomputes_nothing(
-        self, db: InfrahubDatabase, fingerprint_schema: None, monkeypatch: pytest.MonkeyPatch
+        self,
+        db: InfrahubDatabase,
+        fingerprint_schema: None,
+        monkeypatch: pytest.MonkeyPatch,
+        admin_account: CoreAccount,
+        dependency_provider: Provider,
     ) -> None:
         await self.create_branch_with_schema(
             db=db, branch_name=SEED_BRANCHES[1], schema=schema_variant(owner_display_label="{{ code__value }}")
@@ -117,16 +123,14 @@ class TestFirstStartTemplateFingerprints(TemplateFingerprintTestBase):
             }
             assert {branch for branch, _ in keys} == set(SEED_BRANCHES)
 
-            for branch_name in SEED_BRANCHES:
-                plan = TemplateFingerprintPlanner(
-                    default_branch="main", event_branch=branch_name, branch_deleted=False
-                ).plan(schema=self.collector().collect(family=family), recorded=records)
-                assert plan.to_recompute == []
-                assert plan.to_record == []
-
-        labels = {
-            (record.key.branch, record.key.kind): record.fingerprint
-            for record in await self.recorded(db=db, family=TemplateFamily.DISPLAY_LABEL_JINJA2)
-        }
+        labels = await self.recorded_by_key(db=db, family=TemplateFamily.DISPLAY_LABEL_JINJA2)
         assert labels[SEED_BRANCHES[1], OWNER] != labels["main", OWNER]
         assert labels[SEED_BRANCHES[1], DEVICE] == labels["main", DEVICE]
+        seeded = {family: await self.recorded_by_key(db=db, family=family) for family in TemplateFamily}
+
+        recorder = await self.run_setup_flows(
+            admin_account=admin_account, dependency_provider=dependency_provider, branches=SEED_BRANCHES
+        )
+
+        assert recorder.submit_calls == []
+        assert {family: await self.recorded_by_key(db=db, family=family) for family in TemplateFamily} == seeded
