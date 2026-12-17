@@ -1,0 +1,67 @@
+backend/infrahub/core/schema_change/constants.py
+  s_3faa8049e4532d::t_f74ee7c8c51a61 43-44
+backend/infrahub/core/schema_change/factory.py
+  s_3faa8049e4532d::t_355efadaf86074 24-26,84
+backend/infrahub/core/schema_change/impact/impact_builder.py
+  s_3faa8049e4532d::t_d49b40bae60f66 18
+backend/infrahub/core/schema_change/impact_repository.py
+  s_3faa8049e4532d::t_d394ff2ecc371c 37-42
+backend/infrahub/core/schema_change/protocols.py
+  s_3faa8049e4532d::t_9b8e400dcbf8d4 24-25
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_3faa8049e4532d::t_81ce16c2b9de27 19,23-24,33
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_3faa8049e4532d::t_9e88649c055929 15,21,47,81
+backend/tests/benchmark/intensive/test_staged_schema_impact.py
+  s_3faa8049e4532d::t_5f575f4e813e17 14
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_3faa8049e4532d::t_9f9b9443679300 13
+backend/tests/component/core/schema_change/helpers.py
+  s_3faa8049e4532d::t_f395d2ec74b052 31,37-40
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_3faa8049e4532d::t_5af1d0069951b7 27,41,284
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_3faa8049e4532d::t_354f4c539d3a15 15
+backend/tests/component/core/schema_change/staging/test_impact_calculation.py
+  s_3faa8049e4532d::t_8d04d279c551dc 15,30,77
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_3faa8049e4532d::t_781635ce9a7b7c 16
+backend/tests/component/core/schema_change/staging/test_older_registry_schema.py
+  s_3faa8049e4532d::t_087cb4a7f59a3f 18
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_3faa8049e4532d::t_0a9b4d61d2933d 20,47
+backend/tests/component/git/test_import_schema_staged_change.py
+  s_3faa8049e4532d::t_0eb678533b700c 10
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_3faa8049e4532d::t_78569eb15986e9 40,46-48
+backend/tests/unit/core/schema_change/impact/test_impact_builder.py
+  s_3faa8049e4532d::t_6543bcc4f31c50 22,27-29
+backend/tests/unit/core/schema_change/impact/test_migration_dependency.py
+  s_3faa8049e4532d::t_6d1d864e65bb84 14
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_3faa8049e4532d::t_a4fbcbf79300a8 9-10,57-58
+backend/tests/unit/core/schema_change/staging/test_apply_admission.py
+  s_3faa8049e4532d::t_2a97e66dcf495e 10
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_3faa8049e4532d::t_8847508839a1bf 28
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_3faa8049e4532d::t_0a09331803508b 34
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_3faa8049e4532d::t_e2b8b905ab5cdb 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af590b7204a4bbc338f01e8b51d11d0a1c3ad103",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
