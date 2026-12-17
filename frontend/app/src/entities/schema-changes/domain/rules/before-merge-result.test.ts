@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { mapToBeforeMergeResult } from "@/entities/schema-changes/api/before-merge-result.mappers";
+import { mapToSchemaChangeSummary } from "@/entities/schema-changes/api/schema-change.mappers";
 import type { BeforeMergeStep } from "@/entities/schema-changes/domain/model/before-merge-result";
 
 import {
@@ -9,8 +10,12 @@ import {
   generateBeforeMergeStepWire,
   generateWouldFailStepWire,
 } from "../../../../../tests/fake/before-merge-result";
-import { generateSchemaChangeOperation } from "../../../../../tests/fake/schema-change";
 import {
+  generateSchemaChangeOperation,
+  generateSummaryWire,
+} from "../../../../../tests/fake/schema-change";
+import {
+  findListedRevision,
   getMergeCheckState,
   getMergeStop,
   getOperationOnMain,
@@ -247,5 +252,35 @@ describe("getMergeStop", () => {
     expect(
       getMergeStop(result({}, [{ ...step(0, "WOULD_FAIL", 1), direction: "DEFAULT_ON_BRANCH" }]))
     ).toBeNull();
+  });
+});
+
+describe("findListedRevision", () => {
+  const LISTED = [
+    mapToSchemaChangeSummary(generateSummaryWire({ id: "change-2", version: 2 })),
+    mapToSchemaChangeSummary(generateSummaryWire({ id: "change-1", version: 1 })),
+  ];
+
+  test.each([
+    ["by its ID", { id: "change-1", branch: "add-serial", version: 9 }, "change-1"],
+    [
+      "by its version on the branch",
+      { id: "other-id", branch: "add-serial", version: 2 },
+      "change-2",
+    ],
+    [
+      "not by the version of another branch",
+      { id: "other-id", branch: "main", version: 2 },
+      undefined,
+    ],
+  ])("finds the schema change of a step %s", (_, schemaChange, expectedId) => {
+    // GIVEN
+    const step = onlyStep({}, [generateBeforeMergeStepWire({ schema_change: schemaChange })]);
+
+    // WHEN
+    const listed = findListedRevision(step, LISTED, "add-serial");
+
+    // THEN
+    expect(listed?.id).toBe(expectedId);
   });
 });

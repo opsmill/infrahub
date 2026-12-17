@@ -177,3 +177,8 @@ export const STAGED_STATE_LOOK: Record<StagedState, StatusLook> = {
   WOULD_FAIL: FAILED_LOOK,
   READY: { icon: "mdi:check-circle-outline", tone: "success" },
 };
+
+/** The word for one item, or for several of them, to follow a number that is set apart. */
+export function plural(count: number, word: string): string {
+  return count === 1 ? word : `${word}s`;
+}

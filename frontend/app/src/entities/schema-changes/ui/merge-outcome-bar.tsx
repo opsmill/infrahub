@@ -5,7 +5,6 @@ import { Button as AriaButton } from "react-aria-components";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
-import { pluralize } from "@/shared/utils/string";
 
 import {
   MERGE_OUTCOMES,
@@ -13,6 +12,8 @@ import {
   type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
+  getSectionDetail,
+  getSectionName,
   MERGE_OUTCOME_FILL,
   MERGE_OUTCOME_LABEL,
   MERGE_OUTCOME_TEXT,
@@ -23,20 +24,6 @@ interface MergeOutcomeBarProps {
   mainBranchName: string;
   /** Opens the first schema change that holds an operation with this outcome, at that operation. */
   onSelect: (count: MergeOutcomeCount) => void;
-}
-
-function getSectionName(count: MergeOutcomeCount, main: string): string {
-  return `${pluralize(count.operations.length, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]} on ${main}`;
-}
-
-function getSectionDetail(count: MergeOutcomeCount): string {
-  return [
-    count.failingNodes > 0 && pluralize(count.failingNodes, "object"),
-    count.migrationCount > 0 && pluralize(count.migrationCount, "migration"),
-    pluralize(count.stepCount, "schema change"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 /** The outcomes whose words do not fit under their section, measured again whenever the bar resizes. */

@@ -1,15 +1,25 @@
 import { describe, expect, test } from "vitest";
 
+import { mapToSchemaChangeDetail } from "@/entities/schema-changes/api/schema-change.mappers";
 import type {
   StagedImpactState,
   StagedStateInput,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
+  getApplySteps,
   getDataEffect,
+  getSchemaChangeFailures,
+  getStagedProgressMark,
   getStagedState,
+  getStagedStateOf,
   isStagedWorkInProgress,
   STAGED_WORK_RUNNING_LIMIT_MS,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
+
+import {
+  generateApplyRefusedWire,
+  generateDetailWire,
+} from "../../../../../tests/fake/schema-change";
 
 const CALCULATED_AT = "2026-12-15T10:00:00Z";
 const BEFORE = "2026-12-15T09:00:00Z";
@@ -166,5 +176,44 @@ describe("getDataEffect", () => {
 
     // THEN
     expect(effect).toEqual({ changedNodes: 53, deleted: { object: 8, value: 38, peer: 5 } });
+  });
+});
+
+describe("the staged schema change read by its ID", () => {
+  const STAGED = mapToSchemaChangeDetail(generateApplyRefusedWire());
+
+  test("has the state of its last apply, refused after its impact, and an applied one has none", () => {
+    // GIVEN
+    const applied = mapToSchemaChangeDetail(generateDetailWire());
+
+    // WHEN
+    const states = [getStagedStateOf(STAGED), getStagedStateOf(applied)];
+
+    // THEN
+    expect(states).toEqual(["APPLY_FAILED", null]);
+  });
+
+  test("lists the steps of its applies", () => {
+    // WHEN
+    const steps = getApplySteps(STAGED);
+
+    // THEN
+    expect(steps.map(({ id }) => id)).toEqual(["apply-step-1"]);
+  });
+
+  test("marks the operations that its impact would make fail", () => {
+    // WHEN
+    const failures = getSchemaChangeFailures(STAGED);
+
+    // THEN
+    expect(failures.paths).toEqual(["schema/LocationSite/city/optional"]);
+  });
+
+  test("marks its progress with its state and the time of its impact", () => {
+    // WHEN
+    const mark = getStagedProgressMark(STAGED, "APPLY_FAILED");
+
+    // THEN
+    expect(mark).toBe("APPLY_FAILED 2026-12-15T14:18:51Z");
   });
 });

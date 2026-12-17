@@ -5,19 +5,12 @@ import React from "react";
 import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
-import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import { SchemaChangeNotFoundError } from "@/entities/schema-changes/domain/model/schema-change-not-found-error";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { getRevisionOnMain } from "@/entities/schema-changes/domain/rules/before-merge-result";
-import { getStepValidations } from "@/entities/schema-changes/domain/rules/schema-change-summary";
 import {
-  getOperationFailures,
-  type OperationFailures,
-} from "@/entities/schema-changes/domain/rules/schema-operation-effect";
-import {
-  getImpactValidations,
-  getStagedApplies,
-  getStagedState,
+  getSchemaChangeFailures,
+  getStagedStateOf,
   isStagedStateRunning,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useGetSchemaChange } from "@/entities/schema-changes/ui/queries/get-schema-change.query";
@@ -42,27 +35,6 @@ interface SchemaChangeDetailsProps {
   navigation: React.ReactNode;
 }
 
-function getStaged(change: SchemaChangeDetail | undefined): StagedState | null {
-  if (change?.status !== SchemaChangeStatus.STAGED) return null;
-  return getStagedState({ impact: change.impact, applies: getStagedApplies(change.steps.items) });
-}
-
-/** The operations that a failed validation marks as failed, and those of a staged schema change that no longer fit. */
-function getFailures(change: SchemaChangeDetail): OperationFailures {
-  const stepFailures = getOperationFailures(getStepValidations(change.steps.items));
-  if (!change.impact) return stepFailures;
-
-  const impactFailures = getOperationFailures(getImpactValidations(change.impact));
-  return {
-    positions: [
-      ...stepFailures.positions,
-      ...impactFailures.positions,
-      ...change.impact.invalid_operations.map(({ position }) => position),
-    ],
-    paths: [...stepFailures.paths, ...impactFailures.paths],
-  };
-}
-
 /** Reads every schema change query again once an apply or a calculation that the page watched ends. */
 function useRefreshWhenStagedSettles(stagedState: StagedState | null) {
   const queryClient = useQueryClient();
@@ -84,7 +56,7 @@ export function SchemaChangeDetails({
   navigation,
 }: SchemaChangeDetailsProps) {
   const { data: change, error, isPending, refetch } = useGetSchemaChange({ schemaChangeId });
-  const stagedState = getStaged(change);
+  const stagedState = getStagedStateOf(change);
   const resultOnMain = useResultOnMain();
   const { scope } = useSchemaChangeHistory();
   useRefreshWhenStagedSettles(stagedState);
@@ -148,7 +120,7 @@ export function SchemaChangeDetails({
     );
   }
 
-  const failures = getFailures(change);
+  const failures = getSchemaChangeFailures(change);
   const onMainStep = resultOnMain ? getRevisionOnMain(resultOnMain.result, change)?.step : null;
 
   return (

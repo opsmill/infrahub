@@ -10,12 +10,12 @@ import type {
   BeforeMergeResult,
   BeforeMergeStep,
 } from "@/entities/schema-changes/domain/model/before-merge-result";
-import type { SchemaChangeSummary } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   countMergeOutcomes,
   type MergeOutcomeCount,
 } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
+  findListedRevision,
   getMergeCheckState,
   getMergeStop,
   type MergeStop,
@@ -60,21 +60,6 @@ import {
   useSchemaChangeHistory,
 } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
-
-/** The schema change of the branch that a step applies, as the history lists it: by its ID, or by its version. */
-function findListedRevision(
-  step: BeforeMergeStep,
-  changes: SchemaChangeSummary[],
-  branchName: string
-): SchemaChangeSummary | undefined {
-  const change = step.schema_change;
-  if (!change) return undefined;
-  return changes.find(
-    ({ id, version }) =>
-      id === change.id ||
-      (change.branch === branchName && change.version !== null && version === change.version)
-  );
-}
 
 interface MergeStopTextProps {
   stop: MergeStop;

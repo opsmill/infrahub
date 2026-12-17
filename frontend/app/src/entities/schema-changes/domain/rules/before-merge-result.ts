@@ -216,3 +216,18 @@ export function getOperationOnMain(step: BeforeMergeStep, position: number): Ope
     migrations,
   };
 }
+
+/** The schema change of the branch that a step applies, as the history lists it: by its ID, or by its version. */
+export function findListedRevision(
+  step: BeforeMergeStep,
+  changes: SchemaChangeSummary[],
+  branchName: string
+): SchemaChangeSummary | undefined {
+  const change = step.schema_change;
+  if (!change) return undefined;
+  return changes.find(
+    ({ id, version }) =>
+      id === change.id ||
+      (change.branch === branchName && change.version !== null && version === change.version)
+  );
+}

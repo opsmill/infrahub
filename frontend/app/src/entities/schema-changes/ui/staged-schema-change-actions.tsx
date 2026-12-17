@@ -11,6 +11,7 @@ import { pluralize } from "@/shared/utils/string";
 
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { getStagedProgressMark } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
 import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
 import { useApplyStagedSchemaChange } from "@/entities/schema-changes/ui/queries/apply-staged-schema-change.mutation";
@@ -104,14 +105,10 @@ function DiscardDescription({ change }: { change: SchemaChangeDetail }) {
   );
 }
 
-function getProgressMark(change: SchemaChangeDetail, state: StagedState): string {
-  return `${state} ${change.impact?.calculated_at ?? ""}`;
-}
-
 /** Reads the staged schema change again until the task that a request started has changed it. */
 function useRefreshStagedUntilStarted(change: SchemaChangeDetail, state: StagedState) {
   return useRefreshUntilStarted({
-    mark: getProgressMark(change, state),
+    mark: getStagedProgressMark(change, state),
     queryKey: schemaChangesQueryKeys.all,
     intervalMs: STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
     timeoutMs: STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,

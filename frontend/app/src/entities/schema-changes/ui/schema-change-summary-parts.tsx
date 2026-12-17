@@ -4,9 +4,7 @@ import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-export function plural(count: number, word: string): string {
-  return count === 1 ? word : `${word}s`;
-}
+import { plural } from "@/entities/schema-changes/ui/schema-change.view";
 
 /** A value the reader looks for first, such as a branch name, set apart from the sentence. */
 export function Highlight({ children }: { children: React.ReactNode }) {

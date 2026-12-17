@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { mapToBeforeMergeResult } from "@/entities/schema-changes/api/before-merge-result.mappers";
+import type { MergeOutcomeCount } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import { getMergeStop } from "@/entities/schema-changes/domain/rules/before-merge-result";
 
 import {
@@ -11,6 +12,8 @@ import {
   getMergeStopPlace,
   getMergeStopVersion,
   getNotCheckedAfterText,
+  getSectionDetail,
+  getSectionName,
 } from "./result-on-main.view";
 
 type StepWire = ReturnType<typeof generateBeforeMergeStepWire>;
@@ -65,5 +68,41 @@ describe("the words for where the merge would stop", () => {
     expect(getMergeStopPlace(stop, stop.total)).toBe("schema change 1");
     expect(getMergeStopPlace(stop, 80)).toBe("1 of 80");
     expect(getMergeStopVersion(stop)).toBeNull();
+  });
+});
+
+describe("the words of a section of the bar of outcomes", () => {
+  const [step] = mapToBeforeMergeResult(
+    generateBeforeMergeResultWire({}, [generateBeforeMergeStepWire()])
+  ).steps.items;
+  if (!step) throw new Error("The result has no step");
+  const COUNT: MergeOutcomeCount = {
+    outcome: "WOULD_FAIL",
+    operations: [
+      { step, position: 0 },
+      { step, position: 1 },
+    ],
+    migrationCount: 1,
+    failingNodes: 3,
+    stepCount: 2,
+  };
+
+  test("name its operations and their outcome on the default branch", () => {
+    // WHEN
+    const name = getSectionName(COUNT, "trunk");
+
+    // THEN
+    expect(name).toBe("2 operations would fail on trunk");
+  });
+
+  test("give the failing objects, the migrations and the schema changes, without the ones it has none of", () => {
+    // GIVEN
+    const count = { ...COUNT, migrationCount: 0 };
+
+    // WHEN
+    const detail = getSectionDetail(count);
+
+    // THEN
+    expect(detail).toBe("3 objects · 2 schema changes");
   });
 });

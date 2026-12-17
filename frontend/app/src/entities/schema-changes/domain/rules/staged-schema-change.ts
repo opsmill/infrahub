@@ -3,6 +3,7 @@ import {
   SchemaChangeApplicationType,
   SchemaChangeImpactStatus,
   SchemaChangeMigrationStatus,
+  SchemaChangeStatus,
   SchemaChangeStepStatus,
   SchemaChangeValidationResult,
 } from "@/shared/api/graphql/generated/types";
@@ -10,6 +11,7 @@ import {
 import type {
   ImpactStep,
   MigrationCounts,
+  SchemaChangeDetail,
   SchemaChangeImpact,
   SchemaChangeMigration,
   SchemaChangeStep,
@@ -22,6 +24,11 @@ import type {
   StagedState,
   StagedStateInput,
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
+import { getStepValidations } from "@/entities/schema-changes/domain/rules/schema-change-summary";
+import {
+  getOperationFailures,
+  type OperationFailures,
+} from "@/entities/schema-changes/domain/rules/schema-operation-effect";
 
 const ENDED_WITHOUT_APPLYING: ReadonlySet<SchemaChangeApplicationStatus> = new Set([
   SchemaChangeApplicationStatus.FAILED,
@@ -182,4 +189,38 @@ export function getApplyProgress(migrations: { count: number; items: SchemaChang
 /** The steps of the impact that ran validations, which hold the objects that would fail. */
 export function getImpactValidationSteps(impact: SchemaChangeImpact | null): ImpactStep[] {
   return impact?.steps.items.filter((step) => step.validations.count > 0) ?? [];
+}
+
+/** The state of a staged schema change, or null for a schema change that is not staged. */
+export function getStagedStateOf(change: SchemaChangeDetail | undefined): StagedState | null {
+  if (change?.status !== SchemaChangeStatus.STAGED) return null;
+  return getStagedState({ impact: change.impact, applies: getStagedApplies(change.steps.items) });
+}
+
+/** The steps that record an apply of the staged schema change, in the order they started. */
+export function getApplySteps(change: SchemaChangeDetail): SchemaChangeStep[] {
+  return change.steps.items.filter(
+    (step) => step.application.type === SchemaChangeApplicationType.APPLY
+  );
+}
+
+/** The operations that a failed validation marks as failed, and those of a staged schema change that no longer fit. */
+export function getSchemaChangeFailures(change: SchemaChangeDetail): OperationFailures {
+  const stepFailures = getOperationFailures(getStepValidations(change.steps.items));
+  if (!change.impact) return stepFailures;
+
+  const impactFailures = getOperationFailures(getImpactValidations(change.impact));
+  return {
+    positions: [
+      ...stepFailures.positions,
+      ...impactFailures.positions,
+      ...change.impact.invalid_operations.map(({ position }) => position),
+    ],
+    paths: [...stepFailures.paths, ...impactFailures.paths],
+  };
+}
+
+/** What the task that a request on the staged schema change starts changes once it records its work. */
+export function getStagedProgressMark(change: SchemaChangeDetail, state: StagedState): string {
+  return `${state} ${change.impact?.calculated_at ?? ""}`;
 }

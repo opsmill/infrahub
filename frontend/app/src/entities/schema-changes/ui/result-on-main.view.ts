@@ -1,7 +1,10 @@
 import { pluralize } from "@/shared/utils/string";
 
 import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/before-merge-result";
-import type { MergeOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
+import type {
+  MergeOutcome,
+  MergeOutcomeCount,
+} from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import { getOperationOutcome } from "@/entities/schema-changes/domain/rules/before-merge-outcomes";
 import {
   countResultFailingNodes,
@@ -174,4 +177,20 @@ export function getMergeStopPlace({ place }: MergeStop, total: number | null): s
 export function getNotCheckedAfterText({ notCheckedAfter }: MergeStop): string | null {
   if (notCheckedAfter === 0) return null;
   return `${pluralize(notCheckedAfter, "schema change")} after it ${notCheckedAfter === 1 ? "isn't" : "aren't"} checked`;
+}
+
+/** The name of a section of the bar of outcomes: its operations and their outcome on the default branch. */
+export function getSectionName(count: MergeOutcomeCount, main: string): string {
+  return `${pluralize(count.operations.length, "operation")} ${MERGE_OUTCOME_LABEL[count.outcome]} on ${main}`;
+}
+
+/** What a section of the bar of outcomes adds to its name: failing objects, migrations and schema changes. */
+export function getSectionDetail(count: MergeOutcomeCount): string {
+  return [
+    count.failingNodes > 0 && pluralize(count.failingNodes, "object"),
+    count.migrationCount > 0 && pluralize(count.migrationCount, "migration"),
+    pluralize(count.stepCount, "schema change"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

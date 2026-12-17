@@ -1,10 +1,7 @@
 import { buttonVariants, LinkButton } from "@infrahub/ui";
 import type React from "react";
 
-import {
-  SchemaChangeApplicationStatus,
-  SchemaChangeApplicationType,
-} from "@/shared/api/graphql/generated/types";
+import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
@@ -20,6 +17,7 @@ import type {
 } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import {
   countFailingNodes,
+  getApplySteps,
   getDataEffect,
   getImpactMigrations,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
@@ -49,13 +47,6 @@ export const IMPACT_DATA_ROW_ID = "schema-change-impact-data";
 export const JUMP_BUTTON = buttonVariants({ variant: "outline", size: "xs" });
 
 const DELETED_UNITS: DeletedUnit[] = ["object", "value", "peer"];
-
-/** The steps that record an apply of the staged schema change, in the order they started. */
-export function getApplySteps(change: SchemaChangeDetail): SchemaChangeStep[] {
-  return change.steps.items.filter(
-    (step) => step.application.type === SchemaChangeApplicationType.APPLY
-  );
-}
 
 function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: SchemaChangeStep }) {
   const { data } = useGetStagedApplyProgress({
