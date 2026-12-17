@@ -489,6 +489,27 @@ describe("the result of the merge into the default branch", () => {
     expect(component.getByRole("button", { name: "Check again" }).elements()).toHaveLength(1);
   });
 
+  test("names the default branch by its own name, in the band and in the result of each schema change", async () => {
+    // GIVEN
+    vi.mocked(useDefaultBranch).mockReturnValue(
+      generateBranch({ name: "trunk", is_default: true })
+    );
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+
+    // WHEN
+    const component = await renderBranchTab();
+
+    // THEN
+    const band = component.getByRole("region", { name: "Merge into trunk" });
+    await expect.element(band).toBeVisible();
+    await expect
+      .element(
+        component.getByRole("list", { name: "Operations of the merge by outcome on trunk" })
+      )
+      .toBeVisible();
+    expect(document.body.textContent).not.toMatch(/\bmain\b/);
+  });
+
   test("counts the operations of the merge by their outcome on the default branch", async () => {
     // GIVEN
     mockResult(
