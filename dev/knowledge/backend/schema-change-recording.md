@@ -3,8 +3,8 @@
 > Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-candidates.md](schema-change-candidates.md), [schema-change-merge.md](schema-change-merge.md), [schema-change-apply.md](schema-change-apply.md)
 
 How a schema load stores its schema change while it runs, in which order the migrations of a step
-run, when each record gets each status, what can leave a record `running`, and how a schema change
-gets its version and its parent. The records themselves, the repository, and the reads are in
+run, when each record gets each status, what can leave a record `running`, in which order the
+statements lock the records, and how a schema change gets its version and its parent. The records themselves, the repository, and the reads are in
 [Schema Changes](schema-changes.md).
 
 ## How a load records its schema change
@@ -269,6 +269,19 @@ when the load succeeds. After a failed load, `fail` closes every record that is 
 The records of a migration flow that no task worker starts stay `waiting` while its update stays
 `running`, for example when the worker of an apply stopped after it submitted the flow. They also
 stay `waiting` when the flow run is cancelled before it starts, because no code of the flow runs.
+
+## The order of the locks
+
+The statements that write the records of a schema change lock them in these orders, so that two
+transactions never each wait for a lock that the other holds ([Write Lock Order](write-lock-order.md)):
+
+- A statement that writes a step and its migration or validation records writes the step first.
+- A statement that writes the application of a load or of an apply and its step writes the schema
+  change first, then the application, then the step.
+- A statement that updates the application of a merge updates it before its steps and records.
+- A statement that writes a staged schema change and its impact writes the schema change first
+  ([Staged Schema
+  Changes](schema-change-staging.md#the-statements-of-a-staged-schema-change-and-its-impact)).
 
 ## Versions and parents
 
