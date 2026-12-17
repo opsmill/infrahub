@@ -311,6 +311,7 @@ export function mapToStagedSchemaChange(node: StagedWire): StagedSchemaChange {
             {
               status: application.status,
               at: toDateTime(application.at),
+              updated_at: toDateTime(application.updated_at),
               error: application.error ?? null,
             },
           ]

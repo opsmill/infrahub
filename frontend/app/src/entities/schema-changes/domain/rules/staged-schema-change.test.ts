@@ -58,15 +58,15 @@ describe("getStagedState", () => {
       "applying while its last apply runs",
       {
         impact: impactWith({ status: "RUNNING" }),
-        applies: [{ status: "RUNNING", at: CALCULATED_AT, error: null }],
+        applies: [{ status: "RUNNING", at: CALCULATED_AT, updated_at: CALCULATED_AT, error: null }],
       },
       "APPLYING",
     ],
     [
-      "apply failed when its last apply failed and calculated the latest impact",
+      "apply failed when its last apply failed after it calculated the impact again",
       {
         impact: impactWith(),
-        applies: [{ status: "ROLLED_BACK", at: CALCULATED_AT, error: "Pool exhausted" }],
+        applies: [{ status: "ROLLED_BACK", at: BEFORE, updated_at: AFTER, error: "Pool exhausted" }],
       },
       "APPLY_FAILED",
     ],
@@ -74,7 +74,7 @@ describe("getStagedState", () => {
       "the impact's state once the impact was calculated again after a failed apply",
       {
         impact: impactWith({ calculated_at: AFTER }),
-        applies: [{ status: "FAILED", at: BEFORE, error: "Pool exhausted" }],
+        applies: [{ status: "FAILED", at: BEFORE, updated_at: BEFORE, error: "Pool exhausted" }],
       },
       "READY",
     ],

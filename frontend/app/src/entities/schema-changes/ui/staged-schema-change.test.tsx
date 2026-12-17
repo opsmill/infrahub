@@ -153,7 +153,9 @@ function applyStep(status: "RUNNING" | "ROLLED_BACK", error: string | null = nul
       type: "APPLY",
       status,
       branch: BRANCH,
-      at: "2026-12-15T09:00:00Z",
+      // An apply calculates the impact again after it starts, so the impact is newer than its start.
+      at: "2026-12-15T08:59:58Z",
+      updated_at: "2026-12-15T09:00:05Z",
       error,
     },
   });

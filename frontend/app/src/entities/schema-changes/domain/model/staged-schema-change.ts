@@ -25,6 +25,8 @@ export type StagedState = (typeof STAGED_STATES)[number];
 export interface StagedApply {
   status: SchemaChangeApplicationStatus;
   at: string;
+  /** When the apply last changed: its end, once it ended. */
+  updated_at: string;
   error: string | null;
 }
 

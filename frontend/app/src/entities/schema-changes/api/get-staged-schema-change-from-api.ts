@@ -7,6 +7,7 @@ const STAGED_APPLY_FIELDS = graphql(`
       type
       status
       at
+      updated_at
       error
     }
   }

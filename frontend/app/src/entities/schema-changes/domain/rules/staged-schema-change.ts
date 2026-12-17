@@ -47,18 +47,20 @@ export function getStagedApplies(steps: SchemaChangeStep[]): StagedApply[] {
     .map(({ application }) => ({
       status: application.status,
       at: application.at,
+      updated_at: application.updated_at,
       error: application.error,
     }));
 }
 
 /**
- * The last apply when it ended without applying and no impact was calculated after it. An apply
- * calculates the impact again at the time it starts, so a later impact is a recalculation.
+ * The last apply when it ended without applying and no impact was calculated after it ended. An
+ * apply calculates the impact again while it runs, so only an impact calculated after its end is a
+ * recalculation.
  */
 export function getFailedApply({ impact, applies }: StagedStateInput): StagedApply | null {
   const last = applies.at(-1);
   if (!last || !ENDED_WITHOUT_APPLYING.has(last.status)) return null;
-  if (impact && Date.parse(impact.calculated_at) > Date.parse(last.at)) return null;
+  if (impact && Date.parse(impact.calculated_at) > Date.parse(last.updated_at)) return null;
   return last;
 }
 

@@ -35,6 +35,7 @@ function applyAt(index: number, status: "REFUSED" | "RUNNING") {
       type: "APPLY" as const,
       status,
       at: `2026-12-15T10:${String(index).padStart(2, "0")}:00Z`,
+      updated_at: `2026-12-15T10:${String(index).padStart(2, "0")}:30Z`,
       error: status === "REFUSED" ? `Refused ${index}` : null,
     },
   };
@@ -127,7 +128,6 @@ describe("reading a staged schema change by its ID", () => {
         ...generateStepWire().application,
         id: `apply-${index}`,
         branch: BRANCH,
-        updated_at: application.at,
         ...application,
       },
     });
