@@ -215,7 +215,7 @@ The maintainer made these decisions on 2026-12-01, after the backend team meetin
 - Links have no owners. The upgrade removes the owner of each link, and the `source` of each link stays. This replaces D-9 of 2026-10-22, which kept them as data.
 - `properties { owner }` on links is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
   - Reason: links have no owner, so the API gives none, and no write is lost without an error.
-- The upgrade removes the link owners as `m085` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts. A read at an earlier time still shows them.
+- The upgrade removes the link owners as `m087` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts. A read at an earlier time still shows them.
 
 ## Decisions of 2026-12-02: no `name` for owners and sources
 
