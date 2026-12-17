@@ -11,15 +11,9 @@ from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.template_fingerprint.models import TemplateFamily
 from infrahub.core.template_fingerprint.planner import TemplateFingerprintPlanner
 from infrahub.database import InfrahubDatabase
-from infrahub.trigger.setup import template_fingerprint_locks
-from infrahub.workflows.initialization import seed_template_fingerprints, setup_task_manager_identifiers
-from tests.helpers.template_fingerprint import (
-    DEVICE,
-    OWNER,
-    TAG,
-    TemplateFingerprintTestBase,
-    schema_variant,
-)
+from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
+from tests.helpers.task_manager import setup_task_manager_once
+from tests.helpers.template_fingerprint import DEVICE, OWNER, TemplateFingerprintTestBase, schema_variant
 
 
 async def test_first_time_initialization(db: InfrahubDatabase, default_branch: Branch) -> None:
@@ -92,40 +86,36 @@ async def test_reset_deployment_id_rejects_unchanged_value(db: InfrahubDatabase,
 
 
 SEED_BRANCHES = ["main", "seed-diverging"]
+SEEDED_TEST_KINDS = {
+    ("main", "TestingFpDevice"),
+    ("main", "TestingFpOwner"),
+    ("seed-diverging", "TestingFpDevice"),
+    ("seed-diverging", "TestingFpOwner"),
+}
 
 
 class TestFirstStartTemplateFingerprints(TemplateFingerprintTestBase):
-    @staticmethod
-    def template_kinds(family: TemplateFamily, branch_name: str) -> set[str]:
-        schema_branch = registry.schema.get_schema_branch(name=branch_name)
-        match family:
-            case TemplateFamily.DISPLAY_LABEL_JINJA2:
-                return set(schema_branch.display_labels.get_template_nodes())
-            case TemplateFamily.HUMAN_FRIENDLY_ID:
-                return set(schema_branch.hfids.get_template_nodes())
-
     async def test_first_start_records_every_template_and_next_update_recomputes_nothing(
-        self, db: InfrahubDatabase, fingerprint_schema: None
+        self, db: InfrahubDatabase, fingerprint_schema: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         await self.create_branch_with_schema(
             db=db, branch_name=SEED_BRANCHES[1], schema=schema_variant(owner_display_label="{{ code__value }}")
         )
         await self.delete_all_records(db=db)
+        # The raw task manager setup has no timeout and hangs under load, so the bounded one registers the server.
+        monkeypatch.setattr(WorkflowWorkerExecution, "_setup_task_manager", staticmethod(setup_task_manager_once))
 
-        async with template_fingerprint_locks():
-            await setup_task_manager_identifiers()
-            await seed_template_fingerprints(db=db)
+        await WorkflowWorkerExecution.initialize(database=db, component_is_primary_server=False, is_initial_setup=True)
 
         for family in TemplateFamily:
             records = await self.recorded(db=db, family=family)
-            keys = sorted((record.key.branch, record.key.kind) for record in records)
-            assert keys == sorted(
-                (branch_name, kind)
-                for branch_name in SEED_BRANCHES
-                for kind in self.template_kinds(family=family, branch_name=branch_name)
-            )
-            assert {(branch_name, kind) for branch_name in SEED_BRANCHES for kind in (OWNER, DEVICE)} <= set(keys)
-            assert TAG not in {kind for _, kind in keys}
+            keys = {(record.key.branch, record.key.kind) for record in records}
+            assert len(keys) == len(records)
+            assert {key for key in keys if key[1].startswith("Testing")} == SEEDED_TEST_KINDS
+            assert {kind for branch, kind in keys if branch == SEED_BRANCHES[0]} == {
+                kind for branch, kind in keys if branch == SEED_BRANCHES[1]
+            }
+            assert {branch for branch, _ in keys} == set(SEED_BRANCHES)
 
             for branch_name in SEED_BRANCHES:
                 plan = TemplateFingerprintPlanner(

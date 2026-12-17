@@ -246,6 +246,8 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
         await self.install_placeholders({**fingerprints, OUT_OF_SCOPE_KEY: "h-out-of-scope"})
         placeholder_names = {_placeholder(key=key, fingerprint="").generate_name() for key in fingerprints}
         out_of_scope_name = _placeholder(key=OUT_OF_SCOPE_KEY, fingerprint="").generate_name()
+        names_before = await self.automation_names()
+        assert names_before & (placeholder_names | {out_of_scope_name}) == placeholder_names | {out_of_scope_name}
 
         async with deployment_removed(workflow=DISPLAY_LABELS_PROCESS_JINJA2):
             with pytest.raises(KeyError, match=rf"^'{DISPLAY_LABELS_PROCESS_JINJA2.name}'$"):
@@ -253,7 +255,7 @@ class TestGlobalUpgrade(TemplateFingerprintTestBase):
 
         async with db.start_session() as other_session:
             assert await self.recorded_placeholder_kinds(db=other_session) == _in_key_order(fingerprints.items())
-        assert placeholder_names | {out_of_scope_name} <= await self.automation_names()
+        assert await self.automation_names() == names_before
 
         await trigger_configure_all()
 

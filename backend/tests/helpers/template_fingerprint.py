@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -13,16 +13,13 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.template_fingerprint.collector import TemplateFingerprintCollector
 from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
-from infrahub.server import app
 from tests.helpers.schema import load_schema
-from tests.helpers.test_app import TestInfrahubAppWithoutLocalWorkflow
+from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.template_fingerprint.models import RecordedFingerprint, TemplateFamily
     from infrahub.database import InfrahubDatabase
-    from infrahub.services import InfrahubServices
-    from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 
 OWNER = "TestingFpOwner"
 DEVICE = "TestingFpDevice"
@@ -68,12 +65,8 @@ def schema_variant(owner_display_label: str | None = None, tag_note: bool = Fals
     return schema
 
 
-class TemplateFingerprintTestBase(TestInfrahubAppWithoutLocalWorkflow):
+class TemplateFingerprintTestBase(TestInfrahubApp):
     """Start the application on the Prefect test server and load the test schema on the default branch."""
-
-    @pytest.fixture(scope="class", autouse=True)
-    async def service(self, workflow_local: WorkflowLocalExecution, test_client: Any) -> InfrahubServices:
-        return app.state.service
 
     @pytest.fixture(scope="class")
     async def fingerprint_schema(self, db: InfrahubDatabase, default_branch: Branch) -> None:
