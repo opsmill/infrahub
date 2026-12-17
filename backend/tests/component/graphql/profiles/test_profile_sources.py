@@ -48,6 +48,23 @@ mutation($name: String!, $profiles: [RelatedNodeInput], $metadata: NodeMetadataI
 }
 """
 
+CREATE_TEMPLATE = """
+mutation($name: String!, $tags: [RelatedNodeInput], $metadata: NodeMetadataInput) {
+    TemplateTestRouterCreate(data: {template_name: {value: $name}, tags: $tags, node_metadata: $metadata}) {
+        object { id }
+    }
+}
+"""
+
+CREATE_ROUTER_FROM_TEMPLATE = """
+mutation($name: String!, $template: String!%(tags_variable)s) {
+    TestRouterCreate(data: {name: {value: $name}, object_template: {id: $template}%(tags_field)s}) { object { id } }
+}
+"""
+# A null relationship in the payload counts as set by the user, so the template would not copy its peers.
+TAGS_INPUT = {"tags_variable": ", $tags: [RelatedNodeInput]", "tags_field": ", tags: $tags"}
+NO_TAGS_INPUT = {"tags_variable": "", "tags_field": ""}
+
 UPDATE_ROUTER = """
 mutation($data: TestRouterUpdateInput!) {
     TestRouterUpdate(data: $data) { ok }
@@ -555,3 +572,52 @@ class TestProfileSources:
         assert message == SOURCES_NEXT_TO_THE_PROFILE
         router = await read_router(db=db, branch=branch, router_id=router_id)
         assert router["description"] == ("from profile" if has_profile else None)
+
+    @pytest.mark.parametrize(
+        ("name", "given", "user_tags", "expected"),
+        [
+            pytest.param(
+                "given", True, None, ["dc-emea", "template"], id="template_gives_sources_to_the_peers_it_copies"
+            ),
+            pytest.param("not-given", False, None, [], id="template_without_given_sources"),
+            pytest.param("user-peers", True, ["red"], [], id="peers_that_the_create_sets"),
+        ],
+    )
+    async def test_template_gives_its_sources_to_the_relationships_it_copies(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: dict[str, str],
+        session_admin_scope_class: AccountSession,
+        name: str,
+        given: bool,
+        user_tags: list[str] | None,
+        expected: list[str],
+    ) -> None:
+        branch, session = default_branch_scope_class, session_admin_scope_class
+        metadata = {"target_field_sources": [{"field": "tags", "sources": [{"id": dataset["dc-emea"]}]}]}
+        template_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_TEMPLATE,
+            kind="TemplateTestRouter",
+            session=session,
+            name=f"template-{name}",
+            tags=[{"id": dataset["blue"]}],
+            metadata=metadata if given else None,
+        )
+        router_id = await create(
+            db=db,
+            branch=branch,
+            query=CREATE_ROUTER_FROM_TEMPLATE % (TAGS_INPUT if user_tags else NO_TAGS_INPUT),
+            kind=ROUTER,
+            session=session,
+            name=f"router-template-{name}",
+            template=template_id,
+            **({"tags": [{"id": dataset[tag]} for tag in user_tags]} if user_tags else {}),
+        )
+
+        router = await read_router(db=db, branch=branch, router_id=router_id)
+        assert sorted(router["tags_sources"]) == sorted(
+            template_id if key == "template" else dataset[key] for key in expected
+        )

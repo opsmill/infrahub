@@ -21,7 +21,7 @@ from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import get_lock_names_on_object_mutation, get_pool_lock_names, ip_pool_lock_name
-from infrahub.core.ownership.models import NODE_HOLDER, HolderList, HolderVertex
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter, store_owner_states
 from infrahub.core.protocols_base import CoreNode
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.node import SchemaProtocol
-    from infrahub.core.ownership.models import HolderKey, StoredNodeOwnership
+    from infrahub.core.ownership.models import StoredNodeOwnership
     from infrahub.core.ownership.writer import OwnerStatesWrite
     from infrahub.core.protocols import CoreObjectTemplate
     from infrahub.core.relationship.model import Relationship, RelationshipManager
@@ -357,7 +357,7 @@ async def create_component(
 ) -> Node:
     """Create the object a subtemplate describes, as a component of the object holding it.
 
-    `given_owners` holds the owners that the subtemplate gives to the new object and to its fields.
+    `given_owners` holds the owners and the sources that the subtemplate gives to the new object and to its fields.
     """
     obj_peer_data = await extract_peer_data(
         db=db,
@@ -391,8 +391,30 @@ async def create_component(
     # The copy of the owners gets the time of the save, so a read at the time of the object finds them.
     at = Timestamp(at)
     await obj_peer.save(db=db, user_id=user_id, at=at)
-    writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=at))
+    repository = OwnershipRepository(db=db, branch=branch, at=at)
+    profile_states = profiles_applier.pop_source_states(node=obj_peer)
+    if profile_states or any(holder.holds == HolderList.SOURCES for holder in given_owners):
+        stored = await repository.read(node_ids=[obj_peer.get_id()], attributes=True)
+        template_states = _template_sources(
+            node=obj_peer,
+            template=component.subtemplate,
+            given=given_owners,
+            copied=obj_peer_data.keys(),
+            stored=stored[obj_peer.get_id()],
+        )
+        await store_owner_states(
+            db=db,
+            branch=branch,
+            node=obj_peer,
+            owner_states={**template_states, **profile_states},
+            user_id=user_id,
+            at=at,
+            stored=stored,
+        )
+    writer = OwnershipWriter(repository=repository)
     for holder, owner_ids in given_owners.items():
+        if holder.holds == HolderList.SOURCES:
+            continue
         await writer.copy_from_template(
             node=obj_peer,
             template_id=component.subtemplate.get_id(),
@@ -631,11 +653,11 @@ async def copy_template_owners(
     at: Timestamp | None = None,
     user_id: str = SYSTEM_USER_ID,
 ) -> dict[str, TemplateOwners]:
-    """Give the new node a copy of the owners that its template gives, and return what each subtemplate gives.
+    """Give the new node a copy of the owners and the sources of its template, and return what each subtemplate gives.
 
-    One read covers the node, the template and the whole tree of subtemplates. A node that the create
-    already gave an owner state to keeps it. The result maps the ID of each subtemplate to the owners that it
-    gives to the object it describes and to the fields of that object.
+    One read covers the node, the template and the whole tree of subtemplates. A holder that the create
+    already gave an owner state or sources to keeps them. The result maps the ID of each subtemplate to the owners
+    and the sources that it gives to the object it describes and to the fields of that object.
     """
     tree: list[TemplateComponent] = []
     pending = list(components)
@@ -651,14 +673,28 @@ async def copy_template_owners(
     )
     given_owners = {
         component.subtemplate.get_id(): _given_owners(
-            template=stored[component.subtemplate.get_id()], schema=component.schema
+            template_id=component.subtemplate.get_id(),
+            stored=stored[component.subtemplate.get_id()],
+            schema=component.schema,
         )
         for component in tree
     }
 
+    given = _given_owners(template_id=template.get_id(), stored=stored[template.get_id()], schema=obj.get_schema())
+    await store_owner_states(
+        db=db,
+        branch=branch,
+        node=obj,
+        owner_states=_template_sources(
+            node=obj, template=template, given=given, copied=obj._template_field_names, stored=stored[obj.get_id()]
+        ),
+        user_id=user_id,
+        at=at,
+        stored=stored,
+    )
     writer = OwnershipWriter(repository=repository)
-    for holder, owner_ids in _given_owners(template=stored[template.get_id()], schema=obj.get_schema()).items():
-        if stored[obj.get_id()].get(holder).owner_ids is None:
+    for holder, owner_ids in given.items():
+        if holder.holds == HolderList.OWNERS and stored[obj.get_id()].get(holder).owner_ids is None:
             await writer.copy_from_template(
                 node=obj,
                 template_id=template.get_id(),
@@ -670,21 +706,55 @@ async def copy_template_owners(
     return given_owners
 
 
-def _given_owners(template: StoredNodeOwnership, schema: MainSchemaTypes) -> TemplateOwners:
-    """Return the owners that a template gives to a node of the schema and to its fields, by holder of the node."""
+def _given_owners(template_id: str, stored: StoredNodeOwnership, schema: MainSchemaTypes) -> TemplateOwners:
+    """Return the owners and the sources that a template gives to a node of the schema and to its fields, by holder.
+
+    A list of sources holds the given sources, then the template.
+    """
     given: TemplateOwners = {}
-    for given_key, state in template.holders.items():
-        if (
-            given_key.vertex != HolderVertex.TARGET_SET
-            or given_key.holds != HolderList.OWNERS
-            or state.owner_ids is None
-        ):
+    for given_key, state in stored.holders.items():
+        if given_key.vertex != HolderVertex.TARGET_SET or state.owner_ids is None:
             continue
         holder = given_key.receiving()
-        # A schema change can remove a field that the template gives owners to.
-        if holder == NODE_HOLDER or holder.field_name(schema=schema) is not None:
+        # A schema change can remove a field that the template gives owners or sources to.
+        if holder.vertex != HolderVertex.NODE and holder.field_name(schema=schema) is None:
+            continue
+        if holder.holds == HolderList.OWNERS:
             given[holder] = state.owner_ids
+        else:
+            given[holder] = (*state.owner_ids, template_id)
     return given
+
+
+def _template_sources(
+    node: Node,
+    template: CoreObjectTemplate,
+    given: TemplateOwners,
+    copied: Collection[str],
+    stored: StoredNodeOwnership,
+) -> dict[HolderKey, StoredOwnerState]:
+    """Return the lists of sources that a template gives to the holders of its new node that the create left alone.
+
+    A field gets a list only when the template copied its value or its peers. An attribute keeps the source that the
+    save copied from the template until this list replaces it, so another list shows that the create set one, for
+    example from a profile of the node.
+    """
+    states: dict[HolderKey, StoredOwnerState] = {}
+    for holder, source_ids in given.items():
+        if holder.holds != HolderList.SOURCES:
+            continue
+        if holder.vertex != HolderVertex.NODE and holder.field_name(schema=node.get_schema()) not in copied:
+            continue
+        copied_source = None
+        if holder.is_attribute:
+            template_attribute = template.get_attribute(name=str(holder.attribute))
+            if template_attribute.is_from_profile:
+                # The profile that sets the value of the template gives the list, also when it gives no source.
+                continue
+            copied_source = (template_attribute.source_id or template.get_id(),)
+        if stored.get(holder).owner_ids == copied_source:
+            states[holder] = StoredOwnerState(owner_ids=source_ids)
+    return states
 
 
 async def get_profile_ids(db: InfrahubDatabase, obj: Node | CoreObjectTemplate) -> set[str]:

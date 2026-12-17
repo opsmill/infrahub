@@ -188,6 +188,8 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         self._node_changelog: NodeChangelog | None = None
         self._mutation_context: NodeMutationContext | None = None
         self._object_template: CoreObjectTemplate | None = None
+        self._template_field_names: set[str] = set()
+        """The fields whose value or peers the object template copied, which the template gives its sources to."""
 
     def _set_created_at(self, value: Timestamp | None) -> None:
         self._metadata.created_at = value
@@ -551,6 +553,10 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             template=template, target_schema=self._schema, target_id=self.id, user_fields=fields
         )
 
+        for key, value in applied.fields.items():
+            # The applier gives a new value to each field that it fills, and keeps the user value of the others.
+            if value is not fields.get(key):
+                self._template_field_names.add(key)
         # The applier puts the user fields over the template fields, so its result replaces them.
         fields.update(applied.fields)
 
