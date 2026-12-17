@@ -11,7 +11,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import NodeSchema  # noqa: TC001
 from infrahub.events import NodeUpdatedEvent
 from infrahub.events.constants import NODE_ORIGIN_LABEL, NodeMutationOrigin
-from infrahub.trigger.constants import NAME_SEPARATOR, TRIGGER_PLACEHOLDER_FIELD
+from infrahub.trigger.constants import FIELD_NAME_LABEL, HASH_MARKER, NAME_SEPARATOR, TRIGGER_PLACEHOLDER_FIELD
 from infrahub.trigger.models import (
     EventTrigger,
     ExecuteWorkflow,
@@ -37,7 +37,7 @@ class DisplayLabelTriggerDefinition(TriggerBranchDefinition):
     target_kind: str | None = Field(default=None)
 
     def get_description(self) -> str:
-        return f"{super().get_description()} | hash:{self.template_hash}"
+        return f"{super().get_description()} {HASH_MARKER}{self.template_hash}"
 
     @classmethod
     def from_schema_display_labels(
@@ -129,7 +129,7 @@ class DisplayLabelTriggerDefinition(TriggerBranchDefinition):
         event_trigger.match[NODE_ORIGIN_LABEL] = NodeMutationOrigin.LIVE.value
         event_trigger.match_related = {
             "prefect.resource.role": ["infrahub.node.attribute_update", "infrahub.node.relationship_update"],
-            "infrahub.field.name": fields,
+            FIELD_NAME_LABEL: fields,
         }
         event_trigger.exclude_branches(branches_out_of_scope or [])
 
