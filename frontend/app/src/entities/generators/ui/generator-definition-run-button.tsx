@@ -1,17 +1,12 @@
 import type { ButtonProps } from "@infrahub/ui";
-import { Link, useParams } from "react-router";
-import { toast } from "react-toastify";
-
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useRunGeneratorMutation } from "@/entities/generators/ui/queries/run-generator.mutation";
+import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/definition-run-started-alert";
 import {
   TargetGroupRunButton,
   type TargetGroupRunButtonCopy,
 } from "@/entities/groups/ui/target-group-run-button";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 const GENERATOR_RUN_COPY: TargetGroupRunButtonCopy = {
   optionsLabel: "Run generator options",
@@ -35,32 +30,14 @@ export function GeneratorDefinitionRunButton({
 }: RunGeneratorActionProps) {
   const { isPending, mutate } = useRunGeneratorMutation();
   const { isAuthenticated } = useAuth();
-  const { objectKind, objectId } = useParams<{ objectKind: string; objectId: string }>();
+  const showRunStartedAlert = useShowDefinitionRunStartedAlert();
 
   const handleRunGenerator = (targetNodeIds?: string[]) => {
     mutate(
       { generatorId, targetNodeIds },
       {
         onSuccess: ({ taskId }) => {
-          const url =
-            objectKind && objectId
-              ? getObjectDetailsUrl(objectKind, objectId, undefined, `tasks/${taskId}`)
-              : getTaskDetailsUrl(taskId);
-
-          toast(
-            <Alert
-              type={ALERT_TYPES.SUCCESS}
-              message={
-                <>
-                  Generator started successfully.
-                  <br />
-                  <Link to={url} className="flex items-center gap-1 underline">
-                    View task details
-                  </Link>
-                </>
-              }
-            />
-          );
+          showRunStartedAlert("Generator started successfully.", taskId);
         },
       }
     );

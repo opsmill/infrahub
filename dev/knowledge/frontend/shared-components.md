@@ -126,7 +126,7 @@ without hover, the button stays visible.
 
 ### Running a definition on its target group
 
-Use these parts for a definition that runs on the members of its target group, such as a generator definition or a check definition. The caller keeps its mutation, its query keys and its notifications.
+Use these parts for a definition that runs on the members of its target group, such as a generator definition or a check definition. The caller keeps its mutation, its query keys and the text of its notifications.
 
 | Need | Use | Location |
 |------|-----|----------|
@@ -134,6 +134,8 @@ Use these parts for a definition that runs on the members of its target group, s
 | Choose members of a target group and submit their IDs | `TargetGroupMemberSelectionForm` — searches the group's members, shows the chosen ones as removable badges, and keeps the submit button, named by `submitLabel`, disabled until a member is chosen | `entities/groups/ui/target-group-member-selection-form.tsx` |
 | "Run {definition}" item in a node's Actions menu | `RunForNodeMenuItem` — when `isMember` is true, shows the tooltip "Runs {definition} for {node} only, not for every member of {group}" on hover and on keyboard focus, and is disabled while `isPending`. When `isMember` is false, it is disabled with the tooltip "{node} is not a member of the target group {group}". Render one per definition in a `MenuSection` | `entities/groups/ui/run-for-node-menu-item.tsx` |
 | Notification that a run for one node started | `RunForNodeStartedAlert` — shows `message` and a "View task" link to the task of `taskId` | `entities/groups/ui/run-for-node-started-alert.tsx` |
+| Disabled Run button with the reason in a tooltip, for a definition without a target group | `DisabledRunButton` — stays focusable so the tooltip that shows `reason` opens on hover and on keyboard focus. `TargetGroupRunButton` renders it when it has a `disabledReason` | `entities/groups/ui/disabled-run-button.tsx` |
+| Notification that a run started from a definition's page | `useShowDefinitionRunStartedAlert` — returns a function that takes the message and the task ID and shows the message with a "View task details" link. On an object's page the link opens the Tasks tab of that object; elsewhere it opens the task's page. Call the hook in the button, because the notification renders outside the page's route | `entities/groups/ui/definition-run-started-alert.tsx` |
 
 The definitions of one kind whose target group holds nodes of a node's kind come from `getDefinitionsTargetingNode` (`entities/groups/domain/use-cases/get-definitions-targeting-node.ts`); each entity calls it from its own `ui/queries` with its own query key.
 

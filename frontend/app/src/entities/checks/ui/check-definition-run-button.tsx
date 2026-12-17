@@ -1,18 +1,17 @@
-import { Button, type ButtonProps, Tooltip } from "@infrahub/ui";
+import { Button, type ButtonProps } from "@infrahub/ui";
 import { PlayIcon } from "lucide-react";
-import { Link, useParams } from "react-router";
 import { toast } from "react-toastify";
 
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
+import { useShowDefinitionRunStartedAlert } from "@/entities/groups/ui/definition-run-started-alert";
+import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
 import {
   TargetGroupRunButton,
   type TargetGroupRunButtonCopy,
 } from "@/entities/groups/ui/target-group-run-button";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 
 const CHECK_RUN_COPY: TargetGroupRunButtonCopy = {
   optionsLabel: "Run check options",
@@ -37,15 +36,10 @@ export function CheckDefinitionRunButton({
   variant = "active",
 }: CheckDefinitionRunButtonProps) {
   const permission = useCanRunCheckDefinitions();
-  const { objectKind, objectId } = useParams<{ objectKind: string; objectId: string }>();
+  const showRunStartedAlert = useShowDefinitionRunStartedAlert();
   const { isPending, mutate } = useRunCheckDefinitionMutation({
     onSuccess: ({ taskId }) => {
-      const url =
-        objectKind && objectId
-          ? getObjectDetailsUrl(objectKind, objectId, undefined, `tasks/${taskId}`)
-          : getTaskDetailsUrl(taskId);
-
-      toast(<CheckStartedAlert checkDefinitionLabel={checkDefinitionLabel} taskUrl={url} />);
+      showRunStartedAlert(`Check ${checkDefinitionLabel} started.`, taskId);
     },
     onError: (error) => {
       toast(
@@ -77,14 +71,7 @@ export function CheckDefinitionRunButton({
   }
 
   if (!permission.isAllowed) {
-    return (
-      <Tooltip message={permission.message}>
-        <Button variant={variant} size={size} isDisabledAndFocusable>
-          <PlayIcon className="size-4" />
-          Run
-        </Button>
-      </Tooltip>
-    );
+    return <DisabledRunButton reason={permission.message} size={size} variant={variant} />;
   }
 
   return (
@@ -98,27 +85,5 @@ export function CheckDefinitionRunButton({
       {!isPending && <PlayIcon className="size-4" />}
       Run
     </Button>
-  );
-}
-
-interface CheckStartedAlertProps {
-  checkDefinitionLabel: string;
-  taskUrl: string;
-}
-
-function CheckStartedAlert({ checkDefinitionLabel, taskUrl }: CheckStartedAlertProps) {
-  return (
-    <Alert
-      type={ALERT_TYPES.SUCCESS}
-      message={
-        <>
-          Check {checkDefinitionLabel} started.
-          <br />
-          <Link to={taskUrl} className="flex items-center gap-1 underline">
-            View task details
-          </Link>
-        </>
-      }
-    />
   );
 }

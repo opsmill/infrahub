@@ -1,10 +1,11 @@
-import { Button, type ButtonProps, Menu, MenuItem, Tooltip } from "@infrahub/ui";
+import { Button, type ButtonProps, Menu, MenuItem } from "@infrahub/ui";
 import { PlayIcon } from "lucide-react";
 import { useState } from "react";
 import { Text } from "react-aria-components";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 
+import { DisabledRunButton } from "@/entities/groups/ui/disabled-run-button";
 import { TargetGroupMemberSelectionForm } from "@/entities/groups/ui/target-group-member-selection-form";
 
 export interface TargetGroupRunButtonCopy {
@@ -49,14 +50,7 @@ export function TargetGroupRunButton({
   };
 
   if (isDisabled && disabledReason) {
-    return (
-      <Tooltip message={disabledReason}>
-        <Button variant={variant} size={size} isDisabledAndFocusable>
-          <PlayIcon className="size-4" />
-          Run
-        </Button>
-      </Tooltip>
-    );
+    return <DisabledRunButton reason={disabledReason} size={size} variant={variant} />;
   }
 
   return (
