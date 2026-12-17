@@ -67,8 +67,8 @@ class StagedSchemaProvider:
         Raises:
             BranchNotFoundError: When the database does not hold the branch.
             StagedSchemaChangeNotFoundError: When the branch holds no staged schema change.
-            StagedSchemaChangeApplyUnfinishedError: When an apply of the staged schema change runs, or stopped with
-                its worker.
+            StagedSchemaChangeApplyUnfinishedError: When the schema is built again while an apply of the staged
+                schema change runs, or after one stopped with its worker; an entry that still matches is returned.
             StagedSchemaChangeInvalidError: When an operation no longer fits the schema of the branch, or the
                 operations produce a schema that is not valid.
 
