@@ -1,1 +1,0 @@
-Upgraded FastAPI from 0.141.1 to 0.150.0. The REST endpoint `POST /api/storage/upload/file` now returns HTTP 422 when a browser form is submitted with no file selected, instead of storing an empty file.
