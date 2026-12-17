@@ -1,0 +1,19 @@
+backend/tests/component/core/merge/helpers.py
+  s_80b8ff51c6e635::t_86af88a05d883e 549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "975c1a728155b64368e1970ea8120f015c5b7701",
+  "prompts": {},
+  "sessions": {
+    "s_80b8ff51c6e635": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb2e4311-72bd-48d0-82b2-f4dc13346001",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
