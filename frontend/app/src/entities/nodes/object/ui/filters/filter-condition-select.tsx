@@ -71,6 +71,7 @@ function getFilterConditionOptions(filterType: FilterConditionSelectProps["filte
     case "relationship":
       return RELATIONSHIP_FILTER_CONDITION_OPTIONS;
     case "permission-decision":
+    case "permission-applies-to":
     case "exact-attribute":
       return EXACT_MATCH_FILTER_CONDITION_OPTIONS;
     case "datetime":

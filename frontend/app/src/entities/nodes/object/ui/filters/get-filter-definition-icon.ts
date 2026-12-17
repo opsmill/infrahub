@@ -8,6 +8,7 @@ export function getFilterDefinitionIcon(def: FilterDefinition): string {
   switch (def.type) {
     case "attribute":
     case "permission-decision":
+    case "permission-applies-to":
       return ATTRIBUTE_ICONS[def.schema.kind as AttributeKind] ?? "mdi:filter-variant";
     case "relationship":
       return "mdi:cube-outline";
