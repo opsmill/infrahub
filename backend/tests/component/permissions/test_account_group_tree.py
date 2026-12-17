@@ -32,6 +32,9 @@ EMEA_FRA_OBJECT = ObjectPermission(
 )
 APAC_GLOBAL = GlobalPermission(action=GlobalPermissions.MANAGE_SCHEMA.value, decision=ALLOW_ALL)
 DC_GLOBAL = GlobalPermission(action=GlobalPermissions.MANAGE_REPOSITORIES.value, decision=ALLOW_ALL)
+CHAIN_TOP_GLOBAL = GlobalPermission(action=GlobalPermissions.REBASE_BRANCH.value, decision=ALLOW_ALL)
+CHAIN_MIDDLE_GLOBAL = GlobalPermission(action=GlobalPermissions.DELETE_BRANCH.value, decision=ALLOW_ALL)
+CHAIN_LOW_GLOBAL = GlobalPermission(action=GlobalPermissions.MERGE_PROPOSED_CHANGE.value, decision=ALLOW_ALL)
 
 ALL_PERMISSIONS: list[GlobalPermission | ObjectPermission] = [
     EMEA_GLOBAL,
@@ -221,6 +224,26 @@ class TestAccountGroupTree:
             EMEA_FRA_GLOBAL,
             EMEA_FRA_OBJECT,
         ]
+
+    async def test_setting_on_gives_nothing_from_above_a_deleted_group(
+        self, db: InfrahubDatabase, group_tree: GroupTree, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _set_group_tree(monkeypatch, value=True)
+        session = await _create_session(db=db, name="chain-member")
+        top = await _create_group(db=db, name="chain-top", permissions=[CHAIN_TOP_GLOBAL])
+        middle = await _create_group(db=db, name="chain-middle", permissions=[CHAIN_MIDDLE_GLOBAL], parent=top)
+        low = await _create_group(
+            db=db, name="chain-low", permissions=[CHAIN_LOW_GLOBAL], parent=middle, member=session
+        )
+        chain = [CHAIN_TOP_GLOBAL, CHAIN_MIDDLE_GLOBAL, CHAIN_LOW_GLOBAL]
+        before = await _load(db=db, tree=group_tree, session=session, branch=group_tree.branch)
+
+        await middle.delete(db=db)
+
+        after = await _load(db=db, tree=group_tree, session=session, branch=group_tree.branch)
+        assert [permission for permission in chain if before.has_permission(permission=permission)] == chain
+        assert [permission for permission in chain if after.has_permission(permission=permission)] == [CHAIN_LOW_GLOBAL]
+        assert await after.get_group_ids(db=db) == {low.id}
 
     async def test_setting_on_reads_the_tree_of_the_branch_for_object_permissions(
         self, db: InfrahubDatabase, group_tree: GroupTree, monkeypatch: pytest.MonkeyPatch
