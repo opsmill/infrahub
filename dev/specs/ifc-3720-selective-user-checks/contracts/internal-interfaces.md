@@ -26,7 +26,7 @@ the new ones (research R14).
 `run_user_check` behavior after the change:
 
 1. Receive the ID of an existing check instance (the calling flow creates missing instances, research
-   R8), or none on a branch that is not rebased (R19).
+   R8).
 2. Run the check through `execute_python_check(..., check_instance_id=...)`, which sets
    `check.check_instance` after it builds the check, so its query registers the subscriber.
 3. Write conclusion, severity, message and `last_run_at` on the check instance, with
@@ -195,25 +195,7 @@ query node ID, and returns `CheckDefinitionImportResult` with, for each check de
 created or changed, its ID and the reasons (`CREATED`, `DEFINITION_CHANGED`, `DEPENDENCIES_CHANGED`,
 `FINGERPRINT_CHANGED`, `FIRST_FINGERPRINT`). On the default branch, `apply_import_plan` submits
 `REQUEST_CHECK_DEFINITION_RUN` with `source=IMPORT` and no `target_members` for each of them that has
-a query, through `get_workflow()`, and logs one line for each definition without a query. On a branch
-whose schema, as the SDK client loads it, has no `CoreCheckInstance`, the import neither reads nor
-writes the three new attributes (research R19).
-
-## Schema check for branches that are not rebased (research R19)
-
-```python
-await registry.get_branch(db=db, branch=branch_name)
-has_check_instances = registry.schema.get_schema_branch(name=branch_name).has(name=InfrahubKind.CHECKINSTANCE)
-```
-
-The first call loads the branch and its schema in this process when they are missing; without it,
-`get_schema_branch` registers an empty schema for an unknown branch. It runs before any query that
-names the new kind or attributes, in `request_proposed_change_user_checks`,
-`request_check_definition_run` and the mutation. The plan of a branch that is not rebased selects
-every check definition with the reason `RegenerationReason.BRANCH_NOT_REBASED`, and
-`validate_user_check_definition` reads that reason from its request instead of checking the schema
-again. The import has no database
-session, so it checks for the kind in the branch schema that its SDK client loads.
+a query, through `get_workflow()`, and logs one line for each definition without a query.
 
 ## SDK (`python_sdk/infrahub_sdk/checks.py`)
 

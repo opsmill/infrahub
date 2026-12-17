@@ -13,7 +13,7 @@ A run updates the check instances (`CoreCheckInstance`) of the branch, which sto
   - on the default branch: `object:Core:CheckInstance:create:allow_default` and `object:Core:CheckInstance:update:allow_default`, plus `global:edit_default_branch:allow_all`, which mutations that change data on the default branch require.
 
   A permission with the `allow_all` decision covers both cases. An external CI pipeline that runs checks on the default branch therefore needs an API token with both the object permissions and `global:edit_default_branch:allow_all`. See [Permissions and roles](../deploy-manage/user-management/permissions-roles/overview.mdx).
-- A branch created before the upgrade to a release with selective checks must be rebased first. Until then, its schema has no `CoreCheckInstance` kind, and the mutation returns an error that asks you to rebase the branch.
+- A branch created before the upgrade to a release with selective checks must be rebased before you run a check definition on it, because its schema has no `CoreCheckInstance` kind until then.
 
 ## Run the check definition
 

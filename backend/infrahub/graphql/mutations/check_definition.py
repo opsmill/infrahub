@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from graphene import Boolean, Field, InputField, InputObjectType, List, Mutation, NonNull, String
 
-from infrahub.checks.branch_schema import ensure_branch_has_check_instances
 from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.account import ObjectPermission
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, PermissionAction
@@ -75,7 +74,6 @@ class CheckDefinitionRequestRun(Mutation):
                 for action in (PermissionAction.CREATE, PermissionAction.UPDATE)
             ]
         )
-        await ensure_branch_has_check_instances(db=db, branch_name=branch.name)
 
         check_definition = await NodeManager.get_one_by_id_or_default_filter(
             db=db, id=str(data.id), kind=CoreCheckDefinition, branch=branch

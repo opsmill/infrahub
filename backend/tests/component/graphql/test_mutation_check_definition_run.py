@@ -18,7 +18,6 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from tests.adapters.workflow import WorkflowRecorder
-from tests.component.checks._branch_schema import schema_without_check_instances
 from tests.helpers.graphql import graphql
 from tests.helpers.permissions import define_permissions
 
@@ -307,30 +306,6 @@ async def test_unknown_definition(
     assert result.errors
     assert [error.message for error in result.errors] == [
         "Unable to find the node not-a-check-definition / CoreCheckDefinition in the database."
-    ]
-    assert recorder.calls == []
-
-
-async def test_branch_that_is_not_rebased(
-    db: InfrahubDatabase,
-    default_permission_backend: None,
-    account: Node,
-    definitions: dict[str, Node],
-) -> None:
-    await define_permissions(
-        account=account, db=db, object_permissions=check_instance_permissions(PermissionDecision.ALLOW_OTHER)
-    )
-    branch = await create_branch(db=db, branch_name="not-rebased")
-    recorder = WorkflowRecorder()
-
-    async with schema_without_check_instances(db=db, branch=branch):
-        result = await run_mutation(
-            db=db, branch=branch, account=account, recorder=recorder, definition_id=definitions["targeted"].id
-        )
-
-    assert result.errors
-    assert [error.message for error in result.errors] == [
-        "Rebase the branch not-rebased to run check definitions on it"
     ]
     assert recorder.calls == []
 

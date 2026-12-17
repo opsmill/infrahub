@@ -396,7 +396,7 @@ flow executes checks for every caller:
   it, the flow writes the check instance only and does not call `StoredUserCheckQuery`.
   `CheckRepositoryImportStatus` and `CheckRepositoryMergeConflicts` keep their required
   `validator_id`, `validator_execution_id` and `check_execution_id`.
-- New fields: `check_instance_id: str | None` (empty only on a branch that is not rebased, R19) and
+- New fields: `check_instance_id: str` and
   `run_reason: MemberRunReason`.
 - `add_tags(nodes=...)` renders one related-node tag per ID, so the flow passes the check instance ID
   and, when there is one, the proposed change ID, leaving out `None`. The task then appears on the
@@ -561,18 +561,16 @@ be readable from any branch. The two existing checks that point to a `LOCAL` rec
 ID attribute: `CoreArtifactCheck.artifact_id` and `CoreGeneratorCheck.instance`
 (`core/schema/definitions/core/propose_change_validator.py`).
 
-The lookup (`git/graphql_queries.py`) becomes two queries in one request: by
-`validator__ids` and `check_instance_id__value`; when nothing is found, by `validator__ids`,
-`name__value` and `check_instance_id__isnull: true` (D7). A re-run updates `message`, `conclusion`,
-`severity`, `created_at` and sets `check_instance_id` on a result found by label.
+The lookup (`git/graphql_queries.py`) finds a result by `validator__ids` and
+`check_instance_id__value` only. A re-run updates `message`, `conclusion`, `severity` and
+`created_at`.
 
-Two members with the same display label could both find the same result from before the upgrade,
-because member runs execute at the same time, and one result would be lost. So the proposed change
-definition flow matches the results without `check_instance_id` to members before the member runs
-start: a result whose label belongs to exactly one member that runs gets that member's
-`check_instance_id` set; any other result without `check_instance_id` is deleted with the other
-results the full run does not keep (FR-006). The label fallback in the lookup then only serves a run
-that did not go through that flow.
+**Owner decision, 2026-12-17**: a result without `check_instance_id`, which only a run before the
+upgrade writes, is deleted with the other results the run does not keep (FR-006), and the check
+that runs stores a new one. The first run of a proposed change after the upgrade runs every member,
+because no member has a check instance yet, so every member gets a new result. This replaces the
+earlier decision to link such a result to the member with the same display label, and the lookup
+by display label (D7).
 
 **Alternatives considered**: a relationship. Rejected for the branch reason above.
 
@@ -654,26 +652,24 @@ set. It is not submitted once per repository.
 `REQUEST_ARTIFACT_DEFINITION_CHECK`:
 
 - `REQUEST_PROPOSED_CHANGE_USER_CHECKS` (`proposed-changed-user-checks`), one per pipeline run:
-  1. checks that the source branch schema has `CoreCheckInstance`; when it does not, takes the path
-     for a branch that is not rebased (R19) and stops here;
-  2. loads every check definition on the source branch with one GraphQL query
+  1. loads every check definition on the source branch with one GraphQL query
      (`GATHER_CHECK_DEFINITIONS`, shaped like `GATHER_ARTIFACT_DEFINITIONS`);
-  3. loads the member IDs of every target group with one query that reads the group's `members`
+  2. loads the member IDs of every target group with one query that reads the group's `members`
      relationship only, without `_fetch_definition_targets` and its prefetch of every member node,
      and the check instances of every definition, with their `subscriber_of_groups`, with one
      `client.filters(kind=CoreCheckInstance, definition__ids=[...])`;
-  4. calls `DefinitionChangeSelector` for each definition with a query, and adds the triggers
+  3. calls `DefinitionChangeSelector` for each definition with a query, and adds the triggers
      `DEFINITION_MISSING_FINGERPRINT` (FR-004), `MEMBERS_WITHOUT_CHECK_INSTANCE` (FR-003, FR-018),
      `MEMBERS_WITHOUT_SUBSCRIPTION` (R10) and `MEMBERS_ADDED_TO_TARGET_GROUP` when the branch adds
      members to its target group (FR-003): for each target group whose `members` field the diff
      summary lists, the members on the source branch that are not members on the destination branch;
      a definition without a query is selected with `NO_QUERY` (R9);
-  5. lists the `CoreUserValidator` nodes of the proposed change;
-  6. submits `REQUEST_USER_CHECK_DEFINITION_CHECK` with a `RequestUserCheckDefinitionCheck` for each
+  4. lists the `CoreUserValidator` nodes of the proposed change;
+  5. submits `REQUEST_USER_CHECK_DEFINITION_CHECK` with a `RequestUserCheckDefinitionCheck` for each
      selected definition, and with a `RequestUserCheckValidatorDeletion` for each definition that has
      a validator but is not selected, including definitions and repositories deleted on the branch
      (FR-006);
-  7. logs each definition that does not run, with the reason (FR-024).
+  6. logs each definition that does not run, with the reason (FR-024).
 - `REQUEST_USER_CHECK_DEFINITION_CHECK` (`user-check-definition-validation`), one per definition,
   under the FR-008 lock. A deletion request carries only the check definition ID and the validator
   ID, because a definition deleted on the source branch cannot be loaded there to build a
@@ -689,18 +685,17 @@ set. It is not submitted once per repository.
      pipeline flow (FR-003). That
      last rule keeps a member that joined the group on the branch running in every run: once the
      first run creates its check instance, it would otherwise count as not impacted, and a later full
-     run would delete its failed result. A definition without a query or without a fingerprint, a
-     global check and a branch that is not rebased skip `MemberSelector` (R9, R19);
+     run would delete its failed result. A definition without a query or without a fingerprint, and
+     a global check, skip `MemberSelector` (R9);
   4. when no member runs, deletes the validator and its results and returns;
   5. otherwise finds the validator with `client.filters(kind=CoreUserValidator,
      proposed_change__ids=..., check_definition__ids=...)`, as #11724 does for artifacts, and passes
      it to `start_validator`, which resets or creates it;
   6. creates the missing check instances of the members that run through the check instance store
      (R8);
-  7. matches the results without `check_instance_id` to the members that run (R11), then deletes, in
-     one batch, every result of the validator that does not belong to a member that runs: results of
-     members not selected, of members that left the target group, and results from before the
-     upgrade that match no member (FR-006);
+  7. deletes, in one batch, every result of the validator that does not belong to a member that
+     runs: results of members not selected, of members that left the target group, and results
+     without `check_instance_id`, from before the upgrade (R11, FR-006);
   8. runs the selected members through `GIT_REPOSITORY_USER_CHECK_RUN` and
      `run_checks_until_drained`, which updates the validator with `run_checks_and_update_validator`
      and, when the flow is cancelled, waits for the member checks with `wait_for_check_run`;
@@ -763,12 +758,12 @@ The proposed change flow builds its line from the `MemberDecision.detail` of eac
 the counts by `MemberRunReason` (`checks/runner.py::describe_counts`). The reasons reuse
 `RegenerationReason` and `WideningReason` (`core/regeneration/models.py`) and add `MemberRunReason`
 (`NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`, `NOT_IMPACTED`,
-`BRANCH_NOT_REBASED`, and `REQUESTED` for a member named in `target_members`). A member that the branch
+and `REQUESTED` for a member named in `target_members`). A member that the branch
 added to the target group gets `IMPACTED` with the detail "joined the target group on this branch".
 
 `RegenerationTrigger.code` is a `RegenerationReason`, so the definition-level reasons need codes
 there: `DEFINITION_MISSING_FINGERPRINT`, `MEMBERS_WITHOUT_CHECK_INSTANCE`,
-`MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`, `NO_QUERY` and `BRANCH_NOT_REBASED`
+`MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP` and `NO_QUERY`
 (owner decision, 2026-12-14).
 
 ## R16. Run action and E2E tests (review finding 11)
@@ -852,35 +847,12 @@ instance. Writing `check_instance_id` does not fail: `CoreStandardCheck` is `AGN
 upgrade. Rebasing is therefore required before the new behavior can work on a branch, whatever else
 the release contains.
 
-**Decision**:
-
-- The schema check runs first in `REQUEST_PROPOSED_CHANGE_USER_CHECKS`, in
-  `REQUEST_CHECK_DEFINITION_RUN` and in the mutation, before any query that names the new kind or
-  attributes. `REQUEST_USER_CHECK_DEFINITION_CHECK` does not repeat it: it treats the branch as not
-  rebased when its request carries the selection reason `RegenerationReason.BRANCH_NOT_REBASED`.
-  It calls `await registry.get_branch(db=db, branch=name)`, which loads the branch and its schema in
-  this process when they are missing, and then
-  `registry.schema.get_schema_branch(name=name).has(name=InfrahubKind.CHECKINSTANCE)`. Calling
-  `get_schema_branch` alone is not enough: for a branch that this process has not loaded, it creates
-  and registers an empty schema, so `has` returns `False`, and `registry.schema.has(name, branch=...)`
-  returns `True` on any branch, because it falls back to the default branch schema. The kind and the
-  attributes arrive in the same core schema update, so the kind stands for all of them. A worker that
-  has not yet received the refresh after a rebase takes the path below, which only runs more checks.
-- The import, on such a branch, neither reads nor writes the three new check definition attributes
-  (`compare_python_check_definition` and the update leave them out) and starts no run (it never does on
-  other branches, D5). The import runs in the Git agent, which talks to Infrahub through the SDK client
-  and has no database session for `registry.get_branch`. So, as the owner decided on 2026-12-14, it
-  checks for `CoreCheckInstance` in the imported branch's schema as the SDK client loads it; the SDK
-  client loads the schema of the branch it imports.
-- `REQUEST_PROPOSED_CHANGE_USER_CHECKS`, on such a branch, runs every check definition for every
-  member, writes no check instance, deletes no result, and logs that the branch must be rebased for
-  selective checks. The backend pull request removes the old trigger flows, so this path lives in the new flows: it
-  loads the definitions with a query that leaves out the new attributes, and submits
-  `REQUEST_USER_CHECK_DEFINITION_CHECK` with the selection reason
-  `RegenerationReason.BRANCH_NOT_REBASED`; the definition flow then runs every member with the member reason `BRANCH_NOT_REBASED`.
-  `run_user_check` then writes the result without `check_instance_id`, found by display label as
-  today.
-- `CoreCheckDefinitionRun` on such a branch returns an error that tells the user to rebase the branch.
+**Decision (owner, 2026-12-17)**: no code handles a branch that is not rebased. Its proposed change
+user checks and its imports fail until it is rebased, as other features that change the core schema
+do; the upgrade marks open branches `NEED_UPGRADE_REBASE` whenever a release changes
+`GRAPH_VERSION`, and the release notes ask users to rebase open branches. This replaces the earlier
+decision to check the branch schema in the pipeline, the run workflow, the mutation and the import,
+and to run every member without check instances on such a branch.
 
 **Second consequence, the baseline**: a branch sees default-branch check instances only up to its
 branch point (R1). The baseline is written by the first import on the default branch after the

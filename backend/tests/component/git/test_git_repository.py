@@ -46,6 +46,7 @@ from infrahub.git.constants import BRANCHES_DIRECTORY_NAME, COMMITS_DIRECTORY_NA
 from infrahub.git.divergence.suppression import RetargetMarkers
 from infrahub.git.integrator import (
     ArtifactGenerateResult,
+    CheckDefinitionFingerprintState,
     CheckDefinitionInformation,
 )
 from infrahub.git.models import GitRepositoryMerge, RequestArtifactGenerate
@@ -1676,6 +1677,11 @@ def test_extract_repo_file_information(tmp_path_module_scope: Path) -> None:
     assert file_info.module_name == "dir2.dir3.myfile"
 
 
+CHECK01_FINGERPRINT_STATE = CheckDefinitionFingerprintState(
+    dependencies=["checks/check01/check.py"], dependencies_complete=True, fingerprint="fingerprint-01"
+)
+
+
 async def test_create_python_check_definition(
     helper: TestHelper,
     git_repo_03_w_client: InfrahubRepository,
@@ -1704,7 +1710,9 @@ async def test_create_python_check_definition(
         query=str(query.id),
         timeout=check_class.timeout,
     )
-    obj = await repo.create_python_check_definition(branch_name="main", check=check)
+    obj = await repo.create_python_check_definition(
+        branch_name="main", check=check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+    )
 
     assert isinstance(obj, InfrahubNode)
 
@@ -1743,7 +1751,12 @@ async def test_compare_python_check(
         timeout=check_class.timeout,
     )
 
-    assert await repo.compare_python_check_definition(existing_check=existing_check, check=check01) is True
+    assert (
+        await repo.compare_python_check_definition(
+            existing_check=existing_check, check=check01, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is True
+    )
 
     check02 = CheckDefinitionInformation(
         name=check_class.__name__,
@@ -1757,8 +1770,7 @@ async def test_compare_python_check(
 
     assert (
         await repo.compare_python_check_definition(
-            existing_check=existing_check,
-            check=check02,
+            existing_check=existing_check, check=check02, fingerprint_state=CHECK01_FINGERPRINT_STATE
         )
         is False
     )
@@ -1773,13 +1785,28 @@ async def test_compare_python_check(
         timeout=check_class.timeout,
     )
 
-    assert await repo.compare_python_check_definition(check=check03, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check03, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
     check04 = check01.model_copy(update={"class_name": "OtherCheck"})
-    assert await repo.compare_python_check_definition(check=check04, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check04, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
     check05 = check01.model_copy(update={"targets": "c4908d78-7b24-45e2-9252-96d0fb3e2c78"})
-    assert await repo.compare_python_check_definition(check=check05, existing_check=existing_check) is False
+    assert (
+        await repo.compare_python_check_definition(
+            check=check05, existing_check=existing_check, fingerprint_state=CHECK01_FINGERPRINT_STATE
+        )
+        is False
+    )
 
 
 async def test_get_filtered_remote_branches__skips_unsynced_branches_the_filters_match(

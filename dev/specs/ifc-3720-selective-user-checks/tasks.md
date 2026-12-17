@@ -67,16 +67,14 @@ quickstart.md and the contracts state them too.
    merge and after an import it runs nothing,
    and the task log records one line for it. `CheckSelector` needs no `select` override and
    `HeldDefinitionResolver` needs no change for it.
-4. **Schema check in the import.** The import runs in the Git agent without a database session, so
-   it checks for `CoreCheckInstance` through the SDK client's schema of the imported branch. The
-   flows and the mutation use the `registry` check from research R19.
+4. **Schema check in the import.** Removed by the owner decision of 2026-12-17 below.
 5. **Members chosen by `target_members`.** `MemberRunReason` gains `REQUESTED` for a member that runs
    because a caller named it (a user run of selected members, a narrowed merge request, a held
    release).
 6. **Definition-level reason codes.** `RegenerationReason` gains codes for the reasons that
    `RegenerationTrigger.code` must carry: `DEFINITION_MISSING_FINGERPRINT`,
-   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`,
-   `NO_QUERY` and `BRANCH_NOT_REBASED`.
+   `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`
+   and `NO_QUERY` (`BRANCH_NOT_REBASED` was removed on 2026-12-17).
 7. **E2E test data.** `tests/e2e/proposed-changes/test_proposed_changes_checks.py` gets test data
    that makes a user check run, whether or not PR #11868 has merged.
 8. **Smaller points:**
@@ -103,6 +101,22 @@ quickstart.md and the contracts state them too.
     and deletes the others in a run over every member.
 
 ---
+
+## Owner decision taken after the implementation (2026-12-17)
+
+No code handles a branch that is not rebased after the upgrade, and no code links a result stored
+before the upgrade to a check instance:
+
+- the branch schema check (`checks/branch_schema.py`), its calls in the pipeline flow, the run
+  workflow, the mutation and the import, the `BRANCH_NOT_REBASED` reasons and the query that leaves
+  the new attributes out are removed; the user checks and the imports of a branch that is not
+  rebased fail until it is rebased (research R19);
+- a result without `check_instance_id` is deleted when its check definition runs, and the lookup of
+  a stored result uses `check_instance_id` only (research R11, FR-010, FR-025).
+
+This supersedes the parts of T018, T028, T030, T038, T045, T048, T055, T057, T058, T078, T080,
+T083, T085, T086 and T098 that cover those paths; their tests are removed or changed with the code.
+Quickstart scenario 9 was removed, and scenario 10 is now scenario 9.
 
 ## Phase 1: Setup (shared)
 
@@ -981,7 +995,7 @@ after Phases 5 to 9.
   #11868 has merged (owner decision 7). Then run the E2E proposed change suite and keep it green:
   `uv run pytest -c tests/e2e/pytest.ini tests/e2e/proposed-changes -s --pdb`, including
   `TestProposedChangesChecks`.
-- [ ] T103 Run quickstart scenarios 1 to 4 and 5b to 10 by hand on a development stack
+- [ ] T103 Run quickstart scenarios 1 to 4 and 5b to 9 by hand on a development stack
   (`uv run invoke dev.build`, `uv run invoke dev.start`) and record the results in the pull request
   description.
 - [ ] T104 Run `uv run invoke format`, `uv run invoke lint` and `uv run invoke docs.lint`, then

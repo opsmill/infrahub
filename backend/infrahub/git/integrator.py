@@ -58,7 +58,6 @@ from pydantic import ValidationError as PydanticValidationError
 from infrahub import config, lock
 from infrahub.artifacts.encryption import record_artifact_encryption
 from infrahub.auth.session import AnonymousSession
-from infrahub.checks.branch_schema import client_branch_has_check_instances
 from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
@@ -228,7 +227,7 @@ class CheckDefinitionWithClosure:
 
 @dataclass(frozen=True)
 class CheckDefinitionFingerprintState:
-    """The dependency files and the fingerprint of a check definition, stored only on a branch whose schema has them."""
+    """The dependency files and the fingerprint of a check definition, as the import computes them."""
 
     dependencies: list[str]
     dependencies_complete: bool
@@ -1621,8 +1620,6 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         log = get_run_logger()
 
         local_check_definitions = {definition.information.name: definition for definition in definitions}
-        # A branch that is not rebased has an older schema without the dependency and fingerprint attributes.
-        stores_fingerprints = await client_branch_has_check_instances(client=self.sdk, branch_name=branch_name)
         fingerprint_states: dict[str, CheckDefinitionFingerprintState] = {}
 
         for check_name, definition in local_check_definitions.items():
@@ -1630,27 +1627,26 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             with import_entry(_check_definition_label(check.name, check.file_path)):
                 graphql_query = await self._get_graphql_query(branch_name=branch_name, query=str(check.query))
             check.targets = await self._resolve_check_targets(branch_name=branch_name, check=check)
-            if stores_fingerprints:
-                # Composed while `check.query` still holds the query name that the fingerprint registry is keyed by.
-                fingerprint = fingerprint_composer.compose_check_definition(
-                    CheckDefinitionFingerprintInput(
-                        name=check_name,
-                        query_name=str(check.query),
-                        dependencies=tuple(definition.closure.dependencies),
-                        dependencies_complete=definition.closure.complete,
-                        watch=definition.watch,
-                        parameters=check.parameters,
-                        file_path=canonicalize_path(check.file_path),
-                        class_name=check.class_name,
-                        target_group_id=check.targets,
-                        timeout=check.timeout,
-                    )
-                )
-                fingerprint_states[check_name] = CheckDefinitionFingerprintState(
-                    dependencies=list(definition.closure.dependencies),
+            # Composed while `check.query` still holds the query name that the fingerprint registry is keyed by.
+            fingerprint = fingerprint_composer.compose_check_definition(
+                CheckDefinitionFingerprintInput(
+                    name=check_name,
+                    query_name=str(check.query),
+                    dependencies=tuple(definition.closure.dependencies),
                     dependencies_complete=definition.closure.complete,
-                    fingerprint=fingerprint,
+                    watch=definition.watch,
+                    parameters=check.parameters,
+                    file_path=canonicalize_path(check.file_path),
+                    class_name=check.class_name,
+                    target_group_id=check.targets,
+                    timeout=check.timeout,
                 )
+            )
+            fingerprint_states[check_name] = CheckDefinitionFingerprintState(
+                dependencies=list(definition.closure.dependencies),
+                dependencies_complete=definition.closure.complete,
+                fingerprint=fingerprint,
+            )
             check.query = str(graphql_query.id)
 
         check_definition_in_graph = {
@@ -1669,7 +1665,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             local_check = local_check_definitions[check_name].information
             with import_entry(_check_definition_label(check_name, local_check.file_path)):
                 created = await self.create_python_check_definition(
-                    branch_name=branch_name, check=local_check, fingerprint_state=fingerprint_states.get(check_name)
+                    branch_name=branch_name, check=local_check, fingerprint_state=fingerprint_states[check_name]
                 )
             result.changed.append(
                 ImportedCheckDefinition(
@@ -1684,7 +1680,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             local_check = local_check_definitions[check_name].information
             existing_check = check_definition_in_graph[check_name]
             reasons = self.check_definition_changes(
-                check=local_check, existing_check=existing_check, fingerprint_state=fingerprint_states.get(check_name)
+                check=local_check, existing_check=existing_check, fingerprint_state=fingerprint_states[check_name]
             )
             if not reasons:
                 continue
@@ -1693,7 +1689,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 await self.update_python_check_definition(
                     check=local_check,
                     existing_check=existing_check,
-                    fingerprint_state=fingerprint_states.get(check_name),
+                    fingerprint_state=fingerprint_states[check_name],
                 )
             result.changed.append(
                 ImportedCheckDefinition(
@@ -2376,7 +2372,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         self,
         branch_name: str,
         check: CheckDefinitionInformation,
-        fingerprint_state: CheckDefinitionFingerprintState | None = None,
+        fingerprint_state: CheckDefinitionFingerprintState,
     ) -> CoreCheckDefinition:
         data: dict[str, Any] = {
             "name": check.name,
@@ -2386,15 +2382,13 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             "class_name": check.class_name,
             "timeout": check.timeout,
             "parameters": check.parameters,
+            "dependencies": fingerprint_state.dependencies,
+            "dependencies_complete": fingerprint_state.dependencies_complete,
+            "fingerprint": fingerprint_state.fingerprint,
         }
 
         if check.targets:
             data["targets"] = check.targets
-
-        if fingerprint_state:
-            data["dependencies"] = fingerprint_state.dependencies
-            data["dependencies_complete"] = fingerprint_state.dependencies_complete
-            data["fingerprint"] = fingerprint_state.fingerprint
 
         schema = await self.sdk.schema.get(kind=InfrahubKind.CHECKDEFINITION, branch=branch_name)
 
@@ -2413,15 +2407,14 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         self,
         check: CheckDefinitionInformation,
         existing_check: CoreCheckDefinition,
-        fingerprint_state: CheckDefinitionFingerprintState | None = None,
+        fingerprint_state: CheckDefinitionFingerprintState,
     ) -> None:
-        if fingerprint_state:
-            if existing_check.dependencies.value != fingerprint_state.dependencies:
-                existing_check.dependencies.value = fingerprint_state.dependencies
-            if existing_check.dependencies_complete.value != fingerprint_state.dependencies_complete:
-                existing_check.dependencies_complete.value = fingerprint_state.dependencies_complete
-            if existing_check.fingerprint.value != fingerprint_state.fingerprint:
-                existing_check.fingerprint.value = fingerprint_state.fingerprint
+        if existing_check.dependencies.value != fingerprint_state.dependencies:
+            existing_check.dependencies.value = fingerprint_state.dependencies
+        if existing_check.dependencies_complete.value != fingerprint_state.dependencies_complete:
+            existing_check.dependencies_complete.value = fingerprint_state.dependencies_complete
+        if existing_check.fingerprint.value != fingerprint_state.fingerprint:
+            existing_check.fingerprint.value = fingerprint_state.fingerprint
 
         if existing_check.query.id != check.query:
             existing_check.query = {"id": check.query, "source": str(self.id), "is_protected": True}
@@ -2450,7 +2443,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         cls,
         check: CheckDefinitionInformation,
         existing_check: CoreCheckDefinition,
-        fingerprint_state: CheckDefinitionFingerprintState | None = None,
+        fingerprint_state: CheckDefinitionFingerprintState,
     ) -> bool:
         """Return whether an existing check definition already matches the one read from the repository."""
         return not cls.check_definition_changes(
@@ -2461,12 +2454,9 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
     def check_definition_changes(
         check: CheckDefinitionInformation,
         existing_check: CoreCheckDefinition,
-        fingerprint_state: CheckDefinitionFingerprintState | None,
+        fingerprint_state: CheckDefinitionFingerprintState,
     ) -> tuple[CheckDefinitionImportReason, ...]:
-        """Return why an existing check definition differs from the one read from the repository, empty when it does not.
-
-        The dependency files and the fingerprint are compared only when `fingerprint_state` is given.
-        """
+        """Return why an existing check definition differs from the one read from the repository, empty when it does not."""
         reasons: list[CheckDefinitionImportReason] = []
         if (
             existing_check.query.id != check.query
@@ -2477,8 +2467,6 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             or existing_check.targets.id != check.targets
         ):
             reasons.append(CheckDefinitionImportReason.DEFINITION_CHANGED)
-        if fingerprint_state is None:
-            return tuple(reasons)
         if (
             existing_check.dependencies.value != fingerprint_state.dependencies
             or existing_check.dependencies_complete.value != fingerprint_state.dependencies_complete

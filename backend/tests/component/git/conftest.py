@@ -706,6 +706,9 @@ async def check_definition_data_01() -> dict:
                 },
                 "owner": None,
             },
+            "fingerprint": {"value": "fingerprint-01", "is_protected": True, "source": None, "owner": None},
+            "dependencies": {"value": ["checks/check01/check.py"], "is_protected": True, "source": None, "owner": None},
+            "dependencies_complete": {"value": True, "is_protected": True, "source": None, "owner": None},
             "repository": {
                 "node": {
                     "id": "0b843de7-9a5e-4330-acee-9991c359f40a",

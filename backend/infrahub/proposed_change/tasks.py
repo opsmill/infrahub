@@ -34,7 +34,6 @@ from pydantic import BaseModel
 from infrahub import config, lock
 from infrahub.artifacts.checks import artifact_check_name, artifact_target_name, save_artifact_check
 from infrahub.artifacts.models import CheckArtifactCreate
-from infrahub.checks.branch_schema import branch_has_check_instances
 from infrahub.checks.instances import CheckInstanceStore
 from infrahub.checks.members import CheckMemberLoader
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
@@ -749,7 +748,6 @@ async def request_proposed_change_user_checks(model: RequestProposedChangeUserCh
 
     database = await get_database()
     async with database.start_session(read_only=True) as db:
-        branch_rebased = await branch_has_check_instances(db=db, branch_name=model.source_branch)
         pipeline = UserCheckPipeline(
             client=client,
             workflow=get_workflow(),
@@ -774,7 +772,7 @@ async def request_proposed_change_user_checks(model: RequestProposedChangeUserCh
             diff_summary=diff_summary,
             log=log,
         )
-        await pipeline.run(model=model, branch_rebased=branch_rebased)
+        await pipeline.run(model=model)
 
 
 @flow(name="user-check-definition-validation", flow_run_name="Validate the user checks of a check definition")

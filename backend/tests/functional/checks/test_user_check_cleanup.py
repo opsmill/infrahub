@@ -385,9 +385,9 @@ class TestUserCheckCleanup(TestInfrahubApp):
         }
         deletions = [message for message in flow_messages(caplog) if message.startswith("Deleted the result ")]
         assert sorted(deletions) == [
-            "Deleted the result 'Bob': its name matches no check that runs",
+            "Deleted the result 'Bob': it has no check instance",
             "Deleted the result 'John': its member is no longer in the target group",
-            "Deleted the result 'Zed': its name matches no check that runs",
+            "Deleted the result 'Zed': it has no check instance",
         ]
 
     async def test_members_with_the_same_display_label_get_one_result_each(
@@ -427,11 +427,9 @@ class TestUserCheckCleanup(TestInfrahubApp):
                 (SHARED_LABEL, ValidatorConclusion.SUCCESS.value, instances[tag.id]),
             ]
         )
-        assert f"Deleted the result '{SHARED_LABEL}': its name matches more than one check that runs" in flow_messages(
-            caplog
-        )
+        assert f"Deleted the result '{SHARED_LABEL}': it has no check instance" in flow_messages(caplog)
 
-    async def test_result_from_before_the_upgrade_is_updated_once(
+    async def test_result_from_before_the_upgrade_is_replaced(
         self, db: InfrahubDatabase, client: InfrahubClient, dataset: Dataset, caplog: pytest.LogCaptureFixture
     ) -> None:
         branch = f"cleanup-upgrade-{uuid.uuid4().hex[:8]}"
@@ -451,15 +449,17 @@ class TestUserCheckCleanup(TestInfrahubApp):
             await self.run_user_checks(client=client, proposed_change_id=proposed_change_id)
 
         instances = await self.instance_ids(client=client, definition_id=dataset.targeted_id, branch=branch)
-        assert await self.read_results(client=client, validator_id=validator.id) == [
-            StoredResult(
-                result_id=older_result_id,
-                name="Jane",
-                conclusion=ValidatorConclusion.SUCCESS.value,
-                check_instance_id=instances[dataset.person_ids["Jane"]],
-            )
+        [result] = await self.read_results(client=client, validator_id=validator.id)
+        assert result.result_id != older_result_id
+        assert result == StoredResult(
+            result_id=result.result_id,
+            name="Jane",
+            conclusion=ValidatorConclusion.SUCCESS.value,
+            check_instance_id=instances[dataset.person_ids["Jane"]],
+        )
+        assert [message for message in flow_messages(caplog) if message.startswith("Deleted the result ")] == [
+            "Deleted the result 'Jane': it has no check instance"
         ]
-        assert [message for message in flow_messages(caplog) if message.startswith("Deleted the result ")] == []
 
     async def test_deletion_request_deletes_the_validator_of_a_deleted_definition(
         self,

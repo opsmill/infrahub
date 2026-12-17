@@ -309,9 +309,7 @@ class UserCheckData(BaseModel):
     variables: dict = Field(default_factory=dict, description="Input variables when running the check")
     name: str = Field(..., description="The name of the check")
     timeout: int = Field(..., description="The timeout for the check")
-    check_instance_id: str | None = Field(
-        ..., description="The ID of the check instance that stores the outcome, none on a branch that is not rebased"
-    )
+    check_instance_id: str = Field(..., description="The ID of the check instance that stores the outcome")
     run_reason: MemberRunReason = Field(..., description="Why the check runs, recorded in the task log")
 
 

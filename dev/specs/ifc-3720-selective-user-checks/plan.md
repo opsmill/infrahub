@@ -29,8 +29,8 @@ The approach:
 - Users run a check definition from a Run action or a GraphQL mutation with an explicit permission
   check (FR-020, R12).
 - A retry of User checks and a retry of Repository checks run only their own type (FR-023, R13).
-- A branch that is not rebased after the upgrade keeps today's behavior until it is rebased, because
-  its schema does not have the new node and attributes (R19).
+- A branch must be rebased after the upgrade: until then its schema does not have the new node and
+  attributes, and its user checks and imports fail (R19, owner decision 2026-12-17).
 
 ## Technical Context
 
@@ -73,7 +73,7 @@ definition on each branch where checks run
 | I. Schema-Driven Integrity | PASS | All additions go through the core schema definitions; generated files are regenerated (`uv run invoke backend.generate`, `schema.generate-graphqlschema`, `pnpm codegen`). Code that writes the new node or attributes first checks that the branch schema has them (R19). |
 | II. Branch-Safe by Default | PASS | `CoreCheckInstance` is `LOCAL`, like `CoreArtifact`; merge behavior is specified in research R1 and tested (a component test that a merge copies no check instance and reports no conflict; quickstart scenario 10). The import attributes of a check definition never produce a merge conflict (R1). Proposed change runs write to the source branch, UI and API runs to the branch the user views. |
 | III. Type Safety & Explicit Contracts | PASS | Pydantic models for flow parameters, frozen dataclasses for selection results, a GraphQL contract in [contracts/check-definition-run.graphql](./contracts/check-definition-run.graphql) defined before implementation. The held regeneration format change reads both formats (R6). |
-| IV. Test Discipline | PASS | Unit tests for the selection components, the fingerprint and the held regeneration models; component tests for the flows, the merge behavior and a branch that is not rebased; functional tests for the pipeline; the existing E2E suite kept green by the backend pull request. The Vitest and E2E tests for the Run action come with the frontend tasks (R16); until they land, the feature is not complete in the constitution's sense, which Complexity Tracking records. |
+| IV. Test Discipline | PASS | Unit tests for the selection components, the fingerprint and the held regeneration models; component tests for the flows and the merge behavior; functional tests for the pipeline; the existing E2E suite kept green by the backend pull request. The Vitest and E2E tests for the Run action come with the frontend tasks (R16); until they land, the feature is not complete in the constitution's sense, which Complexity Tracking records. |
 | V. Query Performance & Efficiency | PASS | One query for the member IDs of all target groups and one for the check instances of all definitions in each pipeline run. Results are found by `validator__ids` first. Deletions of results and check instances go through one batch per definition, not one call per node. |
 | VI. Security & Input Boundaries | PASS | The run mutation checks object permission on `CoreCheckInstance` explicitly, because the GraphQL analyzer does not map a `Run` mutation to a kind (R12). The branch status check comes from the GraphQL middleware, as for every mutation. |
 | VII. Simplicity & Maintainability | PASS | No new selection logic and no new setting. The extraction in R3 serves two callers (artifacts and checks) and removes a copy instead of adding one. |
@@ -154,7 +154,7 @@ backend/tests/
 ├── component/checks/                         # run flow, check instance lifecycle, FR-014
 ├── component/core/diff/merge/                # check instances not merged; no conflict on import attributes
 ├── component/graphql/                        # run mutation, permissions
-├── component/proposed_change/                # retry split, cleanup, lock, branch not rebased
+├── component/proposed_change/                # retry split, cleanup, lock
 └── functional/checks/                        # pipeline selection end to end
 
 python_sdk/infrahub_sdk/checks.py             # check_instance attribute, subscriber registration (separate SDK PR)
@@ -201,9 +201,8 @@ The backend pull request contains, in this order of work:
    artifact path, with no change in behavior (R3);
 3. the check instances: schema (`CoreCheckInstance`, the three check definition attributes, the
    conflict exclusion of the fingerprint, `CoreStandardCheck.check_instance_id`), the `python_sdk`
-   pointer update, `run_user_check` writing check instances and linking results,
-   `REQUEST_CHECK_DEFINITION_RUN` and `TRIGGER_CHECK_DEFINITION_RUN`, the schema check for branches
-   that are not rebased (R8, R11, R19);
+   pointer update, `run_user_check` writing check instances and results,
+   `REQUEST_CHECK_DEFINITION_RUN` and `TRIGGER_CHECK_DEFINITION_RUN` (R8, R11);
 4. the run mutation `CoreCheckDefinitionRun` with its permission check (R12);
 5. the default-branch baseline from the import: fingerprint, dependency files, runs on create, update
    and first fingerprint (R7, R8);
@@ -261,9 +260,9 @@ Release notes and docs, in the backend pull request:
     member of its check definitions, because they have no fingerprint yet (R5);
   - add `watch` blocks to check definitions and reimport each repository;
   - the order of steps after the upgrade, in one paragraph: upgrade, let the first import of each
-    repository finish on the default branch, then rebase the open branches. A branch that is not
-    rebased keeps running every check for every member, and so does a branch rebased before that
-    first import (finding 10, R19);
+    repository finish on the default branch, then rebase the open branches. The user checks and
+    imports of a branch that is not rebased fail, and a branch rebased before that first import runs
+    every check for every member (finding 10, R19);
   - the count of the `git-repository-run-user-check` workflow now includes default-branch and UI runs.
 - User documentation, in the page that explains when a check runs: a member without a stored result
   (check instance) on the branch always runs, so a check definition runs in a proposed change until
@@ -302,8 +301,9 @@ carried into the spec, research, data model and contracts.
 9. The generator Run button has no E2E test to copy; the check E2E test is new, and it needs a
    targeted check in the `infrahub-demo-edge` fixture repository (R16).
 10. The spec does not mention branches that are not rebased after the upgrade. Their schema lacks the
-    new node and attributes, so the plan keeps today's behavior on them until they are rebased, and the
-    release notes ask users to rebase after the first import on the default branch (R19).
+    new node and attributes, so their user checks and imports fail until they are rebased, and the
+    release notes ask users to rebase after the first import on the default branch (R19; the owner
+    removed the guard that kept today's behavior on them on 2026-12-17).
 11. D3 runs a check definition when it is created or updated through the API, as artifact definitions
     do. The spec (FR-016) runs it only on a repository import on the default branch, and the plan
     follows the spec (R8).
@@ -321,4 +321,3 @@ carried into the spec, research, data model and contracts.
 | `follows_repository_fallback` attribute on selectors | FR-004 narrows the fallback for checks while artifact definitions and generators keep it | Filtering by kind inside the generic fallback function puts participant knowledge into it (R5) |
 | `check_instance` set on the SDK check after construction | User check classes that override `__init__` would fail on a new constructor argument | A constructor argument breaks those classes at run time (R10) |
 | Run action and its E2E test after the backend pull request | The owner asked for one backend pull request and frontend work done separately, possibly by the frontend team | Bundling the UI into the backend pull request mixes reviewers and grows it past the agreed size; the backend is usable through the GraphQL mutation meanwhile |
-| Schema guard for branches that are not rebased | The upgrade writes the new schema on the default branch only, and imports and pipelines still run on other branches | Without it, imports and pipelines fail on every branch that is not rebased (R19) |

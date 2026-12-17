@@ -2118,11 +2118,7 @@ USER_CHECK_RUN_ERRORS = (
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     await add_tags(
         branches=[model.branch_name],
-        nodes=[
-            node_id
-            for node_id in (model.check_instance_id, model.validation.proposed_change_id if model.validation else None)
-            if node_id is not None
-        ],
+        nodes=[model.check_instance_id, *([model.validation.proposed_change_id] if model.validation else [])],
     )
 
     log = get_run_logger()
@@ -2132,7 +2128,7 @@ async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     stored_check_id: str | None = None
     if model.validation is not None:
         stored_check_query = StoredUserCheckQuery(
-            validator_id=model.validation.validator_id, name=model.name, check_instance_id=model.check_instance_id
+            validator_id=model.validation.validator_id, check_instance_id=model.check_instance_id
         )
         stored_check_id = stored_check_query.parse_response(
             response=await client.execute_graphql(
@@ -2209,22 +2205,21 @@ async def _store_user_check_outcome(
     log = get_run_logger()
     run_at = Timestamp().to_string()
 
-    if model.check_instance_id is not None:
-        # Check instances are local to a branch, so the instance is read on the branch of the run.
-        check_instance = await client.get(
-            kind=CoreCheckInstance, id=model.check_instance_id, branch=model.branch_name, raise_when_missing=False
+    # Check instances are local to a branch, so the instance is read on the branch of the run.
+    check_instance = await client.get(
+        kind=CoreCheckInstance, id=model.check_instance_id, branch=model.branch_name, raise_when_missing=False
+    )
+    if check_instance is None:
+        log.warning(
+            f"The check instance {model.check_instance_id} no longer exists on branch {model.branch_name!r}, "
+            "so the outcome of this run is not stored on it"
         )
-        if check_instance is None:
-            log.warning(
-                f"The check instance {model.check_instance_id} no longer exists on branch {model.branch_name!r}, "
-                "so the outcome of this run is not stored on it"
-            )
-        else:
-            check_instance.conclusion.value = conclusion.value
-            check_instance.severity.value = severity
-            check_instance.message.value = message
-            check_instance.last_run_at.value = run_at
-            await check_instance.save()
+    else:
+        check_instance.conclusion.value = conclusion.value
+        check_instance.severity.value = severity
+        check_instance.message.value = message
+        check_instance.last_run_at.value = run_at
+        await check_instance.save()
 
     if model.validation is None:
         return
@@ -2235,8 +2230,6 @@ async def _store_user_check_outcome(
         check.message.value = message
         check.conclusion.value = conclusion.value
         check.severity.value = severity
-        if model.check_instance_id is not None:
-            check.check_instance_id.value = model.check_instance_id
         await check.save()
     else:
         check = await client.create(
@@ -2250,7 +2243,7 @@ async def _store_user_check_outcome(
                 "message": message,
                 "conclusion": conclusion.value,
                 "severity": severity,
-            }
-            | ({"check_instance_id": model.check_instance_id} if model.check_instance_id is not None else {}),
+                "check_instance_id": model.check_instance_id,
+            },
         )
         await check.save()

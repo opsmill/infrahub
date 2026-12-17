@@ -14,7 +14,6 @@ from infrahub.checks.repository import load_repository_at_commit
 from infrahub.core.constants import InfrahubKind, ValidatorConclusion
 from infrahub.core.regeneration.definitions import (
     GATHER_CHECK_DEFINITIONS,
-    GATHER_CHECK_DEFINITIONS_NOT_REBASED,
     parse_check_definitions,
 )
 from infrahub.core.regeneration.member_selection import (
@@ -62,7 +61,6 @@ if TYPE_CHECKING:
 type ProposedChangeCheckDefinitionModel = CheckDefinitionModel | QuerylessCheckDefinition
 
 USER_CHECK_VALIDATION_LOCK_NAMESPACE = "user-check-validation"
-BRANCH_NOT_REBASED_DETAIL = "the branch must be rebased for selective user checks"
 NO_QUERY_DETAIL = "the check definition has no query"
 NO_FINGERPRINT_DETAIL = "the check definition has no fingerprint"
 NOT_SELECTED_DETAIL = "the branch changes nothing the check definition depends on"
@@ -236,27 +234,6 @@ class UserCheckPipelineSelector:
         return [*selection.reasons, *state_triggers]
 
 
-def plan_for_branch_not_rebased(
-    definitions: Sequence[ProposedChangeCheckDefinitionModel], branch: str
-) -> UserCheckPipelinePlan:
-    """Run every check definition, because the branch has no check instances to select from."""
-    return UserCheckPipelinePlan(
-        selected=[
-            SelectedCheckDefinition(
-                definition=definition,
-                reasons=[
-                    RegenerationTrigger(
-                        code=RegenerationReason.BRANCH_NOT_REBASED,
-                        detail=f"The branch {branch} must be rebased for selective user checks, "
-                        f"so every member of {definition.definition_name} runs",
-                    )
-                ],
-            )
-            for definition in definitions
-        ]
-    )
-
-
 def groups_with_member_changes(diff_summary: Sequence[NodeDiff], group_ids: Collection[str]) -> set[str]:
     """Return the groups among ``group_ids`` whose members the branch changes."""
     wanted = set(group_ids)
@@ -290,14 +267,9 @@ class TargetGroupAdditionReader:
         return added
 
 
-def _every_member_decisions(
-    *, member_ids: Sequence[str], instances: CheckInstanceSet | None, reason: MemberRunReason, detail: str
-) -> MemberSelection:
+def _every_member_decisions(*, member_ids: Sequence[str], instances: CheckInstanceSet, detail: str) -> MemberSelection:
     decisions: list[MemberDecision] = []
     for member_id in member_ids:
-        if instances is None:
-            decisions.append(MemberDecision(member_id=member_id, runs=True, reason=reason, detail=detail))
-            continue
         instance = instances.kept.get(member_id)
         member_reason = member_run_reason(
             subscriber_id=instance.instance_id if instance else None,
@@ -349,18 +321,10 @@ class UserCheckMemberPlanner:
         *,
         definition: ProposedChangeCheckDefinitionModel,
         member_ids: Sequence[str],
-        instances: CheckInstanceSet | None,
+        instances: CheckInstanceSet,
         added_member_ids: Collection[str],
     ) -> MemberSelection:
-        """Plan the members; ``instances`` is None on a branch that is not rebased, where every member runs."""
         run_ids = [definition.definition_id] if definition.group_id is None else list(member_ids)
-        if instances is None:
-            return _every_member_decisions(
-                member_ids=run_ids,
-                instances=None,
-                reason=MemberRunReason.BRANCH_NOT_REBASED,
-                detail=BRANCH_NOT_REBASED_DETAIL,
-            )
         if isinstance(definition, QuerylessCheckDefinition):
             return self._every_member(
                 definition=definition, member_ids=run_ids, instances=instances, detail=NO_QUERY_DETAIL
@@ -414,9 +378,7 @@ class UserCheckMemberPlanner:
                     )
                 ]
             )
-        return _every_member_decisions(
-            member_ids=member_ids, instances=instances, reason=MemberRunReason.EVERY_MEMBER, detail=detail
-        )
+        return _every_member_decisions(member_ids=member_ids, instances=instances, detail=detail)
 
 
 def _global_decision(
@@ -467,78 +429,48 @@ class StoredResult:
 
 
 @dataclass(frozen=True, kw_only=True)
-class RunningCheck:
-    """A member that runs, or the one instance of a global check, with the name its result carries."""
-
-    name: str
-    check_instance_id: str
-
-
-@dataclass(frozen=True, kw_only=True)
 class ResultDeletion:
     result_id: str
     name: str
     reason: str
 
 
-@dataclass(frozen=True, kw_only=True)
-class ResultReconciliation:
-    links: dict[str, str] = field(default_factory=dict)
-    """The check instance ID to set on each result that has none, keyed by result ID."""
+def select_result_deletions(
+    *, results: Sequence[StoredResult], running_ids: Collection[str], current_instance_ids: Collection[str]
+) -> list[ResultDeletion]:
+    """Keep one result for each check instance that runs and delete every other result.
 
-    deletions: list[ResultDeletion] = field(default_factory=list)
-
-
-def reconcile_results(
-    *, results: Sequence[StoredResult], running: Sequence[RunningCheck], current_instance_ids: Collection[str]
-) -> ResultReconciliation:
-    """Keep one result for each check that runs and delete every other result.
-
-    A result without a check instance ID is linked to the check that runs with the same name when exactly one does, so
-    two checks with the same name cannot both update it. ``current_instance_ids`` holds the check instances of every
-    current member, to tell a member that was not selected from one that left the target group.
+    A result without a check instance ID belongs to no check that runs, which stores a new result.
+    ``current_instance_ids`` holds the check instances of every current member, to tell a member that was not selected
+    from one that left the target group.
     """
-    running_ids = {check.check_instance_id for check in running}
-    instance_ids_by_name: dict[str, list[str]] = defaultdict(list)
-    for check in running:
-        instance_ids_by_name[check.name].append(check.check_instance_id)
-
-    links: dict[str, str] = {}
     deletions: list[ResultDeletion] = []
     claimed: set[str] = set()
-    ordered = sorted(results, key=lambda result: (result.check_instance_id is None, result.result_id))
-    for result in ordered:
-        if result.check_instance_id is not None:
-            reason = _linked_result_reason(
-                result=result, running_ids=running_ids, claimed=claimed, current_instance_ids=current_instance_ids
+    for result in sorted(results, key=lambda result: result.result_id):
+        instance_id = result.check_instance_id
+        reason = (
+            "it has no check instance"
+            if instance_id is None
+            else _linked_result_reason(
+                instance_id=instance_id,
+                running_ids=running_ids,
+                claimed=claimed,
+                current_instance_ids=current_instance_ids,
             )
-            if reason is None:
-                claimed.add(result.check_instance_id)
-            else:
-                deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
-            continue
-
-        candidates = instance_ids_by_name.get(result.name, [])
-        if len(candidates) == 1 and candidates[0] not in claimed:
-            claimed.add(candidates[0])
-            links[result.result_id] = candidates[0]
-            continue
-        if len(candidates) == 1:
-            reason = "its check already has a result"
-        elif candidates:
-            reason = "its name matches more than one check that runs"
-        else:
-            reason = "its name matches no check that runs"
-        deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
-    return ResultReconciliation(links=links, deletions=deletions)
+        )
+        if reason is not None:
+            deletions.append(ResultDeletion(result_id=result.result_id, name=result.name, reason=reason))
+        elif instance_id is not None:
+            claimed.add(instance_id)
+    return deletions
 
 
 def _linked_result_reason(
-    *, result: StoredResult, running_ids: set[str], claimed: set[str], current_instance_ids: Collection[str]
+    *, instance_id: str, running_ids: Collection[str], claimed: set[str], current_instance_ids: Collection[str]
 ) -> str | None:
-    if result.check_instance_id in running_ids:
-        return "its check already has a result" if result.check_instance_id in claimed else None
-    if result.check_instance_id in current_instance_ids:
+    if instance_id in running_ids:
+        return "its check already has a result" if instance_id in claimed else None
+    if instance_id in current_instance_ids:
         return "its member was not selected"
     return "its member is no longer in the target group"
 
@@ -594,24 +526,19 @@ class UserValidatorStore:
             f"Deleted the validator {validator_id} of the check definition {check_definition_id} and its results: {reason}"
         )
 
-    async def load_results(self, *, validator_id: str) -> dict[str, CoreStandardCheck]:
-        results = await self.client.filters(kind=CoreStandardCheck, validator__ids=[validator_id], populate_store=False)
-        return {result.id: result for result in results}
+    async def load_results(self, *, validator_id: str) -> list[CoreStandardCheck]:
+        return await self.client.filters(kind=CoreStandardCheck, validator__ids=[validator_id], populate_store=False)
 
-    async def apply(self, *, results: Mapping[str, CoreStandardCheck], reconciliation: ResultReconciliation) -> None:
-        """Link the results without a check instance ID, and delete the others the run does not keep, in one batch."""
-        if not reconciliation.links and not reconciliation.deletions:
+    async def delete_results(self, *, deletions: Sequence[ResultDeletion]) -> None:
+        """Delete the results the run does not keep, in one batch."""
+        if not deletions:
             return
         batch = await self.client.create_batch()
-        for result_id, check_instance_id in reconciliation.links.items():
-            result = results[result_id]
-            result.check_instance_id.value = check_instance_id
-            batch.add(task=result.save, node=result)
-        for deletion in reconciliation.deletions:
+        for deletion in deletions:
             batch.add(task=self.client.delete, kind=CoreStandardCheck, id=deletion.result_id)
         async for _ in batch.execute():
             pass
-        for deletion in reconciliation.deletions:
+        for deletion in deletions:
             self.log.info(f"Deleted the result {deletion.name!r}: {deletion.reason}")
 
 
@@ -622,11 +549,7 @@ def stored_result(result: CoreStandardCheck) -> StoredResult:
 
 
 class UserCheckDefinitionValidation:
-    """Runs the selected members of one check definition in a proposed change.
-
-    On a rebased branch, only the results of the members that run are kept; on a branch that is not rebased, every
-    member runs and no result is deleted.
-    """
+    """Runs the selected members of one check definition in a proposed change, keeping only their results."""
 
     def __init__(
         self,
@@ -663,23 +586,19 @@ class UserCheckDefinitionValidation:
 
         """
         definition = model.check_definition
-        branch_rebased = all(reason.code != RegenerationReason.BRANCH_NOT_REBASED for reason in model.selection_reasons)
         for reason in model.selection_reasons:
             self.log.info(reason.detail)
 
-        instances = None
-        if branch_rebased:
-            loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
-            instances = loaded[definition.definition_id]
+        loaded = await self.instance_store.load(definition_ids=[definition.definition_id])
+        instances = loaded[definition.definition_id]
         members: list[GroupMember] = []
         added_member_ids: frozenset[str] = frozenset()
         if definition.group_id is not None:
             members = await self.member_loader.load_target_group_members(group_id=definition.group_id)
-            if branch_rebased:
-                added = await self.addition_reader.added_members(
-                    members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
-                )
-                added_member_ids = added.get(definition.group_id, frozenset())
+            added = await self.addition_reader.added_members(
+                members_by_group={definition.group_id: members}, diff_summary=self.diff_summary
+            )
+            added_member_ids = added.get(definition.group_id, frozenset())
 
         selection = await self.member_planner.plan(
             definition=definition,
@@ -711,7 +630,6 @@ class UserCheckDefinitionValidation:
                 validator_id=validator.id,
                 decisions=decisions,
                 members=members,
-                instances=instances,
             )
         # The steps read and write through the API and run the parameter extraction, so no narrower type covers them.
         except Exception:
@@ -733,31 +651,28 @@ class UserCheckDefinitionValidation:
         validator_id: str,
         decisions: Sequence[MemberDecision],
         members: Sequence[GroupMember],
-        instances: CheckInstanceSet | None,
     ) -> list[UserCheckData]:
         """Write the instances of the running members, reconcile the results, and build the member checks."""
         definition = model.check_definition
         running_ids = {decision.member_id for decision in decisions}
         running = [member for member in members if member.member_id in running_ids]
-        instance_ids: dict[str | None, str | None] = {}
-        if instances is not None:
-            written = await self.instance_store.write(
-                definition=CheckInstanceDefinition(
-                    definition_id=definition.definition_id,
-                    definition_name=definition.definition_name,
-                    targeted=definition.group_id is not None,
-                ),
-                members=running,
-                current_member_ids=None,
-            )
-            instance_ids = {member_id: instance.instance_id for member_id, instance in written.kept.items()}
-            await self._clean_up_results(
-                validator_id=validator_id,
-                definition=definition,
-                running=running,
-                instance_ids=instance_ids,
-                current_member_ids={member.member_id for member in members},
-            )
+        written = await self.instance_store.write(
+            definition=CheckInstanceDefinition(
+                definition_id=definition.definition_id,
+                definition_name=definition.definition_name,
+                targeted=definition.group_id is not None,
+            ),
+            members=running,
+            current_member_ids=None,
+        )
+        instance_ids = {member_id: instance.instance_id for member_id, instance in written.kept.items()}
+        await self._clean_up_results(
+            validator_id=validator_id,
+            definition=definition,
+            running=running,
+            instance_ids=instance_ids,
+            current_member_ids={member.member_id for member in members},
+        )
 
         return await self._build_checks(
             model=model,
@@ -786,31 +701,22 @@ class UserCheckDefinitionValidation:
         validator_id: str,
         definition: ProposedChangeCheckDefinitionModel,
         running: Sequence[GroupMember],
-        instance_ids: Mapping[str | None, str | None],
+        instance_ids: Mapping[str | None, str],
         current_member_ids: Collection[str],
     ) -> None:
         if definition.group_id is None:
-            global_id = instance_ids.get(None)
-            running_checks = (
-                [RunningCheck(name=definition.definition_name, check_instance_id=global_id)] if global_id else []
-            )
+            running_ids = [instance_ids[None]]
         else:
-            running_checks = [
-                RunningCheck(name=member.display_label, check_instance_id=instance_id)
-                for member in running
-                if (instance_id := instance_ids.get(member.member_id))
-            ]
+            running_ids = [instance_ids[member.member_id] for member in running]
         results = await self.validators.load_results(validator_id=validator_id)
-        reconciliation = reconcile_results(
-            results=[stored_result(result) for result in results.values()],
-            running=running_checks,
+        deletions = select_result_deletions(
+            results=[stored_result(result) for result in results],
+            running_ids=running_ids,
             current_instance_ids={
-                instance_id
-                for member_id, instance_id in instance_ids.items()
-                if instance_id and member_id in current_member_ids
+                instance_id for member_id, instance_id in instance_ids.items() if member_id in current_member_ids
             },
         )
-        await self.validators.apply(results=results, reconciliation=reconciliation)
+        await self.validators.delete_results(deletions=deletions)
 
     async def _build_checks(
         self,
@@ -819,7 +725,7 @@ class UserCheckDefinitionValidation:
         validator_id: str,
         decisions: Sequence[MemberDecision],
         running: Sequence[GroupMember],
-        instance_ids: Mapping[str | None, str | None],
+        instance_ids: Mapping[str | None, str],
     ) -> list[UserCheckData]:
         definition = model.check_definition
         stored_definition = await self.client.get(
@@ -831,7 +737,7 @@ class UserCheckDefinitionValidation:
         validation = UserCheckValidation(proposed_change_id=model.proposed_change, validator_id=validator_id)
         reasons = {decision.member_id: decision.reason for decision in decisions}
 
-        def build(name: str, variables: dict, check_instance_id: str | None, reason: MemberRunReason) -> UserCheckData:
+        def build(name: str, variables: dict, check_instance_id: str, reason: MemberRunReason) -> UserCheckData:
             return UserCheckData(
                 validation=validation,
                 check_definition_id=definition.definition_id,
@@ -854,7 +760,7 @@ class UserCheckDefinitionValidation:
                 build(
                     name=definition.definition_name,
                     variables={},
-                    check_instance_id=instance_ids.get(None),
+                    check_instance_id=instance_ids[None],
                     reason=reasons[definition.definition_id],
                 )
             ]
@@ -871,7 +777,7 @@ class UserCheckDefinitionValidation:
                 build(
                     name=member.display_label,
                     variables=await node.extract(params=parameters),
-                    check_instance_id=instance_ids.get(member.member_id),
+                    check_instance_id=instance_ids[member.member_id],
                     reason=reasons[member.member_id],
                 )
             )
@@ -915,19 +821,9 @@ class UserCheckPipeline:
         self.diff_summary = diff_summary
         self.log = log
 
-    async def run(self, *, model: RequestProposedChangeUserChecks, branch_rebased: bool) -> None:
-        """Select from the branch changes, or run every check definition when the branch is not rebased."""
-        if branch_rebased:
-            plan = await self._plan(model=model)
-        else:
-            self.log.warning(
-                f"The branch {model.source_branch} must be rebased for selective user checks, "
-                "so every check definition runs for every member"
-            )
-            definitions = await self._load_definitions(
-                query=GATHER_CHECK_DEFINITIONS_NOT_REBASED, branch=model.source_branch
-            )
-            plan = plan_for_branch_not_rebased(definitions=definitions, branch=model.source_branch)
+    async def run(self, *, model: RequestProposedChangeUserChecks) -> None:
+        """Select the check definitions from the branch changes and submit a run or a validator deletion for each."""
+        plan = await self._plan(model=model)
 
         for line in plan.not_run:
             self.log.info(line)
@@ -956,7 +852,7 @@ class UserCheckPipeline:
             )
 
     async def _plan(self, *, model: RequestProposedChangeUserChecks) -> UserCheckPipelinePlan:
-        definitions = await self._load_definitions(query=GATHER_CHECK_DEFINITIONS, branch=model.source_branch)
+        definitions = await self._load_definitions(branch=model.source_branch)
         group_ids = {definition.group_id for definition in definitions if definition.group_id is not None}
         members_by_group = await self.member_loader.load_group_members(group_ids=group_ids)
         instances = await self.instance_store.load(
@@ -982,8 +878,8 @@ class UserCheckPipeline:
             definitions=definitions, states=states, validator_ids_by_definition=validator_ids_by_definition
         )
 
-    async def _load_definitions(self, *, query: str, branch: str) -> list[ProposedChangeCheckDefinitionModel]:
-        response = await self.client.execute_graphql(query=query, branch_name=branch)
+    async def _load_definitions(self, *, branch: str) -> list[ProposedChangeCheckDefinitionModel]:
+        response = await self.client.execute_graphql(query=GATHER_CHECK_DEFINITIONS, branch_name=branch)
         definitions = parse_check_definitions(definitions=response[InfrahubKind.CHECKDEFINITION]["edges"])
         return sorted(definitions, key=lambda definition: definition.definition_name)
 

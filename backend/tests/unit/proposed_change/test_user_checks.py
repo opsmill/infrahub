@@ -27,15 +27,12 @@ from infrahub.core.regeneration.models import (
 )
 from infrahub.graphql.analyzer import GraphQLQueryReport
 from infrahub.proposed_change.user_checks import (
-    BRANCH_NOT_REBASED_DETAIL,
     NO_FINGERPRINT_DETAIL,
     NO_QUERY_DETAIL,
     NOT_SELECTED_DETAIL,
     CheckDefinitionState,
     ProposedChangeCheckDefinitionModel,
     ResultDeletion,
-    ResultReconciliation,
-    RunningCheck,
     SelectedCheckDefinition,
     StoredResult,
     UserCheckMemberPlanner,
@@ -45,8 +42,7 @@ from infrahub.proposed_change.user_checks import (
     definition_state_triggers,
     describe_member_decisions,
     groups_with_member_changes,
-    plan_for_branch_not_rebased,
-    reconcile_results,
+    select_result_deletions,
 )
 from tests.helpers.diff_summary import node_diff
 from tests.unit.core.regeneration.helpers import RecordingImpactResolver
@@ -121,89 +117,61 @@ class EmptyQueryAnalyzer:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ReconcileCase:
+class ResultDeletionCase:
     name: str
     results: list[StoredResult]
-    running: list[RunningCheck]
+    running_ids: list[str]
     current_instance_ids: set[str] = field(default_factory=set)
-    expected: ResultReconciliation
+    expected: list[ResultDeletion]
 
 
-RECONCILE_CASES = [
-    ReconcileCase(
+RESULT_DELETION_CASES = [
+    ResultDeletionCase(
         name="results_of_running_checks_are_kept",
         results=[StoredResult(result_id="r1", name="a", check_instance_id="i-a")],
-        running=[RunningCheck(name="a", check_instance_id="i-a")],
-        expected=ResultReconciliation(),
+        running_ids=["i-a"],
+        expected=[],
     ),
-    ReconcileCase(
+    ResultDeletionCase(
         name="results_of_unselected_and_departed_members_are_deleted",
         results=[
             StoredResult(result_id="r1", name="a", check_instance_id="i-a"),
             StoredResult(result_id="r2", name="b", check_instance_id="i-b"),
         ],
-        running=[],
+        running_ids=[],
         current_instance_ids={"i-a"},
-        expected=ResultReconciliation(
-            deletions=[
-                ResultDeletion(result_id="r1", name="a", reason="its member was not selected"),
-                ResultDeletion(result_id="r2", name="b", reason="its member is no longer in the target group"),
-            ]
-        ),
-    ),
-    ReconcileCase(
-        name="result_without_instance_is_linked_by_name",
-        results=[StoredResult(result_id="r1", name="a", check_instance_id=None)],
-        running=[RunningCheck(name="a", check_instance_id="i-a")],
-        expected=ResultReconciliation(links={"r1": "i-a"}),
-    ),
-    ReconcileCase(
-        name="result_without_instance_matching_two_checks_is_deleted",
-        results=[StoredResult(result_id="r1", name="a", check_instance_id=None)],
-        running=[RunningCheck(name="a", check_instance_id="i-a1"), RunningCheck(name="a", check_instance_id="i-a2")],
-        expected=ResultReconciliation(
-            deletions=[
-                ResultDeletion(result_id="r1", name="a", reason="its name matches more than one check that runs")
-            ]
-        ),
-    ),
-    ReconcileCase(
-        name="result_without_instance_matching_no_check_is_deleted",
-        results=[StoredResult(result_id="r1", name="gone", check_instance_id=None)],
-        running=[RunningCheck(name="a", check_instance_id="i-a")],
-        expected=ResultReconciliation(
-            deletions=[ResultDeletion(result_id="r1", name="gone", reason="its name matches no check that runs")]
-        ),
-    ),
-    ReconcileCase(
-        name="result_without_instance_for_a_check_that_has_a_result_is_deleted",
-        results=[
-            StoredResult(result_id="r2", name="a", check_instance_id=None),
-            StoredResult(result_id="r1", name="a", check_instance_id="i-a"),
+        expected=[
+            ResultDeletion(result_id="r1", name="a", reason="its member was not selected"),
+            ResultDeletion(result_id="r2", name="b", reason="its member is no longer in the target group"),
         ],
-        running=[RunningCheck(name="a", check_instance_id="i-a")],
-        expected=ResultReconciliation(
-            deletions=[ResultDeletion(result_id="r2", name="a", reason="its check already has a result")]
-        ),
     ),
-    ReconcileCase(
+    ResultDeletionCase(
+        name="result_without_instance_is_deleted",
+        results=[
+            StoredResult(result_id="r1", name="a", check_instance_id=None),
+            StoredResult(result_id="r2", name="a", check_instance_id="i-a"),
+        ],
+        running_ids=["i-a"],
+        expected=[ResultDeletion(result_id="r1", name="a", reason="it has no check instance")],
+    ),
+    ResultDeletionCase(
         name="second_result_of_the_same_instance_is_deleted",
         results=[
             StoredResult(result_id="r1", name="a", check_instance_id="i-a"),
             StoredResult(result_id="r2", name="a", check_instance_id="i-a"),
         ],
-        running=[RunningCheck(name="a", check_instance_id="i-a")],
-        expected=ResultReconciliation(
-            deletions=[ResultDeletion(result_id="r2", name="a", reason="its check already has a result")]
-        ),
+        running_ids=["i-a"],
+        expected=[ResultDeletion(result_id="r2", name="a", reason="its check already has a result")],
     ),
 ]
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in RECONCILE_CASES])
-def test_reconcile_results(case: ReconcileCase) -> None:
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in RESULT_DELETION_CASES])
+def test_select_result_deletions(case: ResultDeletionCase) -> None:
     assert (
-        reconcile_results(results=case.results, running=case.running, current_instance_ids=case.current_instance_ids)
+        select_result_deletions(
+            results=case.results, running_ids=case.running_ids, current_instance_ids=case.current_instance_ids
+        )
         == case.expected
     )
 
@@ -349,19 +317,6 @@ def test_pipeline_selector_runs_selected_definitions_and_deletes_the_validators_
     assert definition_selector.calls == ["selected", "unselected"]
 
 
-def test_branch_not_rebased_runs_every_definition() -> None:
-    definitions: list[ProposedChangeCheckDefinitionModel] = [_definition(), _queryless()]
-
-    plan = plan_for_branch_not_rebased(definitions=definitions, branch=BRANCH)
-
-    assert [selected.definition for selected in plan.selected] == definitions
-    assert [[reason.code for reason in selected.reasons] for selected in plan.selected] == [
-        [RegenerationReason.BRANCH_NOT_REBASED],
-        [RegenerationReason.BRANCH_NOT_REBASED],
-    ]
-    assert plan.deletions == []
-
-
 def test_groups_with_member_changes() -> None:
     diff_summary = [
         node_diff(
@@ -380,7 +335,7 @@ def test_groups_with_member_changes() -> None:
 class PlannerCase:
     name: str
     definition: ProposedChangeCheckDefinitionModel
-    instances: CheckInstanceSet | None
+    instances: CheckInstanceSet
     selection: DefinitionSelection = NOT_SELECTED
     impacted: list[str] = field(default_factory=list)
     added_member_ids: set[str] = field(default_factory=set)
@@ -391,15 +346,6 @@ MEMBERS = ["m1", "m2"]
 BOTH_INSTANCES = _instances(_instance("m1"), _instance("m2"))
 
 PLANNER_CASES = [
-    PlannerCase(
-        name="branch_not_rebased_runs_every_member",
-        definition=_definition(),
-        instances=None,
-        expected=[
-            _decision("m1", MemberRunReason.BRANCH_NOT_REBASED, BRANCH_NOT_REBASED_DETAIL),
-            _decision("m2", MemberRunReason.BRANCH_NOT_REBASED, BRANCH_NOT_REBASED_DETAIL),
-        ],
-    ),
     PlannerCase(
         name="queryless_runs_every_member",
         definition=_queryless(),

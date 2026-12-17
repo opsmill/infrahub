@@ -4,7 +4,7 @@
 
 All schema changes are in `backend/infrahub/core/schema/definitions/core/`. None needs a graph
 migration (research R17). The upgrade writes them on the default branch; a branch gets them when it
-is rebased (R19). Generated files (`core/schema/generated/`, `core/protocols.py`,
+is rebased, and its user checks and imports fail until then (R19). Generated files (`core/schema/generated/`, `core/protocols.py`,
 `schema/schema.graphql`, frontend GraphQL types) are regenerated, never edited.
 
 ## Schema nodes
@@ -87,8 +87,8 @@ kinds (research R1).
 |---|---|---|---|
 | `check_instance_id` | Text | yes | ID of the check instance this result belongs to (research R11) |
 
-Empty on results written before the upgrade, and on results of a branch that is not rebased (R19).
-The next run that finds such a result by display label sets it (D7).
+Empty only on results written before the upgrade. The next run of their check definition deletes
+them (research R11).
 
 ### `CoreUserValidator` (unchanged)
 
@@ -144,14 +144,14 @@ for it.
 | `DefinitionSelection` | `flags: DefinitionSelect`, `reasons: list[RegenerationTrigger]`; properties `selected` and `every_member` (true when the query, the definition or a file it depends on changed) |
 | `MemberDecision` | `member_id: str`, `runs: bool`, `reason: MemberRunReason`, `detail: str` |
 | `MemberSelection` | `decisions: list[MemberDecision]`, `widening: Widening \| None`, `impacted_subscriber_ids: frozenset[str]` (every subscriber the change reached, including subscribers of other definitions); methods `selected_ids()`, `counts_by_reason()` |
-| `MemberRunReason` (enum) | `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`, `NOT_IMPACTED`, `BRANCH_NOT_REBASED`, `REQUESTED` |
+| `MemberRunReason` (enum) | `NO_CHECK_INSTANCE`, `NO_SUBSCRIPTION`, `IMPACTED`, `EVERY_MEMBER`, `NOT_IMPACTED`, `REQUESTED` |
 
 `REQUESTED` marks a member that runs because a caller named it in `target_members`. A member that the
 branch added to the target group gets `IMPACTED` in every run of the proposed change.
 
 `RegenerationReason` (`core/regeneration/models.py`) gains `DEFINITION_MISSING_FINGERPRINT`,
 `MEMBERS_WITHOUT_CHECK_INSTANCE`, `MEMBERS_WITHOUT_SUBSCRIPTION`, `MEMBERS_ADDED_TO_TARGET_GROUP`,
-`NO_QUERY` and `BRANCH_NOT_REBASED`, because `RegenerationTrigger.code` must carry the
+and `NO_QUERY`, because `RegenerationTrigger.code` must carry the
 definition-level reasons.
 
 ### Post-merge models (`core/merge/selective_regen/models.py`)

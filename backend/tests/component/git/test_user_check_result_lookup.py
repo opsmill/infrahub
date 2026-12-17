@@ -36,8 +36,7 @@ STORED_CHECKS = (
 @dataclass(frozen=True)
 class LookupCase:
     name: str
-    display_label: str
-    check_instance_id: str | None
+    check_instance_id: str
     expected: str | None
 
 
@@ -85,58 +84,38 @@ class TestUserCheckResultLookup:
         [
             LookupCase(
                 name="by-check-instance",
-                display_label="device-1",
                 check_instance_id="instance-1",
                 expected=STORED_CHECKS[0].node_id,
             ),
             LookupCase(
-                name="by-name-among-checks-without-check-instance",
-                display_label="device-2",
-                check_instance_id="instance-2",
-                expected=STORED_CHECKS[1].node_id,
+                name="check-without-check-instance-is-not-matched", check_instance_id="instance-2", expected=None
             ),
             LookupCase(
-                name="by-name-without-check-instance-to-look-for",
-                display_label="device-2",
-                check_instance_id=None,
-                expected=STORED_CHECKS[1].node_id,
+                name="check-of-another-check-instance-is-not-matched", check_instance_id="instance-new", expected=None
             ),
             LookupCase(
-                name="name-of-a-check-of-another-check-instance-is-not-matched",
-                display_label="taken",
-                check_instance_id="instance-new",
-                expected=None,
-            ),
-            LookupCase(
-                name="same-name-first-member",
-                display_label="twin",
+                name="first-of-two-members-with-the-same-name",
                 check_instance_id="instance-twin-1",
                 expected=STORED_CHECKS[2].node_id,
             ),
             LookupCase(
-                name="same-name-second-member",
-                display_label="twin",
+                name="second-of-two-members-with-the-same-name",
                 check_instance_id="instance-twin-2",
                 expected=STORED_CHECKS[3].node_id,
             ),
             LookupCase(
                 name="renamed-member-keeps-its-check",
-                display_label="new-name",
                 check_instance_id="instance-renamed",
                 expected=STORED_CHECKS[4].node_id,
             ),
-            LookupCase(
-                name="nothing-found", display_label="unknown", check_instance_id="instance-unknown", expected=None
-            ),
+            LookupCase(name="nothing-found", check_instance_id="instance-unknown", expected=None),
         ],
         ids=lambda case: case.name,
     )
     async def test_lookup(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, validator_id: str, case: LookupCase
     ) -> None:
-        lookup = StoredUserCheckQuery(
-            validator_id=validator_id, name=case.display_label, check_instance_id=case.check_instance_id
-        )
+        lookup = StoredUserCheckQuery(validator_id=validator_id, check_instance_id=case.check_instance_id)
 
         result = await graphql_query(
             query=lookup.render_query(), db=db, branch=default_branch_scope_class, variables=lookup.variables()

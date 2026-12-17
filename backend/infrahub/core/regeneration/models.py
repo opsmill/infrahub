@@ -152,7 +152,6 @@ class RegenerationReason(StrEnum):
     MEMBERS_WITHOUT_SUBSCRIPTION = "members_without_subscription"
     MEMBERS_ADDED_TO_TARGET_GROUP = "members_added_to_target_group"
     NO_QUERY = "no_query"
-    BRANCH_NOT_REBASED = "branch_not_rebased"
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -272,7 +271,6 @@ class MemberRunReason(StrEnum):
     IMPACTED = "impacted"
     EVERY_MEMBER = "every_member"
     NOT_IMPACTED = "not_impacted"
-    BRANCH_NOT_REBASED = "branch_not_rebased"
     REQUESTED = "requested"
 
 

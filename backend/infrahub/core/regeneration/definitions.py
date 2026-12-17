@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from string import Template
 from typing import Any
 
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
@@ -119,7 +118,7 @@ def parse_artifact_definitions(definitions: list[dict]) -> list[ProposedChangeAr
     return parsed
 
 
-_GATHER_CHECK_DEFINITIONS_TEMPLATE = Template("""
+GATHER_CHECK_DEFINITIONS = """
 query GatherCheckDefinitions {
   CoreCheckDefinition {
     edges {
@@ -140,7 +139,15 @@ query GatherCheckDefinitions {
         parameters {
           value
         }
-        $closure_attributes
+        fingerprint {
+          value
+        }
+        dependencies {
+          value
+        }
+        dependencies_complete {
+          value
+        }
         targets {
           node {
             id
@@ -166,34 +173,13 @@ query GatherCheckDefinitions {
     }
   }
 }
-""")
-
-_CHECK_DEFINITION_CLOSURE_ATTRIBUTES = """fingerprint {
-          value
-        }
-        dependencies {
-          value
-        }
-        dependencies_complete {
-          value
-        }"""
-
-GATHER_CHECK_DEFINITIONS = _GATHER_CHECK_DEFINITIONS_TEMPLATE.substitute(
-    closure_attributes=_CHECK_DEFINITION_CLOSURE_ATTRIBUTES
-)
-# The schema of a branch that is not rebased lacks the closure attributes, and querying them would fail.
-GATHER_CHECK_DEFINITIONS_NOT_REBASED = _GATHER_CHECK_DEFINITIONS_TEMPLATE.substitute(closure_attributes="")
+"""
 
 
 def _peer_id(relationship: dict[str, Any] | None) -> str | None:
     if not relationship or not relationship["node"]:
         return None
     return relationship["node"]["id"]
-
-
-def _optional_value(node: dict[str, Any], attribute_name: str) -> Any:
-    attribute = node.get(attribute_name)
-    return None if attribute is None else attribute["value"]
 
 
 def parse_check_definitions(
@@ -231,9 +217,9 @@ def parse_check_definitions(
                 class_name=node["class_name"]["value"],
                 parameters=node["parameters"]["value"] or {},
                 timeout=node["timeout"]["value"],
-                fingerprint=_optional_value(node, "fingerprint"),
-                dependencies=_optional_value(node, "dependencies"),
-                dependencies_complete=_optional_value(node, "dependencies_complete"),
+                fingerprint=node["fingerprint"]["value"],
+                dependencies=node["dependencies"]["value"],
+                dependencies_complete=node["dependencies_complete"]["value"],
             )
         )
     return parsed

@@ -68,17 +68,15 @@ The selection logic lives in `proposed_change/user_checks.py`; the flows only bu
 
 The pipeline flow (`UserCheckPipeline`):
 
-1. Tests whether the source branch schema has `CoreCheckInstance` (`checks/branch_schema.py`). When
-   it does not, it takes the path in [Branches that are not rebased](#branches-that-are-not-rebased).
-2. Loads every check definition on the source branch, the members of every target group, the check
+1. Loads every check definition on the source branch, the members of every target group, the check
    instances of every definition, and the members that the branch adds to a target group, which it
    finds by comparing the groups whose `members` the diff changes with the destination branch.
-3. Selects each definition (`UserCheckPipelineSelector`). A definition with a query is selected when
+2. Selects each definition (`UserCheckPipelineSelector`). A definition with a query is selected when
    `DefinitionChangeSelector` selects it (query, definition node, a file of its closure, or a kind
    its query reads), or when `definition_state_triggers` returns a trigger: no fingerprint, members
    without a check instance, members whose instance has no subscription, or members added to the
    target group. A definition without a query is always selected (`NO_QUERY`).
-4. Submits one `RequestUserCheckDefinitionCheck` per selected definition, and one
+3. Submits one `RequestUserCheckDefinitionCheck` per selected definition, and one
    `RequestUserCheckValidatorDeletion` per validator of a definition that is not selected or that no
    longer exists on the branch, and logs one line per definition that does not run.
 
@@ -87,7 +85,6 @@ The definition flow (`UserCheckDefinitionValidation`) plans the members with
 
 | Definition | Members that run | Member reason |
 |---|---|---|
-| Branch not rebased | every member | `BRANCH_NOT_REBASED` |
 | No query | every member | `EVERY_MEMBER`, detail "the check definition has no query" |
 | No fingerprint | every member | `EVERY_MEMBER`, detail "the check definition has no fingerprint" |
 | Global check | the one instance, when selected or without an instance | `NO_CHECK_INSTANCE`, `EVERY_MEMBER` or `IMPACTED` |
@@ -95,14 +92,13 @@ The definition flow (`UserCheckDefinitionValidation`) plans the members with
 
 In the rows "No query" and "No fingerprint", a member without an instance reports
 `NO_CHECK_INSTANCE`, and a member whose instance has no subscription reports `NO_SUBSCRIPTION`. A
-global check reports only `NO_CHECK_INSTANCE`, in those rows and in the row "Global check". On a
-branch that is not rebased, every member reports `BRANCH_NOT_REBASED`, because the planner reads no
-instance. `MemberSelector` marks a member that the branch added to the target group as
+global check reports only `NO_CHECK_INSTANCE`, in those rows and in the row "Global check".
+`MemberSelector` marks a member that the branch added to the target group as
 `IMPACTED` in every run. Without that, the second run would find its new instance, count it as not
 impacted, and delete its failed result.
 
 When no member runs, the flow deletes the validator and its results. Otherwise it starts the
-validator, writes the instances of the running members (no deletion), reconciles the results, runs
+validator, writes the instances of the running members (no deletion), deletes the results it does not keep, runs
 the members and waits for them (`core/validators/checks_runner.py::run_checks_until_drained`). When a
 step after the start raises (anything but a cancellation), the flow completes the validator with the
 conclusion `failure`, logs the error and raises it again, so the validator never stays queued.
@@ -118,18 +114,16 @@ without an artifact; check definitions do.
   on the branch, or when the definition is selected and no member runs. The deletion cascades to its
   results. A validator that is already gone is logged, not an error, because deleting a definition
   cascades to its validators.
-- In a definition that runs, `reconcile_results` keeps one result per running instance and deletes
-  every other result: of a member not selected, of a member that left the target group, a second
-  result for the same instance, and a result without `check_instance_id` that matches no running
-  member by name or matches more than one. A result without `check_instance_id` whose name matches
-  exactly one running member gets that member's `check_instance_id` before the members run, so two
-  members with the same display label cannot update the same result.
+- In a definition that runs, `select_result_deletions` keeps one result per running instance and
+  deletes every other result: of a member not selected, of a member that left the target group, a
+  second result for the same instance, and a result without `check_instance_id`. A member run finds
+  its result by `check_instance_id` only (`git/graphql_queries.py::StoredUserCheckQuery`), so two
+  members with the same display label never update the same result.
 - A proposed change never deletes a check instance. Only a run over every member through
   `request-check-definition-run` does.
 - A target group that does not exist on the branch is not a group without members: the definition
   flow and `request-check-definition-run` raise `TargetGroupNotFoundError`
   (`CheckMemberLoader.load_target_group_members`) and delete no instance, validator or result.
-- On a branch that is not rebased, nothing is reconciled and no instance is written.
 
 Each deletion is logged with its reason in the task that made it.
 
@@ -154,8 +148,7 @@ run that outlasts both waits can still write its result after the lock is releas
 ## Runs outside a proposed change
 
 `request-check-definition-run` (`checks/tasks.py::request_check_definition_run`, `CheckDefinitionRunner`)
-runs one definition on one branch for every member, or for `target_members`. It refuses a branch
-that is not rebased, writes the instances through the store, and runs each member with no validator,
+runs one definition on one branch for every member, or for `target_members`. It writes the instances through the store, and runs each member with no validator,
 so it creates no proposed change result. A member named in `target_members` runs as `REQUESTED`, the
 others as `EVERY_MEMBER`; a named node that is not a member is ignored with a log line. A member run
 that raises makes the flow raise `CheckDefinitionRunError` after every member finished. The flow does
@@ -187,16 +180,15 @@ The callers:
   repository whose merges wait for their push.
 - **The `CoreCheckDefinitionRun` mutation** (`graphql/mutations/check_definition.py`). It checks, in
   this order: the create and update permissions on `CoreCheckInstance` for the branch (before reading
-  the definition, so the error does not reveal which definitions exist), that the branch is rebased,
-  then resolves `id` as an ID or a name. `nodes` is ignored for a global check. The run uses the
+  the definition, so the error does not reveal which definitions exist), then resolves `id` as an ID or a name. `nodes` is ignored for a global check. The run uses the
   default workflow priority. A run on the default branch also needs `edit_default_branch`, which the
   GraphQL checker chain requires for every mutation there.
 
 ## Definitions without a fingerprint or a query
 
-The import writes `fingerprint`, `dependencies` and `dependencies_complete` on the branch it imports,
-only when that branch's schema has `CoreCheckInstance`. A check definition gets no fingerprint when it
-was created through the API, or before the first import after the upgrade.
+The import writes `fingerprint`, `dependencies` and `dependencies_complete` on the branch it imports.
+A check definition gets no fingerprint when it was created through the API, or before the first
+import after the upgrade.
 
 - A definition without a fingerprint runs every member in every proposed change and after every merge
   (`DEFINITION_MISSING_FINGERPRINT`). It does not force the other definitions of its repository, and
@@ -207,22 +199,13 @@ was created through the API, or before the first import after the upgrade.
   for it: it never gets a fingerprint, so a run on the default branch would not reduce what a proposed
   change runs.
 
-## Branches that are not rebased
+## After the upgrade
 
-`infrahub upgrade` writes the new core schema on the default branch only. A branch keeps the schema
-of its branch point until it is rebased, so it has no `CoreCheckInstance` kind and none of the new
-check definition attributes. The test is `checks/branch_schema.py::branch_has_check_instances`, which
-loads the branch before it reads its schema, because the schema manager returns an empty schema for a
-branch this process has not loaded. The import runs in the Git agent without a database session, so
-it asks the SDK client for the kind instead (`client_branch_has_check_instances`).
-
-On such a branch:
-
-- a proposed change runs every check definition for every member (`BRANCH_NOT_REBASED`), reads the
-  definitions with a query that leaves the new attributes out, writes no instance, reconciles no
-  result, and stores each result by name with no `check_instance_id`;
-- the import neither reads nor writes the new attributes;
-- `request-check-definition-run` and the mutation refuse the branch with `BranchNeedsRebaseError`.
+`infrahub upgrade` writes the new core schema on the default branch only, and no code handles a branch
+that is not rebased. Until it is rebased, a branch keeps the schema of its branch point, without
+`CoreCheckInstance` and the new check definition attributes, so its user checks and its imports fail.
+The first proposed change run after the upgrade runs every member, because no member has a check
+instance yet, and deletes the results stored before the upgrade, which have no `check_instance_id`.
 
 A branch rebased before the first import on the default branch after the upgrade sees no
 fingerprints and no check instances from the default branch, so its proposed changes run every member
@@ -234,10 +217,9 @@ of each definition until it is rebased again, unless an import on the branch wri
 |---|---|
 | `checks/instances.py` | `CheckInstanceStore`, `keep_one_instance_per_member` |
 | `checks/runner.py`, `planner.py`, `tasks.py` | `request-check-definition-run` and `trigger-check-definition-run` |
-| `checks/branch_schema.py` | The test for a branch that is not rebased |
 | `checks/repository.py` | The repository and commit a check runs from; raises when the repository has no commit |
 | `checks/members.py` | `CheckMemberLoader`: target group members, member nodes for the parameters |
-| `proposed_change/user_checks.py` | Selection, member planning, result reconciliation, validator store |
+| `proposed_change/user_checks.py` | Selection, member planning, result deletion, validator store |
 | `proposed_change/tasks.py` | `request_proposed_change_user_checks`, `validate_user_check_definition` |
 | `core/regeneration/member_selection.py`, `members.py` | `MemberSelector`, `member_run_reason` |
 | `core/regeneration/definitions.py` | `GATHER_CHECK_DEFINITIONS`, `parse_check_definitions` |

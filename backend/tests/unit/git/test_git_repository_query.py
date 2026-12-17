@@ -87,49 +87,24 @@ class StoredCheckResponseCase:
 
 
 class TestStoredUserCheckQuery:
-    def test_name_starting_with_dollar_is_sent_as_a_variable(self) -> None:
-        q = StoredUserCheckQuery(validator_id="validator-1", name="$critical", check_instance_id="instance-1")
-        assert "$critical" not in q.render_query()
-        assert q.variables() == {"validator_id": "validator-1", "name": "$critical", "check_instance_id": "instance-1"}
-
-    def test_without_check_instance_only_looks_up_by_name(self) -> None:
-        q = StoredUserCheckQuery(validator_id="validator-1", name="device-1")
-        assert "by_check_instance" not in q.render_query()
-        assert "by_name" in q.render_query()
-        assert q.variables() == {"validator_id": "validator-1", "name": "device-1"}
+    def test_looks_up_by_check_instance(self) -> None:
+        q = StoredUserCheckQuery(validator_id="validator-1", check_instance_id="instance-1")
+        assert q.variables() == {"validator_id": "validator-1", "check_instance_id": "instance-1"}
 
     @pytest.mark.parametrize(
         "case",
         [
             StoredCheckResponseCase(
-                name="check-of-the-instance-wins",
-                response={
-                    "by_check_instance": {"edges": [{"node": {"id": "check-1"}}]},
-                    "by_name": {"edges": [{"node": {"id": "check-2"}}]},
-                },
+                name="stored-check",
+                response={"CoreStandardCheck": {"edges": [{"node": {"id": "check-1"}}]}},
                 expected="check-1",
             ),
             StoredCheckResponseCase(
-                name="falls-back-to-name",
-                response={
-                    "by_check_instance": {"edges": []},
-                    "by_name": {"edges": [{"node": {"id": "check-2"}}]},
-                },
-                expected="check-2",
-            ),
-            StoredCheckResponseCase(
-                name="name-only-query",
-                response={"by_name": {"edges": [{"node": {"id": "check-2"}}]}},
-                expected="check-2",
-            ),
-            StoredCheckResponseCase(
-                name="no-stored-check",
-                response={"by_check_instance": {"edges": []}, "by_name": {"edges": []}},
-                expected=None,
+                name="no-stored-check", response={"CoreStandardCheck": {"edges": []}}, expected=None
             ),
         ],
         ids=lambda case: case.name,
     )
     def test_parse_response(self, case: StoredCheckResponseCase) -> None:
-        q = StoredUserCheckQuery(validator_id="validator-1", name="device-1", check_instance_id="instance-1")
+        q = StoredUserCheckQuery(validator_id="validator-1", check_instance_id="instance-1")
         assert q.parse_response(response=case.response) == case.expected

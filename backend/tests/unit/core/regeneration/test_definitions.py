@@ -4,13 +4,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from graphql import OperationDefinitionNode, parse
 
 from infrahub.checks.models import CheckDefinitionModel, QuerylessCheckDefinition
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.regeneration.definitions import (
-    GATHER_CHECK_DEFINITIONS,
-    GATHER_CHECK_DEFINITIONS_NOT_REBASED,
     parse_artifact_definitions,
     parse_check_definitions,
     selects_repository,
@@ -162,9 +159,7 @@ def test_selects_repository(case: RepositoryFilterCase) -> None:
     assert selected is case.expected
 
 
-def _check_definition_edge(
-    *, with_query: bool = True, group_id: str | None = "group-1", with_closure: bool = True
-) -> dict[str, Any]:
+def _check_definition_edge(*, with_query: bool = True, group_id: str | None = "group-1") -> dict[str, Any]:
     """Build one edge of a check definition query's response."""
     node: dict[str, Any] = {
         "id": "check-def-1",
@@ -173,6 +168,9 @@ def _check_definition_edge(
         "class_name": _attribute("InterfaceCheck"),
         "timeout": _attribute(10),
         "parameters": _attribute(None),
+        "fingerprint": _attribute("fp-1"),
+        "dependencies": _attribute(["checks/interface.py"]),
+        "dependencies_complete": _attribute(True),
         "targets": {"node": {"id": group_id} if group_id else None},
         "repository": {"node": {"id": "repo-1"}},
         "query": {
@@ -181,10 +179,6 @@ def _check_definition_edge(
             else None
         },
     }
-    if with_closure:
-        node["fingerprint"] = _attribute("fp-1")
-        node["dependencies"] = _attribute(["checks/interface.py"])
-        node["dependencies_complete"] = _attribute(True)
     return {"node": node}
 
 
@@ -244,44 +238,9 @@ CHECK_DEFINITION_PARSE_CASES = [
             group_id=None,
         ),
     ),
-    CheckDefinitionParseCase(
-        name="branch_not_rebased_leaves_the_closure_unset",
-        edge=_check_definition_edge(with_closure=False),
-        expected=_expected_check_definition(fingerprint=None, dependencies=None, dependencies_complete=None),
-    ),
 ]
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CHECK_DEFINITION_PARSE_CASES])
 def test_parse_check_definitions(case: CheckDefinitionParseCase) -> None:
     assert parse_check_definitions([case.edge]) == [case.expected]
-
-
-@dataclass(frozen=True, kw_only=True)
-class CheckDefinitionQueryCase:
-    name: str
-    query: str
-    expected_closure_attributes: set[str]
-
-
-CHECK_DEFINITION_QUERY_CASES = [
-    CheckDefinitionQueryCase(
-        name="rebased_branch",
-        query=GATHER_CHECK_DEFINITIONS,
-        expected_closure_attributes={"fingerprint", "dependencies", "dependencies_complete"},
-    ),
-    CheckDefinitionQueryCase(
-        name="branch_not_rebased", query=GATHER_CHECK_DEFINITIONS_NOT_REBASED, expected_closure_attributes=set()
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CHECK_DEFINITION_QUERY_CASES])
-def test_check_definition_query_reads_the_closure_only_on_a_rebased_branch(case: CheckDefinitionQueryCase) -> None:
-    document = parse(case.query)
-    operation = document.definitions[0]
-    assert isinstance(operation, OperationDefinitionNode)
-    node_field = operation.selection_set.selections[0].selection_set.selections[0].selection_set.selections[0]
-    field_names = {selection.name.value for selection in node_field.selection_set.selections}
-
-    assert field_names & {"fingerprint", "dependencies", "dependencies_complete"} == case.expected_closure_attributes

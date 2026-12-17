@@ -6,11 +6,10 @@ from prefect import flow, get_run_logger
 
 from infrahub import lock
 from infrahub.context import InfrahubContext  # noqa: TC001 needed for prefect flow
-from infrahub.workers.dependencies import get_client, get_database, get_workflow
+from infrahub.workers.dependencies import get_client, get_workflow
 from infrahub.workflows.catalogue import REQUEST_CHECK_DEFINITION_RUN
 from infrahub.workflows.utils import add_tags
 
-from .branch_schema import ensure_branch_has_check_instances
 from .instances import CheckInstanceStore
 from .members import CheckMemberLoader
 from .models import (
@@ -30,10 +29,6 @@ async def request_check_definition_run(
 ) -> CheckDefinitionRunSummary:
     await add_tags(branches=[model.branch], nodes=[model.check_definition_id])
     log = get_run_logger()
-
-    database = await get_database()
-    async with database.start_session(read_only=True) as db:
-        await ensure_branch_has_check_instances(db=db, branch_name=model.branch)
 
     client = get_client()
     client.request_context = context.to_request_context()

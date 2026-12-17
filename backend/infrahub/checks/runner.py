@@ -95,7 +95,7 @@ class CheckDefinitionRunner:
         branch: str,
         name: str,
         variables: dict,
-        check_instance_id: str | None,
+        check_instance_id: str,
         run_reason: MemberRunReason,
     ) -> UserCheckData:
         return UserCheckData(
@@ -131,7 +131,7 @@ class CheckDefinitionRunner:
                 branch=model.branch,
                 name=definition.name.value,
                 variables={},
-                check_instance_id=instances.instance_id(None),
+                check_instance_id=instances.kept[None].instance_id,
                 run_reason=MemberRunReason.EVERY_MEMBER,
             )
         ]
@@ -171,7 +171,7 @@ class CheckDefinitionRunner:
                     branch=model.branch,
                     name=member.display_label,
                     variables=await node.extract(params=parameters),
-                    check_instance_id=instances.instance_id(member.member_id),
+                    check_instance_id=instances.kept[member.member_id].instance_id,
                     run_reason=reason,
                 )
             )

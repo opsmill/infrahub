@@ -110,19 +110,10 @@ Available once the frontend tasks land.
    results.
 2. Upgrade, let the first import on the default branch finish, rebase the branch of the proposed
    change, and retry the User checks.
-3. Expected: the database loads without errors, and the retry updates the existing results (found by
-   display label) instead of creating duplicates; each updated result now has `check_instance_id`.
+3. Expected: the database loads without errors, the retry runs every member, deletes the results
+   stored before the upgrade, and stores one new result with `check_instance_id` for each member.
 
-## Scenario 9: a branch that is not rebased after the upgrade (research R19)
-
-1. Upgrade with an open branch, do not rebase it, and retry the User checks of its proposed change.
-2. Expected: every check definition runs every member as before the upgrade, no check instance is
-   written, and the pipeline task log says that the branch must be rebased for selective checks.
-3. Push a commit to that branch: the import succeeds and does not write the new check definition
-   attributes.
-4. Run `CoreCheckDefinitionRun` on that branch: the mutation returns an error that asks for a rebase.
-
-## Scenario 10: a merge does not copy check instances (research R1)
+## Scenario 9: a merge does not copy check instances (research R1)
 
 1. Run `check_device` on `feat-x` and on the default branch for the same member, so both branches
    update its check instance.

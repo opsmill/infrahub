@@ -12,7 +12,6 @@ from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinit
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
-from infrahub.core.registry import registry
 from infrahub.events.repository_action import CommitUpdatedEvent
 from infrahub.git.import_errors import RepositoryImportError
 from infrahub.workers.dependencies import build_event_service
@@ -30,7 +29,6 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
     from infrahub.events.models import EventContext
     from infrahub.workflows.constants import WorkflowPriority
@@ -42,7 +40,6 @@ TARGETED_CHECK = "owner_age_check"
 ADDED_CHECK = "added_check"
 TAKEN_CHECK = "taken_check"
 FLOW_RUN_LOGGER = "prefect.flow_runs"
-FINGERPRINT_ATTRIBUTES = ("fingerprint", "dependencies", "dependencies_complete")
 
 
 @dataclass(frozen=True)
@@ -172,26 +169,6 @@ def _started_run_log_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
-def _remove_fingerprint_attributes_from_branch_schema(branch: Branch) -> None:
-    """Give the branch the core schema from before the check instance kind and the check fingerprint attributes."""
-    schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate()
-    schema_branch.delete(name=InfrahubKind.CHECKINSTANCE)
-    check_definition = schema_branch.get_node(name=InfrahubKind.CHECKDEFINITION)
-    check_definition.relationships = [
-        relationship for relationship in check_definition.relationships if relationship.name != "instances"
-    ]
-    check_definition.attributes = [
-        attribute for attribute in check_definition.attributes if attribute.name not in FINGERPRINT_ATTRIBUTES
-    ]
-    schema_branch.set(name=InfrahubKind.CHECKDEFINITION, schema=check_definition)
-    task_target = schema_branch.get_generic(name=InfrahubKind.TASKTARGET)
-    task_target.used_by = [kind for kind in task_target.used_by if kind != InfrahubKind.CHECKINSTANCE]
-    schema_branch.set(name=InfrahubKind.TASKTARGET, schema=task_target)
-    schema_branch.process()
-    registry.schema.set_schema_branch(name=branch.name, schema=schema_branch)
-    branch.update_schema_hash()
-
-
 class TestFingerprintCheckDefinition(FingerprintImportTestBase):
     @pytest.fixture
     def workflow_recorder(self, repository_id: str, dependency_provider: Provider) -> Iterator[WorkflowRecorder]:
@@ -297,27 +274,6 @@ class TestFingerprintCheckDefinition(FingerprintImportTestBase):
         assert imported.fingerprint.value == on_main.fingerprint.value
         assert imported.dependencies.value == ["checks/car_overview.py"]
         assert imported.dependencies_complete.value is True
-        assert _started_runs(workflow_recorder) == []
-
-    async def test_import_on_branch_that_is_not_rebased_leaves_fingerprints_out(
-        self,
-        db: InfrahubDatabase,
-        repository_id: str,
-        client: InfrahubClient,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch = await create_branch(branch_name="check-not-rebased", db=db)
-        _remove_fingerprint_attributes_from_branch_schema(branch=branch)
-        await branch.save(db=db)
-        on_branch = await client.get(kind=CoreCheckDefinition, name__value=GLOBAL_CHECK, branch=branch.name)
-        on_branch.timeout.value = 44
-        await on_branch.save()
-
-        await self._import_on_branch(client=client, repository_id=repository_id, branch_name=branch.name)
-
-        imported = await client.get(kind=CoreCheckDefinition, name__value=GLOBAL_CHECK, branch=branch.name)
-        assert imported.timeout.value == 60
-        assert not any(hasattr(imported, attribute) for attribute in FINGERPRINT_ATTRIBUTES)
         assert _started_runs(workflow_recorder) == []
 
     async def test_new_commit_without_watch_changes_every_fingerprint(

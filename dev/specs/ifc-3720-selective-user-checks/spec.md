@@ -214,8 +214,8 @@ time that the reviewer did not ask for.
   its merge.
 - **FR-010**: Each result MUST reference its check instance, and a re-run MUST find the result
   through that reference. A re-run updates the message, conclusion and severity of the result.
-  When no result is found, the lookup falls back to the display label, limited to results that no
-  check instance references (D7).
+  A result that no check instance references is deleted when its check definition runs (owner
+  decision, 2026-12-17, which replaces D7).
 
 #### Check instances
 
@@ -285,8 +285,9 @@ time that the reviewer did not ask for.
 #### Upgrade
 
 - **FR-025**: A database from the previous release MUST load without errors. No existing node
-  gets a required attribute or relationship. Open proposed changes keep their results, and the
-  next run updates them through the display label fallback (D7).
+  gets a required attribute or relationship. Open proposed changes keep their results until their
+  next run, which runs every member and replaces them (owner decision, 2026-12-17). A branch must be
+  rebased before its user checks and imports work again (research R19).
 
 ### Behavior compared with other validator types
 
