@@ -7,6 +7,8 @@ import type {
 import {
   getDataEffect,
   getStagedState,
+  isStagedWorkInProgress,
+  STAGED_WORK_RUNNING_LIMIT_MS,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 
 const CALCULATED_AT = "2026-12-15T10:00:00Z";
@@ -86,6 +88,50 @@ describe("getStagedState", () => {
 
     // THEN
     expect(state).toBe(expected);
+  });
+});
+
+describe("isStagedWorkInProgress", () => {
+  const START = Date.parse(CALCULATED_AT);
+  const RUNNING_APPLY = {
+    status: "RUNNING" as const,
+    at: CALCULATED_AT,
+    updated_at: CALCULATED_AT,
+    error: null,
+  };
+
+  test.each<[string, StagedStateInput, number, boolean]>([
+    [
+      "a calculation of the impact within the limit",
+      { impact: impactWith({ status: "RUNNING" }), applies: [] },
+      START + STAGED_WORK_RUNNING_LIMIT_MS - 1,
+      true,
+    ],
+    [
+      "a calculation of the impact past the limit, which did not finish",
+      { impact: impactWith({ status: "RUNNING" }), applies: [] },
+      START + STAGED_WORK_RUNNING_LIMIT_MS,
+      false,
+    ],
+    [
+      "an apply within the limit",
+      { impact: impactWith(), applies: [RUNNING_APPLY] },
+      START + STAGED_WORK_RUNNING_LIMIT_MS - 1,
+      true,
+    ],
+    [
+      "an apply past the limit, which did not finish",
+      { impact: impactWith(), applies: [RUNNING_APPLY] },
+      START + STAGED_WORK_RUNNING_LIMIT_MS,
+      false,
+    ],
+    ["no running work", { impact: impactWith(), applies: [] }, START, false],
+  ])("%s", (_, input, now, expected) => {
+    // WHEN
+    const isInProgress = isStagedWorkInProgress(input, now);
+
+    // THEN
+    expect(isInProgress).toBe(expected);
   });
 });
 

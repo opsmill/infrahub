@@ -85,6 +85,24 @@ export function isStagedStateRunning(state: StagedState): boolean {
   return state === "APPLYING" || state === "CALCULATING";
 }
 
+// The API says that an impact running for longer than 30 minutes did not finish; a running apply is given the same time.
+export const STAGED_WORK_RUNNING_LIMIT_MS = 30 * 60 * 1000;
+
+/**
+ * Whether the staged schema change runs an apply or a calculation of its impact that can still end on
+ * its own, so the page reads it again; after the limit, the work did not finish and the page stops.
+ */
+export function isStagedWorkInProgress(input: StagedStateInput, now: number): boolean {
+  const state = getStagedState(input);
+  const since =
+    state === "APPLYING"
+      ? input.applies.at(-1)?.at
+      : state === "CALCULATING"
+        ? input.impact?.calculated_at
+        : undefined;
+  return since !== undefined && now - Date.parse(since) < STAGED_WORK_RUNNING_LIMIT_MS;
+}
+
 export function getImpactValidations(impact: SchemaChangeImpact): SchemaChangeValidation[] {
   return impact.steps.items.flatMap((step) => step.validations.items);
 }

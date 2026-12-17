@@ -1,6 +1,5 @@
 import { Button, Tooltip } from "@infrahub/ui";
-import { useQueryClient } from "@tanstack/react-query";
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { toast } from "react-toastify";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -13,6 +12,7 @@ import { pluralize } from "@/shared/utils/string";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import type { StagedState } from "@/entities/schema-changes/domain/model/staged-schema-change";
 import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use-can-manage-staged-schema";
+import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
 import { useApplyStagedSchemaChange } from "@/entities/schema-changes/ui/queries/apply-staged-schema-change.mutation";
 import { useCalculateStagedSchemaChangeImpact } from "@/entities/schema-changes/ui/queries/calculate-staged-schema-change-impact.mutation";
 import { useDiscardStagedSchemaChange } from "@/entities/schema-changes/ui/queries/discard-staged-schema-change.mutation";
@@ -109,25 +109,13 @@ function getProgressMark(change: SchemaChangeDetail, state: StagedState): string
 }
 
 /** Reads the staged schema change again until the task that a request started has changed it. */
-function useRefreshUntilStarted(mark: string) {
-  const queryClient = useQueryClient();
-  const [requestedFrom, setRequestedFrom] = useState<string | null>(null);
-  const isWaiting = requestedFrom !== null && requestedFrom === mark;
-
-  useEffect(() => {
-    if (!isWaiting) return;
-    const refresh = setInterval(
-      () => queryClient.invalidateQueries({ queryKey: schemaChangesQueryKeys.all }),
-      STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS
-    );
-    const giveUp = setTimeout(() => setRequestedFrom(null), STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS);
-    return () => {
-      clearInterval(refresh);
-      clearTimeout(giveUp);
-    };
-  }, [isWaiting, queryClient]);
-
-  return () => setRequestedFrom(mark);
+function useRefreshStagedUntilStarted(change: SchemaChangeDetail, state: StagedState) {
+  return useRefreshUntilStarted({
+    mark: getProgressMark(change, state),
+    queryKey: schemaChangesQueryKeys.all,
+    intervalMs: STAGED_SCHEMA_CHANGE_POLL_INTERVAL_MS,
+    timeoutMs: STAGED_SCHEMA_CHANGE_START_TIMEOUT_MS,
+  });
 }
 
 interface RecalculateImpactButtonProps {
@@ -148,7 +136,7 @@ export function RecalculateImpactButton({
 }: RecalculateImpactButtonProps) {
   const { denial } = useCanManageStagedSchema(change.branch);
   const recalculate = useCalculateStagedSchemaChangeImpact();
-  const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
+  const { waitForStart, isWaiting } = useRefreshStagedUntilStarted(change, state);
   const reason = denial ?? RECALCULATE_BLOCKED_REASON[state] ?? null;
 
   const onRecalculate = () =>
@@ -171,7 +159,7 @@ export function RecalculateImpactButton({
         variant={variant}
         className="shrink-0"
         isDisabledAndFocusable={reason !== null}
-        isPending={recalculate.isPending}
+        isPending={recalculate.isPending || isWaiting}
         onPress={onRecalculate}
       >
         <Icon icon="mdi:reload" aria-hidden="true" />
@@ -205,7 +193,10 @@ export function StagedSchemaChangeActions({
     },
   });
   const location = { branchName: change.branch, schemaChangeId: change.id };
-  const waitForStart = useRefreshUntilStarted(getProgressMark(change, state));
+  const { waitForStart, isWaiting: isWaitingForApply } = useRefreshStagedUntilStarted(
+    change,
+    state
+  );
 
   const applyReason = denial ?? APPLY_BLOCKED_REASON[state] ?? null;
   const discardReason = denial ?? DISCARD_BLOCKED_REASON[state] ?? null;
@@ -237,6 +228,7 @@ export function StagedSchemaChangeActions({
         <Button
           size="sm"
           isDisabledAndFocusable={applyReason !== null}
+          isPending={isWaitingForApply}
           onPress={() => setConfirm("apply")}
         >
           <Icon icon="mdi:check" aria-hidden="true" />

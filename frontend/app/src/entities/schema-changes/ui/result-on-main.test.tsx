@@ -624,6 +624,24 @@ describe("the result of the merge into the default branch", () => {
     await vi.waitFor(() => expect(resultApiMock).toHaveBeenCalledTimes(2));
   });
 
+  test("sends one check when Check again is pressed again before the check shows", async () => {
+    // GIVEN
+    mockResult(generateBeforeMergeResultWire({}, [generateWouldFailStepWire()]));
+    const component = await renderBranchTab();
+    const checkAgain = component
+      .getByRole("region", { name: "Merge into main" })
+      .getByRole("button", { name: "Check again" });
+    await checkAgain.click();
+    await vi.waitFor(() => expect(calculateApiMock).toHaveBeenCalledTimes(1));
+
+    // WHEN
+    await checkAgain.click({ force: true });
+
+    // THEN
+    await expect.element(checkAgain).toHaveAttribute("aria-disabled", "true");
+    expect(calculateApiMock).toHaveBeenCalledTimes(1);
+  });
+
   test("waits while a check of the merge runs, with the button disabled", async () => {
     // GIVEN
     mockResult(generateBeforeMergeResultWire({ status: "RUNNING" }, []));

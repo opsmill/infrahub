@@ -632,6 +632,25 @@ describe("the staged schema change", () => {
     await expect.element(component.getByText("Calculating the impact again")).toBeVisible();
   });
 
+  test("sends one calculation when Recalculate impact is pressed again before the calculation shows", async () => {
+    // GIVEN
+    mockStaged(stagedDetail());
+    calculateApiMock.mockResolvedValue({
+      data: { SchemaChangeStagedImpactCalculate: { ok: true, task: { id: "task-2" } } },
+    });
+    const component = await render(<SchemaMigrationsPage />);
+    const recalculate = component.getByRole("button", { name: /Recalculate impact/ });
+    await recalculate.click();
+    await expect.element(component.getByText("Calculating the impact again")).toBeVisible();
+
+    // WHEN
+    await recalculate.click({ force: true });
+
+    // THEN
+    await expect.element(recalculate).toHaveAttribute("aria-disabled", "true");
+    expect(calculateApiMock).toHaveBeenCalledTimes(1);
+  });
+
   test("says what Discard deletes and keeps the schema staged when the user keeps it", async () => {
     // GIVEN
     mockStaged(stagedDetail());

@@ -36,6 +36,12 @@ import { useOperationTarget } from "@/entities/schema-changes/ui/operation-targe
 import { useCalculateBeforeMergeResult } from "@/entities/schema-changes/ui/queries/calculate-before-merge-result.mutation";
 import { useGetBeforeMergeResult } from "@/entities/schema-changes/ui/queries/get-before-merge-result.query";
 import { useMergeIntoMain } from "@/entities/schema-changes/ui/hooks/use-merge-into-main";
+import { useRefreshUntilStarted } from "@/entities/schema-changes/ui/hooks/use-refresh-until-started";
+import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
+import {
+  BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
+  BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
+} from "@/entities/schema-changes/ui/queries/schema-changes.constants";
 import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get-merge-application.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import { useGetSchemaChangeOperationCounts } from "@/entities/schema-changes/ui/queries/get-schema-change-operation-counts.query";
@@ -203,6 +209,12 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
     refetch,
   } = useGetBeforeMergeResult({ branchName }, { enabled: isOpen });
   const calculate = useCalculateBeforeMergeResult();
+  const { waitForStart, isWaiting: isWaitingForCheck } = useRefreshUntilStarted({
+    mark: `${result?.status ?? ""} ${result?.calculated_at ?? ""}`,
+    queryKey: schemaChangesQueryKeys.beforeMerge({ branchName }),
+    intervalMs: BEFORE_MERGE_RESULT_POLL_INTERVAL_MS,
+    timeoutMs: BEFORE_MERGE_RESULT_START_TIMEOUT_MS,
+  });
   const { data: lastMerge } = useGetMergeApplication({ branchName }, { enabled: isOpen });
   const isStagedSelected = useIsStagedSchemaChangeSelected(branchName, isOpen);
 
@@ -315,8 +327,8 @@ export function MergeOnMainBand({ branchName }: MergeOnMainBandProps) {
           {!isStagedSelected && (
             <CheckMergeButton
               result={result}
-              isPending={calculate.isPending}
-              onPress={() => calculate.mutate({ branch: branchName })}
+              isPending={calculate.isPending || isWaitingForCheck}
+              onPress={() => calculate.mutate({ branch: branchName }, { onSuccess: waitForStart })}
             />
           )}
         </div>

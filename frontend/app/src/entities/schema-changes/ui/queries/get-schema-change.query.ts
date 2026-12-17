@@ -5,8 +5,7 @@ import { SchemaChangeStatus } from "@/shared/api/graphql/generated/types";
 import type { SchemaChangeDetail } from "@/entities/schema-changes/domain/model/schema-change";
 import {
   getStagedApplies,
-  getStagedState,
-  isStagedStateRunning,
+  isStagedWorkInProgress,
 } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { getSchemaChange } from "@/entities/schema-changes/domain/use-cases/get-schema-change";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
@@ -29,8 +28,9 @@ export interface SchemaChangeQueryParams {
 /** Whether a staged schema change is being applied or its impact calculated, which ends without a page event. */
 export function isStagedSchemaChangeRunning(change: SchemaChangeDetail | undefined): boolean {
   if (change?.status !== SchemaChangeStatus.STAGED) return false;
-  return isStagedStateRunning(
-    getStagedState({ impact: change.impact, applies: getStagedApplies(change.steps.items) })
+  return isStagedWorkInProgress(
+    { impact: change.impact, applies: getStagedApplies(change.steps.items) },
+    Date.now()
   );
 }
 
