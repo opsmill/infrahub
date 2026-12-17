@@ -276,14 +276,7 @@ const sidebars: SidebarsConfig = {
             'proposed-changes/resolve-conflict',
           ],
         },
-        {
-          type: 'category',
-          label: 'Checks & Validation',
-          link: { type: 'doc', id: 'checks/overview' }, // hub
-          items: [
-            { type: 'doc', id: 'checks/run-check-definition', label: 'Run a check definition' },
-          ],
-        },
+        { type: 'doc', id: 'checks/overview', label: 'Checks & Validation' },
         { type: 'doc', id: 'testing-framework/overview', label: 'Testing Framework' },
         { type: 'doc', id: 'change-approval/change-approval-workflow', label: 'Change Approval Policy' },
         {

@@ -5,7 +5,6 @@ import pytest
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.checks.models import CheckDefinitionRunSource
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.tasks import post_process_branch_merge
@@ -23,7 +22,6 @@ from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.workflows.catalogue import (
     DIFF_UPDATE,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
-    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.message_bus import BusRecorder
@@ -129,11 +127,6 @@ async def test_merged(
             call(
                 workflow=TRIGGER_GENERATOR_DEFINITION_RUN,
                 parameters={"branch": target_branch_name, "source": GeneratorDefinitionRunSource.MERGE},
-                context=context,
-            ),
-            call(
-                workflow=TRIGGER_CHECK_DEFINITION_RUN,
-                parameters={"branch": target_branch_name, "source": CheckDefinitionRunSource.MERGE},
                 context=context,
             ),
             call(

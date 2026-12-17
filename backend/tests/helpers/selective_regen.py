@@ -63,7 +63,7 @@ class RejectingGate(DefinitionGate):
         diff_summary: list[NodeDiff],
         modified_kinds: list[str],
         read_kinds: Collection[str],
-        group_id: str | None,
+        group_id: str,
     ) -> GateResult:
         return GateResult(regenerate_all_members=False, selected=False)
 
@@ -94,7 +94,6 @@ class ForcingTemplateSelector[DefinitionT: DefinitionModel, RequestT](Definition
     """
 
     subscriber_kind = "TestSubscriber"
-    follows_repository_fallback = True
 
     def __init__(
         self, *, definitions: list[DefinitionT], member_ids: list[str], subscriber_by_member: dict[str, str]

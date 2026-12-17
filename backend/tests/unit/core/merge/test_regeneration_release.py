@@ -12,7 +12,6 @@ from structlog.testing import capture_logs
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
-from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.diff.summary_cache import DiffSummaryCache
@@ -31,7 +30,6 @@ from infrahub.core.merge.regeneration_barrier import NarrowedHoldCache, Regenera
 from infrahub.core.merge.regeneration_dispatcher import PostMergeRegenerationDispatcher
 from infrahub.core.merge.regeneration_release import HeldRegenerationReleaser
 from infrahub.core.merge.selective_regen.definition_selector.artifact_selector import ArtifactSelector
-from infrahub.core.merge.selective_regen.definition_selector.check_selector import CheckSelector
 from infrahub.core.merge.selective_regen.definition_selector.generator_selector import GeneratorSelector
 from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.models import CascadeRole, PlannedRegeneration
@@ -46,10 +44,8 @@ from infrahub.git.writeback.models import HeldItem, HeldPythonAttribute, HeldReg
 from infrahub.workflows.catalogue import (
     COMPUTED_ATTRIBUTE_PROCESS_TRANSFORM,
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
-    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
-    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
     TRIGGER_UPDATE_PYTHON_COMPUTED_ATTRIBUTES,
 )
@@ -82,9 +78,7 @@ CAR_DESCRIPTION = DeclaredAttribute(kind="TestCar", attribute_name="description"
 PERSON_SUMMARY = DeclaredAttribute(kind="TestPerson", attribute_name="summary")
 LOCATION_NAME = DeclaredAttribute(kind="TestLocation", attribute_name="name")
 FULL_RELEASE_EVENT = "Regenerating every definition of the repository to release its held regeneration"
-TERMINALS_RELEASE_EVENT = (
-    "Regenerating every artifact and check definition of the repository to release its held regeneration"
-)
+TERMINALS_RELEASE_EVENT = "Regenerating every artifact definition of the repository to release its held regeneration"
 
 
 def _generator_run(
@@ -129,18 +123,6 @@ def _artifact_generate(
     )
 
 
-def _check_run(
-    *, definition_id: str, target_members: tuple[str, ...] = (), repository_id: str = REPOSITORY_X
-) -> RequestCheckDefinitionRun:
-    return RequestCheckDefinitionRun(
-        branch=DEFAULT_BRANCH,
-        check_definition_id=definition_id,
-        repository_id=repository_id,
-        target_members=list(target_members),
-        source=CheckDefinitionRunSource.MERGE,
-    )
-
-
 class FakeHeldDefinitions:
     """The definitions that exist now on the default branch, and the Python computed attributes of each repository."""
 
@@ -149,12 +131,10 @@ class FakeHeldDefinitions:
         *,
         artifacts: Sequence[RequestArtifactDefinitionGenerate] = (),
         generators: Sequence[RequestGeneratorDefinitionRun] = (),
-        checks: Sequence[RequestCheckDefinitionRun] = (),
         python_attributes: Mapping[str, list[DeclaredAttribute]] | None = None,
     ) -> None:
         self.artifacts = artifacts
         self.generators = generators
-        self.checks = checks
         self.owned_python_attributes = python_attributes or {}
 
     async def artifact_requests(
@@ -179,11 +159,6 @@ class FakeHeldDefinitions:
             if request.generator_definition.definition_id in ids
         }
 
-    async def check_requests(self, *, branch: str, ids: Collection[str]) -> dict[str, RequestCheckDefinitionRun]:
-        if branch != DEFAULT_BRANCH:
-            return {}
-        return {request.check_definition_id: request for request in self.checks if request.check_definition_id in ids}
-
     async def python_attributes(self, *, branch: str, repository_id: str) -> list[DeclaredAttribute]:
         if branch != DEFAULT_BRANCH:
             return []
@@ -204,7 +179,6 @@ class ReselectingPlanner(MergeSelectiveRegeneration):
                 CascadeTerminal(
                     ArtifactSelector(client=CLIENT, gate=gate, impacted_resolver=NoImpactResolver(), log=LOG)
                 ),
-                CascadeTerminal(CheckSelector(client=CLIENT, gate=gate, impacted_resolver=NoImpactResolver(), log=LOG)),
             ],
             kinds_expander=PassthroughExpander(),
         )
@@ -368,11 +342,6 @@ GENERATOR_TRIGGER_OF_X = (
     TRIGGER_GENERATOR_DEFINITION_RUN,
     {"branch": DEFAULT_BRANCH, "source": GeneratorDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]},
 )
-CHECK_TRIGGER_OF_X = (
-    "submit",
-    TRIGGER_CHECK_DEFINITION_RUN,
-    {"branch": DEFAULT_BRANCH, "source": CheckDefinitionRunSource.MERGE, "include_repository_ids": [REPOSITORY_X]},
-)
 
 
 @dataclass
@@ -446,91 +415,6 @@ async def test_a_held_definition_is_released_with_the_narrowing_kept_at_its_hold
     ]
     assert renew.after_calls == [0, 0, 1, 2]
     assert records == []
-
-
-@dataclass
-class CheckNarrowingTestCase:
-    name: str
-    kept: RequestCheckDefinitionRun | None
-    expected: RequestCheckDefinitionRun
-
-
-CHECK_NARROWING_TEST_CASES: list[CheckNarrowingTestCase] = [
-    CheckNarrowingTestCase(
-        name="a_kept_request_gives_its_members_to_the_definition_as_it_is_now",
-        kept=_check_run(
-            definition_id="cd-x", target_members=("member-1", "member-2"), repository_id="repository-before-the-import"
-        ),
-        expected=_check_run(definition_id="cd-x", target_members=("member-1", "member-2")),
-    ),
-    CheckNarrowingTestCase(
-        name="a_missing_request_releases_every_member",
-        kept=None,
-        expected=_check_run(definition_id="cd-x"),
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in CHECK_NARROWING_TEST_CASES])
-async def test_a_held_check_definition_is_released_with_the_members_kept_at_its_hold(
-    test_case: CheckNarrowingTestCase,
-) -> None:
-    recorder = WorkflowRecorder()
-    renew = RecordedRenewals(recorder=recorder)
-    narrowed = _narrowed()
-    if test_case.kept is not None:
-        await narrowed.put(repository_id=REPOSITORY_X, hold_seq=3, identifier="cd-x", request=test_case.kept)
-    releaser = _releaser(
-        recorder=recorder,
-        definitions=FakeHeldDefinitions(checks=[_check_run(definition_id="cd-x")]),
-        state=await _delivery_state(),
-        narrowed=narrowed,
-    )
-
-    with capture_logs() as records:
-        await releaser.release(
-            repository_id=REPOSITORY_X,
-            held=HeldRegeneration(check_definitions=(HeldItem(id="cd-x", hold_seq=3),)),
-            renew=renew,
-        )
-
-    assert _calls(recorder) == [("submit", REQUEST_CHECK_DEFINITION_RUN, {"model": test_case.expected})]
-    assert renew.after_calls == [0, 0, 1]
-    assert records == []
-
-
-async def test_a_check_definition_held_twice_is_released_with_the_members_of_both_holds() -> None:
-    state = await _delivery_state(REPOSITORY_X)
-    recorder = WorkflowRecorder()
-    renew = RecordedRenewals(recorder=recorder)
-    releaser = _releaser(
-        recorder=recorder,
-        definitions=FakeHeldDefinitions(checks=[_check_run(definition_id="cd-x")]),
-        state=state,
-        narrowed=_narrowed(),
-    )
-    for members in (("member-2",), ("member-1",)):
-        await releaser.dispatcher.dispatch_requests(
-            context=CONTEXT,
-            target_branch=DEFAULT_BRANCH,
-            generator_runs=[],
-            artifact_generates=[],
-            check_runs=[_check_run(definition_id="cd-x", target_members=members)],
-            releasing=None,
-            renew=None,
-        )
-    assert recorder.calls == []
-
-    await releaser.release(repository_id=REPOSITORY_X, held=state.intents[REPOSITORY_X].held, renew=renew)
-
-    assert _calls(recorder) == [
-        (
-            "submit",
-            REQUEST_CHECK_DEFINITION_RUN,
-            {"model": _check_run(definition_id="cd-x", target_members=("member-1", "member-2"))},
-        )
-    ]
-    assert renew.after_calls == [0, 0, 1]
 
 
 @dataclass
@@ -670,7 +554,6 @@ async def test_a_definition_held_twice_is_released_with_the_members_of_both_hold
             target_branch=DEFAULT_BRANCH,
             generator_runs=generator_runs,
             artifact_generates=artifact_generates,
-            check_runs=[],
             releasing=None,
             renew=None,
         )
@@ -707,22 +590,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "reason": FullRegenerationReason.HELD_SET_UNRESOLVED,
             "unresolved_ids": ["gd-deleted"],
         },
-        expected_renewals=[0, 3, 3, 5],
-    ),
-    FullReleaseTestCase(
-        name="a_check_definition_that_no_longer_exists_releases_every_definition_of_the_repository",
-        held=HeldRegeneration(
-            artifact_definitions=(HeldItem(id="ad-x", hold_seq=1),),
-            check_definitions=(HeldItem(id="cd-deleted", hold_seq=2),),
-        ),
-        expected_record={
-            "event": FULL_RELEASE_EVENT,
-            "log_level": "info",
-            "repository_id": REPOSITORY_X,
-            "reason": FullRegenerationReason.HELD_SET_UNRESOLVED,
-            "unresolved_ids": ["cd-deleted"],
-        },
-        expected_renewals=[0, 3, 3, 5],
+        expected_renewals=[0, 2, 2, 4],
     ),
     FullReleaseTestCase(
         name="a_marker_of_scope_all_logs_its_own_reason_and_resolves_nothing",
@@ -738,7 +606,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "repository_id": REPOSITORY_X,
             "reason": FullRegenerationReason.UNHELD_FOLLOW_UP,
         },
-        expected_renewals=[3, 3, 5],
+        expected_renewals=[2, 2, 4],
     ),
     FullReleaseTestCase(
         name="a_held_python_attribute_that_the_repository_does_not_own_is_recomputed_once_too",
@@ -755,7 +623,7 @@ FULL_RELEASE_TEST_CASES: list[FullReleaseTestCase] = [
             "repository_id": REPOSITORY_X,
             "reason": FullRegenerationReason.UNHELD_FOLLOW_UP,
         },
-        expected_renewals=[3, 3, 6],
+        expected_renewals=[2, 2, 5],
         expected_python_recomputes=[CAR_DESCRIPTION, LOCATION_NAME, PERSON_SUMMARY],
     ),
 ]
@@ -783,16 +651,13 @@ async def test_a_full_release_regenerates_every_definition_and_python_attribute_
     assert _calls(recorder) == [
         ARTIFACT_TRIGGER_OF_X,
         GENERATOR_TRIGGER_OF_X,
-        CHECK_TRIGGER_OF_X,
         *(_python_recompute(attribute) for attribute in test_case.expected_python_recomputes),
     ]
     assert renew.after_calls == test_case.expected_renewals
     assert records == [test_case.expected_record]
 
 
-async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_and_check_definitions_of_the_repository() -> (
-    None
-):
+async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_definitions_of_the_repository() -> None:
     recorder = WorkflowRecorder()
     renew = RecordedRenewals(recorder=recorder)
     releaser = _releaser(
@@ -811,8 +676,8 @@ async def test_a_marker_of_scope_terminals_alone_regenerates_the_artifact_and_ch
             renew=renew,
         )
 
-    assert _calls(recorder) == [ARTIFACT_TRIGGER_OF_X, CHECK_TRIGGER_OF_X]
-    assert renew.after_calls == [0, 2]
+    assert _calls(recorder) == [ARTIFACT_TRIGGER_OF_X]
+    assert renew.after_calls == [0, 1]
     assert records == [
         {
             "event": TERMINALS_RELEASE_EVENT,
@@ -829,9 +694,7 @@ async def test_a_marker_of_scope_terminals_still_releases_the_held_generators_an
     releaser = _releaser(
         recorder=recorder,
         definitions=FakeHeldDefinitions(
-            artifacts=[_artifact_generate(definition_id="ad-x")],
-            generators=[_generator_run(definition_id="gd-x")],
-            checks=[_check_run(definition_id="cd-x")],
+            artifacts=[_artifact_generate(definition_id="ad-x")], generators=[_generator_run(definition_id="gd-x")]
         ),
         state=await _delivery_state(),
         narrowed=_narrowed(),
@@ -842,22 +705,19 @@ async def test_a_marker_of_scope_terminals_still_releases_the_held_generators_an
         held=HeldRegeneration(
             artifact_definitions=(HeldItem(id="ad-x", hold_seq=1),),
             generator_definitions=(HeldItem(id="gd-x", hold_seq=2),),
-            check_definitions=(HeldItem(id="cd-x", hold_seq=2),),
             python_attributes=(HeldPythonAttribute(kind="TestCar", attribute="description", hold_seq=3),),
             widen=HeldWiden(scope="terminals", reason=FullRegenerationReason.TERMINAL_SELECTION_FAILED, hold_seq=4),
         ),
         renew=renew,
     )
 
-    # The terminal triggers cover the held artifact and check definitions, so only the generator and the attribute
-    # follow them.
+    # The artifact trigger covers the held artifact definition, so only the generator and the attribute follow it.
     assert _calls(recorder) == [
         ARTIFACT_TRIGGER_OF_X,
-        CHECK_TRIGGER_OF_X,
         ("execute", REQUEST_GENERATOR_DEFINITION_RUN, {"model": _generator_run(definition_id="gd-x")}),
         _python_recompute(CAR_DESCRIPTION),
     ]
-    assert renew.after_calls == [0, 2, 2, 3, 3, 3, 4]
+    assert renew.after_calls == [0, 1, 1, 2, 2, 2, 3]
 
 
 async def test_the_released_repository_dispatches_its_work_while_another_pending_repository_holds() -> None:
@@ -921,12 +781,7 @@ RELEASE_OF_ANOTHER_OWNER_TEST_CASES: list[ReleaseOfAnotherOwnerTestCase] = [
     ReleaseOfAnotherOwnerTestCase(
         name="a_full_release",
         widen=HeldWiden(scope="all", reason=FullRegenerationReason.UNHELD_FOLLOW_UP, hold_seq=3),
-        expected_calls=[
-            ARTIFACT_TRIGGER_OF_X,
-            GENERATOR_TRIGGER_OF_X,
-            CHECK_TRIGGER_OF_X,
-            _python_recompute(PERSON_SUMMARY),
-        ],
+        expected_calls=[ARTIFACT_TRIGGER_OF_X, GENERATOR_TRIGGER_OF_X, _python_recompute(PERSON_SUMMARY)],
     ),
 ]
 
@@ -1082,9 +937,8 @@ async def test_a_failed_generator_run_regenerates_the_terminals_of_its_repositor
             TRIGGER_ARTIFACT_DEFINITION_GENERATE,
             {"branch": DEFAULT_BRANCH, "include_repository_ids": [REPOSITORY_X]},
         ),
-        CHECK_TRIGGER_OF_X,
     ]
-    assert renew.after_calls == [0, 0, 1, 3]
+    assert renew.after_calls == [0, 0, 1, 2]
     assert state.calls == ["pending_repository_ids"]
     assert {repository_id: intent.held for repository_id, intent in state.intents.items()} == {
         REPOSITORY_X: HeldRegeneration(),

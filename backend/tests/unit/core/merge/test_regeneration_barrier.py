@@ -9,7 +9,6 @@ import pytest
 from infrahub_sdk import Config, InfrahubClient
 from structlog.testing import capture_logs
 
-from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.constants import FullRegenerationReason, RepositoryDeliveryStatus
 from infrahub.core.merge.python_target_resolution import IndexedPythonTargetResolver, PythonAttributeReadSet
 from infrahub.core.merge.python_target_sources import UnavailablePythonTargetResolver
@@ -451,41 +450,6 @@ async def test_a_repeated_hold_keeps_the_union_of_the_narrowed_requests(test_cas
     else:
         assert released == _request(definition_id="artifact-x", members=tuple(test_case.expected_released_members))
         assert cache.expires[second_key] == NARROWED_HOLD_TTL_SECONDS
-
-
-async def test_a_held_check_definition_keeps_its_narrowed_request() -> None:
-    state = await _state(queued=(REPOSITORY_X,))
-    narrowed = NarrowedHoldCache(
-        cache=MemoryCache(), ttl_seconds=NARROWED_HOLD_TTL_SECONDS, max_bytes=NARROWED_HOLD_MAX_BYTES
-    )
-    barrier = RegenerationBarrier(
-        state=state, narrowed=narrowed, default_branch_name=DEFAULT_BRANCH, sleep=RecordedSleep()
-    )
-    request = RequestCheckDefinitionRun(
-        branch=DEFAULT_BRANCH,
-        check_definition_id="check-x",
-        repository_id=REPOSITORY_X,
-        target_members=["member-1"],
-        source=CheckDefinitionRunSource.MERGE,
-    )
-    candidate = OwnedRegeneration(
-        repository_id=REPOSITORY_X,
-        held=HeldRegeneration(check_definitions=(HeldItem(id="check-x", hold_seq=0),)),
-        request=request,
-        union=None,
-    )
-
-    assert await barrier.admit(branch=DEFAULT_BRANCH, candidates=[candidate], releasing=None) == []
-
-    assert _held_by_repository(state)[REPOSITORY_X] == HeldRegeneration(
-        next_hold_seq=2, check_definitions=(HeldItem(id="check-x", hold_seq=1),)
-    )
-    assert (
-        await narrowed.get(
-            repository_id=REPOSITORY_X, hold_seq=1, identifier="check-x", model=RequestCheckDefinitionRun
-        )
-        == request
-    )
 
 
 async def test_a_request_above_the_size_bound_is_not_kept() -> None:

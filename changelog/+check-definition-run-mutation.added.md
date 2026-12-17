@@ -1,1 +1,0 @@
-Added the GraphQL mutation `CoreCheckDefinitionRun`, which runs a check definition on a branch for every member of its target group or for selected members, and stores the last result of each member as a check instance object (`CoreCheckInstance`).

@@ -27,7 +27,6 @@ from prefect.client.schemas.objects import StateType
 
 from infrahub import config, lock
 from infrahub.auth.session import AnonymousSession
-from infrahub.checks.models import CheckDefinitionRunSource
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.constants import (
     FullRegenerationReason,
@@ -75,7 +74,6 @@ from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_PULL_READ_ONLY,
     GIT_REPOSITORY_DELIVERY_RETRY,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
-    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 from tests.adapters.delivery_state import build_idle_delivery_state
@@ -1589,14 +1587,6 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
                 {
                     "branch": registry.default_branch,
                     "source": GeneratorDefinitionRunSource.MERGE,
-                    "include_repository_ids": [repository.node_id],
-                },
-            ),
-            (
-                TRIGGER_CHECK_DEFINITION_RUN.name,
-                {
-                    "branch": registry.default_branch,
-                    "source": CheckDefinitionRunSource.MERGE,
                     "include_repository_ids": [repository.node_id],
                 },
             ),

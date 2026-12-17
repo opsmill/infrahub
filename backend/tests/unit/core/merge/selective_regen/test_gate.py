@@ -65,7 +65,6 @@ class GateCase:
     read_kinds: list[str] = field(default_factory=lambda: ["TestDevice"])
     modified_kinds: list[str] = field(default_factory=list)
     diff_node_ids: list[str] = field(default_factory=list)
-    group_id: str | None = GROUP_ID
     expected: GateResult
 
 
@@ -92,18 +91,6 @@ GATE_CASES = [
     GateCase(
         name="group_membership_selects_without_managing_branch",
         diff_node_ids=[GROUP_ID],
-        expected=GateResult(regenerate_all_members=False, selected=True),
-    ),
-    GateCase(
-        name="without_target_group_the_group_node_in_the_diff_does_not_select",
-        diff_node_ids=[GROUP_ID],
-        group_id=None,
-        expected=GateResult(regenerate_all_members=False, selected=False),
-    ),
-    GateCase(
-        name="without_target_group_a_modified_kind_selects",
-        modified_kinds=["TestDevice"],
-        group_id=None,
         expected=GateResult(regenerate_all_members=False, selected=True),
     ),
     GateCase(
@@ -148,7 +135,7 @@ def test_definition_gate_evaluate(case: GateCase) -> None:
         diff_summary=[_node_diff(node_id=node_id) for node_id in case.diff_node_ids],
         modified_kinds=case.modified_kinds,
         read_kinds=case.read_kinds,
-        group_id=case.group_id,
+        group_id=GROUP_ID,
     )
 
     assert result == case.expected

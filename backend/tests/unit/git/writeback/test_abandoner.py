@@ -476,8 +476,8 @@ async def test_failed_release_expires_the_lease_now_and_keeps_the_items_held(
 
     assert [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR] == [
         "The merges ['merge-1'] of repository net-repo are abandoned, but the release of their held regeneration "
-        "failed. The barrier no longer holds the repository, so to regenerate now, run its artifact, generator and "
-        "check definitions and its computed attributes by hand. A later delivery run of the repository also releases the "
+        "failed. The barrier no longer holds the repository, so to regenerate now, run its artifact and generator "
+        "definitions and its computed attributes by hand. A later delivery run of the repository also releases the "
         "held regeneration."
     ]
 

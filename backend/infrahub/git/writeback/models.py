@@ -5,7 +5,7 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from infrahub.core.constants import (
     FullRegenerationReason,
@@ -151,7 +151,7 @@ class DeliveryProgress(BaseModel):
 
 
 class HeldItem(BaseModel):
-    """A held artifact, generator or check definition, at the sequence of its latest hold."""
+    """A held artifact or generator definition, at the sequence of its latest hold."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -183,7 +183,7 @@ class HeldWiden(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     scope: Literal["all", "terminals"]
-    """`all` covers every definition and Python attribute; `terminals` covers the artifact and check definitions."""
+    """`all` covers every definition and Python attribute; `terminals` covers the artifact definitions only."""
     reason: FullRegenerationReason
     """Stored by its member name, so a new wording of the log sentence never breaks a stored value."""
     hold_seq: int
@@ -209,7 +209,6 @@ class ReleaseLease(BaseModel):
     expires_at: AwareDatetime
     artifact_definitions: tuple[HeldItem, ...] = ()
     generator_definitions: tuple[HeldItem, ...] = ()
-    check_definitions: tuple[HeldItem, ...] = ()
     python_attributes: tuple[HeldPythonAttribute, ...] = ()
     widen: HeldWiden | None = None
 
@@ -221,7 +220,6 @@ class ReleaseLease(BaseModel):
             expires_at=expires_at,
             artifact_definitions=window.artifact_definitions,
             generator_definitions=window.generator_definitions,
-            check_definitions=window.check_definitions,
             python_attributes=window.python_attributes,
             widen=window.widen,
         )
@@ -232,7 +230,6 @@ class ReleaseLease(BaseModel):
         return HeldRegeneration(
             artifact_definitions=self.artifact_definitions,
             generator_definitions=self.generator_definitions,
-            check_definitions=self.check_definitions,
             python_attributes=self.python_attributes,
             widen=self.widen,
         )
@@ -250,32 +247,17 @@ class HeldRegeneration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    format: Literal[1, 2] = 2
+    format: Literal[1] = 1
     next_hold_seq: int = 1
     artifact_definitions: tuple[HeldItem, ...] = ()
     generator_definitions: tuple[HeldItem, ...] = ()
-    check_definitions: tuple[HeldItem, ...] = ()
     python_attributes: tuple[HeldPythonAttribute, ...] = ()
     widen: HeldWiden | None = None
     release_leases: tuple[ReleaseLease, ...] = ()
 
-    @model_validator(mode="before")
-    @classmethod
-    def _format_1_as_format_2(cls, value: object) -> object:
-        # Format 1 predates held check definitions, so it reads as format 2 without any.
-        if isinstance(value, dict) and value.get("format") == 1:
-            return {**value, "format": 2}
-        return value
-
     @property
     def is_empty(self) -> bool:
-        return not (
-            self.artifact_definitions
-            or self.generator_definitions
-            or self.check_definitions
-            or self.python_attributes
-            or self.widen
-        )
+        return not (self.artifact_definitions or self.generator_definitions or self.python_attributes or self.widen)
 
     def with_hold(self, *, held: HeldRegeneration) -> tuple[HeldRegeneration, HoldReceipt]:
         """Hold the items of `held` under the next sequence, which also refreshes an item held already.
@@ -289,9 +271,6 @@ class HeldRegeneration(BaseModel):
         generators, previous_generators = _refreshed(
             current=self.generator_definitions, requested=held.generator_definitions, hold_seq=hold_seq
         )
-        checks, previous_checks = _refreshed(
-            current=self.check_definitions, requested=held.check_definitions, hold_seq=hold_seq
-        )
         python_attributes, previous_python_attributes = _refreshed(
             current=self.python_attributes, requested=held.python_attributes, hold_seq=hold_seq
         )
@@ -300,14 +279,13 @@ class HeldRegeneration(BaseModel):
                 "next_hold_seq": hold_seq + 1,
                 "artifact_definitions": artifacts,
                 "generator_definitions": generators,
-                "check_definitions": checks,
                 "python_attributes": python_attributes,
                 "widen": _merged_widen(current=self.widen, requested=held.widen, hold_seq=hold_seq),
             }
         )
         receipt = HoldReceipt(
             hold_seq=hold_seq,
-            previous_seqs=previous_artifacts | previous_generators | previous_checks | previous_python_attributes,
+            previous_seqs=previous_artifacts | previous_generators | previous_python_attributes,
         )
         return updated, receipt
 
@@ -333,11 +311,6 @@ class HeldRegeneration(BaseModel):
             generator_definitions=_uncovered(
                 items=self.generator_definitions,
                 covered={item for lease in live for item in lease.generator_definitions},
-                max_hold_seq=max_hold_seq,
-            ),
-            check_definitions=_uncovered(
-                items=self.check_definitions,
-                covered={item for lease in live for item in lease.check_definitions},
                 max_hold_seq=max_hold_seq,
             ),
             python_attributes=_uncovered(
@@ -370,9 +343,6 @@ class HeldRegeneration(BaseModel):
                 ),
                 "generator_definitions": tuple(
                     item for item in self.generator_definitions if item not in lease.generator_definitions
-                ),
-                "check_definitions": tuple(
-                    item for item in self.check_definitions if item not in lease.check_definitions
                 ),
                 "python_attributes": tuple(
                     item for item in self.python_attributes if item not in lease.python_attributes
@@ -783,11 +753,6 @@ def _cleaned_expired_leases(
                     named=lease.generator_definitions,
                     held=held.generator_definitions,
                     taken=taken.generator_definitions if taken else (),
-                ),
-                "check_definitions": _still_named(
-                    named=lease.check_definitions,
-                    held=held.check_definitions,
-                    taken=taken.check_definitions if taken else (),
                 ),
                 "python_attributes": _still_named(
                     named=lease.python_attributes,

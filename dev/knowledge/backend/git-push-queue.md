@@ -50,11 +50,7 @@ and the generated protocols. The transitions are pure functions of
 - The store writes through the node API, so a write emits no node event.
 - A lock not acquired in time raises `DeliveryStateUnavailableError`. A stored value that does not
   match its model raises `DeliveryStateUnreadableError`, which names the repository and the attribute.
-  The JSON values carry a `format` field for a later change of their shape. Raise it when a field is
-  added that an older release would drop without an error, and read the previous format as the new
-  one: `delivery_held_regeneration` is at format 2, which added held check definitions, and reads a
-  format 1 value as format 2 with none. A process of the previous release then refuses a format 2
-  value with `DeliveryStateUnreadableError` instead of dropping the held check definitions.
+  The JSON values carry a `format` field for a later change of their shape.
 
 ## From a merge to the queue
 
@@ -294,9 +290,9 @@ follow-ups submit any regeneration, so the barrier sees the pending repository.
 `core/merge/regeneration_barrier.py::RegenerationBarrier` acts on the default branch only, and
 admits everything on another branch:
 
-- A generator, artifact or check definition, or a Python-transform computed attribute, that a
-  repository with pending pushes owns is held in `delivery_held_regeneration`, under the next hold
-  sequence. The rest runs at once. A Python attribute whose owner is not known is held under every pending
+- A generator or artifact definition, or a Python-transform computed attribute, that a repository
+  with pending pushes owns is held in `delivery_held_regeneration`, under the next hold sequence. The
+  rest runs at once. A Python attribute whose owner is not known is held under every pending
   repository.
 - A blanket regeneration holds a marker (`widen`) under each pending repository and excludes those
   repositories from the blanket runs.

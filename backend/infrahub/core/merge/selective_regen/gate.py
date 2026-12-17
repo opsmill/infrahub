@@ -33,7 +33,7 @@ class DefinitionGate:
         diff_summary: list[NodeDiff],
         modified_kinds: list[str],
         read_kinds: Collection[str],
-        group_id: str | None,
+        group_id: str,
     ) -> GateResult:
         query_outcome = query_changed(definition=definition, diff_summary=diff_summary)
         definition_outcome = definition_changed(definition=definition, diff_summary=diff_summary)
@@ -52,7 +52,7 @@ class DefinitionGate:
         select = select.add_flag(current=select, flag=DefinitionSelect.MODIFIED_KINDS, condition=matches_modified_kind)
 
         # A membership-only change surfaces as the group node appearing in the diff.
-        group_membership = group_id is not None and any(entry["id"] == group_id for entry in diff_summary)
+        group_membership = any(entry["id"] == group_id for entry in diff_summary)
         selected = bool(select) or group_membership
         if selected:
             self.log.debug(f"Selecting {definition.definition_name} for regeneration: {select.log_line}")

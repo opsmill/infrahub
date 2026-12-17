@@ -4,7 +4,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Literal, assert_never
 
 from infrahub import config
-from infrahub.checks.models import CheckDefinitionRunSource, RequestCheckDefinitionRun
 from infrahub.core.constants import FullRegenerationReason
 from infrahub.core.merge.regeneration_barrier import OwnedRegeneration
 from infrahub.core.merge.selective_regen.models import CascadeRole, PlannedRegeneration, SelectiveRegenerationPlan
@@ -16,10 +15,8 @@ from infrahub.git.models import RequestArtifactDefinitionGenerate
 from infrahub.git.writeback.models import HeldItem, HeldRegeneration
 from infrahub.workflows.catalogue import (
     REQUEST_ARTIFACT_DEFINITION_GENERATE,
-    REQUEST_CHECK_DEFINITION_RUN,
     REQUEST_GENERATOR_DEFINITION_RUN,
     TRIGGER_ARTIFACT_DEFINITION_GENERATE,
-    TRIGGER_CHECK_DEFINITION_RUN,
     TRIGGER_GENERATOR_DEFINITION_RUN,
 )
 
@@ -47,7 +44,7 @@ async def submit_full_regeneration(
     exclude_repository_ids: list[str] | None = None,
     include_repository_ids: list[str] | None = None,
 ) -> None:
-    """Regenerate every generator, artifact definition and check definition on the branch whose repository the lists allow.
+    """Regenerate every generator and artifact definition on the branch whose repository the lists allow.
 
     An empty or missing list allows every repository.
     """
@@ -63,11 +60,6 @@ async def submit_full_regeneration(
         workflow=TRIGGER_GENERATOR_DEFINITION_RUN,
         context=context,
         parameters={"branch": target_branch, "source": GeneratorDefinitionRunSource.MERGE, **repository_filters},
-    )
-    await workflow.submit_workflow(
-        workflow=TRIGGER_CHECK_DEFINITION_RUN,
-        context=context,
-        parameters={"branch": target_branch, "source": CheckDefinitionRunSource.MERGE, **repository_filters},
     )
 
 
@@ -96,11 +88,11 @@ def _repository_filters(
 
 
 class PostMergeRegenerationDispatcher:
-    """Decide and submit which generators, artifacts and checks a committed merge or a release should run again.
+    """Decide and submit which generators and artifacts a committed merge or a release should regenerate.
 
     A merge runs the selective path only when the feature is enabled and a merge diff summary is available.
     Every other outcome, and any failure during selection or dispatch, falls back to the blanket regeneration,
-    so no path can leave an affected artifact or check result stale. The requests of a release have no such fallback: a failed
+    so no path can leave an affected artifact stale. The requests of a release have no such fallback: a failed
     fire-and-forget submission raises.
 
     The dispatches of a merge or a release pass the barrier first: the work of a repository whose merges wait
@@ -185,7 +177,6 @@ class PostMergeRegenerationDispatcher:
         target_branch: str,
         generator_runs: Sequence[RequestGeneratorDefinitionRun],
         artifact_generates: Sequence[RequestArtifactDefinitionGenerate],
-        check_runs: Sequence[RequestCheckDefinitionRun],
         releasing: str | None,
         renew: Callable[[], Awaitable[None]] | None,
     ) -> None:
@@ -210,9 +201,6 @@ class PostMergeRegenerationDispatcher:
                 workflow=REQUEST_ARTIFACT_DEFINITION_GENERATE,
                 cascade_role=CascadeRole.TERMINAL,
                 requests=artifact_generates,
-            ),
-            PlannedRegeneration(
-                workflow=REQUEST_CHECK_DEFINITION_RUN, cascade_role=CascadeRole.TERMINAL, requests=check_runs
             ),
         ]
         await self._dispatch_plan(
@@ -437,7 +425,6 @@ class PostMergeRegenerationDispatcher:
         ]
 
     def _owned(self, *, request: RegenerationRequest) -> OwnedRegeneration[RegenerationRequest]:
-        """Pair the request with the held regeneration that names its definition."""
         match request:
             case RequestArtifactDefinitionGenerate():
                 return OwnedRegeneration(
@@ -454,13 +441,6 @@ class PostMergeRegenerationDispatcher:
                     held=HeldRegeneration(
                         generator_definitions=(HeldItem(id=request.generator_definition.definition_id, hold_seq=0),)
                     ),
-                    request=request,
-                    union=self._join_requests,
-                )
-            case RequestCheckDefinitionRun():
-                return OwnedRegeneration(
-                    repository_id=request.repository_id,
-                    held=HeldRegeneration(check_definitions=(HeldItem(id=request.check_definition_id, hold_seq=0),)),
                     request=request,
                     union=self._join_requests,
                 )
@@ -484,10 +464,6 @@ class PostMergeRegenerationDispatcher:
             case RequestGeneratorDefinitionRun(), RequestGeneratorDefinitionRun():
                 entry = PlannedRegeneration(
                     workflow=REQUEST_GENERATOR_DEFINITION_RUN, cascade_role=CascadeRole.SOURCE, requests=[previous, new]
-                )
-            case RequestCheckDefinitionRun(), RequestCheckDefinitionRun():
-                entry = PlannedRegeneration(
-                    workflow=REQUEST_CHECK_DEFINITION_RUN, cascade_role=CascadeRole.TERMINAL, requests=[previous, new]
                 )
             case _:
                 raise TypeError(f"Cannot join a {type(previous).__name__} and a {type(new).__name__}")

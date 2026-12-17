@@ -163,7 +163,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/code-generation.md` - Generated-file pipeline (protocols, schema, SDK); read before/after changing event, schema, CLI, or config code
 - `dev/knowledge/backend/git-sync.md` - Remote branch import/mapping, the first import of a new repository, imports that stop partway, and git error surfacing; read when touching repository sync or debugging branch-import behavior
 - `dev/knowledge/backend/git-push-queue.md` - The push queue of a read-write repository: delivery, retry, abandon, the imports that wait, the regeneration barrier; read when touching the push of a merge or a path that imports the default branch
-- `dev/knowledge/backend/user-checks.md` - User checks: check instances, the selection and cleanup in a proposed change, the locks and their order, the runs on the default branch and through the run mutation, definitions without a fingerprint or a query, the first runs after the upgrade; read before changing where or how a user check runs
+- `dev/knowledge/backend/user-checks.md` - User checks: check instances, the selection and cleanup in a proposed change, the locks and their order, the runs on the default branch after an import, definitions without a fingerprint or a query, the first runs after the upgrade; read before changing where or how a user check runs
 - `dev/knowledge/backend/repository-git-state.md` - How the API server reads a repository's commit log from a worker's clone (reader protocol, factory, warm-up, `fetched_at`/`checked_at`, the git cache keys); read before changing the resolver, the reader or the read-only refs check
 
 ### Guides (How to do X)

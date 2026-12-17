@@ -282,10 +282,7 @@ def _candidates_by_identifier(
     by_identifier: dict[str, list[OwnedRegeneration[BaseModel]]] = {}
     for candidate in candidates:
         held = candidate.held
-        identifiers = [
-            item.identifier
-            for item in (*held.artifact_definitions, *held.generator_definitions, *held.check_definitions)
-        ]
+        identifiers = [item.identifier for item in (*held.artifact_definitions, *held.generator_definitions)]
         identifiers.extend(attribute.identifier for attribute in held.python_attributes)
         for identifier in identifiers:
             by_identifier.setdefault(identifier, []).append(candidate)
