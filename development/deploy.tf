@@ -54,8 +54,8 @@ infrahub:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
         INFRAHUB_BROKER_DRIVER: redis
-        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
-        INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # the message bus shares the Sentinel deployment and database 0 with the cache
+        INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
         PREFECT_API_URL: "http://prefect-server:4200/api"
@@ -90,8 +90,8 @@ infrahub:
         INFRAHUB_DB_ADDRESS: infrahub-headless.${local.target_namespace}.svc.cluster.local # use FQDN to match neo4j's Helm cluster domain so that client-side routing is used
         INFRAHUB_DB_PROTOCOL: neo4j # required for client-side routing
         INFRAHUB_BROKER_DRIVER: redis
-        INFRAHUB_BROKER_URL: redis+sentinel://cache-redis:26379/mymaster # the message bus shares the Sentinel deployment and database 0 with the cache
-        INFRAHUB_CACHE_URL: redis+sentinel://cache-redis:26379/mymaster # connect directly to the Sentinel nodes; Infrahub follows master failover
+        INFRAHUB_BROKER_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # the message bus shares the Sentinel deployment and database 0 with the cache
+        INFRAHUB_CACHE_URL: redis+sentinel://cache-valkey-sentinel:26379/mymaster?sentinel_username=sentinel&sentinel_password=sentinel-password # connect directly to the Sentinel nodes; Infrahub follows master failover
         INFRAHUB_WORKFLOW_ADDRESS: prefect-server
         INFRAHUB_WORKFLOW_PORT: 4200
         PREFECT_API_URL: "http://prefect-server:4200/api"
@@ -145,11 +145,11 @@ infrahub:
           # Sentinel nodes and follows failover, the same as the cache above. A URL replaces the db
           # setting, so /1 keeps messaging on database 1, apart from the cache on database 0. The chart
           # also passes this URL to the task manager as INFRAHUB_CACHE_URL, for its startup lock.
-          url: "redis+sentinel://cache-redis:26379/mymaster/1"
+          url: "redis+sentinel://cache-valkey-sentinel:26379/mymaster/1?sentinel_username=sentinel&sentinel_password=sentinel-password"
         docket:
           # Passed to Prefect as PREFECT_SERVER_DOCKET_URL, so that Docket also follows failover; /2
           # keeps it on database 2.
-          url: "redis+sentinel://cache-redis:26379/mymaster/2"
+          url: "redis+sentinel://cache-valkey-sentinel:26379/mymaster/2?sentinel_username=sentinel&sentinel_password=sentinel-password"
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -277,32 +277,42 @@ EOT
 
 resource "helm_release" "cache_ha" {
   name       = "cache"
-  chart      = "redis"
-  repository = "https://charts.bitnami.com/bitnami"
-  version    = "19.5.2"
+  chart      = "valkey"
+  repository = "https://valkey.io/valkey-helm/"
+  version    = "1.1.1"
 
   create_namespace = true
   namespace        = local.target_namespace
 
   values = [
     <<EOT
-nameOverride: redis
-image:
-  repository: bitnamilegacy/redis
-  tag: 8.2.1-debian-12-r0
-architecture: replication
-auth:
-  enabled: false
 replica:
-  replicaCount: 3
-  podAntiAffinityPreset: hard
-  podLabels:
-    infrahub/service: cache
+  enabled: true
+  replicas: 3
+persistence:
+  enabled: true # the chart requires a persistent volume when it runs replicas
+  size: 8Gi
+podLabels:
+  infrahub/service: cache
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/instance: cache
+            app.kubernetes.io/component: valkey
+        topologyKey: kubernetes.io/hostname
 sentinel:
   enabled: true
-  image:
-    repository: bitnamilegacy/redis-sentinel
-    tag: 8.2.1-debian-12-r0
+  password: sentinel-password # the chart always protects Sentinel with a password, which the Infrahub URLs above repeat
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: cache
+              app.kubernetes.io/component: sentinel
+          topologyKey: kubernetes.io/hostname
 EOT
   ]
 }
