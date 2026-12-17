@@ -132,6 +132,14 @@ PART_NUMBER_FAILED = ValidationOutcome(
     causes=(stated(position=1),),
 )
 NOT_STORED = StagedImpactOutcome(is_stored=False)
+VALIDATION_STAGES = [
+    "Reading the branch and its schema",
+    "Checking the operations",
+    "Planning the schema change",
+    "Running the validations",
+]
+COUNTING_STAGES = [*VALIDATION_STAGES, "Counting the migrations"]
+CALCULATION_STAGES = [*COUNTING_STAGES, "Storing the impact"]
 
 
 @dataclass
@@ -159,6 +167,7 @@ class CalculationSetup:
     """The operations of the schema change staged on the branch; none when the branch has none staged."""
 
     is_impact_stored: bool = True
+    replace_on_stage: str | None = None
     impact_status: SchemaChangeImpactStatus = SchemaChangeImpactStatus.RUNNING
     validator: RecordingStepValidator | None = None
     counter: RecordingMigrationCounter | None = None
@@ -180,7 +189,7 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
     impact = build_running_staged_impact(branch=BRANCH_NAME, at=Timestamp(STAGED_AT), user_id=USER_ID)
     if setup.impact_status is SchemaChangeImpactStatus.DONE:
         impact = replace(
-            impact, status=setup.impact_status, branched_from=BRANCHED_FROM, schema_hash=BRANCH_SCHEMA_HASH
+            impact, status=setup.impact_status, stage=None, branched_from=BRANCHED_FROM, schema_hash=BRANCH_SCHEMA_HASH
         )
     else:
         impact = replace(impact, status=setup.impact_status)
@@ -189,6 +198,7 @@ def build_calculation(*, schema: SchemaBranch, setup: CalculationSetup) -> Calcu
     store = RecordingImpactStore(
         impact=impact if setup.is_impact_stored else None,
         journal=journal,
+        replace_on_stage=setup.replace_on_stage,
         errors=ImpactStoreErrors(
             task=setup.task_error,
             completion=setup.completion_error,
@@ -260,8 +270,12 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
         (ADD_SERIAL, REQUIRE_PART_NUMBER),
         (0, 1),
     )
+    assert step.saves_schema is True
     assert step.origin_schema is not None
-    assert (step.saves_schema, step.origin_schema.get_hash()) == (True, equivalence_base_schema.get_hash())
+    assert step.origin_schema is not equivalence_base_schema
+    assert step.origin_schema.name == BRANCH_NAME
+    assert schema_content_hashes(step.origin_schema) == schema_content_hashes(equivalence_base_schema)
+    assert step.origin_schema.get_hash() == equivalence_base_schema.get_hash()
     assert built_step.status is SchemaChangeStepStatus.WOULD_FAIL
     assert built_step.validations == (PART_NUMBER_FAILED,)
     assert [(planned.migration.migration_name, planned.kind_counts) for planned in built_step.migrations] == [
@@ -279,11 +293,33 @@ async def test_valid_change_completes_the_impact_with_one_step_and_what_the_calc
     )
     assert started_at <= completion.facts.calculated_at <= Timestamp()
     assert [(call.branch, call.is_isolated) for call in calculation.validator.calls] == [(calculation.branch, True)]
-    assert [(call.branch, call.at) for call in calculation.counter.calls] == [
-        (calculation.branch, completion.facts.calculated_at)
+    assert [(call.branch, call.at, call.scopes) for call in calculation.counter.calls] == [
+        (calculation.branch, completion.facts.calculated_at, None)
     ]
     assert calculation.store.failures == []
     assert outcome == StagedImpactOutcome(is_stored=True, validations=(PART_NUMBER_FAILED,), step=step)
+
+
+async def test_stages_follow_the_work_of_a_staged_calculation(equivalence_base_schema: SchemaBranch) -> None:
+    calculation = build_calculation(schema=equivalence_base_schema, setup=CalculationSetup())
+
+    outcome = await calculation.run()
+
+    assert outcome.is_stored
+    assert calculation.store.stages == CALCULATION_STAGES
+
+
+async def test_missed_stage_write_still_counts_the_migrations(equivalence_base_schema: SchemaBranch) -> None:
+    calculation = build_calculation(
+        schema=equivalence_base_schema, setup=CalculationSetup(replace_on_stage="Counting the migrations")
+    )
+
+    outcome = await calculation.run()
+
+    assert outcome.is_stored is False
+    assert calculation.store.stages == VALIDATION_STAGES
+    assert len(calculation.counter.calls) == 1
+    assert (calculation.store.completions, calculation.store.failures) == ([], [])
 
 
 async def test_task_of_the_calculation_is_stored_before_the_branch_and_its_schema_are_read(
@@ -528,6 +564,11 @@ async def test_stage_that_raises_fails_the_impact_with_the_text_of_the_stage_and
     with caplog.at_level(logging.ERROR, logger="infrahub.tasks"):
         outcome = await calculation.run()
 
+    if case.error == VALIDATION_ERROR:
+        assert calculation.store.stages == VALIDATION_STAGES
+        assert calculation.counter.calls == []
+    if case.error == MIGRATION_COUNT_ERROR:
+        assert calculation.store.stages == COUNTING_STAGES
     assert calculation.store.completions == []
     assert calculation.store.failures == [ImpactFailure(impact_id=calculation.impact.uuid, error=case.error)]
     assert case.logged not in case.error

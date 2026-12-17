@@ -22,7 +22,7 @@ from infrahub.core.schema_change.constants import (
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.impact.branch_schema_reader import BranchSchemaReader
-from infrahub.core.schema_change.impact.impact_builder import SchemaChangeImpactBuilder
+from infrahub.core.schema_change.impact.impact_builder import PlannedStepMigrationCounter, PlannedStepValidator
 from infrahub.core.schema_change.impact.migration_dependency import MigrationCountDependencyDetector
 from infrahub.core.schema_change.impact_repository import SchemaChangeImpactRepository
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
@@ -274,13 +274,9 @@ def build_staged_operation_checker() -> StagedOperationChecker:
     return StagedOperationChecker(applier=SchemaChangeApplier(processor=SchemaBranchProcessor()))
 
 
-def build_schema_change_impact_builder(
-    validation_runner: StepValidator, migration_counter: MigrationCounter
-) -> SchemaChangeImpactBuilder:
-    return SchemaChangeImpactBuilder(
-        validation_runner=validation_runner,
-        migration_counter=migration_counter,
-        dependency_detector=MigrationCountDependencyDetector(),
+def build_planned_step_migration_counter(migration_counter: MigrationCounter) -> PlannedStepMigrationCounter:
+    return PlannedStepMigrationCounter(
+        migration_counter=migration_counter, dependency_detector=MigrationCountDependencyDetector()
     )
 
 
@@ -302,9 +298,8 @@ def build_staged_impact_calculator(
         ),
         operation_checker=build_staged_operation_checker(),
         planner=build_schema_replay_planner(),
-        impact_builder=build_schema_change_impact_builder(
-            validation_runner=validation_runner, migration_counter=migration_counter
-        ),
+        step_validator=PlannedStepValidator(validation_runner=validation_runner),
+        migration_counter=build_planned_step_migration_counter(migration_counter=migration_counter),
         lock_registry=lock_registry,
         lock_ttl_seconds=SCHEMA_CHANGE_STAGED_IMPACT_LOCK_TTL_SECONDS,
         impact_check_interval_seconds=SCHEMA_CHANGE_STAGED_IMPACT_CHECK_INTERVAL_SECONDS,
