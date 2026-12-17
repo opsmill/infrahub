@@ -44,13 +44,13 @@ function RevisionOnMainLine({ change }: { change: SchemaChangeSummary }) {
   );
 }
 
-// Stronger than the tones of the status row, so the small text keeps 4.5:1 on the tint of the staged row once it is selected, in light and dark mode.
+// The darker warning token, not the strong one of the status row, because the small text sits on the tint of the selected staged row.
 const STAGED_LINE_TEXT: Record<StatusTone, string> = {
-  success: "text-green-800 dark:text-green-300",
-  danger: "text-danger dark:text-rose-300",
-  warning: "text-amber-800 dark:text-amber-200",
-  info: "text-sky-800 dark:text-sky-300",
-  muted: "text-foreground-muted dark:text-stone-300",
+  success: "text-success",
+  danger: "text-danger",
+  warning: "text-warning",
+  info: "text-info",
+  muted: "text-foreground-muted",
 };
 
 function ChangeDate({ change }: { change: SchemaChangeSummary }) {

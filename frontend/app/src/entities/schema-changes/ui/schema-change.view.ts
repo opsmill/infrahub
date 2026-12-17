@@ -49,7 +49,7 @@ export const STATUS_TONE_SURFACE: Record<StatusTone, string> = {
   danger: "bg-danger-surface/60",
   warning: "bg-warning-surface/60",
   info: "bg-info-surface/50",
-  muted: "bg-neutral-100 dark:bg-white/5",
+  muted: "bg-content-strong",
 };
 
 export function getStatusLook(status: string): StatusLook {

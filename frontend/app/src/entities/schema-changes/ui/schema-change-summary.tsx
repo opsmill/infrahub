@@ -399,7 +399,7 @@ export function SchemaChangeSummary({
       header={
         <>
           {change.version !== null && (
-            <span className="order-1 mt-1 shrink-0 rounded-full bg-neutral-800 px-2 py-0.5 font-mono font-semibold text-white text-xs tabular-nums dark:bg-neutral-200 dark:text-neutral-900">
+            <span className="order-1 mt-1 shrink-0 rounded-full bg-foreground px-2 py-0.5 font-mono font-semibold text-content text-xs tabular-nums">
               <span className="sr-only">Revision </span>
               {formatSchemaChangeVersion(change.version)}
             </span>

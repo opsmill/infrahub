@@ -3,6 +3,7 @@ import type React from "react";
 
 import { SchemaChangeApplicationStatus } from "@/shared/api/graphql/generated/types";
 import { DateDisplay } from "@/shared/components/display/date-display";
+import MultipleProgressBar from "@/shared/components/stats/multiple-progress-bar";
 import { formatNumberDisplay } from "@/shared/utils/number";
 import { pluralize } from "@/shared/utils/string";
 
@@ -58,19 +59,13 @@ function ApplyProgress({ change, step }: { change: SchemaChangeDetail; step: Sch
 
   return (
     <span className="mt-1.5 flex w-full flex-col gap-1">
-      <span
-        role="progressbar"
+      <MultipleProgressBar
         aria-label="Migrations of the apply that ended"
-        aria-valuemin={0}
-        aria-valuemax={data.total}
-        aria-valuenow={data.done}
-        className="block h-2 w-full overflow-hidden rounded-full bg-border"
-      >
-        <span
-          className="block h-full rounded-full bg-info"
-          style={{ width: `${(data.done / data.total) * 100}%` }}
-        />
-      </span>
+        max={data.total}
+        value={data.done}
+        className="bg-border"
+        elements={[{ value: (data.done / data.total) * 100, color: "var(--info)" }]}
+      />
       <span className="text-foreground-muted text-xs tabular-nums">
         {formatNumberDisplay(data.done)} of {pluralize(data.total, "migration")} done
       </span>

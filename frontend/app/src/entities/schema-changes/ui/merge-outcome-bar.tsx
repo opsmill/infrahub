@@ -88,6 +88,7 @@ export function MergeOutcomeBar({ counts, mainBranchName, onSelect }: MergeOutco
           <li
             key={count.outcome}
             data-outcome={count.outcome}
+            // A section is as wide as its share of the operations, a value that no class can hold.
             style={{ flexGrow: count.operations.length, flexBasis: 0 }}
             className="relative min-w-10"
           >
