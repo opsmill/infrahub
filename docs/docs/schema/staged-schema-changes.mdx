@@ -32,9 +32,9 @@ A staged schema change stays on its branch until one of these actions deletes it
 
 Other changes to the branch keep it as it is:
 
-- A schema load on the branch keeps it. A `DONE` impact is then out of date: `out_of_date` is `true`, and the next calculation reports each operation that no longer fits the schema. See [Find the operations that no longer fit the schema](./stage-a-schema-change.mdx#find-the-operations-that-no-longer-fit-the-schema).
+- A schema load on the branch keeps it. Infrahub refuses the load unless it is forced. After a forced load, a `DONE` impact is out of date: `out_of_date` is `true`, and the next calculation reports each operation that no longer fits the schema. See [Actions refused while a schema change is staged](./stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged) and [Find the operations that no longer fit the schema](./stage-a-schema-change.mdx#find-the-operations-that-no-longer-fit-the-schema).
 - A rebase keeps it and does not update the names in its operations. An operation that names a kind, an attribute, or a relationship that the default branch renamed is reported as `ELEMENT_REMOVED` at the next calculation.
-- A merge of the branch does not apply it. The merge applies only the schema changes that are applied on the branch, such as schema loads. Infrahub refuses a recalculation and a discard on a merged branch, so the staged schema change stays until the branch is deleted.
+- Infrahub refuses every merge of the branch, so the staged schema change stays until you apply or discard it. See [Merges of the branch](./stage-a-schema-change.mdx#merges-of-the-branch).
 
 ## Migrations that Infrahub does not count
 
