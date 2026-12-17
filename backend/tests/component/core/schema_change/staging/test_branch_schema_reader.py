@@ -82,7 +82,15 @@ class TestBranchSchemaReader:
         finally:
             registry_schema.set(name=WIDGET_KIND, schema=widget)
 
-    async def test_copy_keeps_its_kinds_when_the_registry_changes_the_schema_of_the_branch_in_place(
+    async def test_copy_shares_the_node_cache_of_the_registry(self, db: InfrahubDatabase, branch: Branch) -> None:
+        registry_schema = registry.schema.get_schema_branch(name=branch.name)
+
+        state = await build_reader(db=db).read(branch_name=branch.name)
+
+        assert state.schema is not registry_schema
+        assert state.schema._cache is registry_schema._cache
+
+    async def test_copy_with_own_cache_keeps_its_kinds_when_the_registry_changes_the_schema_of_the_branch_in_place(
         self, db: InfrahubDatabase, branch: Branch
     ) -> None:
         stored_hash = (await Branch.get_by_name(db=db, name=branch.name)).active_schema_hash.main
@@ -93,7 +101,7 @@ class TestBranchSchemaReader:
             db=db, schema_manager=schema_manager, lock_registry=lock.registry, registry_reloader=reload_branch_registry
         )
 
-        state = await reader.read(branch_name=branch.name)
+        state = await reader.read_with_own_cache(branch_name=branch.name)
         widget = registry_schema.get(name=WIDGET_KIND, duplicate=False).model_dump()
         # A refresh of the registry replaces the kinds of its schema in place, and a purge empties its node cache.
         registry_schema.delete(name=WIDGET_KIND)

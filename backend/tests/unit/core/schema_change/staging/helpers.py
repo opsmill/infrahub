@@ -10,6 +10,7 @@ from infrahub.core.schema_change.models import SchemaChange
 from infrahub.core.schema_change.protocols import (
     ApplyStateReader,
     BranchRegistrySchemaReader,
+    BranchSchemaOwnCacheReader,
     BranchSchemaStateReader,
     BranchStateReader,
     BranchWriteChecker,
@@ -606,7 +607,7 @@ class FixedBranchReader(BranchStateReader):
         return self.branches[name]
 
 
-class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReader):
+class FixedBranchSchemaReader(BranchSchemaStateReader, BranchSchemaOwnCacheReader, BranchRegistrySchemaReader):
     """Returns a copy of the schema it was built with for each branch, by name, with the branch and the hash, or that schema itself.
 
     A test changes `states` to give a branch another schema.
@@ -622,6 +623,13 @@ class FixedBranchSchemaReader(BranchSchemaStateReader, BranchRegistrySchemaReade
         self.error = error
 
     async def read(self, *, branch_name: str) -> BranchSchemaState:
+        self.journal.append(READ_SCHEMA)
+        if self.error is not None:
+            raise self.error
+        state = self.states[branch_name]
+        return replace(state, schema=state.schema.duplicate(name=branch_name))
+
+    async def read_with_own_cache(self, *, branch_name: str) -> BranchSchemaState:
         self.journal.append(READ_SCHEMA)
         if self.error is not None:
             raise self.error

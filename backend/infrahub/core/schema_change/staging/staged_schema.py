@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.protocols import (
-        BranchSchemaStateReader,
+        BranchSchemaOwnCacheReader,
         StagedOperationFitChecker,
         StagedSchemaVersionReader,
     )
@@ -32,7 +32,7 @@ class StagedSchemaProvider:
         *,
         versions: StagedSchemaVersionReader,
         gate: StagedApplyGate,
-        schema_reader: BranchSchemaStateReader,
+        schema_reader: BranchSchemaOwnCacheReader,
         operation_checker: StagedOperationFitChecker,
         cache: StagedSchemaCache,
         default_branch_name: str,
@@ -113,14 +113,14 @@ class StagedSchemaProvider:
                 branch_name=branch_name, next_step=STAGED_SCHEMA_VIEW_NOT_FOUND_NEXT_STEP
             )
         try:
-            state = await self.schema_reader.read(branch_name=branch_name)
+            state = await self.schema_reader.read_with_own_cache(branch_name=branch_name)
         except BranchNotFoundError:
             self.cache.clear(branch=branch_name)
             raise
         default_branch_state = (
             state
             if branch_name == self.default_branch_name
-            else await self.schema_reader.read(branch_name=self.default_branch_name)
+            else await self.schema_reader.read_with_own_cache(branch_name=self.default_branch_name)
         )
 
         check = self.operation_checker.check(

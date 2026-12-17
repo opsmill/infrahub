@@ -346,6 +346,19 @@ class BranchSchemaStateReader(Protocol):
         ...
 
 
+class BranchSchemaOwnCacheReader(Protocol):
+    """Reads a branch and a copy of its schema as the database holds them, with a node cache that no other schema shares."""
+
+    async def read_with_own_cache(self, *, branch_name: str) -> BranchSchemaState:
+        """Return the stored branch and a copy of its schema with a node cache of its own, with the hash of that schema.
+
+        Raises:
+            BranchNotFoundError: When the database does not hold the branch.
+
+        """
+        ...
+
+
 class StagedOperationFitChecker(Protocol):
     """Checks whether the operations of a staged schema change still fit the schema of their branch."""
 

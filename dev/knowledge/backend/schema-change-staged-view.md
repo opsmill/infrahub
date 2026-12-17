@@ -28,7 +28,7 @@ the history.
   process missed the broadcast below. The hash of the default branch is part of the check because
   processing reads the schema of the default branch, for example to find a number pool.
 - Otherwise it reads the staged schema change, then the schemas of the branch and of the default
-  branch through `BranchSchemaReader.read`, which copies each schema with
+  branch through `BranchSchemaReader.read_with_own_cache`, which copies each schema with
   `SchemaBranch.duplicate_with_own_cache` under the schema lock of the process, in the same step as
   the read. A refresh of the registry changes its schemas in place, and
   `SchemaManager.purge_inactive_branches` deletes from the registry's node cache every node that no

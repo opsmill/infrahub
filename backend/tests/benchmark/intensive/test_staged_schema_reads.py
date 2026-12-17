@@ -44,7 +44,7 @@ OPERATION_CHECK = "operation check, which processes the schema"
 FIRST_CALL_PARTS: dict[str, TimedFunction] = {
     STAGED_SCHEMA_BUILD: TimedFunction(StagedSchemaProvider.get),
     "read of the schemas of the branch and the default branch, with their copies": TimedFunction(
-        BranchSchemaReader.read
+        BranchSchemaReader.read_with_own_cache
     ),
     OPERATION_CHECK: TimedFunction(StagedOperationChecker.check),
     "purge of the node cache of the copy": TimedFunction(SchemaBranch.purge_unused_cache_entries),

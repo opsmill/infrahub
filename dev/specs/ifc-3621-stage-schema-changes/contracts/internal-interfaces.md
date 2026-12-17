@@ -240,8 +240,11 @@ takes the local schema lock only when the hashes differ, and returns the schema 
 without a copy. The staging candidate reader, under the global schema lock, and
 `StagedDataChangeChecker` read the schema through it.
 
-`read` copies the schema with `SchemaBranch.duplicate_with_own_cache` under the local schema lock,
-so the copy has a node cache of its own (research R14).
+`read` copies the schema with `SchemaBranch.duplicate` under the local schema lock, so the copy
+shares the node cache of the registry, and the schema that an apply builds from it and installs in
+the registry is purged with the other branches. `read_with_own_cache` (protocol
+`BranchSchemaOwnCacheReader`) runs the same read and copies the schema with
+`SchemaBranch.duplicate_with_own_cache`, so the copy has a node cache of its own (research R14).
 
 `read` holds `lock_registry.local_schema_lock()`, which the recurring refresh of the registry also
 holds. It reads the stored branch by its name (`Branch.get_by_name`) and returns it, so that the
@@ -251,12 +254,11 @@ the schema in the registry and, when they differ, calls `registry_reloader`, whi
 replaces the branch that the registry caches and builds the GraphQL schema, as
 `update_branch_registry` does. The cached branch, its hash and the schema so change together.
 `BranchSchemaState.schema_hash` is the hash of the schema returned (`schema.get_hash()`), not the
-hash read before the load. The schema returned is a copy with a node cache of its own
-(`SchemaBranch.duplicate_with_own_cache`), made under the lock with no await between the read and
-the copy, because a later refresh of the registry changes the registry's schema in place while the
-calculation awaits its validations, and the staged schema view purges the cache of its copy. The
-calculation and the staged schema view read through `read`; `refresh_registry` is the one method
-that makes no copy.
+hash read before the load. The schema returned is a copy, made under the lock with no await between
+the read and the copy, because a later refresh of the registry changes the registry's schema in
+place while the calculation awaits its validations. The calculation and the apply read through
+`read`, and the staged schema view, which purges the cache of its copy, through
+`read_with_own_cache`; `refresh_registry` is the one method that makes no copy.
 
 ### `StagedSchemaChangeApplier` (`applier.py`)
 

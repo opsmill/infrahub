@@ -131,10 +131,11 @@ change", without the branch, and its `branch_name` parameter names the branch.
   in the registry with the stored hash of the branch, because a worker that missed a broadcast holds
   an older schema. When they differ, it reloads the schema, the cached branch, and the GraphQL
   schema together (`tasks/registry.py::reload_branch_registry`), under the local schema lock, so no
-  reader pairs the new schema with the older hash. `read` returns a copy of the schema with a node
-  cache of its own (`SchemaBranch.duplicate_with_own_cache`), made under that lock, because a later
-  reload in the worker changes the schema of the registry in place while the calculation awaits its
-  validations. It also returns
+  reader pairs the new schema with the older hash. `read` returns a copy of the schema
+  (`SchemaBranch.duplicate`), made under that lock, because a later reload in the worker changes the
+  schema of the registry in place while the calculation awaits its validations. The copy shares the
+  node cache of the registry, so the schema that an apply builds from it and installs in the registry
+  is purged with the other branches. It also returns
   the branch it read under that lock, and the calculation takes `branched_from` from it, so that
   `branched_from` and the hash of the schema come from one read. The local lock does not stop another
   worker from loading a schema during a reload, so the reader reads the branch again after each
