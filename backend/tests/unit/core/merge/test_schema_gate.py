@@ -323,7 +323,9 @@ async def test_check_of_a_plan_without_a_step_stores_data_validations_and_return
 
     result = await harness.check()
 
-    assert result == MergeSchemaGateResult(plan=plan, application_id=None, step_ids=(), constraint_result=constraints)
+    assert result == MergeSchemaGateResult(
+        result_stored=True, plan=plan, application_id=None, step_ids=(), constraint_result=constraints
+    )
     (validation,) = harness.stored_result().data_validations
     assert validation.failing_node_ids == (ATLANTA_ID, BOSTON_ID)
     assert harness.order == [*CALCULATION_ORDER, CHECK_DATA_CONFLICTS]
@@ -426,6 +428,7 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
     result = await harness.check()
 
     assert result == MergeSchemaGateResult(
+        result_stored=True,
         plan=plan,
         application_id=APPLICATION_ID,
         step_ids=("step-0", "step-1", "step-2"),
@@ -765,6 +768,7 @@ async def test_failure_to_store_the_result_allows_an_accepted_merge(
         result = await harness.check()
 
     assert result.application_id == APPLICATION_ID
+    assert result.result_stored is False
     assert [(entry["event"], entry["exc_info"]) for entry in logs] == [("merge.schema_gate.result_not_stored", True)]
 
 

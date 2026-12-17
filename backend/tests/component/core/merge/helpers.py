@@ -127,6 +127,7 @@ def gate_result_without_a_step(
 ) -> MergeSchemaGateResult:
     """Return what the checks before a merge return for a plan with no step, with the application that they stored."""
     return MergeSchemaGateResult(
+        result_stored=True,
         plan=MergeSchemaPlan(
             plan=SchemaReplayPlan(
                 default_on_branch=(),

@@ -314,6 +314,7 @@ def build_harness(
             clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(
+            result_stored=True,
             plan=plan,
             constraint_result=MergeConstraintValidationResult(),
             application_id=application_id,

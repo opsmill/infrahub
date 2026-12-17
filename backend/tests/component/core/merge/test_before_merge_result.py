@@ -225,7 +225,7 @@ class TestBeforeMergeResult:
 
         before = await read_default_branch_state(db=db, default_branch=checks.main)
         with pytest.raises(
-            MergeConstraintsViolatedError, match=r"constraint violation on schema 'DcimDevice'"
+            MergeConstraintsViolatedError, match="Cannot merge because data constraints failed"
         ) as error:
             await checks.merge(branch)
         assert {item.node_id for item in error.value.violations} == device_ids
@@ -354,7 +354,7 @@ class TestBeforeMergeResult:
         )
         assert [nodes[item.uuid].node_ids for item in failed] == [(widget.id,)] * len(failed)
         with pytest.raises(
-            MergeConstraintsViolatedError, match=r"constraint violation on schema 'TestingWidget'"
+            MergeConstraintsViolatedError, match="Cannot merge because data constraints failed"
         ) as error:
             await checks.merge(branch)
         assert sorted((item.type, item.id) for item in error.value.schema_conflicts) == sorted(
