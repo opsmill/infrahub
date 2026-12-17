@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+import pytest
+from prefect.client.orchestration import get_client as get_prefect_client
+from prefect.client.schemas.filters import DeploymentFilter, DeploymentFilterName
 from prefect.events.schemas.automations import Automation
 
 from infrahub.core.initialization import create_branch
@@ -12,19 +16,30 @@ from infrahub.core.template_fingerprint.models import (
     SchemaFingerprints,
     TemplateFamily,
 )
+from infrahub.core.template_fingerprint.planner import TemplateFingerprintPlanner
 from infrahub.core.template_fingerprint.repository import TemplateFingerprintRepository
+from infrahub.display_labels.gather import gather_trigger_display_labels_jinja2
 from infrahub.display_labels.models import DisplayLabelTriggerDefinition
+from infrahub.hfid.gather import gather_trigger_hfid
 from infrahub.hfid.models import HFIDTriggerDefinition
 from infrahub.trigger.constants import TRIGGER_PLACEHOLDER_FIELD
+from infrahub.trigger.models import TriggerType
 from infrahub.trigger.placeholder_fingerprint_recorder import (
     PlaceholderAutomationParser,
     PlaceholderFingerprintRecorder,
 )
+from infrahub.trigger.setup import gather_all_automations, setup_triggers
+from infrahub.trigger.tasks import trigger_configure_all
+from infrahub.workflows.catalogue import DISPLAY_LABELS_PROCESS_JINJA2, WORKER_POOLS
+from tests.helpers.template_fingerprint import DEVICE, OWNER, TemplateFingerprintTestBase, schema_variant
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Iterable, Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
-    from infrahub.trigger.models import TriggerBranchDefinition
+    from infrahub.trigger.models import TriggerBranchDefinition, TriggerDefinition
+    from infrahub.workflows.models import WorkflowDefinition
 
 BRANCH = "feature/a-b"
 SCHEMAS = [
@@ -112,3 +127,169 @@ async def test_record_missing_creates_missing_records_once(db: InfrahubDatabase,
     assert await repository.get_by_family(TemplateFamily.HUMAN_FRIENDLY_ID) == [
         _record(TemplateFamily.HUMAN_FRIENDLY_ID, "main", "TestCar", "h-recorded")
     ]
+
+
+DIVERGING_BRANCH = "upgrade/b"
+UPGRADE_BRANCHES = ["main", "upgrade-a", DIVERGING_BRANCH]
+PLACEHOLDER_KINDS = [OWNER, DEVICE]
+OUT_OF_SCOPE_KEY = FingerprintKey(family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="upgrade-gone", kind=OWNER)
+HAND_DELETED_KEY = FingerprintKey(family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="main", kind=OWNER)
+
+
+def _in_key_order(records: Iterable[tuple[FingerprintKey, str]]) -> list[tuple[FingerprintKey, str]]:
+    return sorted(records, key=lambda record: (record[0].family, record[0].branch, record[0].kind))
+
+
+def _placeholder(key: FingerprintKey, fingerprint: str) -> TriggerBranchDefinition:
+    match key.family:
+        case TemplateFamily.DISPLAY_LABEL_JINJA2:
+            return DisplayLabelTriggerDefinition.new(
+                branch=key.branch,
+                node_kind=key.kind,
+                target_kind=key.kind,
+                template_hash=fingerprint,
+                fields=[TRIGGER_PLACEHOLDER_FIELD],
+            )
+        case TemplateFamily.HUMAN_FRIENDLY_ID:
+            return HFIDTriggerDefinition.new(
+                branch=key.branch,
+                node_kind=key.kind,
+                target_kind=key.kind,
+                hfid_hash=fingerprint,
+                fields=[TRIGGER_PLACEHOLDER_FIELD],
+            )
+
+
+@asynccontextmanager
+async def deployment_removed(workflow: WorkflowDefinition) -> AsyncIterator[None]:
+    """Remove the deployment of a workflow from the task manager, so configuring an automation that runs it raises."""
+    async with get_prefect_client(sync_client=False) as prefect_client:
+        deployments = await prefect_client.read_deployments(
+            deployment_filter=DeploymentFilter(name=DeploymentFilterName(any_=[workflow.name]))
+        )
+        assert len(deployments) == 1
+        await prefect_client.delete_deployment(deployment_id=deployments[0].id)
+        try:
+            yield
+        finally:
+            await workflow.save(client=prefect_client, work_pool=WORKER_POOLS[0])
+
+
+class TestGlobalUpgrade(TemplateFingerprintTestBase):
+    """Upgrade from a release that kept one placeholder automation per kind and per branch in scope."""
+
+    @pytest.fixture(scope="class")
+    async def branches_in_scope(self, db: InfrahubDatabase, fingerprint_schema: None) -> None:
+        await self.create_branch_with_schema(db=db, branch_name="upgrade-a", schema=schema_variant(tag_note=True))
+        await self.create_branch_with_schema(
+            db=db,
+            branch_name=DIVERGING_BRANCH,
+            schema=schema_variant(owner_display_label="{{ code__value }}", tag_note=True),
+        )
+
+    @pytest.fixture(autouse=True)
+    async def no_records(self, db: InfrahubDatabase, branches_in_scope: None) -> None:
+        await self.delete_all_records(db=db)
+
+    def schema_fingerprints(self) -> dict[FingerprintKey, str]:
+        collector = self.collector()
+        fingerprints = {
+            FingerprintKey(family=family, branch=branch, kind=kind): by_kind[kind]
+            for family in TemplateFamily
+            for branch, by_kind in collector.collect(family=family).by_branch.items()
+            for kind in PLACEHOLDER_KINDS
+        }
+        assert sorted({key.branch for key in fingerprints}) == sorted(UPGRADE_BRANCHES)
+        return fingerprints
+
+    @staticmethod
+    async def install_placeholders(fingerprints: dict[FingerprintKey, str]) -> None:
+        """Configure the automations of both families with the given placeholders, as the previous release did."""
+        gathered: dict[TemplateFamily, Sequence[TriggerDefinition]] = {
+            TemplateFamily.DISPLAY_LABEL_JINJA2: await gather_trigger_display_labels_jinja2(),
+            TemplateFamily.HUMAN_FRIENDLY_ID: await gather_trigger_hfid(),
+        }
+        async with get_prefect_client(sync_client=False) as prefect_client:
+            for family, triggers in gathered.items():
+                placeholders = [
+                    _placeholder(key=key, fingerprint=fingerprint)
+                    for key, fingerprint in fingerprints.items()
+                    if key.family == family
+                ]
+                placeholder_names = {placeholder.generate_name() for placeholder in placeholders}
+                others = [trigger for trigger in triggers if trigger.generate_name() not in placeholder_names]
+                await setup_triggers(
+                    client=prefect_client, triggers=[*others, *placeholders], trigger_type=TriggerType(family.value)
+                )
+
+    @staticmethod
+    async def automation_names() -> set[str]:
+        async with get_prefect_client(sync_client=False) as prefect_client:
+            return {automation.name for automation in await gather_all_automations(client=prefect_client)}
+
+    async def recorded_placeholder_kinds(self, db: InfrahubDatabase) -> list[tuple[FingerprintKey, str]]:
+        """Every record of the test kinds, duplicates included."""
+        records = [record for family in TemplateFamily for record in await self.recorded(db=db, family=family)]
+        return _in_key_order(
+            (record.key, record.fingerprint) for record in records if record.key.kind in PLACEHOLDER_KINDS
+        )
+
+    async def kinds_to_recompute(self, db: InfrahubDatabase, family: TemplateFamily, branch: str) -> list[str]:
+        """The test kinds that a schema update of the branch, with the schema unchanged, would recompute."""
+        plan = TemplateFingerprintPlanner(default_branch="main", event_branch=branch, branch_deleted=False).plan(
+            schema=self.collector().collect(family=family), recorded=await self.recorded(db=db, family=family)
+        )
+        return [kind for kind in plan.to_recompute if kind in PLACEHOLDER_KINDS]
+
+    async def test_interrupted_upgrade_keeps_copied_fingerprints_and_retry_finishes(self, db: InfrahubDatabase) -> None:
+        fingerprints = self.schema_fingerprints()
+        await self.install_placeholders({**fingerprints, OUT_OF_SCOPE_KEY: "h-out-of-scope"})
+        placeholder_names = {_placeholder(key=key, fingerprint="").generate_name() for key in fingerprints}
+        out_of_scope_name = _placeholder(key=OUT_OF_SCOPE_KEY, fingerprint="").generate_name()
+
+        async with deployment_removed(workflow=DISPLAY_LABELS_PROCESS_JINJA2):
+            with pytest.raises(KeyError, match=rf"^'{DISPLAY_LABELS_PROCESS_JINJA2.name}'$"):
+                await trigger_configure_all()
+
+        async with db.start_session() as other_session:
+            assert await self.recorded_placeholder_kinds(db=other_session) == _in_key_order(fingerprints.items())
+        assert placeholder_names | {out_of_scope_name} <= await self.automation_names()
+
+        await trigger_configure_all()
+
+        assert out_of_scope_name not in await self.automation_names()
+        assert await self.recorded_placeholder_kinds(db=db) == _in_key_order(fingerprints.items())
+        for family in TemplateFamily:
+            for branch in UPGRADE_BRANCHES:
+                assert await self.kinds_to_recompute(db=db, family=family, branch=branch) == []
+
+    async def test_upgrade_records_each_live_placeholder(self, db: InfrahubDatabase) -> None:
+        fingerprints = self.schema_fingerprints()
+        await self.install_placeholders(fingerprints)
+        async with get_prefect_client(sync_client=False) as prefect_client:
+            hand_deleted = await prefect_client.read_automations_by_name(
+                name=_placeholder(key=HAND_DELETED_KEY, fingerprint="").generate_name()
+            )
+            await prefect_client.delete_automation(automation_id=hand_deleted[0].id)
+
+        await trigger_configure_all()
+
+        assert await self.recorded_placeholder_kinds(db=db) == _in_key_order(
+            (key, fingerprint) for key, fingerprint in fingerprints.items() if key != HAND_DELETED_KEY
+        )
+        assert await self.kinds_to_recompute(db=db, family=TemplateFamily.DISPLAY_LABEL_JINJA2, branch="main") == [
+            OWNER
+        ]
+        assert await self.kinds_to_recompute(db=db, family=TemplateFamily.HUMAN_FRIENDLY_ID, branch="main") == []
+        for family in TemplateFamily:
+            assert await self.kinds_to_recompute(db=db, family=family, branch=DIVERGING_BRANCH) == []
+
+    async def test_repeated_upgrade_keeps_existing_records(self, db: InfrahubDatabase) -> None:
+        fingerprints = self.schema_fingerprints()
+        await self.install_placeholders(fingerprints)
+        await trigger_configure_all()
+        await self.install_placeholders(dict.fromkeys(fingerprints, "stale-template"))
+
+        await trigger_configure_all()
+
+        assert await self.recorded_placeholder_kinds(db=db) == _in_key_order(fingerprints.items())
