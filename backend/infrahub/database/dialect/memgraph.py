@@ -38,8 +38,7 @@ class MemgraphDialect(DatabaseDialect):
 
     def rollback_query(self, query: str, property_name: str, *, delete: bool) -> str:
         operation = (
-            """UNWIND edges AS edge
-DELETE edge
+            """FOREACH (edge IN edges | DELETE edge)
 WITH endpoints
 UNWIND endpoints AS endpoint
 WITH DISTINCT endpoint

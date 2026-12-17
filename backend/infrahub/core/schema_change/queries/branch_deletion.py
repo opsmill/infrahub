@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from infrahub.constants.database import DatabaseType
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
@@ -120,7 +121,8 @@ class SchemaChangeDeleteByBranchQuery(Query):
         """
             % CYPHER_NAMES
         )
-        query = db.dialect.adapt_transactions(query, batch_size="$batch_size", in_transaction=db.is_transaction)
+        if db.db_type is DatabaseType.MEMGRAPH:
+            query = db.dialect.adapt_transactions(query, batch_size="$batch_size")
         self.add_to_query(query)
         self.return_labels = ["nbr_deleted"]
 
