@@ -208,6 +208,12 @@ describe("the attempts that did not change the schema", () => {
       .toBeVisible();
     await expect.element(band.getByText("asset_tag.value='unassigned'").first()).toBeVisible();
     await expect.element(band.getByText("3 failing objects")).toBeVisible();
+    const failingObjects = band.getByRole("list", { name: /^Failing objects of / });
+    await expect.element(failingObjects).toBeVisible();
+    expect(failingObjects.getByRole("link").elements()).toHaveLength(3);
+    expect(
+      failingObjects.getByRole("link", { name: "device-1" }).element().getAttribute("href")
+    ).toMatch(/\/objects\/TestingDevice\/device-1\?branch=asset-tag-unique$/);
   });
 
   test("says that a check after a rolled back merge passes again, and leads each card with the last merge", async () => {

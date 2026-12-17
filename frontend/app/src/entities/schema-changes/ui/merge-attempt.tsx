@@ -47,17 +47,17 @@ import { useGetMergeApplication } from "@/entities/schema-changes/ui/queries/get
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
   formatEnumValue,
-  getHiddenFailingObjectsText,
   getMigrationLabel,
   getStatusLook,
   STATUS_TONE_TEXT,
 } from "@/entities/schema-changes/ui/schema-change.view";
+import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import { useLoadedSchemaChanges } from "@/entities/schema-changes/ui/schema-change-history";
 import { SchemaChangeLoadFailed } from "@/entities/schema-changes/ui/schema-change-load-failed";
 import { SummaryRow } from "@/entities/schema-changes/ui/schema-change-summary-parts";
+import { FailingNodeList } from "@/entities/schema-changes/ui/schema-change-validations";
 
 const STEPS_SHOWN = 8;
-const NODES_SHOWN = 10;
 
 function EndedAt({ date }: { date: string }) {
   return (
@@ -73,9 +73,18 @@ function EndedAt({ date }: { date: string }) {
   );
 }
 
-function FinalValidation({ validation }: { validation: SchemaChangeValidation }) {
-  const [shown, setShown] = useState(NODES_SHOWN);
-  const nodes = validation.failing_nodes.items;
+/**
+ * A failed validation of the final check of a merge, with its failing objects linked on the branch,
+ * which holds every object that the merge brings to the default branch.
+ */
+function FinalValidation({
+  validation,
+  branchName,
+}: {
+  validation: SchemaChangeValidation;
+  branchName: string;
+}) {
+  const branchParam = useBranchQueryParam(branchName);
 
   return (
     <li className="flex min-w-0 flex-col gap-1">
@@ -91,39 +100,15 @@ function FinalValidation({ validation }: { validation: SchemaChangeValidation })
         )}
       </span>
       {validation.error && <span className="text-danger text-xs">{validation.error}</span>}
-      {(validation.cause_positions.length === 0 || validation.failing_nodes.hidden_count > 0) && (
-        <span className="text-foreground-muted text-xs">
-          {validation.cause_positions.length === 0 && "No cause recorded."}
-          {validation.failing_nodes.hidden_count > 0 &&
-            ` ${getHiddenFailingObjectsText(validation.failing_nodes.hidden_count)}.`}
-        </span>
+      {validation.cause_positions.length === 0 && (
+        <span className="text-foreground-muted text-xs">No cause recorded.</span>
       )}
-      {nodes.length > 0 && (
-        <>
-          <ul
-            aria-label={`Failing objects of ${getMigrationLabel(validation.constraint_name)}`}
-            className="flex flex-col divide-y rounded-md border text-xs"
-          >
-            {nodes.slice(0, shown).map((node) => (
-              <li key={node.id} className="flex min-w-0 flex-wrap items-center gap-x-3 px-3 py-1.5">
-                <span className="font-mono">{node.display_label ?? node.id}</span>
-                {node.kind && <span className="text-foreground-muted">{node.kind}</span>}
-                {node.detail && <span className="font-mono text-danger">{node.detail}</span>}
-              </li>
-            ))}
-          </ul>
-          {nodes.length > shown && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="self-start"
-              onPress={() => setShown(shown + NODES_SHOWN)}
-            >
-              Show {formatNumberDisplay(Math.min(NODES_SHOWN, nodes.length - shown))} more of{" "}
-              {formatNumberDisplay(nodes.length - shown)}
-            </Button>
-          )}
-        </>
+      {validation.failing_nodes.total > 0 && (
+        <FailingNodeList
+          failingNodes={validation.failing_nodes}
+          branchParam={branchParam}
+          aria-label={`Failing objects of ${getMigrationLabel(validation.constraint_name)}`}
+        />
       )}
     </li>
   );
@@ -268,7 +253,11 @@ function MergeAttemptDetails({
           </h3>
           <ul className="flex flex-col gap-3">
             {failedValidations.map((validation) => (
-              <FinalValidation key={validation.id} validation={validation} />
+              <FinalValidation
+                key={validation.id}
+                validation={validation}
+                branchName={branchName}
+              />
             ))}
           </ul>
         </section>

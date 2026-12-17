@@ -38,19 +38,22 @@ export function FailingNodeLink({
   );
 }
 
-function FailingNodeList({
+/** The failing objects of a validation, linked on the branch whose data the validation read. */
+export function FailingNodeList({
   failingNodes,
   branchParam,
+  "aria-label": ariaLabel,
 }: {
   failingNodes: FailingNodes;
   branchParam: overrideQueryParams;
+  "aria-label"?: string;
 }) {
   const notShown = failingNodes.count - failingNodes.items.length;
 
   return (
     <div className="flex flex-col gap-1 border-t bg-content-muted py-1.5 sm:pl-6">
       {failingNodes.items.length > 0 && (
-        <ul className="flex flex-col">
+        <ul aria-label={ariaLabel} className="flex flex-col">
           {failingNodes.items.map((node) => (
             <FailingNodeLink key={node.id} node={node} branchParam={branchParam} />
           ))}
